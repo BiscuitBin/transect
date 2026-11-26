@@ -129,6 +129,8 @@ Answer: "Confirm"
 
 Answer: "Confirm"
 
+Note added on 2026-11-25, after the first review (breakage finding 3b); the question above is as it was put. The opposite given for 10b said "in memory", which overlaps the fake core's record of writes (`RecordedWrite`, which keeps each write's values). The statement confirmed names only the location, the data writer and the local databases, and the fake core has none of them. The record itself was put and confirmed in 16a, 16c, 17 and 18a.
+
 **An aside from the maintainer on round 3**, sent as a message while round 4 was being answered: "As an aside for the fakes, for some of those questions, I think it is context dependent. For many fakes, and definitely any fakes that we would provide to the user of the client, these decisions that we have confirmed are probably correct. But for internal testing purposes, maybe more nuanced and situational."
 
 **Round 3, scope put after the aside.** "You said the fake-core answers are "probably correct" for "any fakes that we would provide to the user of the client", and "more nuanced and situational" for internal testing. The specification describes one fake core only: the one establish gives a confluence, which the client's users test against. It says nothing about test doubles inside the client's own tests. Do your four confirmations from the last round (same declaration, row and tenant rules; the maximum row size applies; no queue bound; no location, data writer or local databases) stand for that user-facing fake core?"
@@ -265,6 +267,8 @@ Answer: "Confirm"
 Answer, typed: "option 3, undecided. In that open question, be sure to provide a directive to search prior art for inspiration And what is most likely to be expected for users of the rust client versus the Python client."
 
 Option 3 was "Undecided".
+
+Note added on 2026-11-25, after the first review (breakage finding 3c); the question above is as it was put. The opposite given was "a handle belongs to one thread or task". A handle passed between threads or tasks and used by one at a time is a third possibility, which the question did not offer. The answer was "Undecided", so nothing rests on the opposite as it was worded.
 
 **25** (line 747). "The specification says: the data writer holds one batch at a time. It takes the next batch only after the one in hand has been stored or has failed. The opposite would mean it may hold several batches at once. Do you confirm the statement?"
 
