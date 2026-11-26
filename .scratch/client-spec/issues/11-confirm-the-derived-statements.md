@@ -679,16 +679,16 @@ Each review was run by Codex on `gpt-6-astra` (read-only, reasoning effort high)
 | Breakage 3 | The plan for the dated notes took research 14's "Settled in the proposal" to cover per-run counters | Valid, medium | Dated notes beside round 17's 39 and round 18. The notes in ticket 14 and its research file say what the research does say |
 | Breakage, suspicion on statement 3 | The opposite was put as one fixed location per process | Valid, low | Dated note beside statement 3. The confirmation stands on the statement's own words |
 
-**Key moment 2** (2026-11-25, before hand-back, over `git diff 6cfc0fd..HEAD` at `3be791c`). One round.
+**Key moment 2, round 1** (2026-11-25, before hand-back, over `git diff 6cfc0fd..HEAD` at `3be791c`).
 
 | Lens | Findings | Verdict | Resolution |
 | --- | --- | --- | --- |
 | Conformance | None. The reviewer accounted for every hunk of the specification's diff against a recorded answer, and checked the thirteen dated notes and ticket 19 | Nothing to triage | None needed |
 | Breakage | None. The reviewer read the changed specification for contradictions, with the end of establish, the negative values, open questions 27 to 30, "slot" and the counts in particular | Nothing to triage | None needed |
 
-With no finding, no triage subagent ran for key moment 2.
+With no finding, no triage subagent ran for this round.
 
-**The code review** (2026-11-26, Claude Code's `code-review` skill at medium effort, over `origin/main...HEAD` at `2d2840a`). It reported nine points. The author judged each; no triage subagent ran, because this is not one of the ticket's two key moments. The fixes were then given to the reviewers of key moment 2 as a second round (below).
+**The code review** (2026-11-26, Claude Code's `code-review` skill at medium effort, over `origin/main...HEAD` at `2d2840a`). It reported nine points. The author judged each; no triage subagent ran, because this is not one of the ticket's two key moments. The fixes were then given to the reviewers of key moment 2 as a second round (the next table).
 
 | Point | Claim | Verdict | Resolution |
 | --- | --- | --- | --- |
@@ -702,6 +702,13 @@ With no finding, no triage subagent ran for key moment 2.
 | 8 | Ticket 03 has no dated note, and its premise on the batch in hand is now out of date | Valid, outside this ticket's authority | The maintainer's instruction covered the "Derived" notes only. Listed under "Open points" |
 | 9 | The guarantee is still named `LatestValuePerKey`, and the glossary has no entry for "slot" | Out of scope | The maintainer chose in round 19 to change the two sentences and leave the general description as it is. No term was added or renamed by this ticket. Listed under "Open points" |
 
+**Key moment 2, round 2** (2026-11-26, over `git diff 3be791c..ac6263e`: the code review's fixes and this hand-back). The last round allowed for this key moment.
+
+| Lens, finding | Claim | Verdict | Resolution |
+| --- | --- | --- | --- |
+| Conformance 1 | The hand-back said that ticket 18 "also numbers from 27", as if established. Ticket 18 asks for three open questions and gives them no numbers | Valid, low | The open point on numbers now says what ticket 18 does say, and that the collision is likely, not certain |
+| Breakage | None. One suspicion: the header's sentence that a marker found in the module "is a later one" could become false if an older branch brings back a marker that was put before 2026-11-26 | Nothing to triage | None needed. No such branch is known; whoever merges one checks |
+
 **What no review could check.** Every reviewer said the same two things. The record in this ticket is the only record of the dialog, so no reviewer could check an answer against what the maintainer was shown or typed. And the research quotations were checked against the research files, not against their sources on the web, because no review of this ticket had web access. Each reviewer's own `just check` failed for want of a writable temporary directory in its read-only sandbox; the gate lines below are the author's.
 
 #### Gates
@@ -713,10 +720,11 @@ Each line is the last line of `just check`, headed by the commit it ran on.
 - `fb4cf58`, after the second merge of main: `All checks passed and the worktree is unchanged.`
 - `b42076f`, the specification and handbook change: `All checks passed and the worktree is unchanged.`
 - `3be791c`, the dated notes in other files: `All checks passed and the worktree is unchanged.`
+- `ac6263e`, the code review's fixes: `All checks passed and the worktree is unchanged.`
 
-At `b42076f`, `just check-specs` ended `allium check: 1 specifications, no diagnostics and no findings.` and `just analyse-specs` ended `allium analyse: 1 specifications, no diagnostics and no findings.` `just check-specs` ran after each of the 35 edits to the specification and reported the same each time. `just check-docs` validated 26 pages and 28 canonical topics.
+At `b42076f`, `just check-specs` ended `allium check: 1 specifications, no diagnostics and no findings.` and `just analyse-specs` ended `allium analyse: 1 specifications, no diagnostics and no findings.` `just check-specs` ran after each of the 35 edits to the specification and reported the same each time. `just check-docs` validated 26 pages and 28 canonical topics. All three recipes ended the same way after the edits in `ac6263e`.
 
-The commit that adds this hand-back changes only this ticket. The gate on it is reported in the session that hands the work back, since a commit cannot quote its own gate.
+The last commit changes only this ticket's hand-back. The gate on it is reported in the session that hands the work back, since a commit cannot quote its own gate. `2d2840a`, which first added the hand-back, had no gate run of its own: `ac6263e` contains it.
 
 #### Open points
 
@@ -727,7 +735,7 @@ From the reviews and the record:
 - **`NothingAcrossRuns`.** The guarantee says the client enforces nothing about a definition that changed between runs, while a changed redeclaration on one confluence fails loudly. Ticket 15's question 1 left it to be settled with open question 6. One caveat, which is the agent's reading: open question 6 is about the same location, and two runs of one confluence may name different locations.
 - **Ticket 16's behaviour 4 verdict** is "to be taken again if open question 26 is decided otherwise". Two parts of that question are now settled, and nobody has taken the verdict again.
 - **Open question 26 now asks more.** What becomes of the run, the data writer and its claim on the location once the end of establish has returned at the bound was never put to the maintainer. It is in the question as open. The guarantees `OneDataWriter` and `OneWriterProcessPerInstance` depend on the answer.
-- **Open-question numbers.** Ticket 18 will also add open questions and also numbers from 27. Whichever lands second renumbers, and the dated notes in other files name each question by its gist as well as its number for that reason.
+- **Open-question numbers.** This ticket adds open questions 27 to 30. Ticket 18 will add three more and gives them no numbers; if it starts from `main`, where the last is 26, it will likely use 27 too. Whichever lands second checks the numbers in use and renumbers if they collide. The dated notes in other files name each question by its gist as well as its number for that reason.
 - **Ticket 19's number** was the next free one on this branch. Another branch may have taken it.
 - **`CONTEXT.md` and `REVIEW.md` do not know ticket 19.** `CONTEXT.md`'s table of research files does not list `research/19-a-second-strict-fake-core.md`, and `REVIEW.md`'s table of lenses does not name the ticket. Ticket 19 says so. This ticket did not edit either file.
 - **This ticket's own summary is stale in one place.** Its list of statements still marked says the fake core "records every write with its outcome". That sentence was never marked in the specification, so it was not put. What was marked beside it, that the record includes discarded writes, is statement 17.
