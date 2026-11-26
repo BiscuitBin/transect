@@ -642,7 +642,7 @@ Written on 2026-11-26. The sections above hold the record of the answers. This o
 
 - **Ticket 16's question in behaviour 3** is answered: a host that never establishes has "Turned off" the client; a forked child's writes were "Meant to be recorded". Both are recorded only. No rule changed, statements 14c and 15 stay confirmed, and what follows from either answer is for a later ticket (ticket 08 for forks).
 - **Ticket 16's five verdicts and their rule** were reviewed with the maintainer, who chose "Nothing more". Its behaviour 4 verdict says it is "to be taken again if open question 26 is decided otherwise". Two parts of that question are now settled and the verdict has not been taken again.
-- **The maintainer's aim on the data writer**, in their words from round 19: "We do still want to follow, in the general case, the ideals of structured concurrency." Open question 26 carries it.
+- **The maintainer's aim on the data writer**, in their words from round 19: "We do still want to follow, in the general case, the ideals of structured concurrency." Open question 26 carries it, in the agent's paraphrase. On 2026-11-26 the maintainer saw the paraphrase beside their own words and chose to keep it (round 20).
 
 #### Ticket 17's research
 
@@ -740,8 +740,8 @@ From the reviews and the record:
 - **`CONTEXT.md` and `REVIEW.md` do not know ticket 19.** `CONTEXT.md`'s table of research files does not list `research/19-a-second-strict-fake-core.md`, and `REVIEW.md`'s table of lenses does not name the ticket. Ticket 19 says so. This ticket did not edit either file.
 - **This ticket's own summary is stale in one place.** Its list of statements still marked says the fake core "records every write with its outcome". That sentence was never marked in the specification, so it was not put. What was marked beside it, that the record includes discarded writes, is statement 17.
 - **The sentence on episode accounting** beside the shutdown-logging statement ("One occurrence is answered by one of the two rules that count it, never both") restates unmarked rules and was not put on its own (round 1, conformance finding 2).
-- **Text elsewhere that restates what open question 26 said before.** The dated notes cover only places that say "Derived". A search for the old wording found two more. Ticket 03 (a configurable wait at shutdown) says "the batch in hand is finished today whatever its length". That is still true of the rules, but ticket 03 does not say that the wait is now settled as bounded, and this ticket did not edit it: the maintainer's instruction covered the "Derived" notes only. Research 16 says, under K6, that "the batch in hand is finished" is the settled part of open question 26; the dated note at the head of that file gives what is settled now.
-- **Ticket 08 has no pointer to round 15.** The forked-child question there was put with "what follows is for ticket 08", and the maintainer answered "Meant to be recorded". Ticket 08 was not edited.
+- **Text elsewhere that restates what open question 26 said before.** The dated notes cover only places that say "Derived". A search for the old wording found two more. Ticket 03 (a configurable wait at shutdown) says "the batch in hand is finished today whatever its length". That is still true of the rules, but ticket 03 does not say that the wait is now settled as bounded, and this ticket did not edit it: the maintainer's instruction covered the "Derived" notes only. Research 16 says, under K6, that "the batch in hand is finished" is the settled part of open question 26; the dated note at the head of that file gives what is settled now. Dealt with for ticket 03 on 2026-11-26: the maintainer asked for a dated note there (round 20).
+- **Ticket 08 has no pointer to round 15.** The forked-child question there was put with "what follows is for ticket 08", and the maintainer answered "Meant to be recorded". Ticket 08 was not edited. Dealt with on 2026-11-26: the maintainer asked for a dated note there (round 20).
 - **Statement 36 and the bound.** "The stop is the data writer's own act" was confirmed in round 12, before rounds 16 and 19 settled that the end of establish returns at the bound. Whether anything may stop the data writer from outside at the bound is part of what open question 26 asks.
 - **"Slot" has no glossary entry, and the guarantee `LatestValuePerKey` keeps its name** though its text now says "one row per slot".
 - **Test doubles inside the client's own tests** are outside the specification. The maintainer's aside in round 3 calls them "more nuanced and situational".
@@ -765,3 +765,51 @@ The list above is ticked. On two of its lines:
 - "No statement is confirmed by the agent, and no existing open question is resolved": open questions 16 and 26 each gained settled parts, each by an explicit choice of the maintainer's (statement 6's follow-up; statement 38's follow-up, round 16 and round 19). Both questions stay open.
 
 The diff against main touches nothing under `crates/`, `fuzz/`, `scripts/` or `tests/`. Nothing was pushed.
+
+### After the hand-back
+
+Added on 2026-11-26, after the hand-back above was committed (`7712f14`). The session that handed the work back put two questions to the maintainer in prose: what open question 26 should carry of their aim on structured concurrency, and whether tickets 03 and 08 should get a pointer note. The maintainer asked for them to be put as a dialog, with enough context for each decision. They were put as three questions, one statement each, with no recommended choice. Each choice carried a preview of the text it would leave: for open question 26, the settled part of the question as it would read; for tickets 03 and 08, the note, or the sentences that would stay without one.
+
+#### Round 20: the paraphrase in open question 26, and notes in tickets 03 and 08
+
+**The paraphrase in open question 26.** "Open question 26 in the specification carries one sentence that paraphrases you: "The maintainer still wants the ideals of structured concurrency followed in the general case, with this as the exception." Your typed words in round 19 were: "We do still want to follow, in the general case, the ideals of structured concurrency." I then wrote that I would record that "in your words, as the general aim to which this is the exception", and you chose "Yes, option 1". Ticket 11 has your words; the specification has my paraphrase, which you had not seen. What should open question 26 carry?"
+
+The choices, in the agent's wording:
+
+- "Keep the paraphrase": "The sentence stays as it is. The specification states your aim in my wording, which you have now seen. Only ticket 11 changes, to record this answer."
+- "Quote my words": "The sentence is replaced by your typed words in quotation marks, the way open question 30 quotes your leaning. A second, short sentence of mine says the return at the bound is the exception to it."
+- "Remove it": "The sentence leaves the open question. Your aim stays in ticket 11 only (round 19 and the hand-back). Somebody who decides open question 26 from the specification alone will not see it."
+
+Answer: "Keep the paraphrase"
+
+**A note in ticket 03.** "Ticket 03 (propose a configurable wait at shutdown) says the specification proposes that "the batch the data writer has in hand is finished", and asks for "the longest the end of establish can take, given that the batch in hand is finished today whatever its length". That is still what the rules do. It does not say what you settled in rounds 16 and 19: the wait for the batch in hand is bounded, and the end of establish returns at the bound even if that batch is unfinished. Ticket 03 does list open question 26 among the questions it bears on, and question 26 now states the settled parts. Your housekeeping instruction covered notes about "Derived" statements, so I left ticket 03 alone. Should ticket 03 get one dated note?"
+
+The choices, in the agent's wording:
+
+- "Add a dated note": "One note at the head of ticket 03, like the thirteen notes already added elsewhere. No other text in ticket 03 changes. The open point in ticket 11's hand-back is marked as dealt with."
+- "Leave it alone": "Ticket 03 is not edited. Whoever picks it up learns of the bound from open question 26, which the ticket already names, or from the open point in ticket 11's hand-back. The ticket's own sentence stays without a pointer."
+
+Answer: "Add a dated note"
+
+**A note in ticket 08.** "Ticket 08 (propose fork and multi-process support) has a paragraph on ticket 16's findings. It says of the question "is a forked child's copy of a confluence one that has turned the client off, or one whose writes were meant to be recorded?": "The maintainer left it open on 2026-11-24." On 2026-11-25, in ticket 11 round 15, you answered it: "Meant to be recorded", an option that read "A forked child's writes were meant to be recorded, and are lost for now because there is no fork support yet. … 14c and 15 stay confirmed; what follows is for ticket 08." Ticket 08 does not have that answer, and I left it alone for the same reason as ticket 03. Should ticket 08 get one dated note?"
+
+The choices, in the agent's wording:
+
+- "Add a dated note": "One note at the head of ticket 08. The paragraph that says you left the question open is not reworded; the note says what happened since. The open point in ticket 11's hand-back is marked as dealt with."
+- "Leave it alone": "Ticket 08 is not edited. It keeps saying you left the question open. Your answer is recorded in ticket 11 only, and the open point stays in ticket 11's hand-back for whoever picks up ticket 08."
+
+Answer: "Add a dated note"
+
+#### What round 20 changed
+
+- **The specification and the handbook: nothing.** Open question 26 keeps its sentence.
+- **Tickets 03 and 08** each gained one dated note below the title, in the words the chosen preview showed. No other text in them changed. With the thirteen notes of `3be791c`, fifteen other files now carry a note from this ticket.
+- **This ticket:** this section, and three sentences in the hand-back above that say what round 20 dealt with (the line on the maintainer's aim, and the open points on ticket 03 and ticket 08). Research 16's sentence under K6 is unchanged; the note at the head of that file already covers it.
+
+No adversarial review ran on round 20: both key moments had used their two rounds, and the change is two notes and this record.
+
+#### Gates after the hand-back
+
+- `7712f14`, the hand-back's last commit: `just check` ended `All checks passed and the worktree is unchanged.`
+
+The gate on the commit that adds this section is reported in the session, since a commit cannot quote its own gate. The diff against main still touches nothing under `crates/`, `fuzz/`, `scripts/` or `tests/`. Nothing was pushed.
