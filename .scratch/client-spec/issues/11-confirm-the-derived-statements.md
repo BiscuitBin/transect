@@ -33,17 +33,17 @@ How to run it: put the statements to the maintainer in plain language, a few rel
 
 **Blocked by:** None (can start immediately).
 
-**Status:** waiting on the maintainer
+**Status:** handed back on 2026-11-26: every answer recorded, the specification changed, nothing pushed
 
-- [ ] Every statement marked "Derived" in the specification has been put to the maintainer, in plain language, with what the opposite answer would mean
-- [ ] A confirmed statement loses its "Derived" marker and is otherwise unchanged
-- [ ] A corrected statement is rewritten as the maintainer answered, with every rule, invariant and guarantee that depended on it brought into line
-- [ ] A statement the maintainer calls undecided becomes an `open question`, with the interim behaviour stated if one holds
-- [ ] No statement is confirmed by the agent, and no existing open question is resolved
-- [ ] Handbook text that restates the specification (the glossary, the count of open questions, and the meaning of the "Derived" marker) is updated in the same change
-- [ ] `just check-specs` and `just analyse-specs` report zero diagnostics and zero findings, and `just check` ends green
-- [ ] The maintainer's answers are recorded verbatim in the hand-back before the first review; the adversarial review ran at each key moment as `REVIEW.md` says; and the hand-back lists every finding with its verdict, its resolution and the reviewing model
-- [ ] No code is added
+- [x] Every statement marked "Derived" in the specification has been put to the maintainer, in plain language, with what the opposite answer would mean
+- [x] A confirmed statement loses its "Derived" marker and is otherwise unchanged
+- [x] A corrected statement is rewritten as the maintainer answered, with every rule, invariant and guarantee that depended on it brought into line
+- [x] A statement the maintainer calls undecided becomes an `open question`, with the interim behaviour stated if one holds
+- [x] No statement is confirmed by the agent, and no existing open question is resolved
+- [x] Handbook text that restates the specification (the glossary, the count of open questions, and the meaning of the "Derived" marker) is updated in the same change
+- [x] `just check-specs` and `just analyse-specs` report zero diagnostics and zero findings, and `just check` ends green
+- [x] The maintainer's answers are recorded verbatim in the hand-back before the first review; the adversarial review ran at each key moment as `REVIEW.md` says; and the hand-back lists every finding with its verdict, its resolution and the reviewing model
+- [x] No code is added
 
 ## Hand-back
 
@@ -620,3 +620,122 @@ The choices, in the agent's wording:
 - "Leave open": "You decide nothing here. Open question 26 keeps "the wait is bounded" as settled, and what gives way when the bound is reached stays part of what it asks."
 
 Answer: "Yes, option 1"
+
+### The hand-back
+
+Written on 2026-11-26. The sections above hold the record of the answers. This one says what was done with them.
+
+#### What changed
+
+- **The specification** (`docs/specs/transect-client.allium`, commit `b42076f`). No statement is marked "Derived" any more: a search for the word finds only the header's definition of the marker. No rule, invariant or surface changed, and no guarantee was added, removed or renamed.
+  - **Confirmed, marker removed, otherwise unchanged:** 1, 2, 3, 7, 8, 9a, 9b, 10a, 10b, 12, 13a, 13b, 14a, 14b, 14c, 15, 16a, 16b, 16c, 17, 18a, 18b, 19, 20a, 20b, 21, 22, 23, 25, 26, 27, 28, 30, 31, 32, 33, 34, 36, 40 and 41a. Statements 7, 8, 9a and 40 were confirmed a second time, after the research that bears on them was put (rounds 14 and 16).
+  - **Left to an existing open question, marker replaced by a pointer:** 4 (open question 20), 5 (10), 11 (23, whose sentence already pointed there), 35 and 37 (26).
+  - **One part of an existing open question settled by the maintainer:** 6 (open question 16: a negative queue capacity or maximum row size is not a valid value) and 38 (open question 26: the wait for the batch in hand is bounded; and, in rounds 16 and 19, when the bound is reached the end of establish returns without waiting further for the data writer, even if that batch is unfinished). The rules still model no bound. The guarantee `NothingWaitsAtTheEnd` and the comments beside `writer_has_stopped`, `BeginClosing` and `DataWriterStopsAtTheEnd` separate what is settled, what the rules do until the question is decided, and what stays open.
+  - **Kept open, as four new open questions with the behaviour that holds until each is decided:** 24 (open question 27, a handle shared between threads or tasks), 39 (28, per-run or accumulating counters), 41b (29, the snapshot and earlier runs) and 29 (30, writes after the data writer has died). Open question 14 is unchanged.
+  - **Two rewordings the maintainer chose in round 19:** the guarantee `LatestValuePerKey` says "one row per slot", and the comment above `PurgeRow` says "no newer value for its slot". They follow statements 22 and 23 and the invariant `OneStoredValuePerSlot`. The general description of a keyed state table, "holds the latest value per key" in the specification and the glossary, is unchanged: the comment on `shares_slot_with` refines it for a tenant-scoped table.
+  - **The header** says when the marked statements were put and that none is marked today, and describes an open question as the handbook now does.
+- **The handbook** (`docs/how-to/work-with-the-specs.md`, same commit): the count of open questions goes from 24 to 28; the row on a "Derived" comment says the module carries none today; the row on an `open question` says a "Settled" part is decided and that an interim behaviour is not confirmed merely by being stated. The glossary needed no change.
+- **Ticket 19** (`issues/19-investigate-a-second-strict-fake-core.md`, commit `34d762b`), which the maintainer asked for in round 15. It quotes their words and decides nothing.
+- **One dated note near the head of thirteen other files** (commit `3be791c`), which the maintainer asked for in round 18: tickets 01 and 12 to 16, and the research files of tickets 01, 02 and 12 to 16. Each says what became of the statements that file calls "Derived". No other text in them changed. The notes do not say that ticket 14's research calls per-run counters "Settled", as the round 18 option described, because it does not (see the notes beside rounds 17 and 18).
+
+#### What the answers of 2026-11-25 changed outside the specification
+
+- **Ticket 16's question in behaviour 3** is answered: a host that never establishes has "Turned off" the client; a forked child's writes were "Meant to be recorded". Both are recorded only. No rule changed, statements 14c and 15 stay confirmed, and what follows from either answer is for a later ticket (ticket 08 for forks).
+- **Ticket 16's five verdicts and their rule** were reviewed with the maintainer, who chose "Nothing more". Its behaviour 4 verdict says it is "to be taken again if open question 26 is decided otherwise". Two parts of that question are now settled and the verdict has not been taken again.
+- **The maintainer's aim on the data writer**, in their words from round 19: "We do still want to follow, in the general case, the ideals of structured concurrency." Open question 26 carries it.
+
+#### Ticket 17's research
+
+`research/17-platform-facts.md` arrived with the second merge. It contradicts no answer and cites no "Derived" statement: it says itself that "The specification states none of these platform facts." Its fork evidence was quoted in the forked-child question of round 15, and its two sentences on DuckDB's write-ahead log in the questions on open question 26, each labelled as a leaning and with the agent's own reading marked. No statement was put again because of it. What it bears on is listed under "Open points" below.
+
+#### The adversarial reviews
+
+Each review was run by Codex on `gpt-6-astra` (read-only, reasoning effort high), one session per lens, and triaged by separate Claude Code subagents on `claude-opus-5-5`. The author ran on Claude Code. The files are under `ai_tmp/client-spec-review/11/`, which is not committed.
+
+**Key moment 1, round 1** (2026-11-24, after rounds 1 to 13, before the merges).
+
+| Lens, finding | Claim | Verdict | Resolution |
+| --- | --- | --- | --- |
+| Conformance 1 | One "Confirm" covered several statements in 10b, 16c and 17 | Invalid, each part judged | None needed. For 17 the maintainer was later asked whether to put its two kinds separately and chose "One answer is enough" (round 18) |
+| Conformance 2 | The sentence on episode accounting beside the shutdown-logging statement was put to nobody | Invalid | It restates unmarked rules (`OpenFailureEpisode`, `CountIntoEpisode`) and promotes nothing. It was not put on its own |
+| Conformance 3 | The intended handbook row said an interim behaviour is never confirmed | Valid | The row now says that being stated does not make it confirmed, and that the question says so where the maintainer has confirmed one |
+| Conformance, suspicion on 29 | Folding statement 29 into open question 14 would reword a question the maintainer did not change | Valid | Open question 14 is unchanged. Statement 29 became open question 30 |
+| Breakage 1 | `NothingAcrossRuns` against a changed redeclaration on one confluence | Valid, out of scope | Owned by ticket 15's question 1 ("Decide with open Q6") and open question 6. The guarantee keeps its wording. Open point below |
+| Breakage 2 | The intended `NothingWaitsAtTheEnd` promised a bound no rule delivers | Valid | Reworded then, and again after round 2 (below) |
+| Breakage 3a | The opposite given for statement 3 | Invalid in round 1 | Round 2's triage judged the same point valid and low; a dated note sits beside statement 3 |
+| Breakage 3b | The opposite given for 10b said "in memory" | Valid, low | Dated note beside 10b |
+| Breakage 3c | The opposite given for 24 left out a third possibility | Valid | Dated note beside 24. The answer was "Undecided" |
+
+**Key moment 1, round 2** (2026-11-25, after rounds 14 to 18, before the specification changed). The last round allowed for this key moment.
+
+| Lens, finding | Claim | Verdict | Resolution |
+| --- | --- | --- | --- |
+| Conformance 1 | Round 16's question on open question 26 gave evidence on one side only | Valid, medium | Dated note beside round 16. The question was put again with both sides (round 19); the maintainer chose option 1 again |
+| Conformance 2 | Round 17's question on statement 29 dropped the research's qualifications | Valid, low | Dated note beside it. The answer was "Keep open", so it was not put again |
+| Conformance 3 | Ticket 19 said research 16 did not look at how fakes report mistakes | Valid, low | Ticket 19 reworded |
+| Conformance 4 | The specification's header defined an open question as what nobody has decided, against the new handbook row | Valid, low | Header reworded to match |
+| Breakage 1 | The bounded wait read as a present promise beside rules with no bound, and left out what becomes of the data writer and its claim | Valid, medium | The guarantee, open question 26 and three comments reworded to separate settled, modelled and open. Open question 26 now also asks what becomes of the run, its data writer and its claim on the location |
+| Breakage 2 | `LatestValuePerKey` says "one row per key", against statements 22 and 23 | Valid, medium | Put to the maintainer in round 19, who chose "Say slot". Two sentences reworded |
+| Breakage 3 | The plan for the dated notes took research 14's "Settled in the proposal" to cover per-run counters | Valid, medium | Dated notes beside round 17's 39 and round 18. The notes in ticket 14 and its research file say what the research does say |
+| Breakage, suspicion on statement 3 | The opposite was put as one fixed location per process | Valid, low | Dated note beside statement 3. The confirmation stands on the statement's own words |
+
+**Key moment 2** (2026-11-25, before hand-back, over `git diff 6cfc0fd..HEAD` at `3be791c`). One round.
+
+| Lens | Findings | Verdict | Resolution |
+| --- | --- | --- | --- |
+| Conformance | None. The reviewer accounted for every hunk of the specification's diff against a recorded answer, and checked the thirteen dated notes and ticket 19 | Nothing to triage | None needed |
+| Breakage | None. The reviewer read the changed specification for contradictions, with the end of establish, the negative values, open questions 27 to 30, "slot" and the counts in particular | Nothing to triage | None needed |
+
+With no finding, no triage subagent ran for key moment 2.
+
+**What no review could check.** Every reviewer said the same two things. The record in this ticket is the only record of the dialog, so no reviewer could check an answer against what the maintainer was shown or typed. And the research quotations were checked against the research files, not against their sources on the web, because no review of this ticket had web access. Each reviewer's own `just check` failed for want of a writable temporary directory in its read-only sandbox; the gate lines below are the author's.
+
+#### Gates
+
+Each line is the last line of `just check`, headed by the commit it ran on.
+
+- `c3a33eb`, the baseline, on the untouched worktree before the first question: `All checks passed and the worktree is unchanged.`
+- `01226fc`, after the first merge of main: `All checks passed and the worktree is unchanged.`
+- `fb4cf58`, after the second merge of main: `All checks passed and the worktree is unchanged.`
+- `b42076f`, the specification and handbook change: `All checks passed and the worktree is unchanged.`
+- `3be791c`, the dated notes in other files: `All checks passed and the worktree is unchanged.`
+
+At `b42076f`, `just check-specs` ended `allium check: 1 specifications, no diagnostics and no findings.` and `just analyse-specs` ended `allium analyse: 1 specifications, no diagnostics and no findings.` `just check-specs` ran after each of the 35 edits to the specification and reported the same each time. `just check-docs` validated 26 pages and 28 canonical topics.
+
+The commit that adds this hand-back changes only this ticket. The gate on it is reported in the session that hands the work back, since a commit cannot quote its own gate.
+
+#### Open points
+
+Reported, not fixed here.
+
+From the reviews and the record:
+
+- **`NothingAcrossRuns`.** The guarantee says the client enforces nothing about a definition that changed between runs, while a changed redeclaration on one confluence fails loudly. Ticket 15's question 1 left it to be settled with open question 6. One caveat, which is the agent's reading: open question 6 is about the same location, and two runs of one confluence may name different locations.
+- **Ticket 16's behaviour 4 verdict** is "to be taken again if open question 26 is decided otherwise". Two parts of that question are now settled, and nobody has taken the verdict again.
+- **Open question 26 now asks more.** What becomes of the run, the data writer and its claim on the location once the end of establish has returned at the bound was never put to the maintainer. It is in the question as open. The guarantees `OneDataWriter` and `OneWriterProcessPerInstance` depend on the answer.
+- **Open-question numbers.** Ticket 18 will also add open questions and also numbers from 27. Whichever lands second renumbers, and the dated notes in other files name each question by its gist as well as its number for that reason.
+- **Ticket 19's number** was the next free one on this branch. Another branch may have taken it.
+- **`CONTEXT.md` and `REVIEW.md` do not know ticket 19.** `CONTEXT.md`'s table of research files does not list `research/19-a-second-strict-fake-core.md`, and `REVIEW.md`'s table of lenses does not name the ticket. Ticket 19 says so. This ticket did not edit either file.
+- **This ticket's own summary is stale in one place.** Its list of statements still marked says the fake core "records every write with its outcome". That sentence was never marked in the specification, so it was not put. What was marked beside it, that the record includes discarded writes, is statement 17.
+- **The sentence on episode accounting** beside the shutdown-logging statement ("One occurrence is answered by one of the two rules that count it, never both") restates unmarked rules and was not put on its own (round 1, conformance finding 2).
+- **Test doubles inside the client's own tests** are outside the specification. The maintainer's aside in round 3 calls them "more nuanced and situational".
+- **The record cannot be checked against the dialog**, and the research quotations were not checked again against the web, as said under the reviews.
+
+From the research merged on 2026-11-24 and 2026-11-25:
+
+- **No rule says what a failed purge does** (research 12).
+- **Research 02** says the fake core's flag lets a test assert that no write named a tenant for a tenant-free table. As confirmed in 18b, the flag covers accepted writes only.
+- **13a, a worker started as a new program.** Whether it is a forked child stays unsaid. Research 17 does not help: every fork case it records is a fork that inherits memory. DuckDB's tests call `fork()`, and the report on the Python client uses "the default fork start method".
+- **13a, the refusal at any location** is wider than DuckDB's own rule would require: research 17 records that rule as "per file and per process". The refusal is the specification's own choice, and the maintainer's answer to 13a rested on collection and on keeping things simple. DuckDB is a leaning, not a decision.
+- **A full disk can end the process instead of failing a store.** Research 17 infers from source that in DuckDB's opt-in memory-mapped mode, on ext4 at Linux v7.3, a write into an unallocated page on a full filesystem raises `SIGBUS`, whose default action ends the process; the host application can change that. That would be a kill, which `KilledProcessLosesUncounted` covers, and not a failed store counted under statement 28. The link to statement 28 is the agent's reading.
+- **A purge may not give disk space back.** Research 17 records of DuckDB that "Free blocks inside the file stay allocated on the default path", that a checkpoint truncates free blocks off the end of the file, and that punching holes over freed blocks is an option that is off by default. That it bears on statement 30 and on open question 8 is the agent's reading. Open question 8 was not edited.
+- **The engine facts in rounds 15, 16 and 19** rest on DuckDB, which is a leaning. If the leaning changes, those sentences in the questions carry no weight; no answer rests on them alone.
+
+#### Acceptance
+
+The list above is ticked. On two of its lines:
+
+- "A corrected statement is rewritten as the maintainer answered": no statement was corrected to a different behaviour. The two rewordings from "key" to "slot" were chosen by the maintainer in round 19 and change no rule.
+- "No statement is confirmed by the agent, and no existing open question is resolved": open questions 16 and 26 each gained settled parts, each by an explicit choice of the maintainer's (statement 6's follow-up; statement 38's follow-up, round 16 and round 19). Both questions stay open.
+
+The diff against main touches nothing under `crates/`, `fuzz/`, `scripts/` or `tests/`. Nothing was pushed.
