@@ -5,6 +5,8 @@
 - **Web research:** authorised by the maintainer on 2026-11-23 for this ticket, for the agent working it and for its reviewers.
 - **State of this file:** complete. The findings, up to "Candidates not examined, or dropped", passed the first adversarial review in two rounds. Fit, least surprise, the options, the recommendation and the proposed wording were written after it, and the second review covers them.
 
+**Note added on 2026-11-25 by ticket 11.** This file describes the specification as it was when it was written. Ticket 11 has since put every statement the specification marked "Derived" to the maintainer, and the specification marks none today. Of the statements this file calls "Derived", or says would carry the marker: that a tenant-scoped keyed state table holds the latest value per tenant and key, and that its unattributed rows form a group of their own, was confirmed (ticket 11, statements 22 and 23). That a row's dropped tenant is not handed over was confirmed (statement 21). That each write in the fake core's record says whether it dropped a tenant, and that the flag is false for every write that was not accepted, was confirmed (statements 18a and 18b); so the flag covers accepted writes only. Open questions are named by their number when this note was written and by their gist, because numbers can shift. The text below is not changed.
+
 ## How the sources were checked
 
 Two survey agents found the candidates and saved raw text. The adversarial reviewers, and the subagents that triaged their findings, added sources of their own. The author then fetched every cited source again, independently:

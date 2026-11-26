@@ -1,5 +1,7 @@
 # 14: Research the why: a library logging its own failures
 
+**Note added on 2026-11-25 by ticket 11.** The snapshot's run boundary, cited below as "Derived", was put to the maintainer. That the snapshot keeps describing the most recent run after it has ended was confirmed (ticket 11, statement 41a). Whether it describes the most recent run only is now an open question (29; the snapshot and earlier runs). Whether the per-table counters belong to a run is now an open question (28; per-run or accumulating counters). Ticket 11 changes nothing about the two channels or the six failure kinds under one rule. Open questions are named by their number when this note was written and by their gist, because numbers can shift. The text below is not changed.
+
 **What to build:** The maintainer can see why libraries log their own failures into a host's logs the way they do, and whether the rule the specification proposes is in fact the common one. During the elicitation these libraries were surveyed for what they do. Why they do it was not captured, and no link was kept. This ticket checks the what again, captures each why in its authors' own words, and argues the fit, following "Citing a comparable" in `CONTEXT.md`. It delivers findings. It recommends no answer to an open question and does not edit the specification.
 
 What the specification proposes today, and what it was said to rest on:

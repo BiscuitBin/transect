@@ -5,6 +5,8 @@
 - **Web research:** authorised by the maintainer on 2026-11-24 for this ticket, for the agent working it and for its reviewers.
 - **State of this file:** complete. The findings, up to "Candidates not examined, or dropped", passed the first adversarial review in two rounds. Fit, the fairness of the comparison, the two verdicts, the proposed wording and what the findings bear on were written after it, and passed the second adversarial review in two rounds.
 
+**Note added on 2026-11-25 by ticket 11.** This file describes the specification as it was when it was written. Ticket 11 has since put every statement the specification marked "Derived" to the maintainer, and the specification marks none today. Of the statements this file calls "Derived": that one establish after another on one confluence is fine, and each is a new run, was confirmed (ticket 11, statement 8). That a table is known by its namespace and name was left to open question 10, and the comment above `rule DeclareTable` now says so in place of its marker. The guarantee `NothingAcrossRuns` is unchanged: ticket 15's question 1 left it to be settled with open question 6. Open questions are named by their number when this note was written and by their gist, because numbers can shift. The text below is not changed.
+
 ## How the sources were checked
 
 Six survey agents found the candidates, one per group of systems, and saved raw text. The author then fetched every cited source again, independently:
