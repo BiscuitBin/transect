@@ -10,8 +10,9 @@
 --   decision records under docs/decisions/ hold what is adopted, and
 --   docs/project/open-decisions.md is the register of what is not. A
 --   statement marked "Derived" follows from the maintainer's answers but was
---   never put to them directly. The statements first marked so were put to
---   the maintainer on 2026-11-24 and 2026-11-25, and none is marked today.
+--   never put to them directly. Every statement marked so before 2026-11-26
+--   was put to the maintainer on 2026-11-24 or 2026-11-25 and its marker is
+--   gone, so a marker found in this module is a later one.
 --   An `open question` is not decided as a whole: a part it marks "Settled"
 --   is decided, and the behaviour it says holds "Until decided" holds until
 --   somebody decides.
@@ -1320,9 +1321,9 @@ surface Diagnostics {
         -- the host's logs, and through nothing else.
 }
 
--- The run-wide and per-table parts keep describing a run after it has
--- ended. Until open question 29 is decided, they describe the most recent
--- run only.
+-- The run-wide and per-table parts keep describing the most recent run
+-- after it has ended. Until open question 29 is decided, they describe the
+-- most recent run only.
 surface RunDiagnostics {
     facing host: HostProcess
     context run: Run where is_latest
@@ -1420,7 +1421,7 @@ open question "23. In a forked child, may a fake core be established on an inher
 open question "24. What happens to a write that names a table declared against a different confluence from its handle's? Until decided, this module gives it no outcome."
 open question "25. Should a hand-over also carry the stored position? Without it a collector that is given last_position 9 and rows up to 6 cannot tell rows still waiting to be stored from rows lost, and a confirmation above the stored position is refused. Until decided, a hand-over carries only the run id and last_position once per run, as the maintainer confirmed."
 open question "26. Does the end of establish wait for the batch in hand; what bounds that wait when a store never returns; what becomes of a batch that is unfinished when the bound is reached, and how is it counted; and once the end of establish has returned at the bound, what becomes of the run, its data writer and its claim on the location? Settled: nothing waits for the queues; the wait for the batch in hand is bounded; and when the bound is reached the end of establish returns without waiting further for the data writer, even if that batch is unfinished, so the batch in hand is finished only within the bound. The maintainer still wants the ideals of structured concurrency followed in the general case, with this as the exception. Until decided, the rules model no bound: the batch in hand is finished, and the run ends only once the data writer has stopped."
-open question "27. May one client handle be used from several threads or tasks at once? Before deciding, search prior art, and weigh what users of the Rust client and users of the Python client would each expect. Ticket 16's research informs this; it covers neither asyncio tasks nor that comparison. Until decided, a handle may be used from several threads or tasks at once."
-open question "28. Do the per-table counters belong to a run and start at zero with each establish, or do they accumulate across runs? Ticket 14's research informs this. Until decided, they belong to a run and start at zero with it."
-open question "29. Do the run-wide and per-table parts of the diagnostics snapshot describe the most recent run only, or does the snapshot also keep earlier runs, or sum across runs? Ticket 14's research informs this. Until decided, they describe the most recent run only."
-open question "30. While a data writer that has died stays stopped, are writes still accepted into their queues, where nothing will store them, or discarded at once? The answer may depend on open question 14. The maintainer's leaning: accepting them makes sense if the data writer is restarted soon; holding rows in memory that nothing will store is probably unacceptable. Ticket 13's research informs this. Until decided, nothing more is stored, and rows are accepted until their queues fill."
+open question "27. May one client handle be used from several threads or tasks at once? Before deciding, search prior art, and weigh what users of the Rust client and users of the Python client would each expect. The research in .scratch/client-spec/research/16-client-shape-and-failure-posture.md informs this; it covers neither asyncio tasks nor that comparison. Until decided, a handle may be used from several threads or tasks at once."
+open question "28. Do the per-table counters belong to a run and start at zero with each establish, or do they accumulate across runs? The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, they belong to a run and start at zero with it."
+open question "29. Do the run-wide and per-table parts of the diagnostics snapshot describe the most recent run only, or does the snapshot also keep earlier runs, or sum across runs? The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, they describe the most recent run only."
+open question "30. While a data writer that has died stays stopped, are writes still accepted into their queues, where nothing will store them, or discarded at once? The answer may depend on open question 14. The maintainer's leaning, in their words: 'If we were going to, in short order, restart the writer so that it could drain the queues, that would make sense. But if we're not going to restart the writer and we're just going to hold that data in memory, that's probably unacceptable.' The research in .scratch/client-spec/research/13-store-failure-and-data-writer-death.md informs this. Until decided, nothing more is stored, and rows are accepted until their queues fill."
