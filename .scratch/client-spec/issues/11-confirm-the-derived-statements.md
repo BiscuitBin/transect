@@ -73,6 +73,8 @@ Answer: "Confirm"
 
 Answer: "Confirm"
 
+Note added on 2026-11-25, after the second review (a suspicion under the breakage lens, judged valid and low); the question above is as it was put. The opposite given was one fixed location per process, taken from configuration. A location taken from configuration by default, which establish may name differently, is another possibility the question did not offer. The statement confirmed is that the location is an argument to establish and not a configuration value, so that two establishes can name different locations; that is what loses its marker.
+
 **4** (line 89; choices for open question 20). "The specification says, as the behaviour that holds until open question 20 is decided: a keyed table's key is compared as written, order included. So redeclaring a table with the same key columns in a different order is a conflict and fails loudly. The opposite would mean the same key columns in another order is an identical redeclaration. Open question 20 already asks which columns may form a key and whether their order matters. Do you leave this to open question 20, or is the interim behaviour wrong?"
 
 Answer: "Leave to question 20"
@@ -495,6 +497,13 @@ The choices, in the agent's wording:
 
 Answer: "The bound wins"
 
+Note added on 2026-11-25, after the second review (conformance finding 1 and breakage finding 1); the question above is as it was put. Two things were wrong with it.
+
+- The evidence it gave was on one side. It did not give what research 16 records, read from the source, of Sentry's own Rust client: "the 2 s bound covers only the acknowledgement wait", "the `join` after is unbounded", and "an in-flight HTTP send is waited for" (research 16, line 4480). It did not give the stated reasons behind ticket 16's behaviour 4, the one verdict that "fits this client": a nursery's function "can't return until they've all finished", and eliminating "thread leaks and cancellation delays" (research 16, line 7519). On the other side, it did not give the objection raised on tracing-appender that if a worker fails to stop "the call to join will never complete" (research 16, line 4407).
+- Its prose described the end of establish returning at the bound "with that batch unfinished and the data writer still going". Stopping or cancelling the data writer at the bound was not offered. The chosen option's own text settles only that the end of establish returns at the bound, even if the batch in hand is unfinished. What becomes of the run, the data writer and its claim on the location after that return was not put.
+
+The question was put again with both sides, in round 19 below.
+
 #### Round 17: the four statements left undecided
 
 Each of the four statements the maintainer left undecided on 2026-11-24 was put again with the research that has arrived since, to be decided now or kept open.
@@ -519,6 +528,8 @@ The choices, in the agent's wording:
 
 Answer: "Keep open"
 
+Note added on 2026-11-25, after the second review (conformance finding 2); the question above is as it was put. Research 13 qualifies facts the question gave without their labels. OpenTelemetry Python's behaviour after its worker dies is "Inferred" there. Once its queue is full it evicts the oldest item for each new one, and does not refuse the arriving one. Its `force_flush()` still exports on the caller's thread, so its queue is not left with nothing that can drain it (research 13, line 189). OpenTelemetry Java's and tracing-appender's behaviour after the death are also inferred (lines 302 and 575). sentry-python's quoted reason is the comment on its log and metric batcher's flusher thread (lines 1047 to 1055). Its transport worker is restarted on the next submit (line 962), and that a crashed worker is restarted this way is inferred, as a side effect of a check written for fork (line 1037). The answer was "Keep open", so nothing rests on these omissions.
+
 **39, again.** "On 2026-11-24 you left this undecided. The statement: the per-table counters belong to a run, and each establish starts them at zero. The opposite: they accumulate across runs for the life of the confluence. Ticket 14's research has since arrived. It was written before your answer and took per-run counters as given ("Settled in the proposal"). Its account of what a host can learn from the snapshot rests on that: a host "can see whether a count grew between two reads that show the same run.id". The libraries it read keep counts for the life of an object: OpenTelemetry Rust's batch processor "keeps a counter for its lifetime, which is never reset", and log4j2's counter "belongs to the policy instance and is never reset". Whether such an object is more like a run or more like a confluence here is not something the research says. In the specification today, the three confluence-wide discard counters already run "since the confluence was created"; only the per-table counters are per run. Do you decide now, or keep it open?"
 
 The choices, in the agent's wording:
@@ -528,6 +539,8 @@ The choices, in the agent's wording:
 - "Correct: accumulate": "A correction, decided now: the per-table counters accumulate across runs for the life of the confluence. A follow-up goes through what depends on it, such as the snapshot and the totals in the log, before anything is reworded."
 
 Answer: "Keep open"
+
+Note added on 2026-11-25, after the second review (breakage finding 3); the question above is as it was put. Research 14 does not call per-run counters "Settled in the proposal". In its Fit section that phrase covers the two channels, and the six failure kinds under the onset-then-total rule, keyed on one kind for one table within one run. The research does take per-table counters per run as given: its account of comparing two reads that show the same run.id rests on it. It also notes that the snapshot's describing the most recent run is marked "Derived". The answer was "Keep open", so nothing rests on the misattributed quotation, and the statement is not put again.
 
 **41b, again.** "On 2026-11-24 you left this undecided. The statement: the run-wide and per-table parts of the diagnostics snapshot describe the most recent run only. Once a new establish starts they describe the new run, and the earlier run's numbers can no longer be read through the snapshot. (You confirmed the other half: they keep describing the most recent run after it has ended.) The opposite: the snapshot also keeps earlier runs, or sums across runs. Ticket 14's research has since arrived. It describes the snapshot as exposing "the latest run's counters", notes that this is marked "Derived", and rests its comparison of two reads on their showing "the same run.id". It gives no other library's reason for or against keeping earlier runs. My reading: this statement leans on the previous question, because if the per-table counters accumulated across runs there would be no earlier run's numbers to lose. Do you decide now, or keep it open?"
 
@@ -569,3 +582,41 @@ The choices, in the agent's wording:
 - "Follow-up ticket instead": "I misread you: nothing outside ticket 11 is edited here. I write a follow-up ticket that lists the places, and the work is done there."
 
 Answer: "One dated note per file"
+
+Note added on 2026-11-25, after the second review (breakage finding 3); the questions above are as they were put. Both, and the chosen option's description, say that ticket 14's research calls per-run counters "Settled". It does not (see the note beside 39 in round 17). The dated notes in the other files say what research 14 does say, and do not repeat that sentence.
+
+#### Round 19: after the second review
+
+The second review of key moment 1 found the round 16 question on open question 26 one-sided, so it was put again with both sides. It also found a guarantee whose wording no longer matched statements 22 and 23, which was put as a question of its own.
+
+**Open question 26, when the bound is reached, put again.** "Put again, because a reviewer found my earlier question one-sided. Earlier today you chose "The bound wins": when the bound on the wait for the batch in hand is reached, the end of establish returns, even if that batch is unfinished. Evidence for returning at the bound (research 16): Sentry's specification, "Both methods MUST block for at most timeout seconds"; OpenTelemetry Rust, "On timeout the thread is not joined"; OpenTelemetry Python, "a worker that misses the timeout is abandoned, not reported"; and an objection raised on tracing-appender, that if a worker fails to stop "the call to join will never complete". Evidence for finishing the batch, which I left out: Sentry's own Rust client, read from its source, "the 2 s bound covers only the acknowledgement wait", "the join after is unbounded", and "an in-flight HTTP send is waited for"; and the reasons behind the one verdict of ticket 16 that fits this client (establish owns the data writer): a scope's function "can't return until they've all finished", and eliminating "thread leaks and cancellation delays". That verdict "is to be taken again if open question 26 is decided otherwise". From ticket 17, on DuckDB, a leaning only: "If DuckDB crashes, the WAL file is required to recover data" (the link to this question is my reading). Not being decided here, whatever you choose: what becomes of the data writer, the run and its claim on the location after such a return. With both sides, which gives way when the bound is reached?"
+
+The choices, in the agent's wording:
+
+- "The bound wins": "Your answer stands. Open question 26 records as settled that the end of establish returns at the bound, even if the batch in hand is unfinished. What the bound is, what becomes of that batch, and what becomes of the data writer, the run and its claim on the location after the return stay open in it."
+- "The batch wins": "You take the earlier answer back: the batch in hand is always finished, and the end of establish waits for it. That also takes back part of "the wait is bounded" for a store that never returns, so a follow-up asks what the bound then covers."
+- "Leave open": "You take the earlier answer back and decide nothing in its place. Open question 26 keeps "the wait is bounded" as settled, and what gives way when the bound is reached stays part of what it asks."
+
+Answer, typed: "We do still want to follow, in the general case, the ideals of structured concurrency. But I suppose that with the production case, the end production case, it probably makes sense that once the bound is reached, the writer is not joined. Is that what option 1 is saying? if so then option 1. Overall, we're probably better off doing what the other clients do."
+
+Option 1 was "The bound wins".
+
+**The guarantee `LatestValuePerKey`, key or slot** (line 1279, and the comment at line 878). Neither sentence was marked "Derived". "A reviewer found one sentence in the specification that no longer matches two statements you confirmed. You confirmed that in a tenant-scoped keyed state table each tenant keeps its own latest value for a key (22), and that unattributed rows form a group of their own (23). The specification calls that unit a "slot": one key, within one tenant marking. But the guarantee on the hand-over, which was never marked "Derived" and so was not put to you, says a keyed state table is handed over as "one row per key, its latest value that is not yet confirmed". Read literally that is wrong for a tenant-scoped table: two tenants that write key 7 are handed over as two rows. A second comment has the same wording: a keyed value is purged only while no newer value "for its key" exists. The rules themselves already work by slot. Should the two sentences say "slot" in place of "key"?"
+
+The choices, in the agent's wording:
+
+- "Say slot": "Both sentences change one word: "one row per slot" and "no newer value for its slot". No rule changes. The description of a keyed state table in general ("holds the latest value per key") stays as it is."
+- "Leave as written": "Neither sentence changes in this ticket. The hand-back lists the mismatch as an open point for a later ticket."
+- "Something else": "The sentences should say something different. A follow-up asks for the wording, or give it now under Other."
+
+Answer: "Say slot"
+
+**Open question 26, put again after the typed answer.** The agent answered in the conversation that option 1 does say the writer is not joined: the end of establish stops waiting for the data writer once the bound is reached, and returns; and that it says nothing about whether the data writer then carries on or is stopped, or whether the run counts as ended and its location is released. Because the typed answer was conditional on that reading, this was put: "You asked whether option 1 ("The bound wins") says that the writer is not joined once the bound is reached, and wrote "if so then option 1". Yes, it says that: "not joined" means the end of establish stops waiting for the data writer when the bound is reached, and returns, even if the batch in hand is unfinished. It says nothing more. It does not say whether the data writer then carries on or is stopped, or whether the run counts as ended and its location is free for another establish; those stay open in question 26. You also wrote that you "still want to follow, in the general case, the ideals of structured concurrency"; I will record that in your words, as the general aim to which this is the exception. With that answered, do you choose option 1?"
+
+The choices, in the agent's wording:
+
+- "Yes, option 1": "Open question 26 records as settled: the wait for the batch in hand is bounded, and when the bound is reached the end of establish returns without waiting further for the data writer, even if that batch is unfinished. What the bound is, what becomes of that batch, and what becomes of the data writer, the run and its claim on the location stay open in it."
+- "No, not that": "That is not what you meant. A follow-up asks, in prose, what you want the end of establish to do when the bound is reached, or type it now under Other."
+- "Leave open": "You decide nothing here. Open question 26 keeps "the wait is bounded" as settled, and what gives way when the bound is reached stays part of what it asks."
+
+Answer: "Yes, option 1"
