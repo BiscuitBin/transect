@@ -369,3 +369,203 @@ Answer: "Confirm"
 **41b** (line 1306). "The specification says: the run-wide and per-table parts of the diagnostics snapshot describe the most recent run only. Once a new establish starts, they describe the new run, and the earlier run's numbers can no longer be read through the snapshot. The opposite would mean the snapshot also keeps earlier runs, or sums across runs. Do you confirm the statement?"
 
 Answer: "Undecided"
+
+### After the merges
+
+Recorded on 2026-11-25. Main was merged into this branch twice after round 13, and everything below followed both merges. The first merge (`01226fc`) brought the research of tickets 12 to 16 and the paragraph "Ticket 16's findings" above. The second (`fb4cf58`) brought ticket 17's research, `research/17-platform-facts.md`. Neither merge touched the specification, so the line numbers above still hold.
+
+#### Scope for ticket 17's research
+
+These two questions set how far ticket 17's research is folded into this ticket. They are not statements of the specification, and their answers confirm nothing. They were put through the question dialog, in the agent's wording, before the plan for this step was approved. The "(Recommended)" labels are as they were put.
+
+**Scope.** "I have read ticket 17's research (disk reservation, eviction, DuckDB's one-writer rule and fork, the OTel Arrow posts) against the 51 answers recorded in ticket 11. It contradicts none of them, cites no "Derived" statement, and main added no note about it to ticket 11. It does add evidence to one question already on the agenda: ticket 16's question about a forked child's copy of a confluence. How far should I integrate it into ticket 11?"
+
+The choices:
+
+- "Evidence and hand-back (Recommended)": "The fork evidence is quoted in the forked-child question already on the agenda. The hand-back gains a short section on what research 17 bears on, and the open point on 13a (a worker started as a new program) is reworded to say what the research covers. No statement is put again because of research 17."
+- "Add a findings paragraph too": "As the first option, plus a "Ticket 17's findings" paragraph in ticket 11's own text, like the ones tickets 07 and 08 received on main."
+- "Put statements again too": "As the first option, plus new questions to you on the statements the research touches. The main one is 13a: a forked child is refused at any location, while DuckDB's rule is per file, so the engine itself would not refuse a child that names a different location."
+
+Answer: "Evidence and hand-back (Recommended)"
+
+**Engine facts.** "DuckDB is a leaning, not a decision, and the specification names no engine. Research 17 records how DuckDB shuts down: a clean close checkpoints the database and deletes its write-ahead log, and after a crash that log is needed to recover data. Research 17 does not connect this to open question 26 (what bounds the wait at the end of establish); that link would be my reading. What should I do with it when I put the open question 26 question to you?"
+
+The choices:
+
+- "Open point only (Recommended)": "The question on open question 26 keeps the evidence it already has, from the libraries surveyed in research 13 and 16. The DuckDB shutdown facts go to the hand-back as an open point for whichever ticket decides open question 26, labelled as resting on a leaning."
+- "Quote it in the question": "The question on open question 26 also quotes the two DuckDB sentences, labelled as specific to one engine that is only a leaning, with the link to the question marked as my reading."
+- "Leave it out entirely": "The DuckDB shutdown facts appear neither in the question nor in the hand-back. Tickets 07 and 08 already point to research 17."
+
+Answer: "Quote it in the question"
+
+#### The dismissed dialog
+
+On 2026-11-24, after the first review, a dialog of three questions was put and dismissed without an answer. The tool reported: "The user wants to clarify these questions." The three were the guarantee `NothingAcrossRuns` against a changed redeclaration (breakage finding 1), and the two kinds of discarded write in statement 17, each on its own. The first has since been answered in ticket 15's hand-back, question 1 ("Decide with open Q6"), and was not put again. The agent asked twice in prose what the maintainer wanted to clarify. Neither was answered: the merges came first. It was then put through the dialog:
+
+"Yesterday you dismissed a dialog of three questions, and the tool reported that you wanted to clarify them. I have since asked twice in prose what you wanted to clarify, and other work came first both times. The three were: (1) the guarantee NothingAcrossRuns against a changed redeclaration, which you have since answered in ticket 15 ("Decide with open Q6"), so it is not put again; (2) and (3) the two kinds of discarded write in the fake core's record (statement 17), each put on its own, which is optional because you confirmed both in one answer. Is there anything you still want to clarify before the Q&A goes on? Nothing is confirmed or changed by this answer."
+
+The choices, in the agent's wording:
+
+- "Nothing to add": "You have nothing to clarify. Nothing is confirmed, corrected or decided by this choice. The Q&A goes on with ticket 16's findings. Statement 17's two kinds are offered again later, as an optional pair."
+- "About the guarantee": "Your clarification was about NothingAcrossRuns. I stop and ask you in prose what you want to say, and record your words before anything else is put. You can also type it now under Other."
+- "About statement 17": "Your clarification was about the fake core's record of discarded writes. I stop and ask you in prose what you want to say, and record your words before anything else is put. You can also type it now under Other."
+- "About the questions": "Your clarification was about how the questions are put, not about one statement. I stop and ask you in prose, and record your words before anything else is put. You can also type it now under Other."
+
+Answer: "Nothing to add"
+
+#### Round 14: ticket 16's findings on three confirmed statements
+
+Ticket 16's research arrived after rounds 1 to 13, and the paragraph "Ticket 16's findings" above asks that it be reviewed with the maintainer. Each of the three statements it bears on that were already confirmed was put again, with the evidence in the question. The choices for each, in the agent's wording:
+
+- "It stands": "The statement stays confirmed and loses its "Derived" marker, as your first answer said. Ticket 16's finding is recorded in this ticket and changes nothing in the specification."
+- "Correct": "The statement is wrong or too strong. A follow-up question asks for the right wording, or give it now under Other."
+- "Undecided": "The earlier confirmation is withdrawn. [What the statement covers] becomes a new open question, and the statement stays as the behaviour that holds until that is decided." The bracketed part named the statement in each question: "Whether the fake core applies the same rules", "What a nested establish does", "Whether a confluence may be established more than once".
+
+**9a, again.** "Ticket 16's research arrived after you answered, and this ticket now asks that its findings be reviewed with you. On 2026-11-24 you confirmed: a fake core applies the same declaration, row and tenant rules as the production core. Ticket 16 surveyed ten test fakes in other libraries and found: "None of the ten fakes surveyed promises that it applies the real backend's rules. Three partly deny it". The three: structlog's capture turns the configured processors off; tracing-test ignores the application's RUST_LOG filter; pytest raises on a record that fails to format, where production prints and carries on. Its verdict on the fake core is "Rests on no stated why": it found no other library's stated reason for this rule, and it argues nothing against it. On the other side, the consequence given when the statement was first put still holds: under the opposite, a test under a fake core could accept a declaration or a write that production would refuse, or refuse one production would accept. With that evidence, does your confirmation stand?"
+
+Answer, typed: "Overal I think option 1, So that it provides users a way to experience a production-like experience and the ability to test more easily. Kind of similar to Prometheus client, where you can do assertions against statistics or something that are collected.
+That said, I think that there is value in maybe providing two different fakes. One that is more production-like in that it never raises, never causes trouble for the consumer and only collects statistics and other information that we talked about. But then on the other hand, I think that there should also be another fake that is very strict. Provided improperly formatted data or something that's unexpected, it will raise an error in place. It will return an error in place. This might be weirder or more tricky for the Rust client, given the requirements around return types and errors, and given that we don't want to do a panic or anything like that. But for the Python client, it would be easier. Something to consider and investigate further. I would probably investigate this further in a follow-up ticket. That said, it sounds like the more production-like, non-strict fake can go ahead and be confirmed."
+
+Option 1 was "It stands".
+
+**7, again.** "On 2026-11-24 you confirmed: an establish nested inside an establish that is still open on the same confluence fails loudly. Ticket 16's findings, which arrived after. For it: the set-once globals it surveyed (Rust's log, tracing and metrics, and OpenTelemetry Java) refuse a second install; and in tracing and metrics, nested per-thread overrides that are dropped out of order restore the wrong one, a case that refusing a nested establish does not allow (that last step is my reading). Against it: ticket 16's verdict on the failure posture is "Rests on no stated why", and it found no library's stated reason that covers establish failing loudly at all; OpenTelemetry permits failing fast at initialisation and gives no reason. The opposite, as before, would mean the nested establish is silently ignored, or that it replaces the open run. With that evidence, does your confirmation stand?"
+
+Answer: "It stands"
+
+**8, again.** "On 2026-11-24 you confirmed: one establish after another on the same confluence is fine, and each is a new run. Ticket 16's findings, which arrived after. Against it: of the set-once globals it surveyed (Rust's log, tracing and metrics, and OpenTelemetry Java), "None of those allows one after another in production"; OpenTelemetry Java can clear its global for tests only. For it: Python's logging and OpenTelemetry Rust's global can be configured again; and ticket 16 records costs of set-once, such as OpenTelemetry Python warning when Streamlit re-runs a script in one process, and the log crate's designer on tests: "You could make a Once and use that to initialize the logger in every test, but that adds a huge amount of pain to adding new tests." Ticket 16 says none of the facade libraries' reasons covers "a backend with a duration that is given again", and that its verdict is "not about the maintainer's design, which this file does not reopen". The opposite, as before, would mean a confluence can be established only once in the life of a process. With that evidence, does your confirmation stand?"
+
+Answer: "It stands"
+
+#### Round 15: the strict fake, behaviour 3's question, and the other verdicts
+
+**9a, follow-up.** The typed answer to 9a raised a second, strict fake, so this was put: "On the fake core you typed that option 1 stands for "the more production-like, non-strict fake", and that "there should also be another fake that is very strict", one that raises or returns an error in place when given improperly formatted or unexpected data, and that you "would probably investigate this further in a follow-up ticket". I read the first part as: statement 9a stands for the fake core the specification describes today, which never fails a write and records each write with its outcome (if that reading is wrong, say so under Other). The specification has only that one fake core. How should the strict fake be carried from here? Nothing about it is decided by this answer."
+
+The choices, in the agent's wording:
+
+- "Follow-up ticket": "I write a new ticket under .scratch/client-spec/issues/ to investigate a second, strict fake for the Rust and Python clients, quoting your words. The specification does not change because of it."
+- "Open question": "The specification gains a new open question: whether there is a second, strict fake core that fails in place. Until it is decided there is one fake core, the one described today. No ticket is written."
+- "Both": "A follow-up ticket and a new open question in the specification, as the first two options describe."
+- "Open point only": "Your words stay in this ticket's record, and the hand-back lists the strict fake as an open point. No ticket and no open question."
+
+Answer: "Follow-up ticket"
+
+**Behaviour 3, a host that never establishes.** This is ticket 16's question, not a "Derived" statement. "Ticket 16 put a question to you, which you left open there and sent to this ticket. It comes in two cases; this is the first. Today the specification says: with no establish in force, a write is discarded, nothing fails, and the write is counted on the confluence (discarded.not_established). That rule is not marked "Derived" and is not being put again. The case: a host that creates a confluence and writes, but never establishes. Ticket 16 asks: is that a host that has turned the client off, or one whose writes were meant to be recorded? It says the answer decides which other library's reason bears on counting those writes. Its evidence: a library the user has disabled keeps nothing (OpenTelemetry's metrics no-op keeps no state, because users choose it "to disable OpenTelemetry computation overhead and eliminate OpenTelemetry related output"; Sentry with an empty DSN is a no-op), while a running library counts what it drops (Sentry, because "this loss can be invisible to a customer"). Your answer is recorded and changes no rule in this ticket: the write is still discarded and counted. Which is it?"
+
+The choices, in the agent's wording:
+
+- "Turned off": "A host that never establishes has chosen to turn the client off. Recorded as your answer to ticket 16's question for this case. No rule changes here; what follows from it is for a later ticket."
+- "Meant to be recorded": "A host that never establishes meant its writes to be recorded, and something went wrong. Recorded as your answer for this case. No rule changes here; what follows from it is for a later ticket."
+- "Leave open": "Nothing is decided. The question stays open, as you left it in ticket 16, and this ticket records that it was reviewed with you."
+
+Answer: "Turned off"
+
+**Behaviour 3, a forked child's copy.** "This is the second case of ticket 16's question: a forked child's copy of a confluence. On 2026-11-24 you confirmed that the copy has no run (14c) and carries the parent's open handles (15), so a write through one is discarded and counted on the child's copy. Ticket 16: "No comparable surveyed discards here: sentry-sdk and OpenTelemetry Python start a new worker in the child, so none counts. Whether the visibility reason fits depends on whether the child's writes were meant to be recorded". Ticket 17 adds facts about DuckDB, which is a leaning and not a decision: a child does not inherit its parent's lock on the database file ("Record locks are not inherited by a child created via fork(2)"); it infers that a child writing through what it inherited holds no lock; and "A child that goes on using an instance the parent opened. No DuckDB source covers it." SQLite, given there as a contrast: "Any database connection that is used in a child process must be opened in the child process, not inherited from the parent." Ticket 17 says, of the specification's refusal of establish in a forked child, that these facts "are consistent with it and with other answers, and do not decide between them"; applying that to this question is my reading. Is a forked child's copy one that has turned the client off, or one whose writes were meant to be recorded? Your answer changes no rule here and does not by itself reopen 14c or 15."
+
+The choices, in the agent's wording:
+
+- "Turned off": "A forked child's copy is one where the client is off. Recorded as your answer for this case. 14c and 15 stay confirmed; what follows from it is for the ticket on fork support (ticket 08)."
+- "Meant to be recorded": "A forked child's writes were meant to be recorded, and are lost for now because there is no fork support yet. Recorded as your answer for this case. 14c and 15 stay confirmed; what follows is for ticket 08."
+- "Leave open": "Nothing is decided. The question stays open, as you left it in ticket 16, and this ticket records that it was reviewed with you."
+
+Answer: "Meant to be recorded"
+
+**Ticket 16's other verdicts and its rule.** "This closes the review of ticket 16's report that this ticket asks for. Ticket 16 gives a verdict on five stated behaviours, by one rule: another library's stated reason must fit the whole behaviour. The verdicts: (1) the shape of a confluence, establish and a client handle: "Rests on a stated why that does not transfer"; (2) the failure posture: "Rests on no stated why"; (3) inert without establish: "Rests on no stated why"; (4) the establish block owns the data writer: "Rests on a stated why that fits this client", to be taken again if open question 26 is decided otherwise; (5) the fake core: "Rests on no stated why". In ticket 16 you kept the rule and wrote: "This isn't a verdict that is guaranteed to be applied. This is still an open question or open questions and should be handled as part of other tickets." Today's questions covered what the verdicts say about statements 7, 8 and 9a and the question in behaviour 3. Is there anything else in the verdicts or the rule that should change something in this ticket?"
+
+The choices, in the agent's wording:
+
+- "Nothing more": "The review is recorded as done. The verdicts and the rule stay as ticket 16 left them: findings, not decisions. Nothing in the specification changes because of them."
+- "Something to change": "A verdict or the rule should change something here. I stop and ask you in prose what, or type it now under Other."
+- "One by one": "You want each of the five verdicts put as a question of its own, with its evidence, before the Q&A moves on."
+
+Answer: "Nothing more"
+
+#### Round 16: shutdown logging, and the bound in open question 26
+
+**40, again.** The choices were those of round 14, with "How a loss at shutdown is logged" as what "Undecided" would make a new open question, and "Ticket 14's finding" in place of ticket 16's. "On 2026-11-24 you confirmed: rows discarded at shutdown are logged like any other loss. For a table, the first such row gets one record at once, when establish begins to end, and one more record gives the total when establish has ended. Ticket 14's research arrived after. Its verdict on the logging rule: "it rests on no stated why, as the specification applies it. No source read gives a reason for holding the total until the end, and none for applying the rule to every kind of failure." Costs it names for the shutdown case: "A record written at shutdown may meet streams that are already closed" (ddtrace guards its drop records against exactly that), and a process killed before establish has ended never writes the total. For the statement: ticket 14 finds that other libraries' stated reasons do support logging the first occurrence at once; and OpenTelemetry Rust's batch processors write the total of what they dropped as one record at shutdown. The opposite, as before, would mean a shutdown loss gets one record only, or none. With that evidence, does your confirmation stand?"
+
+Answer: "It stands"
+
+**Open question 26, when the bound is reached.** This follows statement 38, where the maintainer settled that the wait is bounded. "On 2026-11-24 you settled one part of open question 26: the wait at the end of establish, for the batch in the data writer's hands, is bounded ("It should be bounded."). Open question 26 also holds two things you did not change: "the batch in hand is finished" (settled earlier), and "the run ends only once the data writer has stopped" (the behaviour until decided). My reading, not the research's: these pull against each other. If the bound is reached while a store has not returned, either the wait goes on past the bound, or the end of establish returns with that batch unfinished and the data writer still going. What other libraries do (tickets 13 and 16): a bounded wait rarely stops the work in flight. tracing-appender waits about 1.1 s and does not join its worker; OpenTelemetry Rust does not join its thread on timeout; in OpenTelemetry Python "a worker that misses the timeout is abandoned, not reported"; Sentry's specification says "Both methods MUST block for at most timeout seconds". From ticket 17, on DuckDB, one engine that is only a leaning: "If DuckDB exits normally, the WAL file is deleted upon exit. If DuckDB crashes, the WAL file is required to recover data." Connecting that to this question is my reading: a store abandoned at the bound may leave work that only a later opening of the database recovers. When the bound is reached, which gives way?"
+
+The choices, in the agent's wording:
+
+- "The bound wins": "You decide one more part of open question 26: when the bound is reached, the end of establish returns, even if the batch in hand is unfinished. "The batch in hand is finished" then holds only within the bound. What the bound is, and how that batch is counted, stay open in question 26."
+- "The batch wins": "You decide: the batch in hand is always finished, and the end of establish waits for it. That takes back part of "the wait is bounded" for a store that never returns, so a follow-up asks what the bound then covers."
+- "Leave open": "Nothing more is decided. Open question 26 keeps "the wait is bounded" as settled, and what becomes of the batch when the bound is reached stays part of what it asks. A leaning typed under Other is recorded as a leaning only."
+
+Answer: "The bound wins"
+
+#### Round 17: the four statements left undecided
+
+Each of the four statements the maintainer left undecided on 2026-11-24 was put again with the research that has arrived since, to be decided now or kept open.
+
+**24, again.** "On 2026-11-24 you left this undecided, and asked that its open question carry "a directive to search prior art for inspiration And what is most likely to be expected for users of the rust client versus the Python client." The statement: one client handle may be used from several threads or tasks at once. Ticket 16's research has since supplied some prior art, but not all you asked for. For sharing: a handle of Rust's metrics crate is Send + Sync and "keeps recording into the capture from any thread it is moved or cloned to"; "Python's loggers are shared between threads with no work by the caller". A separate matter, about who may end a scope and not about sharing a handle: tracing's guard is "Send but unsafe to send", and metrics' guard is "!Send". What it does not cover: Python asyncio tasks or contextvars. It also does not weigh what Rust users would expect against what Python users would expect. So your directive is not discharged. Do you decide now, or keep it open?"
+
+The choices, in the agent's wording:
+
+- "Keep open": "As you answered before: a new open question, carrying your directive and a pointer to ticket 16's research as what informs it. Until it is decided, a handle may be used from several threads or tasks at once."
+- "Confirm now": "The statement stands as written and loses its "Derived" marker. No open question is added. Your directive stays in this ticket's record only."
+- "Correct now": "The statement is wrong. A follow-up question asks for the right wording, or give it now under Other."
+
+Answer: "Keep open"
+
+**29, again.** "On 2026-11-24 you left this undecided. The statement: while a data writer that has died stays stopped, nothing more is stored, and writes are still accepted into their queues until those fill, after which they are refused as queue-full. You wrote that it "sounds fine for now", but that you were undecided, "even in the interim", about letting the queues fill: "if we're not going to restart the writer and we're just going to hold that data in memory, that's probably unacceptable." Ticket 13's research has since arrived, and other libraries split. Keep queuing after the worker dies: OpenTelemetry Python ("emit() keeps queuing until the queue is full") and OpenTelemetry Java ("spans queue until the queue is full and are then counted as dropped"). Refuse at once: OpenTelemetry Rust ("Each later span then meets a closed channel") and tracing-appender ("the default lossy mode drops each line and counts it"). sentry-python states the cost you named, as its reason for never letting its worker die: "the buffer would keep filling with nothing draining it, and every later log or metric would be dropped for the rest of the process lifetime." Whether a dead data writer is restarted is open question 14 and is not being decided here. Do you decide now, or keep it open?"
+
+The choices, in the agent's wording:
+
+- "Keep open": "A new open question asks whether writes are still accepted after the data writer dies, or discarded at once. It records your leaning in your words, says the answer may depend on open question 14, and points to ticket 13's research. Until decided, today's behaviour holds: rows are accepted until their queues fill."
+- "Discard at once": "A correction, decided now: once the data writer has died, a write is discarded at once and counted, not queued. A follow-up asks which counter counts it. Open question 14 is unchanged."
+- "Confirm as written": "The statement stands and loses its marker: rows are accepted until their queues fill. No open question is added, and your concern stays in this ticket's record only."
+
+Answer: "Keep open"
+
+**39, again.** "On 2026-11-24 you left this undecided. The statement: the per-table counters belong to a run, and each establish starts them at zero. The opposite: they accumulate across runs for the life of the confluence. Ticket 14's research has since arrived. It was written before your answer and took per-run counters as given ("Settled in the proposal"). Its account of what a host can learn from the snapshot rests on that: a host "can see whether a count grew between two reads that show the same run.id". The libraries it read keep counts for the life of an object: OpenTelemetry Rust's batch processor "keeps a counter for its lifetime, which is never reset", and log4j2's counter "belongs to the policy instance and is never reset". Whether such an object is more like a run or more like a confluence here is not something the research says. In the specification today, the three confluence-wide discard counters already run "since the confluence was created"; only the per-table counters are per run. Do you decide now, or keep it open?"
+
+The choices, in the agent's wording:
+
+- "Keep open": "A new open question asks whether the per-table counters belong to a run or accumulate for the life of the confluence, with a pointer to ticket 14's research. Until decided, they belong to a run and start at zero with it."
+- "Confirm: per run": "The statement stands as written and loses its "Derived" marker: the per-table counters belong to a run and each establish starts them at zero. No open question is added."
+- "Correct: accumulate": "A correction, decided now: the per-table counters accumulate across runs for the life of the confluence. A follow-up goes through what depends on it, such as the snapshot and the totals in the log, before anything is reworded."
+
+Answer: "Keep open"
+
+**41b, again.** "On 2026-11-24 you left this undecided. The statement: the run-wide and per-table parts of the diagnostics snapshot describe the most recent run only. Once a new establish starts they describe the new run, and the earlier run's numbers can no longer be read through the snapshot. (You confirmed the other half: they keep describing the most recent run after it has ended.) The opposite: the snapshot also keeps earlier runs, or sums across runs. Ticket 14's research has since arrived. It describes the snapshot as exposing "the latest run's counters", notes that this is marked "Derived", and rests its comparison of two reads on their showing "the same run.id". It gives no other library's reason for or against keeping earlier runs. My reading: this statement leans on the previous question, because if the per-table counters accumulated across runs there would be no earlier run's numbers to lose. Do you decide now, or keep it open?"
+
+The choices, in the agent's wording:
+
+- "Keep open": "A new open question asks whether the snapshot describes the most recent run only, or also earlier runs, with a pointer to ticket 14's research. Until decided, it describes the most recent run only."
+- "Confirm now": "The statement stands as written and loses its "Derived" marker: the snapshot describes the most recent run only. No open question is added."
+- "Correct now": "The statement is wrong. A follow-up question asks for the right wording, or give it now under Other."
+
+Answer: "Keep open"
+
+#### Round 18: statement 17's two kinds, and stale text in other tickets
+
+**17, whether to put its two kinds separately.** "On 2026-11-24 you confirmed, in one answer, statement 17: the fake core's record of writes includes the writes that were discarded while it was in force, each with that outcome. The statement names two kinds: a write through a handle whose block had ended, and a write made while establish was ending. The first review asked whether one "Confirm" could cover both. The triage judged that it could, because the opposite is the same for both kinds: a test cannot see that write in the record. This is optional. Do you want the two kinds put to you separately?"
+
+The choices, in the agent's wording:
+
+- "One answer is enough": "Your confirmation of statement 17 covers both kinds, as recorded. Nothing is put again, and the marker comes off as your first answer said."
+- "Put them separately": "Two questions follow, one for each kind of discarded write, each with what the opposite would mean. The marker comes off only for a kind you confirm."
+
+Answer: "One answer is enough"
+
+**Stale text in other tickets.** Not a statement of the specification. "Housekeeping, about text outside this ticket. About 40 places in tickets 01, 02 and 12 to 16 and their research files still call statements "Derived" that you have now confirmed or left to an open question. Ticket 14's research also calls per-run counters "Settled in the proposal", which you have just kept open, and research 13 and 16 propose wording that assumes a marker stays. Those files describe the specification as it was when they were written. This ticket may edit only itself. How should they be handled?"
+
+The choices, in the agent's wording:
+
+- "Open point only": "This ticket's hand-back lists the places as an open point. Nothing outside this ticket is edited, and no ticket is written."
+- "Follow-up ticket": "I write a new ticket under .scratch/client-spec/issues/ that lists the places and asks for them to be brought into line with the specification after this ticket lands. Nothing else outside this ticket is edited."
+- "Leave them as history": "Nothing is done: the other tickets and research files are records of their time. The hand-back says so in one line."
+
+Answer, typed: "Perform the housekeeping "
+
+**Stale text, follow-up.** The typed answer matched none of the choices and widened what this ticket may edit, so this was put: "On the stale "Derived" text in tickets 01, 02 and 12 to 16 and their research files, you typed "Perform the housekeeping". I read that as: bring those places into line on this branch, as part of this ticket, which lets me edit files under .scratch/client-spec/ other than ticket 11. Those research files were each checked by reviewers, and many of the places quote the specification as it was. I would do it after the specification has changed, in a commit of its own. How should the places be brought into line?"
+
+The choices, in the agent's wording:
+
+- "One dated note per file": "Each affected ticket and research file gains one dated note near its head. It says which statements it calls "Derived" have since been confirmed, left to an open question or kept open by ticket 11, and that ticket 14's "Settled" per-run counters are now an open question. The original text is not changed."
+- "Edit each place": "Each of the roughly 40 places is reworded so it no longer says "Derived" where that is no longer true, including the proposed wording in research 13 and 16 and ticket 14's "Settled". Quotations of the specification as it was are reworded too, or marked as of their date."
+- "Follow-up ticket instead": "I misread you: nothing outside ticket 11 is edited here. I write a follow-up ticket that lists the places, and the work is done there."
+
+Answer: "One dated note per file"
