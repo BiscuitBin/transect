@@ -83,7 +83,8 @@ Given on 2026-11-24, in answer to ticket 14's hand-back, and recorded there unde
   - Open questions 31 (the Rust facade), 32 (`NullHandler`) and 33 (the level for a dropped tenant) are added at `:1467` to `:1469`. Each "Until decided" clause restates what the specification says today.
 - **`docs/how-to/work-with-the-specs.md:46`**: "28 open questions" becomes "31".
 - **This hand-back.**
-- **Not edited:** `CONTEXT.md`, the research file, ticket 14, the rules, `LogRecord` and the glossary.
+- **`CONTEXT.md`**: not edited by this ticket's work. `:123` and `:128` were changed afterwards in a separate commit, at the maintainer's request (open point 1).
+- **Not edited:** the research file, ticket 14, the rules, `LogRecord` and the glossary.
   - **The glossary.** It was checked against the acceptance box on handbook text. Its "Dropped tenant" row says the write "is counted and logged" and names no level. Question 33 keeps that true whatever it decides, and the change adds or renames no term.
 
 **Where the text differs from the approved plan.** The first two narrow a claim to what the research file says; the third follows the glossary:
@@ -137,6 +138,7 @@ The two key moments above are the review this change rests on.
    - `:123` still calls the library self-logging practice "The common practice".
    - `:128` records "The maintainer chose this rule" without the basis now stated in the specification.
    - Ticket 14 proposed replacement wording for that line, under "The basis recorded for `StandardFacade`" in its research file. A ticket does not edit `CONTEXT.md`: should it be changed?
+   - **Answer**, given on 2026-11-30: "Point it at the spec". It was chosen from three options: "Leave as is", "Point it at the spec" and "Use ticket 14's wording". The chosen option read: "A separate commit on this branch, made at your request, replaces "The common practice is" with a pointer to the basis now in the specification and ticket 14. The survey's list is kept as what was surveyed." Its preview gave the text for `:123` and `:128`, and the separate commit that follows this one applies that text verbatim.
 2. **`LogRecord`'s comment** "One WARNING record in the host's logs." (`docs/specs/transect-client.allium:407`) restates the level question 33 asks about. It is left as is, because the question's "Until decided" clause keeps WARNING. It will need changing if the answer to question 33 changes the level.
 
 ### Gates
