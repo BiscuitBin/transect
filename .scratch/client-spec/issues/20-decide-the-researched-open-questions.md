@@ -145,6 +145,20 @@ Dialog 2, three questions, after the answer on open question 15.
 
 Ticket 12's proposed wording is for `CONTEXT.md` only; it is put with the other `CONTEXT.md` questions below.
 
+#### Set c: table definitions over time (ticket 15), 2026-12-01
+
+One dialog, three questions. `NothingAcrossRuns` was not put: ticket 15's question 1 was answered "Decide with open Q6", and open question 6 is outside this ticket.
+
+13. **Open question 13, a version or a hash.** "Open question 13, first part: should a declaration carry a declared version or a definition hash? Today it carries neither, and the hand-over already carries each run's full definition (names, kinds, columns and types) beside the rows. Research 15, with no verdict on this question: Snowplow ties a version to each payload so data stays readable later, at the cost of validation downstream; OpenTelemetry's schema URL versions shared conventions for translation, not validation; Avro's author suggested a schema hash per stored entry where many versions share one store, and a fingerprint needs a store of schemas to resolve it. Whether a later run at the same location would use one depends on open question 6, by the researcher's reading only. What do you decide?"
+    - **Answer:** "Leave it open". The option read: "Nothing is decided about a version or a hash."
+    - The other options were "Neither", "A version" and "A hash".
+14. **Open question 13, column ids.** "Open question 13, second part: should columns carry stable ids that are never reused? Today a column is known by its name. Research 15: Iceberg gives each column an id never handed out again, so adding a column never reads another's values and dropping one changes no other, without rewriting files; Protocol Buffers forbids reusing a number because its wire format cannot tell two definitions apart; Delta added column mapping for rename and drop without rewrites. Each is a format read under several definitions over time, or a wire format without names. Avro states why it has none: both schemas are present, so differences resolve by name. No verdict on this question. What do you decide?"
+    - **Answer:** "No ids". The option read: "Decides today's behaviour: a column is known by its name. Informs: Avro's stated reason, resolving by name when both definitions are present, as the hand-over carries each run's definition. No comparable justifies it."
+    - The other options were "Stable ids" and "Leave it open".
+15. **Open question 20.** "Open question 20: what makes a declaration valid — which table, namespace and column names are allowed, which columns may form a keyed table's key and whether their order matters, and what happens to a column name that collides with a field the client adds? Until decided, only a declaration that omits the tenant scope or conflicts with an earlier one is refused, and a key is compared as written, order included. Research 15 did not survey this; it found only incidental evidence (Iceberg excludes float, double and optional fields from identifier fields, stating why only for optional ones; OpenTelemetry's names are case-insensitive; Prometheus's Python client checks names against the suffixes it adds). No comparable justifies any answer. What do you decide?"
+    - **Answer:** "Research first". The option read: "A follow-up ticket, written on this branch, researches validity rules in comparables, citing research 15's incidental evidence. The question and its interim stay as they are."
+    - The other options were "Today's rules only" and "Leave it open".
+
 ### What changed
 
 #### Set a
@@ -172,3 +186,13 @@ Ticket 12's proposed wording is for `CONTEXT.md` only; it is put with the other 
 
 - Open question 8 asks "What is the size bound on the local databases" where the preview read "What is the size bound", since the two answers had to be joined into one question; and its Settled part joins the two previewed fragments with the settled text already there.
 - `PurgeRow`'s comment named open question 8 as "What bounds the local databases when no collection confirms anything". No preview covered it. It now reads "The size bound on the local databases when no collection confirms anything is open question 8", so that it does not name as open what is now settled.
+
+#### Set c
+
+- **`docs/specs/transect-client.allium`.** Comments and one `open question` line only.
+  - The `@guidance` of `surface Declaring` adds "Columns are known by their names, and carry no ids."
+  - Open question 13 loses its column-id part: "13. Should a declaration carry a version or a definition hash?" No count changes.
+  - Open question 20 is unchanged.
+- **`issues/21-research-what-makes-a-declaration-valid.md`**, new, as the answer on open question 20 asked. It quotes the question and the answer, starts from research 15's incidental evidence, and delivers findings only. `CONTEXT.md`'s table of research files and `REVIEW.md`'s table of lenses do not name it; the ticket says so, as ticket 19 did.
+
+The text is the previews', except that the guidance sentence follows the existing sentence on open question 13 rather than replacing anything.

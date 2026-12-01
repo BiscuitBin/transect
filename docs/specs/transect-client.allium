@@ -1149,7 +1149,8 @@ surface Declaring {
     @guidance
         -- Declaring fails loudly because it runs at start-up, where the
         -- developer can see it. Whether a declaration should carry a
-        -- version or a definition hash is open question 13.
+        -- version or a definition hash is open question 13. Columns are
+        -- known by their names, and carry no ids.
 }
 
 -- The host application's start-up and shutdown code.
@@ -1472,7 +1473,7 @@ open question "6. What does establish do with local databases a previous run lef
 open question "8. What is the size bound on the local databases, and how is it configured? Settled: they are bounded, and anything removed uncollected is counted; the bound is on the size of the local databases; and at the bound, the oldest stored rows that are not confirmed are removed first, and counted. The rules do not model the removal: until decided, no rule removes a stored row that has not been confirmed."
 open question "9. Should a namespace promise anything beyond a name? Until decided, it is a name only."
 open question "10. Does every table belong to exactly one namespace, and is there a default namespace? Until decided, every declaration names one, and a table is known by its namespace and name."
-open question "13. Should a declaration carry a version or a definition hash, and stable column ids?"
+open question "13. Should a declaration carry a version or a definition hash?"
 open question "15. In what form is the hand-over carried? Settled: the client pushes it to the collector."
 open question "16. What are the default queue capacity and maximum row size, and how is a table given its own? Which values are valid, and what refuses one that is not: a negative capacity would break QueueDepthWithinCapacity. Settled: an identical redeclaration matches in everything, so once a declaration can carry its own capacity and maximum row size, those must match too; and a negative queue capacity or maximum row size is not a valid value. Until decided, both come from configuration with no default, every table takes the configured values, and neither is taken to be negative."
 open question "17. Must the one-process rule hold per container?"
