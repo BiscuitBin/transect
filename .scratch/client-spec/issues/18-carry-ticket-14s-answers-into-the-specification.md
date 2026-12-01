@@ -160,6 +160,10 @@ The two key moments above are the review this change rests on.
 
   > All checks passed and the worktree is unchanged.
 
+- **After the close-out**, at `8a4bf1b`, with the maintainer's answer on open point 1 recorded and `CONTEXT.md` changed as they asked:
+
+  > All checks passed and the worktree is unchanged.
+
 ### Acceptance
 
 - [x] The basis of `OnsetThenTotal` names OpenTelemetry Rust's queue-full rule, adopted by the maintainer, and says that the time of the total and its extension to the other kinds have no stated why
