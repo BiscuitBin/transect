@@ -22,7 +22,7 @@ Every ticket in `issues/` names its **key moments** and the questions to put to 
 
 | Tickets | Lenses |
 | --- | --- |
-| Research: 01, 02 and 12 to 17 | Sources and reasoning |
+| Research: 01, 02, 12 to 17 and 19 | Sources and reasoning |
 | Proposals, and tickets 09 and 11: 03 to 11 | Conformance and breakage |
 
 ### The lenses for research
