@@ -236,6 +236,32 @@ One dialog, two questions: the two the second round's triage judged material (be
     - **Answer:** "One collector". The option read: "Your answer stands: a run hands over to one collector, which alone confirms; the rules do not model which collector that is."
     - The other options were "Several share work", "Each its own" and "Leave it open".
 
+#### After the Antigravity review, 2026-12-01
+
+Two dialogs, seven questions: the findings of the third review (below) whose fix needed the maintainer. Each option's preview held the exact text it would leave, and each question had a "Leave as is" option that recorded the finding as an open point.
+
+31. **`EveryWriteIsCountedOnce`.** "The Antigravity review (Gemini 4 Neon) found that the guarantee EveryWriteIsCountedOnce still says open question 24 'leaves' a cross-confluence write 'without an outcome', though open question 24 now settles that the write is discarded and counted on the handle's confluence (the rules do not model it yet). Your answer kept the exception; the sentence itself was left as it was. What should the sentence say?"
+    - **Answer:** "State the settled part". The option read: "The comment says what open question 24 settled and that the rules do not model it yet, as NothingWaitsAtTheEnd does for open question 26. The exception stays; no rule changes."
+    - The other options were "Name the question only" and "Leave as is".
+32. **`DataWriterDiesUnexpectedly`'s comment.** "The Antigravity review found the comment above DataWriterDiesUnexpectedly ambiguous: 'These rules do not model the discard: until it is decided, nothing more is stored...' can be read as saying the discard is undecided, though it is settled (what stays open in question 30 is which counter, and the rows already queued). The hand-back records these words as the preview's. Should the comment name open question 30?"
+    - **Answer:** "Name the question". The option read: "'until it is decided' becomes 'until open question 30 is decided', as the comment above BeginClosing names open question 26. Nothing else in the comment changes."
+    - The other option was "Leave as is".
+33. **The glossary.** "The Antigravity review found the glossary's introduction imprecise: it says 'the two marked provisional may be renamed', but you settled that core is to be renamed, and only confluence may be. The sentence is not false, and it matches the specification's Vocabulary. Should the glossary say which is which?"
+    - **Answer:** "Say which is which". The option read: "The introduction says core is to be renamed and confluence may be. The table rows stay as they are."
+    - The other option was "Leave as is".
+34. **`CONTEXT.md:44`.** "The Antigravity review found a stale line the earlier sweep of CONTEXT.md missed. Line 44, under 'Citing a comparable', still lists 'a pull' among the leanings a research ticket may cite, though you decided a push on 2026-12-01 and line 80 says so. What should happen to line 44?"
+    - **Answer:** "Add a dated note". The option read: "The line is kept as written and gains a dated note, as the other stale lines did."
+    - The other options were "Drop the pull" and "Leave as is".
+35. **`REVIEW.md`.** "You chose to add ticket 20 to REVIEW.md's table of lenses. The Antigravity review found two other lines in REVIEW.md that still name only tickets 09 and 11: the heading at line 33 over the conformance and breakage lenses, and the precondition at line 8 about the maintainer's recorded answers. Should they name ticket 20 too?"
+    - **Answer:** "Both lines". The option read: "The heading and the precondition both name ticket 20."
+    - The other options were "Heading only" and "Leave as is".
+36. **Tickets 03, 06, 07, 08 and 10.** "The Antigravity review found that five deferred tickets cite open questions as they stood before your decisions. Ticket 03 cites question 14 (removed) and question 15 as push-or-pull; ticket 06 cites question 12 (removed); tickets 07 and 10 give question 8 its old gist; ticket 08 cites question 7 (removed), question 17's pull condition and a pull as a leaning. Ticket 11 added dated notes to tickets 03 and 08 in a like case. What should happen to these five tickets?"
+    - **Answer:** "Add dated notes". The option read: "One commit adds one dated note near the top of each of the five tickets and changes nothing else in them."
+    - The other option was "Leave as is".
+37. **`CONTEXT.md:97`.** "The Antigravity review found the dated note under 'What bounds the local databases' in CONTEXT.md incomplete. It ends 'the size is still open question 8', but open question 8 asks for the size bound and how it is configured. Should the note name the configuration too?"
+    - **Answer:** "Name the configuration". The option read: "The note's last clause names the size and its configuration as still open."
+    - The other option was "Leave as is".
+
 ### What changed
 
 #### Set a
@@ -293,7 +319,7 @@ The text is the previews', except that the guidance sentence follows the existin
 
 - **`docs/specs/transect-client.allium`.** One comment and one `open question` line.
   - `EstablishFakeCore`'s comment ends "It is the only fake core: none fails a write in place, and a test reads what it recorded.", as previewed.
-  - Open question 24 is replaced with the previewed text: which counter counts the write, with its discard and count on the handle's confluence settled and the interim kept. `EveryWriteIsCountedOnce` is unchanged: its exception still holds until the question is decided.
+  - Open question 24 is replaced with the previewed text: which counter counts the write, with its discard and count on the handle's confluence settled and the interim kept. `EveryWriteIsCountedOnce` was unchanged at this point: its exception still holds until the question is decided. Its sentence was reworded later, at question 31.
   - Open question 23 is unchanged.
 
 #### `CONTEXT.md`
@@ -310,6 +336,21 @@ Changed in its own commit, at the maintainer's choice above. `CONTEXT.md` says a
 - **`CONTEXT.md`**: `:5` gains "Since 2026-12-01, dated notes record what ticket 20 decided; the specification holds each decision."; the table of research files gains rows for tickets 21 to 24, as previewed.
 - **`REVIEW.md`**: its rows read "Research: 01, 02, 12 to 17, 19 and 21 to 24" and "Proposals, and tickets 09, 11 and 20: 03 to 11 and 20", as previewed.
 - **Tickets 21 to 24**: the sentences that said the two tables do not name them, and to raise it, now say `CONTEXT.md`'s table lists their research file. This ticket's own text above, which says `REVIEW.md` does not name it, is left as written, as ticket 19's was.
+
+#### After the Antigravity review
+
+- **`docs/specs/transect-client.allium`.** Two comments; no rule, entity, surface or `open question` line changed.
+  - `EveryWriteIsCountedOnce`: the exception's sentence now names the write of open question 24, states what is settled there and says the rules do not model it, as previewed (question 31). The exception itself is as it was.
+  - `DataWriterDiesUnexpectedly`: "until it is decided" becomes "until open question 30 is decided", as previewed (question 32).
+- **`docs/project/glossary.md`**: the introduction ends "Of the two marked provisional, core is to be renamed and confluence may be.", as previewed (question 33).
+- **`CONTEXT.md`**: the line on citing a leaning (`:44`) keeps its text and gains "Since 2026-12-01 a pull is no longer a leaning: the maintainer decided a push (ticket 20)."; the dated note on open question 8 ends "the size and how it is configured are still open question 8." (questions 34 and 37), as previewed.
+- **`REVIEW.md`**: the precondition reads "for a proposal ticket and tickets 11 and 20", and the heading reads "The lenses for proposals and for tickets 09, 11 and 20" (question 35), as previewed.
+- **Tickets 03, 06, 07, 08 and 10**: each gains one note, "Note added on 2026-12-01 by ticket 20", with the previewed text, after its title or after ticket 11's note. Nothing else in them changes (question 36).
+- **Tickets 21 and 24**, corrected without a question, since each fix restores what a source says and decides nothing:
+  - Ticket 21 quotes open question 20 as "an earlier declaration", where it had "an earlier one".
+  - Ticket 21 says "how five comparables treat an identical redeclaration", where it had "four ways"; research 15 lists five.
+  - Ticket 21 says the case of a table declared during a run "is researched separately in ticket 23", where it had "is put to the maintainer separately in ticket 20".
+  - Ticket 24 quotes open question 18 whole, where it had stopped after two of its four sentences.
 
 ### Adversarial review
 
@@ -344,16 +385,45 @@ The first round's fixes were small, so no second round was needed for them.
 No question 3 was put again, so question 4 (open question 30) stands. The round's files are under `ai_tmp/client-spec-review/20/km1-round-2/`.
  The triage verdict on conformance 1 rests on the preview's text, which the triager could not see in the repository: the author supplied it, and it is in the dialog recorded in this session.
 
+**Third review**, on 2026-12-01, after the pull request was opened, at the maintainer's request: "Request a adversarial review from antigravity (`agy`) from neon." It covered the whole branch at `9e1cf46`, including the first round's fixes and the later changes that no reviewer had seen.
+
+- **Reviewers.** Antigravity CLI (`agy` 1.5.20) with Gemini 4 Neon (High) (`gemini-4-neon-high`), in plan mode and its sandbox, one per lens (conformance and breakage); each output names the model. `REVIEW.md` names Codex and Claude Code only; the maintainer named this tool and model for this round. The CLI's headless mode refuses shell commands, so the reviewers worked from file reads, with `main`'s specification given to them as a file. The author ran on Claude Fable 5.2 (`claude-fable-5-2`) for this round.
+- **Inputs.** Rebuilt at `9e1cf46`: this ticket without its hand-back, the answers section (questions 1 to 30), the branch's diff of `docs/`, `CONTEXT.md` and `REVIEW.md`, the status-line diff, tickets 21 to 24, both versions of the specification, and the research files and tickets 03 to 19 as evidence. They were told not to read the earlier rounds' files, and were not given "What changed", the open points or the previews.
+- **Triage.** One fresh Claude Code subagent on Claude Fable 5.2, neither author nor reviewer, judged all eighteen findings, nine per lens, and confirmed the pull request numbers in the status lines of tickets 12 to 16 against `git log` and `gh pr list`, which the reviewers could not check.
+- **Files.** Under `ai_tmp/client-spec-review/20/km2-round-1/`, which is not committed.
+
+Findings both lenses made are listed once. C is the conformance lens and B the breakage lens.
+
+| # | Finding | Verdict | Resolution |
+| --- | --- | --- | --- |
+| C1, B2 | `EveryWriteIsCountedOnce` says open question 24 "leaves" the write "without an outcome", which the question now settles | Valid, low (suggested medium): stale, not contradictory | Put as question 31; the sentence states the settled part |
+| B2, second half | The rule-order comment in the writing section does not flag the unmodelled discards of open questions 24 and 30 | Invalid: the comment and the rules are unchanged from `main`, the rules still accept rows until the queues fill, and each unmodelled decision is recorded as "Settled" in its open question, as the ticket says | None |
+| C2, B4 | Ticket 21 says the late-declaration case "is put to the maintainer separately in ticket 20"; ticket 23 owns it | Valid, low (suggested medium) | Corrected |
+| C3, B6 | Ticket 21 misquotes open question 20: "an earlier one" for "an earlier declaration" | Valid, low | Corrected |
+| C4, B6 | Ticket 21 says research 15 records "four ways" comparables treat an identical redeclaration; it lists five comparables | Valid, low | Corrected |
+| C5, B5 | `CONTEXT.md`'s dated note on open question 8 names only "the size" as open | Valid in part, low: incomplete, not false | Put as question 37; the note names the configuration |
+| B5, first half | Open question 8 drops "unit" from what stays open | Invalid: the question settles no value and no unit, so "What is the size bound" leaves both open; any rewording would change what an open question asks | None |
+| C6 | `CONTEXT.md:80` rewrites its line where answer 24's option said each line is kept | Invalid as framed: the first round's conformance 1, already recorded above; the line is the preview's text | None |
+| C7, B3 | `CONTEXT.md:44` still lists "a pull" as a leaning to cite | Valid, low (suggested medium) | Put as question 34; a dated note added |
+| C8, B7 | "until it is decided" above `DataWriterDiesUnexpectedly` reads as if the settled discard were undecided | Valid, low | Put as question 32; the comment names open question 30 |
+| C9, B8 | `REVIEW.md:8` and `:33` do not name ticket 20, though its table now does | Valid, low | Put as question 35; both lines name it |
+| B1 | Tickets 03, 06, 07, 08 and 10 cite open questions as they stood before the decisions, and nothing flags it | Valid in part, low (suggested medium): the open point here named 03, 06 and 08 but not 07 and 10, nor every stale citation | Put as question 36; a dated note added to each of the five |
+| B9, first half | Ticket 24 quotes open question 18 without its last two sentences, unmarked | Valid, low | Corrected: quoted whole |
+| B9, second half | The glossary says both provisional names "may be renamed", though core is settled to be renamed | Valid in part, low: imprecise, not false | Put as question 33; the introduction says which is which |
+
+The fixes are small and each of the seven that needed a decision was the maintainer's choice from a preview, so no further round was run. No reviewer has seen the text those fixes left.
+
 ### Open points
 
 - **What stays open in the specification**, each with its "Until decided" behaviour: open question 8 (the size and its configuration), 13 (a version or a hash), 15 (the form of a push), 17 (one process per container), 18 (core's new name; a better name for confluence), 20, 23, 24 (which counter), 25, 27 and 30 (which counter; rows already queued).
 - **Settled parts the rules do not model yet**: the size bound and oldest-first removal (8), the discard after the data writer dies (30), the discard of a write naming another confluence's table (24), and that one collector confirms (`ConfirmPosition`'s comment). Each says so where it is stated.
 - **Reassess after the MVP**: that a dead data writer stays stopped is the maintainer's choice for the MVP, as `DataWriterDiesUnexpectedly`'s comment says.
 - **Research tickets written here**: 21 (open question 20), 22 (open question 27), 23 (a declaration refused during a run, ticket 15's case that ticket 16 never picked up) and 24 (names for core and confluence). Each needs web research authorised before it starts.
+- **`REVIEW.md` does not name Antigravity.** It names Codex and Claude Code as reviewers. The third review used the tool and model the maintainer named, and `REVIEW.md` was not edited to add it.
 - **The previews are not in the repository.** Each answer here records the option's text; the exact text each preview held is in the session's dialog, and "What changed" names every place the committed text differs from a preview.
-- **Not reviewed after the fixes**: the first round's three fixes and the changes after question 28 were seen by no reviewer of the specification; the second round read only the answers.
+- **Not reviewed after the fixes**: the third review read the whole branch at `9e1cf46`, including the first round's fixes and the changes after question 28. The fixes it led to (questions 31 to 37, and the corrections to tickets 21 and 24) were seen by no reviewer.
 - **Open question 26 was not put.** Its open parts (the bound, the batch unfinished at it, and the run, data writer and claim afterwards) are unchanged. None of this ticket's answers bears on them; research 16's D1 to D4, G1 to G7 and S1 to S7 do.
-- **Tickets that cite what is now decided**, not edited here: ticket 03 (a configurable wait at shutdown) names open question 15 as its precondition, and the maintainer's note there reads "If we go with a push model we can revisit"; ticket 06 cites open question 12; ticket 08 cites open question 17's pull condition and open question 15.
+- **Tickets that cite what is now decided.** Tickets 03, 06, 07, 08 and 10 each carry a dated note from this ticket saying what changed (question 36); their text below the note is as it was written, so it still cites open questions 7, 12 and 14, now removed, and the old gists of 8, 15 and 17. Ticket 03 (a configurable wait at shutdown) names open question 15 as its precondition, and the maintainer's note there reads "If we go with a push model we can revisit": the push is now decided, so that revisit is due when ticket 03 is picked up. Tickets 04, 05 and 09 cite only open questions this ticket did not change. Tickets 11 to 19 are handed back and were not swept.
 - **Akka's stated reason for stopping by default** (research 13 `:1642`, held to fit at `:1810`) could be cited beside the maintainer's reason in `DataWriterDiesUnexpectedly`. It was not put; the comment says the decision does not rest on the seven libraries, which do not include Akka.
 
 ### Gates
