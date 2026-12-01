@@ -200,6 +200,20 @@ One dialog, three questions. A question on the strict fake's form was to follow 
     - **Answer:** "Discard, counted". The option read: "Settles that such a write is discarded and counted on the handle's confluence, like a write through a closed handle. Which counter stays open, and the rules do not model it, so the exception in EveryWriteIsCountedOnce stays until it is decided."
     - The other option was "Leave it open".
 
+#### `CONTEXT.md`, 2026-12-01
+
+One dialog, three questions, put after the five sets.
+
+24. **Stale lines.** "CONTEXT.md now contradicts today's answers in five lines: the leaning toward a pull (:76, "Open question 15 is still open"), and four bullets under "Deliberately without a proposal ticket" that call open questions 12, 13, 14 and 8 undecided (:90 to :93). A ticket does not edit CONTEXT.md unless you choose it. What should happen to these lines?"
+    - **Answer:** "Add dated notes". The option read: "A separate commit on this branch keeps each line and adds a dated note of what was decided, so the record of the elicitation stays as it was."
+    - The other option was "Leave as is".
+25. **"Failed stores".** "Ticket 13 found the "Failed stores" survey line in CONTEXT.md (:123) partly wrong: the libraries that fail at a local write do not retry, most of those that export over a network retry first, and Prometheus remote-write retries without a limit ("two hours" is what its write-ahead log keeps). It proposed corrected text, never applied. Should it replace the line?"
+    - **Answer:** "Use ticket 13's text". The option read: "A separate commit replaces the line with ticket 13's proposed text, verbatim."
+    - The other option was "Leave as is".
+26. **"When buffered data may be deleted".** "Ticket 12 found the "When buffered data may be deleted" survey in CONTEXT.md (:116 to :122) partly wrong: durable buffers also delete without a confirmation; "the only documented way to recognise a duplicate" is wrong (sender-assigned ids, content and log positions are documented too); "nobody documents an asynchronous purge" is wrong; and Fluent Bit's and Vector's delete triggers are now verified from source. It proposed replacement text, never applied. Should it replace the bullets?"
+    - **Answer:** "Use ticket 12's text". The option read: "A separate commit replaces the bullets with ticket 12's proposed text, verbatim. The "Unverified" bullet is removed, since ticket 12 verified both triggers; that removal is mine, not ticket 12's text."
+    - The other option was "Leave as is".
+
 ### What changed
 
 #### Set a
@@ -258,3 +272,12 @@ The text is the previews', except that the guidance sentence follows the existin
   - `EstablishFakeCore`'s comment ends "It is the only fake core: none fails a write in place, and a test reads what it recorded.", as previewed.
   - Open question 24 is replaced with the previewed text: which counter counts the write, with its discard and count on the handle's confluence settled and the interim kept. `EveryWriteIsCountedOnce` is unchanged: its exception still holds until the question is decided.
   - Open question 23 is unchanged.
+
+#### `CONTEXT.md`
+
+Changed in its own commit, at the maintainer's choice above. `CONTEXT.md` says a ticket edits no other file in the folder, and its survey section says no ticket edits it; the maintainer's answers authorise these changes, as they did for tickets 18 and 19.
+
+- `:76` and `:90` to `:93` keep their text and gain the dated notes, as previewed.
+- The "When buffered data may be deleted" bullets are replaced, in their order, by ticket 12's four corrected bullets (under "Corrections to the survey in `CONTEXT.md`" in its research file) with its verdict-1 text in the place of the bullet on recognising a duplicate; the "Unverified" bullet is removed.
+- The "Failed stores" line becomes ticket 13's proposed text, under "Proposed wording for the maintainer" in its research file.
+- Both texts were copied by script from the research files, so they are verbatim.
