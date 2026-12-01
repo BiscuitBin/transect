@@ -1369,12 +1369,51 @@ surface HostLog {
         -- the client's own logger name. The client installs no handlers.
         -- Records are structured, and lost data and dropped tenants are
         -- logged at WARNING.
+        -- Which Rust crate is meant is open question 31, whether a
+        -- NullHandler counts as installing a handler is open question 32,
+        -- and the level for a dropped tenant is open question 33.
+        --
+        -- Basis: the guidance written for libraries, not common practice.
+        -- The Python logging HOWTO's "Configuring Logging for a Library"
+        -- and the log and tracing crates' advice to libraries give reasons
+        -- for a logger named for the library, for installing no handlers
+        -- and for leaving configuration to the application; log states a
+        -- purpose for structured records. Not every library read follows
+        -- it: ddtrace and sentry-python add a handler, and OpenTelemetry Go
+        -- writes to standard error by default. WARNING for lost data rests
+        -- on one stated reason, an OpenTelemetry Java pull request
+        -- author's, that dropped data is actual data loss. WARNING for a
+        -- dropped tenant rests on none; it was added when ticket 02's A2
+        -- was adopted. The research in
+        -- .scratch/client-spec/research/14-a-library-logging-its-own-failures.md
+        -- records each source.
 
     @guarantee OnsetThenTotal
         -- The first occurrence of a kind of failure for a table is logged
         -- at once. Nothing more is logged for that kind and table until it
         -- stops or establish ends, when one record gives the total. What
         -- counts as stopped is open question 22.
+        --
+        -- Basis: OpenTelemetry Rust's rule for a full queue in its batch
+        -- processors, adopted by the maintainer and extended to every kind
+        -- of failure. OpenTelemetry Rust logs the first queue-full drop at
+        -- once and its total at shutdown. The count and the total come
+        -- from its issue #2273, after OpenTelemetry .NET, which logs the
+        -- total at shutdown only (pull request #2331); for a full queue,
+        -- the stated reason to keep a count rather than log each drop fits
+        -- this client. The onset comes from the review of pull request
+        -- #2357, which gives it a purpose, informing the user, and no
+        -- reason for its timing. No source read states why the total waits
+        -- for the end, nor why the rule extends to the other five kinds:
+        -- among the twelve libraries read for ticket 14 it is one library's
+        -- rule, and none applies it to a failed store or export. The onset
+        -- is informed by OpenTelemetry JS, whose pull request author states
+        -- that it shows when drops began, by a dd-trace-go reviewer's
+        -- request for it, which that library's author declined, and by the
+        -- maintainer's reason that it is more likely to go through. The
+        -- research in
+        -- .scratch/client-spec/research/14-a-library-logging-its-own-failures.md
+        -- records each source.
 }
 
 -- Test code, reading what a fake core recorded.
@@ -1425,3 +1464,6 @@ open question "27. May one client handle be used from several threads or tasks a
 open question "28. Do the per-table counters belong to a run and start at zero with each establish, or do they accumulate across runs? The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, they belong to a run and start at zero with it."
 open question "29. Do the run-wide and per-table parts of the diagnostics snapshot describe the most recent run only, or does the snapshot also keep earlier runs, or sum across runs? The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, they describe the most recent run only."
 open question "30. While a data writer that has died stays stopped, are writes still accepted into their queues, where nothing will store them, or discarded at once? The answer may depend on open question 14. The maintainer's leaning, in their words: 'If we were going to, in short order, restart the writer so that it could drain the queues, that would make sense. But if we're not going to restart the writer and we're just going to hold that data in memory, that's probably unacceptable.' The research in .scratch/client-spec/research/13-store-failure-and-data-writer-death.md informs this. Until decided, nothing more is stored, and rows are accepted until their queues fill."
+open question "31. Which Rust crate is 'the language's standard logging facade' in StandardFacade? Rust has none in its standard library: log and tracing are both de facto facades, and each tells libraries to use it. The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, StandardFacade names no Rust crate."
+open question "32. Does attaching a NullHandler to the client's Python logger count as installing a handler? The Python logging HOWTO allows a library to add one, and once one is attached Python no longer prints WARNING and above to standard error when the host has configured no logging. The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, StandardFacade says that the client installs no handlers, and does not say whether a NullHandler is one."
+open question "33. At what level is a dropped tenant logged? A dropped tenant is a tenant an accepted write named for a tenant-free table: the row is kept without it, so no data is lost, and no source read gives a reason for WARNING, which was added when ticket 02's A2 was adopted. The maintainer's answer: 'Reconsider the level'. The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, a dropped tenant is logged at WARNING, like every host log record."
