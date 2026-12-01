@@ -10,8 +10,12 @@
 --   decision records under docs/decisions/ hold what is adopted, and
 --   docs/project/open-decisions.md is the register of what is not. A
 --   statement marked "Derived" follows from the maintainer's answers but was
---   never put to them directly; an `open question` marks what nobody has
---   decided, with the behaviour that holds until somebody does.
+--   never put to them directly. Every statement marked so before 2026-11-26
+--   was put to the maintainer on 2026-11-24 or 2026-11-25 and its marker is
+--   gone, so a marker found in this module is a later one.
+--   An `open question` is not decided as a whole: a part it marks "Settled"
+--   is decided, and the behaviour it says holds "Until decided" holds until
+--   somebody decides.
 --
 -- Scope
 --   One behaviour for the Rust client and the Python client. A developer
@@ -86,9 +90,8 @@ value ColumnDefinition {
 -- Columns are a set: two declarations that list the same columns in a
 -- different order are identical. The key is the list of key column names of
 -- a keyed state table, and is empty for every other kind; it is compared as
--- written, order included (Derived), until open question 20 says what may
--- form one. The tenant scope
--- is absent only in a declaration that omits it, which is refused.
+-- written, order included, until open question 20 is decided. The tenant
+-- scope is absent only in a declaration that omits it, which is refused.
 value TableDefinition {
     namespace: String
     name: String
@@ -153,7 +156,7 @@ enum FailureKind { queue_full | oversize | invalid | store_failed | shutdown | t
 entity HostProcess {
     alive: Boolean
     -- True in a process made by forking one in which a confluence existed
-    -- (Derived: that is what makes a process a forked child here). Fixed
+    -- (that is what makes a process a forked child here). Fixed
     -- for the life of the process.
     fork_child: Boolean
 }
@@ -164,7 +167,7 @@ entity Collector {
 }
 
 -- The object tables are declared against. A declared table lasts as long as
--- its confluence; nothing removes one (Derived).
+-- its confluence; nothing removes one.
 entity Confluence {
     process: HostProcess
     -- Set on the copy a forked child inherits: the confluence it was copied
@@ -198,7 +201,7 @@ entity Table {
     confluence: Confluence
     definition: TableDefinition
     capacity: Integer               -- rows its queue may hold
-    max_row_size: Integer           -- a row exactly this size is accepted (Derived)
+    max_row_size: Integer           -- a row exactly this size is accepted
 
     is_keyed: definition.kind = keyed_state
     is_tenant_scoped: definition.tenant_scope = tenant_scoped
@@ -252,7 +255,7 @@ entity Run {
     offered_rows: rows where status = stored and position <= run.stored_position and position > run.confirmed_position
     open_episodes: episodes where status = counting
 
-    -- Derived: at or below this position every row is stored, or lost and
+    -- At or below this position every row is stored, or lost and
     -- counted; nothing there is still queued or in hand. A hand-over offers
     -- nothing above it, which is what keeps a row stored later from having a
     -- position lower than one already handed over.
@@ -262,8 +265,10 @@ entity Run {
 
     -- The claim on a location. A dead process's claim holds nothing.
     holds_claim: core = production and status != ended and confluence.process.alive
-    -- Derived: a production run ends only once its data writer has stopped.
-    -- A fake run has no data writer to wait for.
+    -- Until open question 26 is decided, a production run ends only once
+    -- its data writer has stopped. That question settles that the wait at
+    -- the end of establish is bounded, and leaves the bound open; no bound
+    -- is modelled here. A fake run has no data writer to wait for.
     writer_has_stopped: core = fake or (data_writer != null and data_writer.status = stopped)
     ready_to_end: status = closing and waiting_rows.count = 0 and writer_has_stopped
     is_latest: confluence.latest_run = this
@@ -284,8 +289,8 @@ entity DataWriter {
     }
 }
 
--- One table's queue and counters within one run (Derived: the counters are
--- per run, and start at zero with it).
+-- One table's queue and counters within one run (until open question 28 is
+-- decided, the counters are per run, and start at zero with it).
 entity TableCounters {
     run: Run
     table: Table
@@ -332,7 +337,7 @@ entity Row {
     observed_time: Timestamp        -- the client's clock when the row was accepted; for a keyed value, when its latest write was accepted
     attribution: Attribution
     tenant: String?
-    tenant_dropped: Boolean         -- Derived: the write named a tenant and none was stored; not handed over
+    tenant_dropped: Boolean         -- the write named a tenant and none was stored; not handed over
     values: RowValues
     status: queued | in_hand | stored | replaced | purged | lost_store_failed | lost_shutdown
 
@@ -347,7 +352,7 @@ entity Row {
         terminal: replaced, purged, lost_store_failed, lost_shutdown
     }
 
-    -- Derived: a tenant-scoped keyed table holds the latest value per tenant
+    -- A tenant-scoped keyed table holds the latest value per tenant
     -- and key, and its unattributed rows form a group of their own.
     shares_slot_with(other):
         counters = other.counters
@@ -370,7 +375,7 @@ entity Row {
 
 -- What a fake core keeps for one write made while it is in force. The
 -- attribution and tenant are those the write resolved to when it was
--- accepted, and absent otherwise. Derived: tenant_dropped says an accepted
+-- accepted, and absent otherwise. tenant_dropped says an accepted
 -- write named a tenant for a tenant-free table, so a test can assert that
 -- none did; it is false for every write not accepted.
 entity RecordedWrite {
@@ -412,8 +417,8 @@ entity LogRecord {
 ------------------------------------------------------------
 
 -- Neither has a default yet (open question 16), so a deployment must supply
--- both. Derived: neither is taken to be negative; which values are valid is
--- part of open question 16. Derived: the local database location is not
+-- both. A negative value of either is not valid; what refuses one, and
+-- when, is part of open question 16. The local database location is not
 -- configuration here.
 -- Establish names it, so that two establishes can name different ones.
 config {
@@ -436,10 +441,10 @@ rule CreateConfluence {
 }
 
 -- A table may be declared at any time, with or without a run in force.
--- Within a confluence a table is known by its namespace and name (Derived;
--- open question 10). A declaration that omits the tenant scope matches
--- neither rule here, and neither does one that repeats a namespace and name
--- with any difference: both fail loudly and change nothing.
+-- Within a confluence a table is known by its namespace and name (until
+-- open question 10 is decided). A declaration that omits the tenant scope
+-- matches neither rule here, and neither does one that repeats a namespace
+-- and name with any difference: both fail loudly and change nothing.
 rule DeclareTable {
     when: DeveloperDeclaresTable(developer, confluence, definition)
     requires: definition.tenant_scope != null
@@ -476,7 +481,7 @@ rule OpenCountersForLateTable {
 
 -- Each requires is one way establish fails loudly, leaving the confluence
 -- as it was, which is inert if it had no run: an establish nested inside an
--- open one (Derived; one after another is fine, and each is a new run); a
+-- open one (one after another is fine, and each is a new run); a
 -- process that is a forked child, at any location; a location a live
 -- process already holds; a location that cannot hold the local databases.
 -- What establish does with databases a previous run left at the location is
@@ -493,7 +498,7 @@ rule EstablishProductionCore {
     )
 }
 
--- Derived: the fake core applies the same declaration, row and tenant rules
+-- The fake core applies the same declaration, row and tenant rules
 -- as the production core, the maximum row size included. It has no
 -- location, no data writer, no local databases and no queue bound. On a
 -- confluence inherited across a fork it is refused until open question 23
@@ -530,7 +535,7 @@ rule StartDataWriter {
 
 -- No fork support yet. The child's copy of a confluence is a confluence of
 -- its own: it carries the declarations and the open handles the parent had
--- at the fork, and no run (Derived). With no run it is inert, and no
+-- at the fork, and no run. With no run it is inert, and no
 -- production core can be established in the child, so it stays inert.
 rule ForkCopiesConfluence {
     when: HostForks(host, confluence, child)
@@ -571,8 +576,8 @@ rule CloseClientHandle {
 
 -- Writing ---------------------------------------------------
 
--- A write matches exactly one rule below, in this order (Derived: the
--- order): the handle's block has ended; no run is in force; the run is
+-- A write matches exactly one rule below, in this order: the handle's
+-- block has ended; no run is in force; the run is
 -- closing; the row does not fit; the row is too large; the queue is full;
 -- accepted. Each is counted once. None fails, none blocks and none returns
 -- anything to the caller. A write that names a tenant for a tenant-free
@@ -662,7 +667,7 @@ rule RefuseRowWhenQueueFull {
 -- tenant-scoped row with no tenant is kept, marked unattributed and
 -- counted; it is never attributed to any tenant. The row is offered to the
 -- queue at once, given the next position and stamped from the client's
--- clock (Derived: both happen at acceptance, so a row lost afterwards
+-- clock (both happen at acceptance, so a row lost afterwards
 -- leaves a visible gap in the positions).
 rule AcceptRow {
     when: ApplicationWrites(app, handle, table, values, tenant?)
@@ -697,7 +702,7 @@ rule AcceptRow {
             FailureCounted(counters: counters, kind: tenant_dropped)
 }
 
--- Derived: under a fake core an accepted row is counted and recorded, and
+-- Under a fake core an accepted row is counted and recorded, and
 -- nothing is queued, given a position or stored.
 rule AcceptRowOnFakeCore {
     when: ApplicationWrites(app, handle, table, values, tenant?)
@@ -730,7 +735,7 @@ rule AcceptRowOnFakeCore {
 }
 
 -- A fake core records every write made while it is in force, with its
--- outcome. Derived: that includes a write discarded because its handle's
+-- outcome. That includes a write discarded because its handle's
 -- block had ended or because establish was ending.
 rule FakeCoreRecordsWrite {
     when: WriteDecided(run, table, values, outcome)
@@ -745,7 +750,7 @@ rule FakeCoreRecordsWrite {
 
 -- The data writer takes queued rows of its run as one batch, whenever it
 -- chooses: there is no promise on how long a row waits. It holds one batch
--- at a time, and takes none once establish has begun to end (Derived).
+-- at a time, and takes none once establish has begun to end.
 rule TakeBatch {
     when: DataWriterTakesBatch(writer, batch)
     requires: writer.status != stopped
@@ -798,7 +803,7 @@ rule StoreRow {
                 ValueReplaced(row: older)
 }
 
--- Derived: the latest value is the one with the highest position, whatever
+-- The latest value is the one with the highest position, whatever
 -- order the rows were stored in. A keyed row stored after a newer value for
 -- its slot never becomes the slot's value.
 rule StoreSupersededKeyedRow {
@@ -849,8 +854,9 @@ rule LoseRowToStoreFailure {
 
 -- A failure that escapes the handling of one batch stops the data writer.
 -- Until open question 14 is decided it stays stopped for the rest of the
--- run: the batch in hand is lost and counted as a failed store, nothing
--- more is stored, and rows are accepted until their queues fill (Derived).
+-- run. The batch in hand is lost and counted as a failed store. Until open
+-- question 30 is decided, nothing more is stored, and rows are accepted
+-- until their queues fill.
 rule DataWriterDiesUnexpectedly {
     when: DataWriterDies(writer)
     requires: writer.status = running or writer.status = failing
@@ -865,7 +871,7 @@ rule DataWriterDiesUnexpectedly {
 -- The collector states the highest position it has safely received. A
 -- position above the stored position was never offered, so that statement
 -- is refused and changes nothing; a position at or below the one already
--- confirmed changes nothing either (Derived: both). Which collector
+-- confirmed changes nothing either. Which collector
 -- confirms when more than one reads an instance is open question 7.
 rule ConfirmPosition {
     when: CollectorConfirms(collector, run, position)
@@ -875,8 +881,8 @@ rule ConfirmPosition {
 }
 
 -- Off the hot path, and never required: a confirmed row may be purged. A
--- keyed value is purged only while no newer value for its key exists.
--- Derived: purging is the data writer's work, so nothing is purged once it
+-- keyed value is purged only while no newer value for its slot exists.
+-- Purging is the data writer's work, so nothing is purged once it
 -- has stopped. What bounds the local databases when no collection confirms
 -- anything is open question 8.
 rule PurgeRow {
@@ -891,9 +897,12 @@ rule PurgeRow {
 
 -- The end of establish ---------------------------------------
 
--- Nothing waits for the queues. Writes stop being accepted, everything still
--- queued is discarded and counted, the batch in hand is finished and the data
--- writer stops. What bounds the batch in hand is open question 26.
+-- Nothing waits for the queues. Writes stop being accepted, and everything
+-- still queued is discarded and counted. The wait for the batch in hand is
+-- bounded, and at the bound the end of establish returns even if that
+-- batch is unfinished (settled in open question 26). These rules do not
+-- model the bound: until open question 26 is decided, the batch in hand is
+-- finished and the data writer stops.
 rule BeginClosing {
     when: HostEndsEstablish(host, run)
     requires: run.status = established
@@ -913,8 +922,9 @@ rule DiscardQueuedRow {
 }
 
 -- Once establish is ending and nothing is queued or in hand, the data
--- writer stops, leaving the local databases consistent. Derived: the stop
--- is the data writer's own act, and the run ends after it.
+-- writer stops, leaving the local databases consistent. The stop is the
+-- data writer's own act. Until open question 26 is decided, the run ends
+-- after it, and no rule bounds the wait for it.
 rule DataWriterStopsAtTheEnd {
     when: DataWriterStops(writer)
     requires: writer.status = running or writer.status = failing
@@ -935,7 +945,7 @@ rule FinishClosing {
 -- that nothing is logged for that kind and table until it stops or
 -- establish ends, when one record gives the total. What counts as stopped
 -- is open question 22, so the only total these rules give is the one at
--- the end of establish. Derived: a loss at shutdown follows the same rule,
+-- the end of establish. A loss at shutdown follows the same rule,
 -- so it has an onset record when establish begins to end and a total when
 -- it has ended. One occurrence is answered by one of the two rules that
 -- count it, never both: the first occurrence of a kind opens its episode
@@ -1144,10 +1154,18 @@ surface Establishing {
         -- fails loudly. A dead process's claim never blocks the next start.
 
     @guarantee NothingWaitsAtTheEnd
-        -- The end of establish does not wait for the queues to drain. The
-        -- batch in hand is finished. Derived: the end of establish waits
-        -- for that batch, and nothing here bounds how long it takes (open
-        -- question 26).
+        -- The end of establish does not wait for the queues to drain.
+        -- Settled in open question 26: its wait for the batch in hand is
+        -- bounded, and when the bound is reached the end of establish
+        -- returns without waiting further for the data writer, even if
+        -- that batch is unfinished, so the batch in hand is finished only
+        -- within the bound. The rules here do not model the bound: until
+        -- open question 26 is decided, the batch in hand is finished, and
+        -- the run ends only once the data writer has stopped, however long
+        -- that takes. What the bound is, what becomes of a batch unfinished
+        -- at the bound and how it is counted, and what becomes of the run,
+        -- its data writer and its claim on the location once the end of
+        -- establish has returned are open in question 26.
 
     @guarantee KilledProcessLosesUncounted
         -- An accepted row lives in the memory of the process that wrote it
@@ -1192,8 +1210,8 @@ surface Writing {
         -- logged. There is no ordering promise across processes.
 
     @guarantee SharedHandle
-        -- Derived: a handle may be used from several threads or tasks at
-        -- once.
+        -- Until open question 27 is decided, a handle may be used from
+        -- several threads or tasks at once.
 
     @guidance
         -- A handle is a block: a `with` statement in Python, a guard or a
@@ -1277,7 +1295,7 @@ surface HandOver {
 
     @guarantee LatestValuePerKey
         -- A keyed state table is handed over in the same row shape: one
-        -- row per key, its latest value that is not yet confirmed. Earlier
+        -- row per slot, its latest value that is not yet confirmed. Earlier
         -- values it replaced are not sent.
 
     @guarantee ValuesPerDeclaredColumn
@@ -1303,8 +1321,9 @@ surface Diagnostics {
         -- the host's logs, and through nothing else.
 }
 
--- Derived: the run-wide and per-table parts describe the most recent run,
--- and keep describing it after it has ended.
+-- The run-wide and per-table parts keep describing the most recent run
+-- after it has ended. Until open question 29 is decided, they describe the
+-- most recent run only.
 surface RunDiagnostics {
     facing host: HostProcess
     context run: Run where is_latest
@@ -1392,7 +1411,7 @@ open question "12. Should a bounded retry come before a failed batch is dropped?
 open question "13. Should a declaration carry a version or a definition hash, and stable column ids?"
 open question "14. Does a data writer that has died stay stopped, or is it restarted? Settled: a failure handling one batch costs only that batch. Until decided, it stays stopped for the rest of the run."
 open question "15. How is the hand-over carried, as a push or a pull, and in what form?"
-open question "16. What are the default queue capacity and maximum row size, and how is a table given its own? Which values are valid, and what refuses one that is not: a negative capacity would break QueueDepthWithinCapacity. Settled: an identical redeclaration matches in everything, so once a declaration can carry its own capacity and maximum row size, those must match too. Until decided, both come from configuration with no default, every table takes the configured values, and neither is taken to be negative."
+open question "16. What are the default queue capacity and maximum row size, and how is a table given its own? Which values are valid, and what refuses one that is not: a negative capacity would break QueueDepthWithinCapacity. Settled: an identical redeclaration matches in everything, so once a declaration can carry its own capacity and maximum row size, those must match too; and a negative queue capacity or maximum row size is not a valid value. Until decided, both come from configuration with no default, every table takes the configured values, and neither is taken to be negative."
 open question "17. Must the one-process rule hold per container if collection is a pull?"
 open question "18. Are confluence, establish and core the final names? Confluence is a well-known product, and core already names the libtransect crate here."
 open question "20. What makes a declaration valid: which table, namespace and column names are allowed, which columns may form a keyed table's key and whether their order matters, and what happens to a column name that collides with a field the client adds? Until decided, the only declarations refused are one that omits the tenant scope and one that conflicts with an earlier declaration."
@@ -1401,4 +1420,8 @@ open question "22. When does a kind of failure for a table count as stopped, so 
 open question "23. In a forked child, may a fake core be established on an inherited confluence? Until decided, it is refused loudly like every other establish there."
 open question "24. What happens to a write that names a table declared against a different confluence from its handle's? Until decided, this module gives it no outcome."
 open question "25. Should a hand-over also carry the stored position? Without it a collector that is given last_position 9 and rows up to 6 cannot tell rows still waiting to be stored from rows lost, and a confirmation above the stored position is refused. Until decided, a hand-over carries only the run id and last_position once per run, as the maintainer confirmed."
-open question "26. Does the end of establish wait for the batch in hand, and what bounds that wait when a store never returns? Settled: nothing waits for the queues, and the batch in hand is finished. Until decided, the run ends only once the data writer has stopped, and nothing bounds the batch in hand."
+open question "26. Does the end of establish wait for the batch in hand; what bounds that wait when a store never returns; what becomes of a batch that is unfinished when the bound is reached, and how is it counted; and once the end of establish has returned at the bound, what becomes of the run, its data writer and its claim on the location? Settled: nothing waits for the queues; the wait for the batch in hand is bounded; and when the bound is reached the end of establish returns without waiting further for the data writer, even if that batch is unfinished, so the batch in hand is finished only within the bound. The maintainer still wants the ideals of structured concurrency followed in the general case, with this as the exception. Until decided, the rules model no bound: the batch in hand is finished, and the run ends only once the data writer has stopped."
+open question "27. May one client handle be used from several threads or tasks at once? Before deciding, search prior art, and weigh what users of the Rust client and users of the Python client would each expect. The research in .scratch/client-spec/research/16-client-shape-and-failure-posture.md informs this; it covers neither asyncio tasks nor that comparison. Until decided, a handle may be used from several threads or tasks at once."
+open question "28. Do the per-table counters belong to a run and start at zero with each establish, or do they accumulate across runs? The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, they belong to a run and start at zero with it."
+open question "29. Do the run-wide and per-table parts of the diagnostics snapshot describe the most recent run only, or does the snapshot also keep earlier runs, or sum across runs? The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, they describe the most recent run only."
+open question "30. While a data writer that has died stays stopped, are writes still accepted into their queues, where nothing will store them, or discarded at once? The answer may depend on open question 14. The maintainer's leaning, in their words: 'If we were going to, in short order, restart the writer so that it could drain the queues, that would make sense. But if we're not going to restart the writer and we're just going to hold that data in memory, that's probably unacceptable.' The research in .scratch/client-spec/research/13-store-failure-and-data-writer-death.md informs this. Until decided, nothing more is stored, and rows are accepted until their queues fill."

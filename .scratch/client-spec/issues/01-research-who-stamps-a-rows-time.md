@@ -1,5 +1,7 @@
 # 01: Research: who stamps a row's time
 
+**Note added on 2026-11-25 by ticket 11.** This file describes the specification as it was when it was written. Ticket 11 has since put every statement the specification marked "Derived" to the maintainer, and the specification marks none today. Of the statements this file calls "Derived": that a row is given its position, and its observed time is read, when the row is accepted, so that a row lost afterwards leaves a visible gap, was confirmed (ticket 11, statements 20a and 20b). That the latest value for a key is the one with the highest position, whatever order the rows were stored in, was confirmed (statement 27). So the marker on `AcceptRow` that the hand-back below says "stays" is gone. Open questions are named by their number when this note was written and by their gist, because numbers can shift. The text below is not changed.
+
 **What to build:** The maintainer can decide open question 11 of the proposed client specification from evidence instead of from instinct. The question reads: "Is a row's time stamped by the client only, or may application code supply it, and what are its name and precision? Until decided, the client stamps every accepted row." This ticket delivers a survey from primary sources, the options it supports with their trade-offs, a recommendation, and proposed wording for the specification. It decides nothing: question 11 stays open until the maintainer closes it.
 
 The survey covers two families, as the maintainer asked:

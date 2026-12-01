@@ -24,8 +24,8 @@ Three kinds of statement sit in it, and they carry different weight:
 | Statement | Meaning |
 | --- | --- |
 | A rule, invariant or guarantee with no marker | What the maintainer answered, during the elicitation or since. |
-| A comment that says "Derived" | Follows from those answers but was never put to the maintainer directly. Confirm it before building on it. |
-| An `open question` | Nobody has decided. Where it says "Until decided", that behaviour holds in the module in the meantime. |
+| A comment that says "Derived" | Follows from those answers but was never put to the maintainer directly. Confirm it before building on it. Every statement marked before 2026-11-26 was put to the maintainer on 2026-11-24 or 2026-11-25 and lost its marker, so a marker found in the module is a later one. |
+| An `open question` | Not decided as a whole; a part it marks "Settled" is decided. Where it says "Until decided", or a comment says a behaviour holds until that question is decided, that behaviour holds in the module in the meantime. Being stated so does not make it confirmed; where the maintainer has confirmed one, the question says so. A "Settled" part can be ahead of the rules: where the rules do not model it yet, the question says so, and what the rules do holds in the module until they change. |
 
 The module opens with Scope, Includes, Excludes and Vocabulary. Read the whole module
 before editing it. A behaviour listed under Excludes belongs outside it.
@@ -43,7 +43,7 @@ before editing it. A behaviour listed under Excludes belongs outside it.
 
 ## Handle an open question
 
-The module carries 24 open questions, numbered in its last section. A decided
+The module carries 28 open questions, numbered in its last section. A decided
 question's number is not reused, so the numbers have gaps. None is permission to choose
 an answer in code or in another rule.
 
