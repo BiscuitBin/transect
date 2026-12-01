@@ -21,8 +21,8 @@ These words mean one thing here.
 
 The proposed client specification
 ([Work with the specifications](../how-to/work-with-the-specs.md)) uses these. They are
-proposals, like the specification itself, and the two marked provisional may be
-renamed.
+proposals, like the specification itself. Of the two marked provisional, core is to be
+renamed and confluence may be.
 
 | Term | Meaning |
 | --- | --- |

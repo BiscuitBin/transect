@@ -866,9 +866,9 @@ rule LoseRowToStoreFailure {
 -- simple option and the option that is likely to cause the least harm to
 -- consumers." The batch in hand is lost and counted as a failed store.
 -- Settled in open question 30: once it has died, a write is discarded at
--- once and counted. These rules do not model the discard: until it is
--- decided, nothing more is stored, and rows are accepted until their
--- queues fill.
+-- once and counted. These rules do not model the discard: until open
+-- question 30 is decided, nothing more is stored, and rows are accepted
+-- until their queues fill.
 --
 -- Comparable libraries inform staying stopped: of seven read, none
 -- restarts on its own a worker that died in the same process, except
@@ -1221,8 +1221,12 @@ surface Writing {
     @guarantee EveryWriteIsCountedOnce
         -- A write that is not accepted is counted once, in the counter its
         -- outcome names. A write that is accepted is counted as accepted.
-        -- The exception is the write open question 24 leaves without an
-        -- outcome: until it is decided, this module does not count it.
+        -- The exception is the write of open question 24, which names a
+        -- table declared against a different confluence from its handle's.
+        -- Settled there: it is discarded and counted on the handle's
+        -- confluence. The rules here do not model it: until open question
+        -- 24 is decided, this module gives it no outcome and does not
+        -- count it.
 
     @guarantee ClockNeverMovesBackwards
         -- The client's clock is the wall clock in UTC, in microseconds
