@@ -15,6 +15,7 @@ Nothing here is a decision. The specification is a proposal, its open questions 
 - Each ticket names its key moments for an adversarial review. The procedure is `REVIEW.md`, beside this file.
 - Append a "Hand-back" section to the ticket when its work is done. Where the ticket has a research file, the hand-back summarises it and points to it.
 - Of the files in this folder, a ticket writes to itself and to its own research file, and edits no other file that already exists here: not this file, not `REVIEW.md`, not another ticket or its research file. Tickets worked in parallel worktrees then never change the same file.
+- A new ticket puts its key fields directly under its title, before "What to build": `**Status:**`, `**Blocked by:**` and, where there is one, `**External precondition:**`. Tickets 01 to 19 carry them near the end; do not copy that order. The maintainer asked for this on 2026-12-01.
 
 ## Standing guidance from the maintainer
 
