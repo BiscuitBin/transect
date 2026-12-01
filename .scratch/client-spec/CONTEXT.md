@@ -2,7 +2,7 @@
 
 Read this before picking up a ticket in the issues folder beside it. It holds what the elicitation of the client specification produced that the specification itself does not carry: the maintainer's standing guidance, their leanings, the evidence gathered, worked examples, and what was deliberately left without a proposal ticket. It also holds two things the tickets share: the rule for citing another system, and the list of research files the tickets write.
 
-Nothing here is a decision. The specification is a proposal, its open questions are open, and a leaning is not an answer. The elicitation ran from 2026-11-14 to 2026-11-18 (UTC).
+Nothing here is a decision. The specification is a proposal, its open questions are open, and a leaning is not an answer. The elicitation ran from 2026-11-14 to 2026-11-18 (UTC). Since 2026-12-01, dated notes record what ticket 20 decided; the specification holds each decision.
 
 ## How to work a ticket
 
@@ -67,6 +67,10 @@ One file per ticket that may cite another system, under `research/` beside this 
 | 16 | `research/16-client-shape-and-failure-posture.md` |
 | 17 | `research/17-platform-facts.md` |
 | 19 | `research/19-a-second-strict-fake-core.md` |
+| 21 | `research/21-what-makes-a-declaration-valid.md` |
+| 22 | `research/22-a-client-handle-shared-between-threads-or-tasks.md` |
+| 23 | `research/23-a-declaration-refused-during-a-run.md` |
+| 24 | `research/24-names-for-core-and-confluence.md` |
 
 A research file opens with the ticket it belongs to, the dates the sources were read and who authorised the web research. It then gives one section per comparable with the fields above, a section for the comparables that chose otherwise, and last what the findings bear on in the specification. That last section reports. It decides nothing.
 

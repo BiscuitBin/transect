@@ -25,9 +25,9 @@ Related open questions, by number and gist. Do not resolve them:
 
 - 20: what makes a declaration valid, which ticket 21 researches.
 
-**Research file:** `research/23-a-declaration-refused-during-a-run.md`, created by the agent that works this ticket. `CONTEXT.md`'s table of research files does not list it, because this ticket was written after that table: raise that with the maintainer and do not edit `CONTEXT.md`. Follow "Citing a comparable" in `CONTEXT.md`.
+**Research file:** `research/23-a-declaration-refused-during-a-run.md`, created by the agent that works this ticket. `CONTEXT.md`'s table of research files lists it. Follow "Citing a comparable" in `CONTEXT.md`.
 
-**Adversarial review:** Follow `.scratch/client-spec/REVIEW.md` with the lenses for research, sources and reasoning, at two key moments: after the findings are drafted and before any fit verdict is written; and before hand-back. `REVIEW.md`'s table of lenses does not name this ticket, which was written after it. Questions to put to the reviewers:
+**Adversarial review:** Follow `.scratch/client-spec/REVIEW.md` with the lenses for research, sources and reasoning, at two key moments: after the findings are drafted and before any fit verdict is written; and before hand-back. Questions to put to the reviewers:
 
 1. Does each source say what the research file claims, and is every quotation verbatim? Is each "why" stated by the library's own authors?
 2. Does each fit argument face the differences: here a refused declaration is an error result or an exception, never a panic, and the host decides what to do with it?

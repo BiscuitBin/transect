@@ -26,9 +26,9 @@ Related open questions, by number and gist. Do not resolve them:
 
 - 27: one client handle used from several threads or tasks at once.
 
-**Research file:** `research/22-a-client-handle-shared-between-threads-or-tasks.md`, created by the agent that works this ticket. `CONTEXT.md`'s table of research files does not list it, because this ticket was written after that table: raise that with the maintainer and do not edit `CONTEXT.md`. Follow "Citing a comparable" in `CONTEXT.md`: a comparable justifies only with a reason its authors stated and an argument that the reason fits this client; otherwise it informs.
+**Research file:** `research/22-a-client-handle-shared-between-threads-or-tasks.md`, created by the agent that works this ticket. `CONTEXT.md`'s table of research files lists it. Follow "Citing a comparable" in `CONTEXT.md`: a comparable justifies only with a reason its authors stated and an argument that the reason fits this client; otherwise it informs.
 
-**Adversarial review:** Follow `.scratch/client-spec/REVIEW.md` with the lenses for research, sources and reasoning, at two key moments: after the findings are drafted and before any fit verdict is written; and before hand-back. `REVIEW.md`'s table of lenses does not name this ticket, which was written after it. Questions to put to the reviewers:
+**Adversarial review:** Follow `.scratch/client-spec/REVIEW.md` with the lenses for research, sources and reasoning, at two key moments: after the findings are drafted and before any fit verdict is written; and before hand-back. Questions to put to the reviewers:
 
 1. Does each source say what the research file claims, and is every quotation verbatim? Is each "why" stated by the library's own authors?
 2. Is anything said about what Rust or Python users expect given as a finding without a primary source?

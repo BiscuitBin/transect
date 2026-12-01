@@ -23,9 +23,9 @@ Related open questions, by number and gist. Do not resolve them:
 
 - 18: what core is renamed to, and whether there is a better name than confluence.
 
-**Research file:** `research/24-names-for-core-and-confluence.md`, created by the agent that works this ticket. `CONTEXT.md`'s table of research files does not list it, because this ticket was written after that table: raise that with the maintainer and do not edit `CONTEXT.md`. A name is not a behaviour, so "Citing a comparable" asks only for what each comparable calls the thing, checked from a primary source, and any stated reason its authors gave for the name.
+**Research file:** `research/24-names-for-core-and-confluence.md`, created by the agent that works this ticket. `CONTEXT.md`'s table of research files lists it. A name is not a behaviour, so "Citing a comparable" asks only for what each comparable calls the thing, checked from a primary source, and any stated reason its authors gave for the name.
 
-**Adversarial review:** Follow `.scratch/client-spec/REVIEW.md` with the lenses for research, sources and reasoning, at one key moment: before hand-back. `REVIEW.md`'s table of lenses does not name this ticket, which was written after it. Questions to put to the reviewers:
+**Adversarial review:** Follow `.scratch/client-spec/REVIEW.md` with the lenses for research, sources and reasoning, at one key moment: before hand-back. Questions to put to the reviewers:
 
 1. Does each source show the name the file claims, at a named version?
 2. Is each comparable's component really the same in kind: installed for a duration, with a real and a test implementation, or an object definitions are declared against?

@@ -69,18 +69,18 @@ The rules:
 
 **Blocked by:** tickets 12, 13, 15, 16 and 19, whose findings are put.
 
-**Status:** in progress
+**Status:** handed back on 2026-12-01: the maintainer's answers recorded and carried into the specification, nothing pushed
 
-- [ ] Each question in sets a to e is put to the maintainer, with its finding and an option to leave it open, and each answer is recorded verbatim in the hand-back
-- [ ] The specification carries each answer, and nothing the maintainer did not answer is closed or changed
-- [ ] "Because" stands only on a stated reason that fits; the rest says "informs"
-- [ ] Every comment citing a removed question, the handbook's count of open questions and the glossary are updated in the same change
-- [ ] Tickets 12 to 16 carry a correct status line
-- [ ] Ticket 15's case for ticket 16 is checked, reported and put to the maintainer
-- [ ] `CONTEXT.md` is changed only as the maintainer chose
-- [ ] `just check-specs` and `just analyse-specs` report zero diagnostics and zero findings, and `just check` ends green
-- [ ] The adversarial review ran as `REVIEW.md` says, and the hand-back lists every finding with its verdict, its resolution and the reviewing model
-- [ ] No code is added
+- [x] Each question in sets a to e is put to the maintainer, with its finding and an option to leave it open, and each answer is recorded verbatim in the hand-back
+- [x] The specification carries each answer, and nothing the maintainer did not answer is closed or changed
+- [x] "Because" stands only on a stated reason that fits; the rest says "informs"
+- [x] Every comment citing a removed question, the handbook's count of open questions and the glossary are updated in the same change
+- [x] Tickets 12 to 16 carry a correct status line
+- [x] Ticket 15's case for ticket 16 is checked, reported and put to the maintainer
+- [x] `CONTEXT.md` is changed only as the maintainer chose
+- [x] `just check-specs` and `just analyse-specs` report zero diagnostics and zero findings, and `just check` ends green
+- [x] The adversarial review ran as `REVIEW.md` says, and the hand-back lists every finding with its verdict, its resolution and the reviewing model
+- [x] No code is added
 
 ## Hand-back
 
@@ -214,6 +214,17 @@ One dialog, three questions, put after the five sets.
     - **Answer:** "Use ticket 12's text". The option read: "A separate commit replaces the bullets with ticket 12's proposed text, verbatim. The "Unverified" bullet is removed, since ticket 12 verified both triggers; that removal is mine, not ticket 12's text."
     - The other option was "Leave as is".
 
+#### After the review, 2026-12-01
+
+One dialog, two questions: the first from the review's triage, the second the tables each new ticket said to raise.
+
+27. **`CONTEXT.md:5`.** "A triage subagent found that CONTEXT.md:5 still says "Nothing here is a decision. The specification is a proposal, its open questions are open, and a leaning is not an answer." Its heading "Leanings, not decisions" (:73) now sits above the dated decision note at :76, and four more dated notes sit at :90 to :93. CONTEXT.md changes only as you choose. What should happen?"
+    - **Answer:** "Add a dated note". The option read: "One commit on this branch appends a sentence to :5. The heading at :73 stays."
+    - The other option was "Leave as is".
+28. **The tables.** "Two tables don't name the tickets written on this branch. CONTEXT.md's table of research files stops at ticket 19, so it doesn't list the research files that tickets 21 to 24 will create. REVIEW.md's table of lenses names neither ticket 20 (conformance and breakage, which it used) nor tickets 21 to 24 (research: sources and reasoning). Each new ticket says to raise this with you. For ticket 19 you chose to add its rows on its own branch. What should happen here?"
+    - **Answer:** "Add them on this branch". The option read: "One commit adds four rows to CONTEXT.md's table and updates REVIEW.md's two rows, as previewed. Tickets 21 to 24 then no longer need to raise it."
+    - The other option was "Leave for each ticket".
+
 ### What changed
 
 #### Set a
@@ -249,7 +260,7 @@ One dialog, three questions, put after the five sets.
   - The `@guidance` of `surface Declaring` adds "Columns are known by their names, and carry no ids."
   - Open question 13 loses its column-id part: "13. Should a declaration carry a version or a definition hash?" No count changes.
   - Open question 20 is unchanged.
-- **`issues/21-research-what-makes-a-declaration-valid.md`**, new, as the answer on open question 20 asked. It quotes the question and the answer, starts from research 15's incidental evidence, and delivers findings only. `CONTEXT.md`'s table of research files and `REVIEW.md`'s table of lenses do not name it; the ticket says so, as ticket 19 did.
+- **`issues/21-research-what-makes-a-declaration-valid.md`**, new, as the answer on open question 20 asked. It quotes the question and the answer, starts from research 15's incidental evidence, and delivers findings only. When written, `CONTEXT.md`'s table of research files and `REVIEW.md`'s table of lenses did not name it; both were added later, at the maintainer's choice (questions 27 and 28).
 
 The text is the previews', except that the guidance sentence follows the existing sentence on open question 13 rather than replacing anything.
 
@@ -260,7 +271,7 @@ The text is the previews', except that the guidance sentence follows the existin
   - The Vocabulary's last sentence: "The names confluence and core are provisional, and establish is final (open question 18)."
   - Open question 27 and `SharedHandle` are unchanged.
 - **`docs/project/glossary.md`**: Establish loses "(provisional)", and the introduction says "the two marked provisional".
-- **New tickets**, each delivering findings only, each saying that `CONTEXT.md` and `REVIEW.md` do not name it:
+- **New tickets**, each delivering findings only, each named in `CONTEXT.md`'s and `REVIEW.md`'s tables at the maintainer's choice (questions 27 and 28):
   - `issues/22-research-a-client-handle-shared-between-threads-or-tasks.md`, for open question 27 (question 17).
   - `issues/23-research-the-why-a-declaration-refused-during-a-run.md`, for ticket 15's case (question 18).
   - `issues/24-research-names-for-core-and-confluence.md`, for the note on core's name (question 19), with confluence's alternatives beside it.
@@ -282,3 +293,46 @@ Changed in its own commit, at the maintainer's choice above. `CONTEXT.md` says a
 - The "When buffered data may be deleted" bullets are replaced, in their order, by ticket 12's four corrected bullets (under "Corrections to the survey in `CONTEXT.md`" in its research file) with its verdict-1 text in the place of the bullet on recognising a duplicate; the "Unverified" bullet is removed.
 - The "Failed stores" line becomes ticket 13's proposed text, under "Proposed wording for the maintainer" in its research file.
 - Both texts were copied by script from the research files, so they are verbatim.
+
+#### After the review
+
+- **`CONTEXT.md`**: `:5` gains "Since 2026-12-01, dated notes record what ticket 20 decided; the specification holds each decision."; the table of research files gains rows for tickets 21 to 24, as previewed.
+- **`REVIEW.md`**: its rows read "Research: 01, 02, 12 to 17, 19 and 21 to 24" and "Proposals, and tickets 09, 11 and 20: 03 to 11 and 20", as previewed.
+- **Tickets 21 to 24**: the sentences that said the two tables do not name them, and to raise it, now say `CONTEXT.md`'s table lists their research file. This ticket's own text above, which says `REVIEW.md` does not name it, is left as written, as ticket 19's was.
+
+### Adversarial review
+
+One key moment, before hand-back, as the ticket says. One round.
+
+- **Reviewers.** Codex (codex-cli 0.172.0) with `gpt-6-astra`, the model `REVIEW.md` prefers, at its default reasoning effort, `medium`, in a read-only sandbox, one per lens; each session header names the model. The author ran on Claude Opus 5.5. Each was given `AGENTS.md`, `CONTEXT.md`, `REVIEW.md`, the handbook page, this ticket without its hand-back, the answers section of this hand-back alone, `git diff main -- docs/ .scratch/client-spec/CONTEXT.md`, the status-line diff, tickets 21 to 24, the specification on this branch and on `main`, and the research files and tickets 11 to 19 as evidence, with the ticket's four questions. They were not given "What changed" or the previews.
+- **Triage.** One fresh Claude Code subagent on Claude Opus 5.5 (`claude-opus-5-5`), neither author nor reviewer, judged every finding.
+- **Files.** Prompts, findings and triage are under `ai_tmp/client-spec-review/20/`, which is not committed.
+
+| Lens | # | Finding | Verdict | Resolution |
+| --- | --- | --- | --- | --- |
+| Conformance | 1 | `CONTEXT.md:76` replaced its text where answer 24's option said each line is kept | Invalid as framed: the line is the text of the preview the maintainer approved. Valid, low, against this hand-back, which said `:76` kept its text | "What changed" for `CONTEXT.md` now says `:76` was reworded as previewed, and how |
+| Conformance | 2 | Ticket 24 gave open question 18's old gist, though establish is settled final | Valid, low | "18: what core is renamed to, and whether there is a better name than confluence." |
+| Breakage | 1 | `ConfirmPosition`'s comment says one collector confirms, but the rule accepts any collector and no caveat says so | Valid, low (suggested medium) | The comment adds "The rules do not model which collector that is: they accept a confirmation from any collector." No rule changed |
+| Triage | – | `CONTEXT.md:5` says nothing there is a decision, above five dated decision notes | Raised in triage; a question for the maintainer | Put as question 27; a dated note added |
+
+The fixes were small, so no second round ran. The triage verdict on conformance 1 rests on the preview's text, which the triager could not see in the repository: the author supplied it, and it is in the dialog recorded in this session.
+
+### Open points
+
+- **What stays open in the specification**, each with its "Until decided" behaviour: open question 8 (the size and its configuration), 13 (a version or a hash), 15 (the form of a push), 17 (one process per container), 18 (core's new name; a better name for confluence), 20, 23, 24 (which counter), 25, 27 and 30 (which counter; rows already queued).
+- **Settled parts the rules do not model yet**: the size bound and oldest-first removal (8), the discard after the data writer dies (30), the discard of a write naming another confluence's table (24), and that one collector confirms (`ConfirmPosition`'s comment). Each says so where it is stated.
+- **Reassess after the MVP**: that a dead data writer stays stopped is the maintainer's choice for the MVP, as `DataWriterDiesUnexpectedly`'s comment says.
+- **Research tickets written here**: 21 (open question 20), 22 (open question 27), 23 (a declaration refused during a run, ticket 15's case that ticket 16 never picked up) and 24 (names for core and confluence). Each needs web research authorised before it starts.
+- **The previews are not in the repository.** Each answer here records the option's text; the exact text each preview held is in the session's dialog, and "What changed" names every place the committed text differs from a preview.
+- **Not reviewed after the fixes**: the review's three fixes and the changes after question 28 were not seen by a reviewer.
+
+### Gates
+
+- **Baseline**, at `2c42ce1`, on the untouched worktree, with its log outside the worktree:
+
+  > All checks passed and the worktree is unchanged.
+
+- **After each set**: `just check-specs` and `just analyse-specs` reported no diagnostics and no findings, and `just check-docs` validated 26 pages and 28 canonical topics.
+- **Before the review**, at `0d003d2`:
+
+  > All checks passed and the worktree is unchanged.
