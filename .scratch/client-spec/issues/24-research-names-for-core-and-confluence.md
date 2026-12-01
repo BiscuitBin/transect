@@ -21,7 +21,7 @@ Where to start: `research/16-client-shape-and-failure-posture.md`, N1 to N3 (wha
 
 Related open questions, by number and gist. Do not resolve them:
 
-- 18: whether confluence, establish and core are the final names.
+- 18: what core is renamed to, and whether there is a better name than confluence.
 
 **Research file:** `research/24-names-for-core-and-confluence.md`, created by the agent that works this ticket. `CONTEXT.md`'s table of research files does not list it, because this ticket was written after that table: raise that with the maintainer and do not edit `CONTEXT.md`. A name is not a behaviour, so "Citing a comparable" asks only for what each comparable calls the thing, checked from a primary source, and any stated reason its authors gave for the name.
 

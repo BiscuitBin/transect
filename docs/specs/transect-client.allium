@@ -893,7 +893,8 @@ rule DataWriterDiesUnexpectedly {
 -- position above the stored position was never offered, so that statement
 -- is refused and changes nothing; a position at or below the one already
 -- confirmed changes nothing either. A run hands over to one collector,
--- and only it confirms.
+-- and only it confirms. The rules do not model which collector that is:
+-- they accept a confirmation from any collector.
 rule ConfirmPosition {
     when: CollectorConfirms(collector, run, position)
     requires: run.core = production

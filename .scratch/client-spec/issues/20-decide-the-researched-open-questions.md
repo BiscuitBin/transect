@@ -232,7 +232,7 @@ One dialog, three questions, put after the five sets.
 - **`docs/specs/transect-client.allium`.** Comments and `open question` lines only; no rule, entity, surface or guarantee changed.
   - The Excludes header: "How a hand-over is carried (open question 15); the client pushes it."
   - `surface HandOver`'s comment: the collector, to which the client pushes the hand-over, its form being open question 15.
-  - `ConfirmPosition`'s comment ends "A run hands over to one collector, and only it confirms." Open question 7 is removed.
+  - `ConfirmPosition`'s comment ends "A run hands over to one collector, and only it confirms.", then says the rules do not model which collector that is. Open question 7 is removed.
   - Open question 8 now asks what the size bound is and how it is configured, and its Settled part adds that the bound is on size and that the oldest stored rows not confirmed go first, and are counted. The interim is kept: no rule removes a stored row that has not been confirmed.
   - Open question 15 now asks only for the form, with the push settled. Open question 17 loses its condition. Open question 25 is unchanged.
 - **`docs/how-to/work-with-the-specs.md:46`**: "29 open questions" becomes "28".
@@ -241,6 +241,7 @@ One dialog, three questions, put after the five sets.
 
 - Open question 8 asks "What is the size bound on the local databases" where the preview read "What is the size bound", since the two answers had to be joined into one question; and its Settled part joins the two previewed fragments with the settled text already there.
 - `PurgeRow`'s comment named open question 8 as "What bounds the local databases when no collection confirms anything". No preview covered it. It now reads "The size bound on the local databases when no collection confirms anything is open question 8", so that it does not name as open what is now settled.
+- `ConfirmPosition`'s comment adds "The rules do not model which collector that is: they accept a confirmation from any collector." No preview covered it. It decides nothing: the answer said no rule changes, and a settled statement the rules do not model says so. It came from the review (breakage 1, below).
 
 #### Set c
 
@@ -277,7 +278,7 @@ The text is the previews', except that the guidance sentence follows the existin
 
 Changed in its own commit, at the maintainer's choice above. `CONTEXT.md` says a ticket edits no other file in the folder, and its survey section says no ticket edits it; the maintainer's answers authorise these changes, as they did for tickets 18 and 19.
 
-- `:76` and `:90` to `:93` keep their text and gain the dated notes, as previewed.
+- `:90` to `:93` keep their text and gain the dated notes, as previewed. `:76` is reworded as previewed: "It leaned towards a pull. On 2026-12-01 the maintainer decided a push (ticket 20); the form is open question 15." Unlike the others, its preview put the leaning in the past tense and replaced "Open question 15 is still open.", which the push narrowed, though the option's description said each line is kept.
 - The "When buffered data may be deleted" bullets are replaced, in their order, by ticket 12's four corrected bullets (under "Corrections to the survey in `CONTEXT.md`" in its research file) with its verdict-1 text in the place of the bullet on recognising a duplicate; the "Unverified" bullet is removed.
 - The "Failed stores" line becomes ticket 13's proposed text, under "Proposed wording for the maintainer" in its research file.
 - Both texts were copied by script from the research files, so they are verbatim.
