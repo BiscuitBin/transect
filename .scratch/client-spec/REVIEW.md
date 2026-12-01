@@ -5,7 +5,7 @@ Every ticket in `issues/` names its **key moments** and the questions to put to 
 ## 1. What must exist before a review starts
 
 - **Web access, for a research ticket.** A reviewer with the sources lens must open every link, so it needs the same web authorisation as the ticket. If the session cannot give it one, stop and report: a reviewer that could not open a source has not checked a quotation.
-- **The maintainer's answers, for a proposal ticket and ticket 11.** The ticket records the maintainer's answers verbatim in its hand-back, each under the question that was put, before the first review. That record is what the conformance lens checks the work against.
+- **The maintainer's answers, for a proposal ticket and tickets 11 and 20.** The ticket records the maintainer's answers verbatim in its hand-back, each under the question that was put, before the first review. That record is what the conformance lens checks the work against.
 - **The earlier elicitation.** Its raw record is not tracked in this repository. A reviewer has the verbatim quotations in the tickets and in `CONTEXT.md` and nothing more. A reviewer that cannot check a quotation against them says so and does not assume it is right.
 
 ## 2. Request the review
@@ -30,7 +30,7 @@ Every ticket in `issues/` names its **key moments** and the questions to put to 
 - **Sources.** Does each source say what the research file claims, and is every quotation verbatim? Is each "why" stated by the system's own authors, or is an inference presented as stated? Is anything given as verified that no primary source confirms? What was missed: a rationale that exists and was not found, a later reversal, a comparable that chose otherwise?
 - **Reasoning.** Does each fit argument hold? Which constraint behind a comparable's choice does this client not share, and does the file say so? Is there a counter-example? Is a leaning of the maintainer's used as a fact? Does anything quietly answer an open question, or recommend where the ticket says to report?
 
-### The lenses for proposals and for tickets 09 and 11
+### The lenses for proposals and for tickets 09, 11 and 20
 
 - **Conformance.** Does the work say and do what the ticket, the maintainer's recorded answers, `CONTEXT.md`, `AGENTS.md` and the handbook require? What is missing, misquoted, misnamed, or described but absent? Is anything stated without a "Derived" marker that the maintainer did not answer?
 - **Breakage.** How does it fail? A rule that contradicts a settled promise, such as a write that never fails and never blocks or a loss counted exactly once. An open question quietly resolved, or an "Until decided" behaviour that decides. A gate that passes vacuously. A count or a name the handbook now states wrongly. A comparable cited as a justification without its stated why and its fit.

@@ -41,7 +41,7 @@ For each comparable, a research file records:
 - **"No stated rationale found"**, where that is the result, with where was looked. It is a valid finding, not a failure to report.
 - **The constraints behind the choice**: the system's deployment model, the guarantees it promises, its failure model, and the history that led to it.
 - **Costs and dissent**: known regrets, later reversals, and at least one comparable that chose otherwise, with its why.
-- **Fit**: which of those constraints hold for this client and which do not. A leaning recorded under "Leanings, not decisions" (a pull, DuckDB, ephemeral pods) is cited as a leaning, not as a fact.
+- **Fit**: which of those constraints hold for this client and which do not. A leaning recorded under "Leanings, not decisions" (a pull, DuckDB, ephemeral pods) is cited as a leaning, not as a fact. Since 2026-12-01 a pull is no longer a leaning: the maintainer decided a push (ticket 20).
 
 Anything no primary source confirmed is marked "Unverified". A claim that turns out to be wrong is reported as wrong, with the source that shows it.
 
@@ -94,7 +94,7 @@ No ticket proposes or recommends an answer to these. Where one of tickets 12 to 
 - **A bounded retry before a failed batch is dropped.** It is open question 12. The evidence under "Failed stores" below bears on it, and ticket 13 researches that evidence. Decided on 2026-12-01 in ticket 20: a failed store drops its batch at once, with no retry.
 - **A declared table version or definition hash, and stable column ids.** It is open question 13. The evidence under "Changed definitions" bears on it, and ticket 15 researches that evidence. On 2026-12-01, in ticket 20, columns were decided to carry no ids; a version or hash is still open question 13.
 - **Whether a dead data writer is restarted.** It is open question 14. The evidence under "Background worker death" bears on it, and ticket 13 researches that evidence. The maintainer asked for that survey and has not chosen. Decided on 2026-12-01 in ticket 20: it stays stopped for the rest of the run, for the MVP, to be reassessed after it.
-- **What bounds the local databases when no collection happens.** It is open question 8, left undecided with no note. Tickets 12 and 17 research evidence that bears on it: what pull sources retain, and what a full disk does to a pod. On 2026-12-01, in ticket 20, a size bound was settled, at which the oldest unconfirmed rows go first; the size is still open question 8.
+- **What bounds the local databases when no collection happens.** It is open question 8, left undecided with no note. Tickets 12 and 17 research evidence that bears on it: what pull sources retain, and what a full disk does to a pod. On 2026-12-01, in ticket 20, a size bound was settled, at which the oldest unconfirmed rows go first; the size and how it is configured are still open question 8.
 - **Building the MVP.** The specification authorises no code, and the repository forbids choosing a design without a decision record.
 
 ## Evidence gathered during the elicitation
