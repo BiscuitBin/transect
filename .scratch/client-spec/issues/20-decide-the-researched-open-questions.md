@@ -336,3 +336,7 @@ The fixes were small, so no second round ran. The triage verdict on conformance 
 - **Before the review**, at `0d003d2`:
 
   > All checks passed and the worktree is unchanged.
+- **`/code-review`** (low, on `main...HEAD`) reported nothing. It said the diff holds no code and that it did not read the prose or specification hunks, so it is not evidence about them; the review above is.
+- **Final**, at `a2cb010`, with every answer, the review and its fixes. The commit that records this line changes only this section.
+
+  > All checks passed and the worktree is unchanged.
