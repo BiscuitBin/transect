@@ -120,12 +120,12 @@ Two things the specification leans on had no survey at all and so have no entry 
   - Nobody documents an asynchronous purge except in the Kafka style, where deletion is decoupled from reading.
   - Unverified: Fluent Bit's and Vector's exact delete trigger.
 - **Failed stores.** In-process libraries drop and carry on: OTel SDK batch processors, and Python logging handlers (the second from the agent's own knowledge). Pipeline agents retry within limits, then drop: Fluent Bit once by default; the OTel Collector while its queue fills; Prometheus remote-write for up to two hours.
-- **Library self-logging.** The common practice is the standard logging facade, a library-named logger, no handlers installed, WARNING for dropped data, a stable name per kind of event, the first occurrence logged at once, then throttled.
+- **Library self-logging.** The elicitation's survey described this as common practice; ticket 14 found it is not. The basis is stated beside StandardFacade and OnsetThenTotal in the specification. What the survey listed: the standard logging facade, a library-named logger, no handlers installed, WARNING for dropped data, a stable name per kind of event, the first occurrence logged at once, then throttled.
   - ddtrace: one record per call site per 60 s, with "[N skipped]".
   - OTel Java: 5 per minute, then 1.
   - OTel Python: identical repeats suppressed within 20 s.
   - Linux kernel: 10 per 5 s, then "N callbacks suppressed".
-  - OTel Rust: onset once, total at shutdown. The maintainer chose this rule.
+  - OTel Rust: onset once, total at shutdown. The maintainer adopted this rule and extended it to all six kinds (ticket 18).
   - Separate periodic summary logs are uncommon.
 - **Reserving disk space.** Possible, with conditions.
   - Linux `fallocate` guarantees later writes into the range "will not fail because of lack of disk space".
