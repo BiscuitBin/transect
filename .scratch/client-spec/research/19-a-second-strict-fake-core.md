@@ -1,17 +1,17 @@
 # Research: a second, strict fake core
 
 - **Ticket:** `issues/19-investigate-a-second-strict-fake-core.md`. It bears on the fake core of `docs/specs/transect-client.allium` (`EstablishFakeCore`, `RecordedWrite`, `FakeCoreRecordsWrite`, the surface `FakeCoreRecords`), and on the guarantee `NeverFailsNeverBlocks`. It names open questions 23 and 24 and resolves neither.
-- **Sources read:** on 2026-12-01 (UTC), from 04:10 to 04:25 for the survey and from 04:42 to 04:50 for the first review's triage, which was 2026-11-30 in the maintainer's local time (UTC−8). The sections below give the UTC date.
+- **Sources read:** on 2026-12-01 (UTC), from 04:10 to 04:25 for the survey and from 04:42 to 05:06 for the first review's triage, over its two rounds, which was 2026-11-30 in the maintainer's local time (UTC−8). The sections below give the UTC date.
 - **Web research:** authorised by the maintainer on 2026-11-30 for this ticket, for the agent working it, for its research subagents and for its reviewers. All of it was read-only: nothing was posted, filed or sent.
 - **State of this file:** the findings only. Nothing here chooses an option, edits the specification or answers an open question.
 
 ## How the sources were checked
 
 - **Survey.** Three research subagents each surveyed one group: Rust forms (A), Python forms (B), and strict options with the Prometheus comparison (C). Each was given leads from the author's memory to check, and fetched every source itself with `curl` or the GitHub CLI, read-only. Each saved the raw text and recorded every fetch, with its pin and its time in UTC, in a manifest. All of them fetched between 04:10 and 04:25 UTC on 2026-12-01, which was 2026-11-30 in the maintainer's local time. The sources the first review's triage added were fetched again by the author into a manifest of their own.
-- **Pins.** Every link is pinned to a version, a tag or a commit, except issue and pull request threads, which have no versions and are cited by comment id where one comment is meant.
+- **Pins.** Every link is pinned to a version, a tag or a commit, except issue and pull request threads, which have no versions and are cited by comment id where one comment is meant, and PyPI's JSON for `pyo3-runtime`, which lists every release and has no version.
 - **Where a quotation was checked.** Source and documentation files were checked against the raw file at their pin. Issue, pull request, review-comment and commit text was checked against the API's `body` field, read with CRLF line endings as LF; pytest pull request 7231's body is the one quotation here that needs that. A versioned web page was checked against its text with the HTML tags stripped, where inline code appears without backticks.
 - **Condensing.** The three reports were condensed into sections A, B and C below. Quotations were moved unchanged, each with its `Source:` line before it.
-- **Machine check.** Every blockquote that follows a `Source:` line was checked by machine as a substring of the saved text of the source that line cites. There are 243 blockquotes, from 132 distinct links, and every one matched character for character. A second check confirmed that each is found in its own cited source, not merely in some saved file; a negative control, with one word changed and one link changed, failed both as it should.
+- **Machine check.** Every blockquote that follows a `Source:` line was checked by machine as a substring of the saved text of the source that line cites. There are 257 blockquotes, from 134 distinct links, and every one matched character for character. A second check confirmed that each is found in its own cited source, not merely in some saved file; a negative control, with one word changed and one link changed, failed both as it should.
 - **What the machine check does not cover.** A short phrase quoted inside a sentence was checked by searching the saved text. The quotations from this repository, in "The question" and "What the specification proposes today", were checked against the worktree at `b77d445`.
 - **Speakers.** Each stated why names its speaker and their role. A role comes from the project's own record where one exists, and otherwise from GitHub's association field (`OWNER`, `MEMBER`, `COLLABORATOR`, `CONTRIBUTOR`, `NONE`) as it reads today. A reason given by a user, a reviewer or a third party is labelled as such and is not the authors' stated why.
 - **Absence.** Where a section says no reason was found, it says where was looked.
@@ -114,7 +114,7 @@ How each form reports, and whether its authors stated a reason for the form. "In
 | A panic on a mismatch, in a test double | A3 `tracing-mock`; A4 `mockall` | In place, by a panic inside the call; unmet expectations after the fact, by an explicit call (A3, A4) or at drop (A4) | None found for panicking |
 | An exception from a strict test double | B5 autospec and `spec_set`; C4 Mockito `STRICT_STUBS` | In place, at the call; C4 also at the end of the session | B5, the documentation; C4, issue 769 and the javadoc |
 | A quiet report turned into an exception | B1 the `"error"` filter; B4 pytest's capture handler | In place, at the call that warned or logged | B1, PEP 230; B4, pull request 7231 |
-| A switch at build time | A5 `debug_assert!` and `cfg(debug_assertions)`; A6 Cargo features | Per build, not per call or per test | A5, the std documentation; A6, the Cargo book's rule that features be additive |
+| A switch at build time | A5 `debug_assert!` and `cfg(debug_assertions)`; A6 Cargo features | Per build, not per call or per test | A5, the std documentation; A6, none recorded for the form: the Cargo book's reason that features be additive is a constraint on it |
 | A configurable error handler | C1 the OpenTelemetry specification; C2 OpenTelemetry Rust (removed); C3 OpenTelemetry Python; A1 `cadence`'s handler | Wherever the handler runs; none documented as throwing into the caller | C1, for staging; none for throwing |
 | Assertions after the fact over what was collected | C5 `get_sample_value`; C6 `testutil` | After the fact, in the test | C5, a purpose ("intended only for use in unittests"); C6, the package documentation, which prefers mocks that check the expected calls, without saying when they fail |
 | An exception on another thread, reported later | B6 pytest's thread and unraisable plugins | After the test phase, as a warning; a failure only under `-W error` | B6, pull request 8055 for reporting; none for warning rather than failing |
@@ -933,6 +933,16 @@ The `pyo3_runtime` package in the repository at v0.30.1, and its only release on
 Source: https://github.com/PyO3/pyo3/blob/v0.30.1/pyo3-runtime/src/pyo3_runtime/__init__.py
 > __version__ = "0.0.1"
 
+PyPI's JSON for the project, which has no version, lists one release, 0.0.1, with a wheel and an sdist uploaded on 2023-09-12. "Only release" was counted from the whole listing; the quotes show its start and the first upload:
+
+Source: https://pypi.org/pypi/pyo3-runtime/json
+> "releases":{"0.0.1":[
+
+Source: https://pypi.org/pypi/pyo3-runtime/json
+> "upload_time_iso_8601":"2023-09-12T19:17:09.974565Z"
+
+Each of the two files, whose SHA-256 matches that listing, holds one `pyo3_runtime/__init__.py` of 22 bytes, `__version__ = "0.0.1"`.
+
 - Issue 3519 ("Make `PanicException` exportable", closed as not planned by its author, wyfo, `CONTRIBUTOR`) records that an extension can already export the type; its author withdrew the premise:
 
 Source: https://github.com/PyO3/pyo3/issues/3519#issuecomment-1774008988
@@ -1079,7 +1089,7 @@ Source: https://github.com/python/cpython/blob/v3.14.10/Doc/library/warnings.rst
 > set the warning will not be seen again unless the warnings registry related to
 > the warning has been cleared.
 
-The implementation at the same tag clears that registry itself when the filters have changed. `filterwarnings`, `simplefilter`, `resetwarnings`, and entering or leaving `catch_warnings` each increment a filter version; `warn_explicit` clears a registry whose version is stale before it looks up the action, and an `"error"` action then raises. So escalating to `"error"` through those functions does make an earlier warning raise; the documentation does not say so. The module's `onceregistry` is not cleared by a version change, so the documentation's caveat still holds for showing a warning again under `once`.
+The implementation at the same tag clears that registry itself when the filters have changed. `filterwarnings`, `simplefilter`, `resetwarnings`, and entering or leaving `catch_warnings` each increment a filter version; `warn_explicit` clears a registry whose version is stale before it looks up the action, and an `"error"` action then raises. So escalating to `"error"` through those functions does make an earlier warning raise; the documentation does not say so. Showing a warning again under `once` differs between the two implementations, below.
 
 Source: https://github.com/python/cpython/blob/v3.14.10/Lib/_py_warnings.py
 > def _filters_mutated_lock_held():
@@ -1094,11 +1104,36 @@ Source: https://github.com/python/cpython/blob/v3.14.10/Lib/_py_warnings.py
 >         if action == "error":
 >             raise message
 
-The C implementation does the same:
+The C implementation clears a stale registry the same way:
 
 Source: https://github.com/python/cpython/blob/v3.14.10/Python/_warnings.c
 >     if (should_update_version) {
 >         PyDict_Clear(registry);
+
+The two implementations differ under `once`. The Python fallback records it in the module-level `onceregistry`, which no version change clears, so there the documentation's caveat still holds for showing a warning again under `once`:
+
+Source: https://github.com/python/cpython/blob/v3.14.10/Lib/_py_warnings.py
+>             if _wm.onceregistry.get(oncekey):
+>                 return
+
+The C implementation records `once` in the registry the call supplies, which for `warnings.warn` is the `__warningregistry__` of the module the warning is attributed to, and uses its global once registry only when none is supplied. Either way the registry passes through the same version check, so after a filter change the warning is shown again under `once`:
+
+Source: https://github.com/python/cpython/blob/v3.14.10/Python/_warnings.c
+>     int rc = PyDict_GetItemRef(globals, &_Py_ID(__warningregistry__),
+
+Source: https://github.com/python/cpython/blob/v3.14.10/Python/_warnings.c
+>         if (_PyUnicode_EqualToASCIIString(action, "once")) {
+>             if (registry == NULL || registry == Py_None) {
+>                 registry = get_once_registry(interp);
+
+Source: https://github.com/python/cpython/blob/v3.14.10/Python/_warnings.c
+>     rc = already_warned(interp, registry, altkey, 1);
+
+`warnings` uses the C functions when `_warnings` can be imported:
+
+Source: https://github.com/python/cpython/blob/v3.14.10/Lib/warnings.py
+>     # Try to use the C extension, this will replace some parts of the
+>     # _py_warnings implementation imported above.
 
 Third-party warnings make a blanket `error` fail tests the user cannot fix, and pytest documents ignore filters for that case:
 
@@ -1112,7 +1147,7 @@ Source: https://github.com/pytest-dev/pytest/issues/5299#issuecomment-504367348
 
 **Unverified**
 
-That CPython v3.14.10 behaves as its source reads: the source was read, not run at the tag. During review the behaviour was observed on a local CPython 3.14.8, for both `default` and `once` followed by `error`.
+That CPython v3.14.10 behaves as its source reads: the source was read, not run at the tag. During review the behaviour was observed on a local CPython 3.14.8, for both `default` and `once` followed by `error`. During the second review's triage, on a conda-forge build of CPython 3.14.10, a warning shown under `once` was shown again under `once` after a `filterwarnings` call with the C module, through both `warn` and `warn_explicit` with no registry, and not shown again with the Python fallback, forced by blocking `_warnings`.
 
 ### B2. PEP 565 and Python Development Mode (PEP 565 at peps `4a98ef2`; CPython v3.14.10 `devmode.rst`)
 
@@ -1259,7 +1294,7 @@ Propagation from a raising `emit` was observed during review on a local CPython 
 
 ### B4. pytest `LogCaptureHandler.handleError` (pytest 9.2.0; since 6.0.0rc1, pull request 7231)
 
-pytest's log capture re-raises an error in emitting a record, where the standard library prints and carries on. Read 2026-12-01.
+pytest's log capture re-raises an error that reaches its `handleError`, where the standard library's `handleError` prints and carries on. Read 2026-12-01.
 
 **What it does**
 
@@ -1518,7 +1553,18 @@ Source: https://github.com/open-telemetry/opentelemetry-specification/blob/v1.63
 Source: https://github.com/open-telemetry/opentelemetry-specification/blob/v1.63.0/specification/error-handling.md
 > Note that configuring a custom error handler in this way is the only exception to the basic error handling principles outlined above.
 
-The file's only worked example (Go) is a handler that prints or ignores errors; none raises.
+The mechanism is left to each language:
+
+Source: https://github.com/open-telemetry/opentelemetry-specification/blob/v1.63.0/specification/error-handling.md
+> The mechanism by which end users set or register a custom error handler should follow language-specific conventions.
+
+The file gives two examples, which it calls illustrations, and neither raises. Go registers a handler that prints or ignores errors through a package-level setter. Java routes errors through `java.util.logging`, and its example registers a filter that drops exporter errors, in the example's words, on the `BatchSpanProcessor`:
+
+Source: https://github.com/open-telemetry/opentelemetry-specification/blob/v1.63.0/specification/error-handling.md
+>     opentelemetrysdk.SetHandler(IgnoreExporterErrorsHandler{})
+
+Source: https://github.com/open-telemetry/opentelemetry-specification/blob/v1.63.0/specification/error-handling.md
+> ## Registering the custom filter on the BatchSpanProcessor
 
 **The stated why**
 
@@ -1560,7 +1606,7 @@ Source: https://github.com/open-telemetry/opentelemetry-specification/issues/696
 
 **Inferred**
 
-The only stated reason for a strict mode names a staging environment, and the MUST added in pull request 757 was argued for as error reporting, a delegate that logs, not as failing fast. The specification calls a configured custom handler "the only exception" to its basic principles, and those include the rule against throwing at run time, so it does not forbid a strict handler that throws. It does not say what such a handler may do, or whether an error it raises would reach the call that caused it. The handler is an SDK-wide setting, not a separate implementation for tests.
+The only stated reason for a strict mode names a staging environment, and the MUST added in pull request 757 was argued for as error reporting, a delegate that logs, not as failing fast. The specification calls a configured custom handler "the only exception" to its basic principles, and those include the rule against throwing at run time, so it does not forbid a strict handler that throws. It does not say what such a handler may do, or whether an error it raises would reach the call that caused it. The specification leaves where and at what scope a handler is registered to each language, and its two examples differ: a package-level setter in Go, a filter on one component in Java. Neither the text nor the examples make the handler a separate implementation for tests.
 
 **No stated rationale found**
 
@@ -1749,10 +1795,18 @@ On why the framework stays loose by default, which is a separate matter from str
 Source: https://github.com/mockito/mockito/blob/v5.25.0/mockito-core/src/main/java/org/mockito/Mockito.java
 >  * This is intentional and it improves the quality of tests by forcing users to be explicit about what they want to stub / verify.
 
-mockitoguy (`MEMBER`), in issue 1097 (open), the design note for "strict mocks", a level that would fail on an unstubbed call and is not in `Strictness` at v5.25.0:
+mockitoguy (`MEMBER`), in issue 1097 (open), the design note for "strict mocks", a level not in `Strictness` at v5.25.0. As proposed, it fails immediately on an unstubbed call to a method that returns a value, not on a `void` one:
 
 Source: https://github.com/mockito/mockito/issues/1097
 > Strict mocks offer better debuggability in certain scenarios, however overusing strict mocks leads to overspecified, brittle tests.
+
+Source: https://github.com/mockito/mockito/issues/1097
+> unstubbed, non-void method fails immediately with "I am unstubbed!" exception
+
+His reason for leaving `void` methods out, in the same note:
+
+Source: https://github.com/mockito/mockito/issues/1097
+> Mockito API makes clear distinction between stubbing (typically non-void methods) and verification (typically void methods). It is a design choice to drive clarity and understanding of ASK vs TELL style interactions (this design spec does not explain this topic further). Unless we hear more feedback, we want the strict mock to only fail early on non-void methods.
 
 On why a warning level exists, and why it is not recommended:
 
@@ -1811,6 +1865,14 @@ mockitoguy (`MEMBER`), on configuring the two checks separately:
 
 Source: https://github.com/mockito/mockito/issues/769#issuecomment-442155070
 > I like the idea of separately configurable PotentialStubbingProblems and UnnecessaryStubbings. However, I'm not sure if we can pull it off while keeping the API simple.
+
+In issue 1097, a commenter (Marcono1234, `CONTRIBUTOR`) disputed leaving `void` methods out, giving an unexpected `close()` on a mocked `Closeable` as the case, and asked at least for a setting. No member replied:
+
+Source: https://github.com/mockito/mockito/issues/1097#issuecomment-2254664394
+> `void` methods are usually expected to have some side-effect, so it is helpful to notice when such a method is called unexpectedly.
+
+Source: https://github.com/mockito/mockito/issues/1097#issuecomment-2254664394
+> So even if you decide to not let this strict mode fail for unstubbed `void` methods by default, having a setting to enable this would probably still be useful.
 
 **Unverified**
 
@@ -2013,7 +2075,7 @@ Each of these chose not to fail in place, or not by default, where a stricter ch
 
 - **OpenTelemetry's specification (C1)** swallows at run time by default, misuse included: "users would prefer to lose telemetry data rather than have the library significantly change the behavior of the instrumented application." Its strict handler names staging, not tests, and a reviewer's proposal that strict mode stop suppressing errors and name tests was deferred.
 - **OpenTelemetry Rust (C2)** removed its error-handler hook in favour of internal logs, because "Internal logs support is now available". A handler is again a planned callback, not a way to fail the caller.
-- **CPython's logging (B3)** prints an error in emitting a record and carries on, "so that errors which occur while handling logging events ... do not cause the application using logging to terminate prematurely". Its development setting prints; it does not raise.
+- **CPython's logging (B3)**, for an error a handler passes to `handleError`, prints it and carries on, "so that errors which occur while handling logging events ... do not cause the application using logging to terminate prematurely". `StreamHandler.emit` passes it every `Exception` but `RecursionError`, which it re-raises, and `Handler.handle` catches nothing itself. Its development setting prints such an error rather than raising it. Of the sites read, it raises to the caller only for a level that is not an integer and at `shutdown()`.
 - **PEP 565 and Development Mode (B2)** show more in development and tests, and turn nothing into an error by default. No reason is stated for recommending `default` over `error` to test runners.
 - **pytest's thread and unraisable plugins (B6)** warn by default and fail only under `-W error`, after the test phase. No pytest author states why; a third party's reason is that failing by default would break many test suites.
 - **`cadence` (A1)** keeps a `send` that returns nothing, with a default handler that discards. No reason is stated for discarding rather than logging.
@@ -2027,7 +2089,7 @@ Each research subagent was given leads from the author's memory to check. These 
 - **A panic in `drop` during unwinding aborts (A7).** std at 1.100.1 says it "will likely abort the program"; the API Guidelines say it "causes the program to abort".
 - **RFC 2116 (A2)** holds in part. It keeps the infallible default for a stated reason; its sentence about a flag rather than changing the default concerns `oom=panic`, not `try_reserve`; and it leaves a fallible method against a fallible type undecided, and gives no reason for the `try_` prefix.
 - **RFC 1937 (A9)** holds in part. Its reason is to allow `?`, it calls the `#[test]` case "only an inconvenience", and its principle that "panics are only for bugs" is stated in a goal about `main`.
-- **Standard-library logging raises in development (B3).** With the default `raiseExceptions = True`, an error in emitting a record is printed to standard error, not raised to the caller. Only pytest's capture handler re-raises (B4).
+- **Standard-library logging raises in development (B3).** Holds in part. With the default `raiseExceptions = True`, an error a handler passes to `handleError` is printed to standard error, not raised to the caller. Of the sites read, the flag makes logging raise only for a level that is not an integer and at `shutdown()`. A `RecursionError` in `StreamHandler.emit`, and an error from a filter or from an `emit` that does not call `handleError`, reach the caller whatever the flag. pytest's capture handler re-raises what reaches its `handleError` (B4). `logging/handlers.py` was not read.
 - **PEP 565 and `-X dev` turn warnings into errors (B2).** Both only show more, with the `default` action; `-W error` stays a separate opt-in.
 - **pytest's thread and unraisable plugins fail the test (B6).** By default they warn and the test passes. Under `-W error` they fail it, after the phase, not in place.
 - **`spec` and `spec_set` check a call's signature (B5).** Only autospec raises `TypeError` at the call; a plain `spec` uses the signature only to match assertions.
