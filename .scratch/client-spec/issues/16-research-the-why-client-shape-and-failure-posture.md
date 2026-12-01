@@ -63,7 +63,7 @@ Related entries, by number and gist. Say what the evidence bears on each. Do not
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done: findings handed back in PR #12, and the maintainer's answers recorded
 
 - [x] Each claim listed above is checked from a primary source, with a link and the date read, or is marked "Unverified" with where was looked; a claim found wrong is reported as wrong
 - [x] The facade claim is checked part by part for each of the `log`, `tracing` and `metrics` crates, and the file says for which it holds

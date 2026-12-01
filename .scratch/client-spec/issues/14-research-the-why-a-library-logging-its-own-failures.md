@@ -55,7 +55,7 @@ The open-decisions register's Product entry on how the client reports its own fa
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done: findings handed back in PR #10, and the maintainer's answers recorded
 
 - [x] Each claim listed above is checked again from a primary source, with a link and the date read, or is marked "Unverified" with where was looked; a claim found wrong is reported as wrong
 - [x] For each system the research file records every field under "Citing a comparable" in `CONTEXT.md`: the stated why quoted and linked, or "No stated rationale found"; any inferred why labelled "Inferred"; the constraints behind the choice; costs and dissent; and fit
