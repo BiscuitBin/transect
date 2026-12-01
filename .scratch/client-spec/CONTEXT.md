@@ -66,6 +66,7 @@ One file per ticket that may cite another system, under `research/` beside this 
 | 15 | `research/15-table-definitions-over-time.md` |
 | 16 | `research/16-client-shape-and-failure-posture.md` |
 | 17 | `research/17-platform-facts.md` |
+| 19 | `research/19-a-second-strict-fake-core.md` |
 
 A research file opens with the ticket it belongs to, the dates the sources were read and who authorised the web research. It then gives one section per comparable with the fields above, a section for the comparables that chose otherwise, and last what the findings bear on in the specification. That last section reports. It decides nothing.
 
