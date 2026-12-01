@@ -3,7 +3,7 @@
 - **Ticket:** `issues/19-investigate-a-second-strict-fake-core.md`. It bears on the fake core of `docs/specs/transect-client.allium` (`EstablishFakeCore`, `RecordedWrite`, `FakeCoreRecordsWrite`, the surface `FakeCoreRecords`), and on the guarantee `NeverFailsNeverBlocks`. It names open questions 23 and 24 and resolves neither.
 - **Sources read:** on 2026-12-01 (UTC), from 04:10 to 04:25 for the survey and from 04:42 to 05:06 for the first review's triage, over its two rounds, which was 2026-11-30 in the maintainer's local time (UTC−8). The sections below give the UTC date.
 - **Web research:** authorised by the maintainer on 2026-11-30 for this ticket, for the agent working it, for its research subagents and for its reviewers. All of it was read-only: nothing was posted, filed or sent.
-- **State of this file:** the findings only. Nothing here chooses an option, edits the specification or answers an open question.
+- **State of this file:** the findings, up to "Leads not examined", passed the first adversarial review in two rounds. The sections after them, from "What \"strict\" could cover, case by case" to the end, were written after it, and the second review covers them. Nothing here chooses an option, edits the specification or answers an open question.
 
 ## How the sources were checked
 
@@ -2111,3 +2111,191 @@ Research 16's quotations re-checked here held: E9 (`cadence`), T2 (`tracing-mock
 - OpenTelemetry Java's and Go's error handlers (C1). The specification says Java's goes through `java.util.logging`.
 - Mockito issue 792, linked from issue 769 (C4).
 - A PEP on test doubles (C7).
+
+## What "strict" could cover, case by case
+
+The sections from here to the end were written after the first adversarial review. They report and choose nothing. Where they say a strict fake "could" do something, it is a possibility the findings leave open, not a proposal.
+
+A strict fake could do one of two different things with a write it finds wrong:
+
+- **Report in place, and record as today.** The write fails at the call, and the record and the counters say what they say today. The rules of statement 9a, what is accepted and what is refused, are unchanged.
+- **Change the outcome.** The write is refused where production accepts it. That is statement 9a's stated opposite: "a test under a fake core could ... refuse one production would accept."
+
+Either one fails a write, which `NeverFailsNeverBlocks` excludes as written (see "Beside the promise that a write never fails").
+
+| Case | Today, under a fake | Known at the write? | Would failing change the outcome? |
+| --- | --- | --- | --- |
+| A row that does not fit | Refused, counted, recorded, logged | Yes | No: production refuses it too |
+| A row that is too large | Refused, counted, recorded, logged | Yes | No: production refuses it too |
+| A tenant named for a tenant-free table | Accepted, flagged, counted, logged | Yes | Only if it were refused |
+| A tenant-scoped row with no tenant | Accepted, marked, counted, not logged | Yes | Only if it were refused |
+| A handle whose block has ended | Discarded, counted, recorded if a run is in force | Yes, if a run is in force | No |
+| A write while establish is ending | Discarded, counted, recorded | Yes, on the writing thread | No |
+| No establish in force | Discarded, counted on the confluence, not recorded | There is no fake | Not applicable |
+| A full queue | Cannot happen | Not applicable | Not applicable |
+| A table from another confluence | No outcome (open question 24) | Not applicable | It would give one |
+| A snapshot state table | Cannot be written | Not applicable | Not applicable |
+
+### A row that does not fit
+
+- **Today.** `RefuseInvalidRow` refuses it whole, counts it as `rejected_invalid`, records it with that outcome, and raises `FailureCounted`, so the first one for a table is logged at once (`OnsetThenTotal`).
+- **In place.** The fake decides this at the write, with the row and the table in hand, so it could report there. The outcome would not change: production refuses the row too.
+- **What a test gains.** The failure points at the line that wrote the row, and a test that never reads the record still fails.
+- **What a test loses.** The code after the write does not run in the test, where in production it does. In Rust, the `Writing` guidance says a typed row "can rule out most misfits at compile time", so fewer misfits would be left for a strict fake to catch in Rust than in Python.
+
+### A row that is too large
+
+- **Today.** As a misfit, with `rejected_oversize`. Statement 9b confirmed that the maximum applies under a fake. How a row is measured is open question 21, and the maximum comes from configuration with no default (open question 16).
+- **In place.** As a misfit; the outcome would not change.
+- **What a test gains.** The failure at the line, for a row production would refuse at the same configured maximum. Inferred: a test configured with another maximum learns about that one, not production's.
+- **What a test loses.** As a misfit. And what is flagged would move when open question 21 is decided.
+
+### A tenant named for a tenant-free table
+
+- **Today.** Accepted. The row stores no tenant; the write is counted in `tenant_dropped`, logged (the level is open question 33), and recorded as accepted with `tenant_dropped` true. Ticket 11 put statement 18a with the reason that "A test can then assert that no write dropped a tenant", which is the check after the fact the fake already gives.
+- **In place.** It could be reported while the write is still accepted and recorded so, or refused. Refusing it changes the outcome and is 9a's stated opposite.
+- **What a test gains.** A mistake production keeps quiet, a tenant silently not stored, shows at the line.
+- **What a test loses.** If refused, the test's outcome differs from production's. Either way the test stops where production carries on.
+
+### A tenant-scoped row with no tenant
+
+- **Today.** Accepted: "kept, marked unattributed and counted; it is never attributed to any tenant". It raises no `FailureCounted`, so it is not logged. The record gives its attribution as `unattributed`.
+- **In place.** The specification treats this as a supported write, not a malformed one. Whether it is "unexpected", in the maintainer's word, depends on the application: one that means every row to carry a tenant would call it a mistake, one that writes such rows on purpose would not.
+- **What a test gains.** For the first kind of application, the line that forgot the tenant.
+- **What a test loses.** For the second, a strict fake that failed here could not be used for those tests at all.
+
+### A write through a handle whose block has ended
+
+- **Today.** `DiscardWriteThroughClosedHandle` counts it on the confluence, and records it only "if confluence.has_run".
+- **In place.** Under a fake run, yes. With no run in force there is no fake to do it.
+- **By language.** In Python a handle bound by a `with` statement can still be reached after the block. In Rust, if the handle were a value lent to a closure scope, the compiler could rule out a use after the block. Inferred; the specification leaves the Rust shape as "a guard or a closure scope".
+- **What a test gains.** A use of a handle after its block, a bug, shows at the line.
+- **What a test loses.** Under `SharedHandle`, the write may come from a thread or task the handle was passed to, and the failure lands there (see "One behaviour for both clients").
+
+### A write while establish is ending
+
+- **Today.** `DiscardWriteWhileClosing` counts it as `discarded_closing`, and a fake run records it.
+- **When it happens under a fake.** By this file's reading of the rules (under "What the specification proposes today"), a fake run ends in the step after it begins closing, so such a write arrives between the two, which suggests another thread or task.
+- **In place.** Possible, but the failure would arise on the thread that wrote, not on the one ending establish, which is typically the test's. Python prints an exception raised on another thread, and pytest reports it after the test phase as a warning, a failure only under `-W error` (B6). A panic at drop on another thread did not fail a `mockall` test (A4, issue 461).
+- **What a test gains.** Little the record does not already show.
+- **What a test loses.** A failure where the test may not see it.
+
+### A write with no establish in force
+
+- **Today.** `DiscardWriteWithoutRun` counts it on the confluence as `discarded_not_established`. No run exists, so no fake is in force and nothing is recorded. This covers a write before any establish, and one after a fake run has ended, such as from a background thread still running when a test's establish block closes.
+- **In place.** A strict fake cannot fail here, because none exists. Something else would have to: the confluence or the handle, outside any run. That is beyond a fake core as the specification defines one.
+- **A recorded answer.** Asked in ticket 11 (round 15) whether a host that never establishes has turned the client off or meant its writes to be recorded, the maintainer answered "Turned off". The ticket records that no rule changed because of it. This file draws nothing further from it.
+
+### A full queue
+
+A fake core has no queue bound, so `rejected_queue_full` cannot occur under one (statement 10a). A strict fake would have nothing to fail on unless it gained a bound. Statement 10a was confirmed after the agent answered that "the user of the client" does not see a queue-full refusal, only the host does.
+
+### A write to a table declared against another confluence
+
+Open question 24 asks what happens to it, and until then "this module gives it no outcome". A strict fake that failed on it would give it one, which is what the question asks. It is left to open question 24.
+
+### A snapshot state table
+
+It cannot be written (open questions 4 and 5), so there is nothing to fail.
+
+## Forms of failing in place, for Rust and for Python
+
+Each form below is named by what it would do here, then given its comparables' stated why, its costs, and its fit. A fit names which of three constraints of this client the comparable does not share:
+
+1. **A write never fails and never blocks** (`NeverFailsNeverBlocks`).
+2. **A write returns nothing.**
+3. **One behaviour serves Rust and Python** (the maintainer's standing guidance in `CONTEXT.md`).
+
+By the rule under "Citing a comparable", a comparable's stated why "justifies" only if the reason itself fits this client with no Inferred step; otherwise it "informs". This file proposes nothing, so each fit says only which of the two the reason could do.
+
+### F1. A second call that returns its error, beside the write that returns nothing
+
+- **Here.** The client could offer, beside today's write, a second one that returns a result in Rust and raises in Python. Under a strict fake it would report what it found. What it would return under the production core or the non-strict fake is a further question, since a write there never fails.
+- **Comparables and their stated why.** `cadence` (A1) added a `send` that returns nothing "so that callers aren't forced to do something perfunctory with it", a contributor's suggestion its owner relayed and accepted, beside `try_send`. RFC 2116 (A2) keeps the default infallible because "most developers aren't prepared to handle it, or interested", and adds `try_reserve` for those who are. `client_golang` (C6) keeps `WithLabelValues`, which panics, because not returning an error "allows shortcuts like" chained calls.
+- **Costs.** A duplicated surface ("Fairly straight-forward, but a bunch of duplicate code", RFC 2116), and "massive disagreement" on methods against types. Through `cadence`'s `send`, a failure reaches only the handler, and the change broke callers.
+- **Fit.** Each comparable offers its fallible call on its production path, where the call can really fail. This client's write never fails (constraint 1), so a fallible twin would have nothing to report outside a strict fake. Their stated reasons are for the quiet call, which the client already has, not for a fallible call used only in tests. **Informs.**
+- **By language.** In Rust this form leaves today's write and its return type alone. In Python the twin could raise.
+
+### F2. The same write fails in place under a strict fake
+
+- **Here.** In Python the write could raise under a strict fake, with no change to its signature. In Rust the same call returns nothing (constraint 2), so failing through it could only be a panic, or a change of its return type under every core.
+- **Comparables and their stated why.**
+  - pytest's capture handler (B4) re-raises where production prints and carries on: "For regular programs this behavior makes sense, a bad log message shouldn't take down the program. But during tests, it is better not to skip over such mistakes, but propagate them to the user" (bluetech, `MEMBER`, the pull request's author).
+  - autospec (B5): without it "your tests can all pass even though your code is broken", and with it mocks "fail in the same way as your production code".
+  - Mockito's `STRICT_STUBS` (C4): "making the test fail fast and improve debuggability / productivity" (mockitoguy, `MEMBER`). Its proposed stricter level, in issue 1097, would fail at once only on an unstubbed call to a method that returns a value, and leave calls to `void` methods to verification afterwards, as "a design choice to drive clarity and understanding of ASK vs TELL style interactions". A commenter disputed that: "`void` methods are usually expected to have some side-effect".
+  - In Rust, `tracing-mock` (A3) and `mockall` (A4) panic in place; no stated reason was found for either. The Rust Book (C7): "Because panic! is how a test is marked as a failure", said of test code.
+- **Costs.** pytest's change broke tests that log bad records on purpose, and its maintainers kept it (B4). Mockito's check is a heuristic with false positives, and its defaults differ by entry point (C4). Autospec runs code while introspecting and rejects real instance attributes (B5). Application code that catches broad exceptions could absorb the failure (C4, Inferred; a commenter's proposal in issue 1097 to check afterwards as well). In Rust a panic at drop during unwinding will likely abort (A7). A Rust panic that crosses PyO3 becomes `PanicException`, a `BaseException`, so that panics "are not accidentally caught"; tests then match on `BaseException` (A10).
+- **Fit, Python.** pytest's reason comes closest: a tool for tests that departs on purpose from a production path that swallows the same mistake, giving a reason about tests. Under a non-strict fake a misfit is recorded and the test passes unless it reads the record, which is the skipping-over the reason names. What it does not share is constraint 3: pytest is Python only. Mockito's own proposal for failing at once leaves out calls that return nothing, which a write here is, for a reason of API clarity; that reason concerns its stubbing and verification API, which this client does not have. Autospec and Mockito share being for tests only, but their production counterpart is a real object that raises on misuse itself; here production never fails (constraint 1), so a strict fake would not "fail in the same way as your production code". **pytest's reason could justify the Python half alone; for one behaviour in both clients it informs.**
+- **Fit, Rust.** A panic: the Book's reason is about test code, not a library's fake (C7's constraint). Decision 0004 rejects `panic!` outside test code, and a fake the client ships is in the library (this file's reading, under "Repository constraints"). The maintainer's reluctance to panic is a leaning about this, not a decision. `tracing-mock` and `mockall` state no reason. **Informs.** A changed return type: every caller of every write would then hold a result that is always success under the production core. Inferred: Rust would warn on each one ignored, which is the warning `cadence` issue 65 opened to spare its callers. **Informs.**
+
+### F3. A switch at build time
+
+- **Here.** The Rust client could compile a strict check in or out with a Cargo feature or a `cfg`.
+- **Comparables and their stated why.** `debug_assert!` (A5) is "useful for checks that are too expensive to be present in a release build". The Cargo book (A6): features "should be *additive*", and where behaviour must differ, "use runtime options to control which is used".
+- **Costs.** Inferred (A6): Cargo builds a dependency once with the union of its dependents' features, so once one dependent turns on a strictness feature, every crate in the build gets it. PyO3's maintainers declined a feature that changed behaviour, because a feature has "limited discoverability and debuggability" (A10). Inferred and unverified (A5): `cfg(test)` is set only for the crate under test, so the client's own `cfg(test)` code would not be compiled into an application's tests.
+- **Fit.** Python has no such switch (constraint 3). A feature that makes writes fail is not additive, which is what the Cargo book's stated reason argues against. **Informs.**
+
+### F4. A configurable error handler
+
+- **Here.** A fake, or the client, could take a handler called with each refused write, and a test could supply one that records or fails.
+- **Comparables and their stated why.** OpenTelemetry (C1): "Application developers may want to run with strict error handling in a staging environment to catch invalid uses of the API, or malformed config." Its default: "users would prefer to lose telemetry data rather than have the library significantly change the behavior of the instrumented application."
+- **Costs.** OpenTelemetry Rust's handler was process-global and was removed (C2). OpenTelemetry Python's catches a handler's own exception and suppresses the original (C3). A handler that returns nothing can fail its caller only by panicking in Rust or raising in Python, and only where it runs on the caller's thread (C2).
+- **Fit.** Of the comparables surveyed, OpenTelemetry alone shares constraint 1 on its serving path, it gives a stated reason for strictness, and its specification makes a configured handler "the only exception" to its no-throw rule. It does not share the rest: it names staging, not tests; it does not say an error may reach the call that caused it; and its implementations route errors to logs. In Rust a handler that must fail the caller can only panic (constraint 2). **Informs.**
+- **A channel the client already has.** Under a fake, a misfit, an oversize row and a dropped tenant each raise `FailureCounted`, so they reach the host's logs through `StandardFacade`. A closed handle, a write while closing and an unattributed row do not. No comparable surveyed turns a logged record into an exception by level: Python's `"error"` filter acts on the `warnings` module (B1), and pytest re-raises only an error that reaches its capture handler's `handleError` (B4). In Rust a test subscriber that panics on an unexpected event exists (A3); whether the client logs through `tracing` is open question 31. And `OnsetThenTotal` logs only the first of a kind for a table at once, so a test that escalated log records would see the first refusal per table, not each.
+
+### F5. Assertions after the fact over the record
+
+- **Here.** This is what the fake offers today (`FakeCoreRecords`). A helper could check the record when the test chooses, and fail with a message. In Rust it could return a result the test passes on with `?` (A9), or panic in test code (C7); in Python it could raise.
+- **Comparables and their stated why.** Mockito's design note for strict mocks leaves calls to `void` methods to verification after the fact, for the reason quoted under F2 (C4). `get_sample_value` is "intended only for use in unittests", a purpose, not a reason (C5); the Prometheus guidelines say client libraries are "ENCOURAGED to offer ways that make it easy for users to unit-test their use of the instrumentation code". The Rust API Guidelines, of destructors: "provide a separate method for checking for clean teardown, e.g. a `close` method, that returns a `Result`" (A7).
+- **Costs.** It is not in place: the failure points at the assertion, not the write, and a test that forgets the check passes. `mockall`'s check at drop exists for that, and a user reports that it fired before a test's own `Err` (A4, issue 671).
+- **Fit.** It shares all three constraints: the write is untouched, and the check runs in test code, where the Book's reason applies, in both clients alike. What it does not give is what the maintainer asked for, a failure in place. **The Book's reason could justify panicking in such a helper, which runs in test code; the Prometheus sources inform.**
+
+### F6. A report at the end of a scope
+
+- **Here.** At the end of the establish block a strict fake could report what the run refused. In Python, `__exit__` can raise. In Rust a guard's `Drop` returns nothing, so it could only panic or leave a record; a closure scope could return a result (A8).
+- **What the promise covers.** `NeverFailsNeverBlocks` names opening a handle, closing one and writing. Ending establish is not among them; its surface's `LoudFailure` covers a refused establish. The end of a handle's block, closing a handle, is among them.
+- **Comparables and their stated why.** The API Guidelines: "Instead of failing in a destructor, provide a separate method" (A7). RFC 3151 moved scoped threads to a closure, and its scope propagates a panic from a child where "In the old design, panics were silently ignored" (A8). Mockito's check at the end of the session cannot be absorbed by code under test (C4, Inferred).
+- **Costs.** A panic in `drop` during unwinding will likely abort, and destructors do not run on some exits (A7). The `Establishing` guidance allows a guard or a closure in Rust, and only the closure can return a value.
+- **Fit.** It shares constraints 1 and 2: writes are untouched. Constraint 3 holds only if Rust's establish is a closure scope or has an explicit method; a guard alone cannot return. **Informs.**
+
+## One behaviour for both clients
+
+- **One rule, two expressions.** `AGENTS.md` puts behaviour in the core and has the clients translate it. A strict check could be decided once in the core, with Python raising and Rust returning an error from some call (F1, F5 or F6). Whether that meets the standing guidance, "One behaviour for Rust and Python", is the maintainer's to say.
+- **Through today's write.** Python can raise through it with no change. Rust cannot without a panic or a changed return type (F2).
+- **Typed rows.** A typed row in Rust rules out most misfits at compile time, so a strict fake would catch fewer in Rust than in Python, even under the same rules.
+- **Exceptions and results.** A Python exception travels up until caught. A Rust error is ignored unless the caller uses it.
+- **The end of a scope.** Python's `__exit__` can raise. A Rust guard's `Drop` cannot return a value; a closure scope can (A7, A8).
+- **Threads and tasks.** In Python an exception on another thread goes to `threading.excepthook`, which prints it, and pytest reports it after the test phase as a warning (B6). In Rust an error on another thread is seen only by code on that thread, and a panic there is lost unless the thread is joined; `std::thread::scope` joins and propagates it (A8), and a `mockall` check that fired on another thread did not fail the test (A4). Open question 27 asks whether one handle may be used from several threads or tasks at once; until it is decided, a handle may be.
+- **Across PyO3.** A Rust panic in the core reaches Python as `PanicException`, a `BaseException`, not the `Exception` a Python strict fake would most likely raise (A10).
+
+## Beside the promise that a write never fails
+
+- **As written.** `NeverFailsNeverBlocks`: "Opening a handle, closing one and writing never fail and never block, whatever the state of the confluence, the run, the queue or the data writer." It has no exception for a fake run. A strict fake that fails a write in place contradicts it as written, and would need an exception written into it. The ticket describes the promise as one made for the serving path; the specification's text does not say so.
+- **For tests only?** Nothing in the specification confines a fake core to tests. `HostEstablishesFake` is on the `Establishing` surface, facing the host; only reading the record, `FakeCoreRecords`, faces test code. So a strict fake would be for tests by intent and by name, not by any rule, unless the client enforced it some other way. Inferred (A5): a `cfg(test)` in the client would not do it, because the client is not the crate under test when an application's tests build it.
+- **Where a test could differ from production.**
+  - **Application code catching the failure.** In Python, `except Exception` around a block would absorb the failure, and the test would run that branch, which production never takes because there the write never raised (C4, Inferred).
+  - **Control flow cut short.** The lines after a failed write do not run in the test; in production they do. Code after a write the strict fake rejects cannot be tested under it.
+  - **A failure on a thread other than the test's.** It arrives late or not at all (B6, A4). The test can pass while the strict check found something.
+  - **A dropped tenant.** Production accepts the write. A strict fake that fails on it fails a test where production runs through, and one that refuses it records an outcome production never has, which is 9a's stated opposite.
+  - **A test that passes.** If no write in the paths a test runs is wrong, the strict fake and production behave alike on those paths. The differences above arise only on paths where the strict fake fails.
+
+## One fake with a strict option, or two fakes
+
+Neither is chosen here.
+
+- **One fake with an option.**
+  - *Comparables.* Mockito's `Strictness`, one setting chosen per test class, session, mock or stubbing (C4); OpenTelemetry's handler, one SDK-wide setting (C1); `logging.raiseExceptions`, one process-global flag that pytest reads (B3, B4).
+  - *Costs.* Mockito's defaults differ by entry point and drew objections, and its planned strict default for JUnit 4 never arrived. A process-global option reaches every test in the process. Inferred: an option given at establish would be local to one run.
+  - *Beside the confirmed statements.* 9a to 18b describe one fake. With an option, those about rules (9a, 9b), the absence of a queue bound and storage (10a, 10b), what is counted and recorded (16a to 17) and the dropped-tenant flag (18a, 18b) could hold in both modes, if the strict mode reports in addition to recording. What it would change is `NeverFailsNeverBlocks` for writes, which no statement put to the maintainer covered.
+- **Two fakes.**
+  - *Comparables.* `Mock` and `create_autospec`, two constructors (B5). The maintainer's words, "two different fakes". `cadence`'s `send` and `try_send` are two calls, not two fakes (A1).
+  - *Costs.* `CoreKind` would gain a value, and each rule that requires `core = fake` would have to say which fake. The confirmed statements were put and confirmed for the one fake the specification describes ("any fakes that we would provide to the user of the client", round 3); whether each holds for a second fake would have to be put again. Two surfaces to document, test and keep in step.
+
+## What the findings bear on
+
+This section reports. It decides nothing.
+
+- **`NeverFailsNeverBlocks`.** As written it has no exception for a fake run. A strict fake that fails a write in place would need one. The specification is not edited here.
+- **The maintainer's reluctance to panic in Rust** is a leaning about a strict fake, not a decision. Beside it, as facts: decision 0004 rejects `panic!` outside test code, for product code; a Rust panic crossing PyO3 becomes a `BaseException` (A10); `tracing-mock` and `mockall` panic with no reason found (A3, A4); and the Rust Book's reason for panicking concerns test code itself (C7).
+- **The Prometheus comparison, checked.** Tests of both official clients read collected values after the fact (C5, C6), which matches the non-strict fake as the maintainer described it. Neither client has a strict mode for tests. Their failures in place, Python's `ValueError` on a wrong label count or wrong label names and Go's panic in `WithLabelValues`, are production behaviour, the same in tests as in production; a write here never fails, so it has no such behaviour to share. The comparison therefore gives no precedent for a strict fake. `client_golang`'s documentation also prefers mocks that check calls over reading values (C6).
+- **Open questions, named and not resolved.** 16 and 21, the maximum row size and how a row is measured, which fix what an oversize check would flag. 23, a fake core on an inherited confluence, which a strict fake would meet as the fake does. 24, a write to a table from another confluence, to which a strict fake that failed would give an outcome. 27, a handle shared across threads or tasks, which decides where a failure could land. 31, the Rust logging crate, which bears on whether a test subscriber could escalate the client's log records. 33, the level of a dropped tenant's record.
