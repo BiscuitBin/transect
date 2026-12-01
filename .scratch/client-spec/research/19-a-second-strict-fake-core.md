@@ -746,6 +746,8 @@ Source: https://github.com/rust-lang/rfcs/blob/058b4d0f78eae7dc7d25a9371c75c0c26
 Source: https://github.com/rust-lang/rfcs/blob/058b4d0f78eae7dc7d25a9371c75c0c265c6ab2e/text/3151-scoped-threads.md
 >   * This quickly gets complicated, as multiple threads might have panicked.
 
+Under prior art, of the "two designs Crossbeam's scoped threads went through", its old one (0.2.12) and its new one (0.7.1), the first difference the RFC lists:
+
 Source: https://github.com/rust-lang/rfcs/blob/058b4d0f78eae7dc7d25a9371c75c0c265c6ab2e/text/3151-scoped-threads.md
 > 1. `scope()` now propagates unhandled panics from child threads.
 >     In the old design, panics were silently ignored.
@@ -2156,8 +2158,8 @@ Either one fails a write, which `NeverFailsNeverBlocks` excludes as written (see
 
 - **Today.** `RefuseInvalidRow` refuses it whole, counts it as `rejected_invalid`, records it with that outcome, and raises `FailureCounted`, so the first one for a table is logged at once (`OnsetThenTotal`).
 - **In place.** The fake decides this at the write, with the row and the table in hand, so it could report there. The outcome would not change: production refuses the row too.
-- **What a test gains.** The failure points at the line that wrote the row, and a test that never reads the record still fails.
-- **What a test loses.** The code after the write does not run in the test, where in production it does. In Rust, the `Writing` guidance says a typed row "can rule out most misfits at compile time", so fewer misfits would be left for a strict fake to catch in Rust than in Python.
+- **What a test gains.** The failure points at the line that wrote the row. A test that never reads the record still fails if the failure is a panic or an exception nothing catches, or a returned error the code passes up with `?` to a test that returns `Result` (A9). A returned error that the code inspects or discards fails nothing on its own (see "Exceptions and results").
+- **What a test loses.** Where the failure propagates, as above, the code after the write does not run in the test, where in production it does. In Rust, the `Writing` guidance says a typed row "can rule out most misfits at compile time", so fewer misfits would be left for a strict fake to catch in Rust than in Python.
 
 ### A row that is too large
 
@@ -2171,7 +2173,7 @@ Either one fails a write, which `NeverFailsNeverBlocks` excludes as written (see
 - **Today.** Accepted. The row stores no tenant; the write is counted in `tenant_dropped`, logged (the level is open question 33), and recorded as accepted with `tenant_dropped` true. Ticket 11 put statement 18a with the reason that "A test can then assert that no write dropped a tenant", which is the check after the fact the fake already gives.
 - **In place.** It could be reported while the write is still accepted and recorded so, or refused. Refusing it changes the outcome and is 9a's stated opposite.
 - **What a test gains.** A mistake production keeps quiet, a tenant silently not stored, shows at the line.
-- **What a test loses.** If refused, the test's outcome differs from production's. Either way the test stops where production carries on.
+- **What a test loses.** If refused, the test's outcome differs from production's. Either way, where the failure propagates, the test stops where production carries on.
 
 ### A tenant-scoped row with no tenant
 
@@ -2249,7 +2251,7 @@ By the rule under "Citing a comparable", a comparable's stated why "justifies" o
 - **Here.** The Rust client could compile a strict check in or out with a Cargo feature or a `cfg`.
 - **Comparables and their stated why.** `debug_assert!` (A5) is "useful for checks that are too expensive to be present in a release build". The Cargo book (A6): features "should be *additive*", and where behaviour must differ, "use runtime options to control which is used".
 - **Costs.** Inferred (A6): Cargo builds a dependency once with the union of its dependents' features, so once one dependent turns on a strictness feature, every crate in the build gets it. PyO3's maintainers declined a feature that changed behaviour, because a feature has "limited discoverability and debuggability" (A10). Inferred and unverified (A5): `cfg(test)` is set only for the crate under test, so the client's own `cfg(test)` code would not be compiled into an application's tests.
-- **Fit.** Python has no such switch (constraint 3). A feature that makes writes fail is not additive, which is what the Cargo book's stated reason argues against. **Informs.**
+- **Fit.** Python code has no Cargo switch of its own, but the Python client is a native extension that maturin builds from the Rust client (`crates/transectpy/Cargo.toml`, `crates/transectpy/pyproject.toml`), so a switch in the core could be set when a wheel is built and reach Python too. Inferred: a Python test could not then turn it on or off. It would come with whichever build of the extension is installed, chosen by whoever built that wheel, where a Rust application chooses it in its own build. So the two clients would differ in how strictness is chosen (constraint 3), though not necessarily in what a strict check does. A feature that makes writes fail is not additive, which is what the Cargo book's stated reason argues against. **Informs.**
 
 ### F4. A configurable error handler
 
@@ -2270,7 +2272,7 @@ By the rule under "Citing a comparable", a comparable's stated why "justifies" o
 
 - **Here.** At the end of the establish block a strict fake could report what the run refused. In Python, `__exit__` can raise. In Rust a guard's `Drop` returns nothing, so it could only panic or leave a record; a closure scope could return a result (A8).
 - **What the promise covers.** `NeverFailsNeverBlocks` names opening a handle, closing one and writing. Ending establish is not among them; its surface's `LoudFailure` covers a refused establish. The end of a handle's block, closing a handle, is among them.
-- **Comparables and their stated why.** The API Guidelines: "Instead of failing in a destructor, provide a separate method" (A7). RFC 3151 moved scoped threads to a closure, and its scope propagates a panic from a child where "In the old design, panics were silently ignored" (A8). Mockito's check at the end of the session cannot be absorbed by code under test (C4, Inferred).
+- **Comparables and their stated why.** The API Guidelines: "Instead of failing in a destructor, provide a separate method" (A7). RFC 3151 brought a closure-based design into the standard library, which it gives as the fix for the guard-based scoped threads removed before 1.0: closures, not guards, "to ensure spawned threads get automatically joined" (A8). That its scope propagates a child's panic, the RFC records under prior art as a difference between Crossbeam's old and new designs: "In the old design, panics were silently ignored" (A8). That describes the change and states no reason for it. The reason the RFC does state, for not returning a `Result` of the panics instead, is that this "quickly gets complicated" (A8). Mockito's check at the end of the session cannot be absorbed by code under test (C4, Inferred).
 - **Costs.** A panic in `drop` during unwinding will likely abort, and destructors do not run on some exits (A7). The `Establishing` guidance allows a guard or a closure in Rust, and only the closure can return a value.
 - **Fit.** It shares constraints 1 and 2: writes are untouched. Constraint 3 holds only if Rust's establish is a closure scope or has an explicit method; a guard alone cannot return. **Informs.**
 
@@ -2291,9 +2293,9 @@ By the rule under "Citing a comparable", a comparable's stated why "justifies" o
 - **For tests only?** Nothing in the specification confines a fake core to tests. `HostEstablishesFake` is on the `Establishing` surface, facing the host; only reading the record, `FakeCoreRecords`, faces test code. So a strict fake would be for tests by intent and by name, not by any rule, unless the client enforced it some other way. Inferred and unverified (A5): a `cfg(test)` in the client would not do it, because the client is not the crate under test when an application's tests build it.
 - **Where a test could differ from production.**
   - **Application code catching the failure.** In Python, `except Exception` around a block would absorb the failure, and the test would run that branch, which production never takes because there the write never raised (C4, Inferred).
-  - **Control flow cut short.** The lines after a failed write do not run in the test; in production they do. Code after a write the strict fake rejects cannot be tested under it.
+  - **Control flow cut short.** Where the failure propagates, as a panic, an exception nothing catches or an error passed up with `?`, the lines after a failed write do not run in the test; in production they do, so code after such a write cannot be tested under a strict fake. A returned error that the code inspects or discards cuts nothing short.
   - **A failure on a thread other than the test's.** It arrives late or not at all (B6, A4). The test can pass while the strict check found something.
-  - **A dropped tenant.** Production accepts the write. A strict fake that fails on it fails a test where production runs through, and one that refuses it records an outcome production never has, which is 9a's stated opposite.
+  - **A dropped tenant.** Production accepts the write. A strict fake that fails on it can fail a test where production runs through, and one that refuses it records an outcome production never has, which is 9a's stated opposite.
   - **A test that passes.** If no strict check fires on the paths a test runs, a strict fake adds no difference from production of its own on those paths. The differences the fake core already has remain. No write under it is refused as queue-full ("A fake core has no queue bound, so this never happens there", `RefuseRowWhenQueueFull`; statement 10a), and an accepted row is given no position and is neither queued nor stored (statements 16b and 16c). So a test whose writes are all valid could pass under a strict fake, as under the non-strict one, while production refuses some of them as queue-full. The differences above, which a strict fake would add, arise only on paths where it fails.
 
 ## One fake with a strict option, or two fakes
@@ -2306,7 +2308,7 @@ Neither is chosen here.
   - *Beside the confirmed statements.* 9a to 18b describe one fake. With an option, those about rules (9a, 9b), the absence of a queue bound and storage (10a, 10b), what is counted and recorded (16a to 17) and the dropped-tenant flag (18a, 18b) could hold in both modes, if the strict mode reports in addition to recording. What it would change is `NeverFailsNeverBlocks` for writes. In ticket 11, round 15, the agent put its reading that statement 9a stands for the fake "which never fails a write and records each write with its outcome", inviting a correction under Other; the maintainer chose "Follow-up ticket" and gave none. No statement put covered a strict mode.
 - **Two fakes.**
   - *Comparables.* `Mock` and `create_autospec`, two constructors (B5). The maintainer's words, "two different fakes". `cadence`'s `send` and `try_send` are two calls, not two fakes (A1).
-  - *Costs.* `CoreKind` would gain a value, and each rule that requires `core = fake` would have to say which fake. The maintainer's aside in ticket 11, round 3, was plural: for "many fakes, and definitely any fakes that we would provide to the user of the client, these decisions that we have confirmed are probably correct". That is a leaning, and it reaches a second fake given to users. The scope question put after it, and answered "Yes, they stand", named only the one user-facing fake the specification describes. Whether each statement holds for a second fake has not been put. Two surfaces to document, test and keep in step.
+  - *Costs.* Inferred: if the specification modelled the second fake as a kind of core of its own, `CoreKind` would gain a value, and each rule that requires `core = fake` would have to say which fake. Nothing read here makes that modelling necessary, and this file does not weigh others. The maintainer's aside in ticket 11, round 3, was plural: for "many fakes, and definitely any fakes that we would provide to the user of the client, these decisions that we have confirmed are probably correct". That is a leaning, and it reaches a second fake given to users. The scope question put after it, and answered "Yes, they stand", named only the one user-facing fake the specification describes. Whether each statement holds for a second fake has not been put. Two surfaces to document, test and keep in step.
 
 ## What the findings bear on
 
