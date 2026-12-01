@@ -80,15 +80,15 @@ Every blockquote, 261 from 135 distinct links, was checked by machine as a subst
 
 - **Reviewers.** Every review ran on Codex (codex-cli 0.172.0) with `gpt-6-astra`, the model `REVIEW.md` prefers, at Codex's default reasoning effort, `medium`, in a read-only sandbox with live web search. Each session header recorded the model. The author ran on Claude Opus 5.5, so the reviewers ran on the other tool, as `REVIEW.md` prefers.
 - **Preflight.** Before the survey, a Codex session confirmed `gpt-6-astra` in its header and quoted from two URLs, a pinned raw file and a documentation page.
-- **Triage.** Every finding was triaged by a fresh Claude Code subagent on Claude Opus 5.5 (`claude-opus-5-5`), one per lens in the first round and one for both lenses in each later round, none of them the author or a reviewer. The author applied each triager's text and re-ran the quotation checks after every round.
+- **Triage.** Every finding was triaged by a fresh Claude Code subagent on Claude Opus 5.5 (`claude-opus-5-5`), one per lens in the first round and one for both lenses in each later round, none of them the author or a reviewer. The triagers read the web under the ticket's authorisation, read-only, and three of them ran local Python interpreters to observe the warnings and logging behaviour the file reports, which the file labels as observed and not at the tag. The author applied each triager's text, fetched each new source again into a manifest, and re-ran the quotation checks after every round.
 - **Rounds.** Two at each key moment: the first at `c40b9df` and `3d985b6`, before any fit or option was written; the second at `2db6540` and `a9957de`. The fixes from the last round, applied in `900729c`, were not reviewed again.
 - **Before the second key moment**, the author's advisor, a reviewer model that sees the whole session, read the analysis at `f598dde`. On its advice two fit verdicts that said a stated reason "could justify" became "informs" (F2, F5), the maintainer's round-3 aside was cited as a leaning that reaches a second fake, and round 15's reading of statement 9a was cited. These changes are in `2db6540`, which the second key moment reviewed.
 - **Files.** The review, triage and survey files are under `ai_tmp/client-spec-review/19/` and `ai_tmp/client-spec-research/19/`, which are not committed.
 - **Coverage, from each review's own table.**
-  - *Sources lens.* In every round the reviewer's count of links opened equals the file's distinct links in each section at the commit it reviewed: 118 at `c40b9df`, 132 at `3d985b6`, 134 at `2db6540` and 135 at `a9957de`. The exception is C7: in the second and fourth rounds the two Rust Book pages did not load for it, and it checked their quotations against the Book's Markdown at the commit Rust 1.100.1 pins.
+  - *Sources lens.* In every round the reviewer's per-section count of links opened equals the file's distinct links in that section at the commit it reviewed, counted by the author at each of `c40b9df`, `3d985b6`, `2db6540` and `a9957de`. The exception is C7 in the second and fourth rounds: the two Rust Book pages did not load for it, and it checked their quotations against the Book's Markdown at the commit Rust 1.100.1 pins.
   - *Reasoning lens.* Lighter: one to four links per section in the first round, and zero to seven in each later round, chosen for the passages it reviewed. In the second key moment some GitHub API calls were rate-limited; the triagers re-checked those threads' quotations and speakers against the saved text and found no mismatch.
 
-**Every finding, 33 in all, and the suspicions.** All 33 findings were judged valid, in whole or in part: 15 in the first round, then 7, 7 and 4. Of the suspicions, four were judged invalid, some valid in part, and the rest found no defect. None was out of scope.
+**Every finding, 33 in all, and the suspicions.** All 33 findings were judged valid, in whole or in part: 15 in the first round, then 7, 7 and 4. Of the suspicions, five were judged invalid, some valid in part, and the rest found no defect. None was out of scope.
 
 | Moment, round, lens | # | Finding | Verdict | Resolution |
 | --- | --- | --- | --- | --- |
@@ -123,7 +123,8 @@ Every blockquote, 261 from 135 distinct links, was checked by machine as a subst
 | 2, 1, reasoning | 1 | F1 and F2 treat "returns nothing" as "nothing to report" | Valid | A write's outcome stated; a twin's contract left open; RFC 2116's reason for the fallible call added |
 | 2, 1, reasoning | 3 | A passing strict-fake test "behaves alike" with production | Valid | Narrowed; the fake core's existing differences named |
 | 2, 1, reasoning | S1 | F4 says OpenTelemetry promises never to block | Valid in part | C1 quotes `performance.md`; F4 says it shares the promise only as defaults |
-| 2, 1, both | other suspicions | Rate limits, audit totals, speakers, absences, decisions | No defect | Re-checked against the saved text |
+| 2, 1, reasoning | S2 | Thread quotations unchecked after rate limits | Invalid | Re-fetched; all quotations and speakers match |
+| 2, 1, both | other suspicions | Audit totals, speakers, absences, decisions | No defect | Re-checked against the saved text |
 | 2, 2, sources | 1 | F6 runs RFC 3151's history together with Crossbeam's | Valid | Separated; the prior-art quote labelled |
 | 2, 2, reasoning | 1 | A failure in place treated as always stopping the test | Valid | Five places made conditional on the failure propagating |
 | 2, 2, reasoning | 2 | F3: "Python has no such switch" | Valid in part | The maturin-built binding named; the clients would differ in who chooses |
@@ -132,7 +133,7 @@ Every blockquote, 261 from 135 distinct links, was checked by machine as a subst
 
 ### Open points
 
-- **Two tables do not name this ticket.** `CONTEXT.md`'s table of research files does not list `research/19-a-second-strict-fake-core.md`, and `REVIEW.md`'s table of lenses does not name ticket 19. Both were written before it. Neither file is edited here; both are put to the maintainer.
+- **Two tables did not name this ticket.** `CONTEXT.md`'s table of research files did not list `research/19-a-second-strict-fake-core.md`, and `REVIEW.md`'s table of lenses did not name ticket 19; both were written before it. The ticket says not to edit `CONTEXT.md`. Both were put to the maintainer after the hand-back, who chose to add both on this branch (see "The maintainer's answers"). Closed.
 - **What the file leaves to the maintainer.** It says, and does not answer: whether one rule decided in the core and expressed differently by each client meets "One behaviour for Rust and Python"; whether `NeverFailsNeverBlocks` would take an exception for a strict fake; one fake with an option or two fakes; and whether ticket 11's statements hold for a second fake, which has not been put.
 - **The survey reports exist only as returned text.** Each research subagent's write of its report file was refused by the harness, which asks subagents to return findings as text. The author condensed the returned text into the research file. The sources and manifests they saved are under `ai_tmp/client-spec-research/19/`, which is not committed.
 - **Review depth.** The reviewers ran at Codex's default effort, `medium`, and the reasoning lens opened fewer links than the sources lens (see "Coverage").
@@ -153,7 +154,31 @@ Every blockquote, 261 from 135 distinct links, was checked by machine as a subst
 
   > All checks passed and the worktree is unchanged.
 
-- **Changed files:** `git diff main...HEAD --stat` shows only this ticket and its research file. The specification, `CONTEXT.md`, `REVIEW.md` and the other tickets are unchanged. No code was added. Nothing was pushed.
+- **Changed files:** at hand-back, `git diff main...HEAD --stat` showed only this ticket and its research file. After the maintainer's answers it also shows one row added to `CONTEXT.md` and one changed in `REVIEW.md`, at their choice. The specification and the other tickets are unchanged. No code was added. Nothing was pushed.
+
+### The maintainer's answers
+
+Put after the hand-back, on 2026-11-30, as two questions in one dialog. The questions and the choices, in the agent's wording, each with the text it would leave:
+
+**`CONTEXT.md`'s table of research files.** "Ticket 19 wrote research/19-a-second-strict-fake-core.md, but CONTEXT.md's table of research files stops at ticket 17, so it does not list the new file. The ticket forbids editing CONTEXT.md, and editing it here would take the branch past the two files the plan allowed. What should happen to that table?"
+
+- "Add it on this branch": "One more commit on ticket/19 adds the row below to CONTEXT.md's table, with a note in the hand-back that you authorised it. The branch diff then shows three files." Preview: ``| 19 | `research/19-a-second-strict-fake-core.md` |`` after the row for 17.
+- "Leave it for later": "CONTEXT.md is not touched. The hand-back records the missing row as an open point for a later change, with this answer."
+- "Leave it as is": "The table stays as it is, with no follow-up. The hand-back records the answer, and the open point is closed."
+
+Answer: "Add it on this branch"
+
+**`REVIEW.md`'s table of lenses.** "REVIEW.md's table of lenses gives ticket 19's kind of work, research, the lenses "Sources and reasoning", but its row names only tickets 01, 02 and 12 to 17. Ticket 19 used those lenses as its own text said to. The ticket forbids editing REVIEW.md here. What should happen to that row?"
+
+- "Add 19 on this branch": "One more commit on ticket/19 changes the row as below, with a note in the hand-back that you authorised it. The branch diff then shows three or four files." Preview: `| Research: 01, 02, 12 to 17 and 19 | Sources and reasoning |`.
+- "Leave it for later": "REVIEW.md is not touched. The hand-back records the row as an open point for a later change, with this answer."
+- "Leave it as is": "The row stays as it is, with no follow-up: the ticket's own text names its lenses. The hand-back records the answer, and the open point is closed."
+
+Answer: "Add 19 on this branch"
+
+**What changed.** `CONTEXT.md` gained the row for ticket 19 after the row for 17, and `REVIEW.md`'s research row now reads "Research: 01, 02, 12 to 17 and 19", each exactly as previewed. Nothing else in either file changed.
+
+GATEAFTER
 
 ### Acceptance
 
