@@ -38,8 +38,8 @@
 --
 -- Excludes
 --   The collector's internals, publishing, projection and object storage.
---   How a hand-over is carried, and whether it is a push or a pull (open
---   question 15). The on-disk form of the local databases, which is private
+--   How a hand-over is carried (open question 15); the client pushes it.
+--   The on-disk form of the local databases, which is private
 --   to the client. How a snapshot state table is captured (open questions 4
 --   and 5). More than one process per instance, and fork support (open
 --   questions 1 and 17).
@@ -891,8 +891,8 @@ rule DataWriterDiesUnexpectedly {
 -- The collector states the highest position it has safely received. A
 -- position above the stored position was never offered, so that statement
 -- is refused and changes nothing; a position at or below the one already
--- confirmed changes nothing either. Which collector
--- confirms when more than one reads an instance is open question 7.
+-- confirmed changes nothing either. A run hands over to one collector,
+-- and only it confirms.
 rule ConfirmPosition {
     when: CollectorConfirms(collector, run, position)
     requires: run.core = production
@@ -903,8 +903,8 @@ rule ConfirmPosition {
 -- Off the hot path, and never required: a confirmed row may be purged. A
 -- keyed value is purged only while no newer value for its slot exists.
 -- Purging is the data writer's work, so nothing is purged once it
--- has stopped. What bounds the local databases when no collection confirms
--- anything is open question 8.
+-- has stopped. The size bound on the local databases when no collection
+-- confirms anything is open question 8.
 rule PurgeRow {
     when: DataWriterPurges(writer, row)
     requires: writer.status != stopped
@@ -1278,7 +1278,8 @@ surface Storing {
         -- recover.
 }
 
--- The collector. Whether it pulls or is pushed to is open question 15.
+-- The collector, to which the client pushes the hand-over. Its form is
+-- open question 15.
 surface HandOver {
     facing collector: Collector
     context run: Run where core = production
@@ -1468,14 +1469,13 @@ open question "3. Do keyed state writes coalesce by key in the queue, and if not
 open question "4. For a tenant-scoped snapshot state table, does one capture replace one tenant's rows or every tenant's?"
 open question "5. How is a snapshot capture expressed and bounded, including the option of reading the application's database directly? Until decided, this module gives a snapshot state table no way to be written."
 open question "6. What does establish do with local databases a previous run left in the same location?"
-open question "7. Which collector confirms positions when more than one reads an instance?"
-open question "8. What bounds the local databases when no collection happens, and what is lost at the bound? Settled: they are bounded, and anything removed uncollected is counted. Until decided, no rule removes a stored row that has not been confirmed."
+open question "8. What is the size bound on the local databases, and how is it configured? Settled: they are bounded, and anything removed uncollected is counted; the bound is on the size of the local databases; and at the bound, the oldest stored rows that are not confirmed are removed first, and counted. The rules do not model the removal: until decided, no rule removes a stored row that has not been confirmed."
 open question "9. Should a namespace promise anything beyond a name? Until decided, it is a name only."
 open question "10. Does every table belong to exactly one namespace, and is there a default namespace? Until decided, every declaration names one, and a table is known by its namespace and name."
 open question "13. Should a declaration carry a version or a definition hash, and stable column ids?"
-open question "15. How is the hand-over carried, as a push or a pull, and in what form?"
+open question "15. In what form is the hand-over carried? Settled: the client pushes it to the collector."
 open question "16. What are the default queue capacity and maximum row size, and how is a table given its own? Which values are valid, and what refuses one that is not: a negative capacity would break QueueDepthWithinCapacity. Settled: an identical redeclaration matches in everything, so once a declaration can carry its own capacity and maximum row size, those must match too; and a negative queue capacity or maximum row size is not a valid value. Until decided, both come from configuration with no default, every table takes the configured values, and neither is taken to be negative."
-open question "17. Must the one-process rule hold per container if collection is a pull?"
+open question "17. Must the one-process rule hold per container?"
 open question "18. Are confluence, establish and core the final names? Confluence is a well-known product, and core already names the libtransect crate here."
 open question "20. What makes a declaration valid: which table, namespace and column names are allowed, which columns may form a keyed table's key and whether their order matters, and what happens to a column name that collides with a field the client adds? Until decided, the only declarations refused are one that omits the tenant scope and one that conflicts with an earlier declaration."
 open question "21. How is a row's size measured against the maximum row size?"

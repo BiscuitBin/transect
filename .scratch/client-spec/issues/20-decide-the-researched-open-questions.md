@@ -117,6 +117,34 @@ Dialog 2, three questions, put after dialog 1 because open question 30 depends o
 
 Open question 26 was not put: none of these answers bears on the end of establish, since no retry is under way at the end and a dead data writer is not restarted.
 
+#### Set b: hand-over, confirmation and purge (ticket 12), 2026-12-01
+
+Dialog 1, three questions. Open question 15 came first because open questions 7 and 25 read differently under a push and a pull.
+
+7. **Open question 15.** "Open question 15: is the hand-over a push or a pull, and in what form? The specification models it neutrally (the collector is shown the offered rows and confirms a position), and CONTEXT.md records your leaning toward a pull. Research 12, with no verdict on this question: pull comparables are the Prometheus client (which holds no rows), Kafka consumers, SQS and Pub/Sub, whose exactly-once delivery is pull-only because a push subscriber cannot know its acknowledgement arrived; push comparables are Filebeat, the OpenTelemetry Collector, Vector, Fluent Bit and OTLP; PostgreSQL's receiver opens a stream and the server streams on it. Kafka's handbook rejected a producer keeping a local log for brokers to pull, for its own target of thousands of producers. What do you decide?"
+   - **Answer:** "Push". The option read: "Settles that the client pushes to the collector. The form stays open. No rule changes. Informs: Filebeat, the Collector, Vector, Fluent Bit and OTLP, each a pipeline or exporter. No comparable justifies it."
+   - The other options were "Pull" and "Leave it open".
+8. **Open question 8, what bounds.** "Open question 8, first part: what bounds the local databases when no collection happens? Settled already: they are bounded, and anything removed uncollected is counted. Until decided, no rule removes a stored row that has not been confirmed. Research 12: every durable comparable can be bounded, by size (Fluent Bit, PostgreSQL's slot limit, Kafka, the Collector's queue), by age (the Prometheus agent's WAL cut-off, Kafka) or both (Kafka). Its stated reasons for having a bound are the host's disk (Fluent Bit #2408, PostgreSQL c655077), which research 12 says fits a client that must never harm its host; none states why size or age. Research 17: the platform also bounds a pod from outside (eviction over an ephemeral-storage limit), which says nothing of the client's own bound. What bounds them?"
+   - **Answer:** "Size". The option read: "Settles a bound on the size of the local databases. Its value, unit and configuration stay open. Informs: Fluent Bit, PostgreSQL, the Collector; their reason for a bound is already settled, and none states why size."
+   - The other options were "Age", "Size and age" and "Leave it open".
+9. **Open question 8, what is lost.** "Open question 8, second part: what is lost when the bound is reached? Research 12: some comparables remove the oldest data (Fluent Bit, oldest first within an input; PostgreSQL invalidates the slot that overran; Kafka and the Prometheus agent drop what retention passed); others refuse or block the newest (the OpenTelemetry Collector rejects new data at its queue size; Vector blocks by default or drops the newest; Filebeat's disk queue pauses or discards). Fluent Bit documents the oldest going "to make room for new data", which says what, not why; no source read states why oldest or newest. A write here never blocks, so blocking is not offered. What goes at the bound?"
+   - **Answer:** "Oldest first". The option read: "Settles that at the bound the oldest stored rows not yet confirmed are removed first, and counted. Informs: Fluent Bit, PostgreSQL, Kafka, the Prometheus agent; no stated reason."
+   - The other options were "Newest refused" and "Leave it open".
+
+Dialog 2, three questions, after the answer on open question 15.
+
+10. **Open question 7.** "Open question 7: which collector confirms positions when more than one reads an instance? You have just decided the client pushes the hand-over. Today one confirmed position per run stands for what has been collected. Research 12, with no verdict on this question: a single confirmed integer is kept for one reader at a time (a Kafka consumer group, one consumer per partition; a PostgreSQL slot, one receiver); where several readers each need the data, each keeps its own position and deletion waits for all (Pulsar trims below the slowest cursor; NATS interest streams; PostgreSQL keeps WAL until no slot needs it). OTLP's maintainer objected to a request id because load-balanced collectors would have to coordinate to share it. What do you decide?"
+    - **Answer:** "One collector". The option read: "Settles that a run hands over to one collector, which alone confirms. No rule changes: there is one confirmed position. Informs: Kafka's consumer offset and PostgreSQL's slot, each one reader. No comparable justifies it."
+    - The other options were "Each its own" and "Leave it open".
+11. **Open question 25.** "Open question 25: should a hand-over also carry the stored position? Without it, a collector given last_position 9 and rows up to 6 cannot tell rows still waiting to be stored from rows lost, and a confirmation above the stored position is refused. Until decided, a hand-over carries only the run id and last_position once per run, as you confirmed. Research 12, informing only (what these marks mean was not compared with the stored position): Kafka's fetch response carries marks beside the records (high watermark, last stable offset, log start offset); PostgreSQL's stream carries the current end of WAL and keeps two positions per slot; Vector's ledger keeps a reader and a writer position. What do you decide?"
+    - **Answer:** "Leave it open". The option read: "Nothing is decided. The question and its interim stay as they are."
+    - The other options were "Carry it" and "Do not carry it".
+12. **Open question 17.** "Open question 17 asks: "Must the one-process rule hold per container if collection is a pull?" You have just decided the hand-over is a push, so its condition no longer holds. Research 17 found DuckDB's one-writer rule is per file and per process, and that its bearing on 17 was about a pull that reads the files from another process. The Excludes header cites it with open question 1 for "More than one process per instance, and fork support". What becomes of it?"
+    - **Answer:** "Drop the condition". The option read: "The question stays, without its premise: whether the one-process rule must hold per container."
+    - The other options were "Remove it" and "Leave it as is".
+
+Ticket 12's proposed wording is for `CONTEXT.md` only; it is put with the other `CONTEXT.md` questions below.
+
 ### What changed
 
 #### Set a
@@ -129,3 +157,18 @@ Open question 26 was not put: none of these answers bears on the end of establis
 - **`docs/how-to/work-with-the-specs.md:46`**: "31 open questions" becomes "29".
 
 **Where the text differs from the previews.** In `DataWriterDiesUnexpectedly`, ticket 13's sentences open "Comparable libraries inform staying stopped" where the preview read "inform this", and a blank comment line separates them from the decision. After the open question 30 sentences, "this" would no longer have pointed at staying stopped. The words are otherwise the preview's.
+
+#### Set b
+
+- **`docs/specs/transect-client.allium`.** Comments and `open question` lines only; no rule, entity, surface or guarantee changed.
+  - The Excludes header: "How a hand-over is carried (open question 15); the client pushes it."
+  - `surface HandOver`'s comment: the collector, to which the client pushes the hand-over, its form being open question 15.
+  - `ConfirmPosition`'s comment ends "A run hands over to one collector, and only it confirms." Open question 7 is removed.
+  - Open question 8 now asks what the size bound is and how it is configured, and its Settled part adds that the bound is on size and that the oldest stored rows not confirmed go first, and are counted. The interim is kept: no rule removes a stored row that has not been confirmed.
+  - Open question 15 now asks only for the form, with the push settled. Open question 17 loses its condition. Open question 25 is unchanged.
+- **`docs/how-to/work-with-the-specs.md:46`**: "29 open questions" becomes "28".
+
+**Where the text differs from the previews.**
+
+- Open question 8 asks "What is the size bound on the local databases" where the preview read "What is the size bound", since the two answers had to be joined into one question; and its Settled part joins the two previewed fragments with the settled text already there.
+- `PurgeRow`'s comment named open question 8 as "What bounds the local databases when no collection confirms anything". No preview covered it. It now reads "The size bound on the local databases when no collection confirms anything is open question 8", so that it does not name as open what is now settled.
