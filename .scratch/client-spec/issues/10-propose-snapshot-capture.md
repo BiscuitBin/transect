@@ -1,5 +1,7 @@
 # 10: Propose snapshot capture
 
+**Note added on 2026-12-01 by ticket 20.** Open question 8 now asks what the size bound on the local databases is and how it is configured. Settled: the bound is on their size, and at the bound the oldest stored rows that are not confirmed are removed first, and counted. The rules do not model the removal yet. The text below is as it was written.
+
 **What to build:** A developer can fill a snapshot state table: a completed capture replaces the table's contents, and an incomplete one changes nothing. This ticket delivers how a capture is expressed, bounded and scoped to a tenant, as a proposal in the client specification. It adopts nothing and adds no code.
 
 What the specification proposes today: a snapshot state table can be declared, and nothing can write to it. The specification says so on purpose and lists how a snapshot state table is captured under what it excludes. Time series tables and keyed state tables are unaffected by this ticket.

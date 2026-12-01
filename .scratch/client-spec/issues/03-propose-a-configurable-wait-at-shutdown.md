@@ -2,6 +2,8 @@
 
 **Note added on 2026-11-26 by ticket 11.** This file describes the specification as it was when it was written. The maintainer has since settled two parts of open question 26 (ticket 11, rounds 16 and 19): the wait at the end of establish for the batch in hand is bounded, and when the bound is reached the end of establish returns without waiting further for the data writer, even if that batch is unfinished. The rules do not model the bound yet, so "the batch in hand is finished today whatever its length" below is still what the rules do. What the bound is, and what becomes of an unfinished batch, of the run, of its data writer and of its claim on the location, are open in question 26.
 
+**Note added on 2026-12-01 by ticket 20.** The maintainer has since decided that the hand-over is a push; its form is still open question 15. Open question 14 is removed: a data writer that has died stays stopped for the rest of the run, for the MVP, to be reassessed after it. The text below is as it was written.
+
 **What to build:** A host application may ask the client to wait a bounded time at the end of establish, so that rows still in the local ingest queues are stored instead of discarded. This ticket delivers that behaviour as a proposal in the client specification. It adopts nothing and adds no code.
 
 What the specification proposes today: at the end of establish nothing waits. Writes stop being accepted, the batch the data writer has in hand is finished, everything still queued is discarded and counted as lost at shutdown, and the local databases are left consistent. That stays the default. The wait is something a host application opts into.
