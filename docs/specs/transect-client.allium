@@ -54,8 +54,8 @@
 --   stored position: the highest position at or below which nothing is
 --   still waiting to be stored. confirmed position: the highest position a
 --   collector has said it safely received. slot: one key of a keyed state
---   table, within one tenant marking. The names confluence, establish and
---   core are provisional (open question 18).
+--   table, within one tenant marking. The names confluence and core are
+--   provisional, and establish is final (open question 18).
 --   docs/project/glossary.md is the glossary.
 --
 -- Black box functions (pure): fits(definition, values) says whether a row
@@ -1477,7 +1477,7 @@ open question "13. Should a declaration carry a version or a definition hash?"
 open question "15. In what form is the hand-over carried? Settled: the client pushes it to the collector."
 open question "16. What are the default queue capacity and maximum row size, and how is a table given its own? Which values are valid, and what refuses one that is not: a negative capacity would break QueueDepthWithinCapacity. Settled: an identical redeclaration matches in everything, so once a declaration can carry its own capacity and maximum row size, those must match too; and a negative queue capacity or maximum row size is not a valid value. Until decided, both come from configuration with no default, every table takes the configured values, and neither is taken to be negative."
 open question "17. Must the one-process rule hold per container?"
-open question "18. Are confluence, establish and core the final names? Confluence is a well-known product, and core already names the libtransect crate here."
+open question "18. What is core renamed to, and is there a better name than confluence? Settled: establish is final, and core is renamed. Confluence is a well-known product, and core already names the libtransect crate here. Until decided, this module uses confluence and core."
 open question "20. What makes a declaration valid: which table, namespace and column names are allowed, which columns may form a keyed table's key and whether their order matters, and what happens to a column name that collides with a field the client adds? Until decided, the only declarations refused are one that omits the tenant scope and one that conflicts with an earlier declaration."
 open question "21. How is a row's size measured against the maximum row size?"
 open question "22. When does a kind of failure for a table count as stopped, so that its total is logged before establish ends, and are unattributed rows and the confluence-wide discards logged? Until decided, a total is logged only when establish ends, and those two are counted and not logged."

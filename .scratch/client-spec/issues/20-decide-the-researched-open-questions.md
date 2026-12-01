@@ -159,6 +159,33 @@ One dialog, three questions. `NothingAcrossRuns` was not put: ticket 15's questi
     - **Answer:** "Research first". The option read: "A follow-up ticket, written on this branch, researches validity rules in comparables, citing research 15's incidental evidence. The question and its interim stay as they are."
     - The other options were "Today's rules only" and "Leave it open".
 
+#### Set d: client shape and failure posture (ticket 16), 2026-12-01
+
+Dialog 1, three questions.
+
+16. **Open question 18.** "Open question 18: are confluence, establish and core the final names? The question notes that Confluence is a well-known product and that core already names the libtransect crate here. Research 16 gives facts only and proposes no names: "Confluence" is an Atlassian trademark, Confluent, Inc. is a near name, and in distributed systems it names a property (CALM); "establish" is TCP's ESTABLISHED state and Diesel's Connection::establish, and no crate or PyPI package has that name; "core" is Rust's built-in crate, always in the extern prelude, and the *-core crate convention, and this repository calls libtransect the core. No comparable bears on a choice. What do you decide?"
+    - **Answer:** "Keep all three". The option read: "The three names are final. Open question 18 is removed, and the specification and glossary stop calling them provisional."
+    - **Note:** "Rename only core. You can suggest alternative names for confluence, But overall, the name is accurate, and I like it, but I'm open to alternatives."
+    - The other options were "Rename confluence, core", "Rename all three" and "Leave it open". The note departs from the label, so a second dialog followed (questions 19 and 20).
+17. **Open question 27.** "Open question 27: may one client handle be used from several threads or tasks at once? Its own text says: "Before deciding, search prior art, and weigh what users of the Rust client and users of the Python client would each expect." Until decided, a handle may be shared. Research 16 informs it and covers neither asyncio tasks nor that comparison: a metrics handle registered under a capture is Send + Sync and records from any thread; Python's loggers are shared between threads with no work by the caller; Clippy warns on lock guards held across .await. Research 19 found no primary source on what Rust or Python users expect of a library's fake. What do you decide?"
+    - **Answer:** "Research first". The option read: "As the question asks: a follow-up ticket, written on this branch, searches prior art for asyncio tasks and Rust threads and tasks, and compares what Rust and Python users expect. The question and its interim stay as they are."
+    - The other options were "Shared" and "Leave it open".
+18. **Ticket 15's case for ticket 16.** "Ticket 15 asked whether declaring should fail loudly for a table declared while a run is in force, since the specification's reason ("it runs at start-up, where the developer can see it") does not cover that case. You answered "Hand it to ticket 16", but ticket 16 ran in parallel and its text never gained the case; I checked, and research 16 touches it only in passing, saying the start-up reason "does not hold" there and putting no question. Research 15 adds that OpenTelemetry reversed a loud failure at instrument creation in 2022, after it crashed hosts days after start. Today such a declaration fails loudly, like any other. This is not a decision on the posture. What becomes of the case?"
+    - **Answer:** "Follow-up ticket". The option read: "A research ticket, written on this branch, takes the case up as ticket 16 would have. The specification does not change."
+    - The other options were "Open question" and "Record only".
+
+Dialog 2, two questions, on the note to question 16. The suggested names in it were the agent's, not the research's, and each option said so.
+
+19. **Core's name.** "On open question 18 you chose "Keep all three" with the note "Rename only core. You can suggest alternative names for confluence, But overall, the name is accurate, and I like it, but I'm open to alternatives." I read that as: establish is final, core is renamed, and confluence stays unless a better name turns up. Core is what establish supplies: the production core or a fake core. Suggestions follow; they are mine, not from the research. A chosen name replaces "core" throughout the specification (Run.core, CoreKind, EstablishProductionCore, EstablishFakeCore, AcceptRowOnFakeCore, FakeCoreRecordsWrite, FakeCoreRecords and about 38 uses in comments) and in the glossary. What should core become?"
+    - **Answer:** "Name it later". The option read: "Core is to be renamed; the new name stays open, and the specification keeps "core" until it is chosen."
+    - **Note:** "Do some research to see if there are similar components in prior art that we could borrow names from."
+    - The other options were "Backend" and "Recorder".
+20. **Confluence.** "Confluence: you wrote that the name is accurate and you like it, but you are open to alternatives. Research 16: it is an Atlassian trademark, Confluent, Inc. is a near name, and in distributed systems confluence is the CALM property that outputs do not depend on the order and batching of inputs. Suggestions follow; they are mine, not from the research. What do you want for it?"
+    - **Answer:** "Keep, still open". The option read: "Confluence stays, and open question 18 keeps asking whether a better name exists. The glossary keeps it marked provisional."
+    - The other options were "Keep, final", "Registry" and "Catchment".
+
+The research the note on question 19 asks for is carried as a follow-up ticket, like the other research answers here, because this ticket is not authorised to reach the web.
+
 ### What changed
 
 #### Set a
@@ -196,3 +223,17 @@ One dialog, three questions. `NothingAcrossRuns` was not put: ticket 15's questi
 - **`issues/21-research-what-makes-a-declaration-valid.md`**, new, as the answer on open question 20 asked. It quotes the question and the answer, starts from research 15's incidental evidence, and delivers findings only. `CONTEXT.md`'s table of research files and `REVIEW.md`'s table of lenses do not name it; the ticket says so, as ticket 19 did.
 
 The text is the previews', except that the guidance sentence follows the existing sentence on open question 13 rather than replacing anything.
+
+#### Set d
+
+- **`docs/specs/transect-client.allium`.** Comments and one `open question` line only; nothing is renamed.
+  - Open question 18 now reads: "What is core renamed to, and is there a better name than confluence? Settled: establish is final, and core is renamed. Confluence is a well-known product, and core already names the libtransect crate here. Until decided, this module uses confluence and core."
+  - The Vocabulary's last sentence: "The names confluence and core are provisional, and establish is final (open question 18)."
+  - Open question 27 and `SharedHandle` are unchanged.
+- **`docs/project/glossary.md`**: Establish loses "(provisional)", and the introduction says "the two marked provisional".
+- **New tickets**, each delivering findings only, each saying that `CONTEXT.md` and `REVIEW.md` do not name it:
+  - `issues/22-research-a-client-handle-shared-between-threads-or-tasks.md`, for open question 27 (question 17).
+  - `issues/23-research-the-why-a-declaration-refused-during-a-run.md`, for ticket 15's case (question 18).
+  - `issues/24-research-names-for-core-and-confluence.md`, for the note on core's name (question 19), with confluence's alternatives beside it.
+
+**Where the text differs from the previews.** Questions 19 and 20 were previewed one at a time, and open question 18 joins them: "What is core renamed to" from question 19's preview and "is there a better name than confluence" from question 20's, with question 19's settled part and the original question's sentence on why each name is in doubt. The Vocabulary sentence joins the two the same way. Ticket 24, which no option previewed, carries the note on question 19.

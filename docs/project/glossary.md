@@ -21,7 +21,7 @@ These words mean one thing here.
 
 The proposed client specification
 ([Work with the specifications](../how-to/work-with-the-specs.md)) uses these. They are
-proposals, like the specification itself, and the three marked provisional may be
+proposals, like the specification itself, and the two marked provisional may be
 renamed.
 
 | Term | Meaning |
@@ -35,7 +35,7 @@ renamed.
 | Unattributed | A row of a tenant-scoped table written with no tenant bound. It is kept and never given to any tenant. |
 | Dropped tenant | A tenant an accepted write named for a tenant-free table. The row is kept without it, and the write is counted and logged. |
 | Confluence (provisional) | The object, created at global scope, that tables are declared against. |
-| Establish (provisional) | The block that gives a confluence a core for its duration. |
+| Establish | The block that gives a confluence a core for its duration. |
 | Core (provisional) | What establish supplies: the production core, or a fake core in tests. Not the `libtransect` crate, which this handbook also calls the core. |
 | Run | One establish. |
 | Client handle | What `get_client` gives application code for one unit of work. Not "the client", which is the library. |
