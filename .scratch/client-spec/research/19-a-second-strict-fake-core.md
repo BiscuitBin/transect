@@ -1,17 +1,17 @@
 # Research: a second, strict fake core
 
 - **Ticket:** `issues/19-investigate-a-second-strict-fake-core.md`. It bears on the fake core of `docs/specs/transect-client.allium` (`EstablishFakeCore`, `RecordedWrite`, `FakeCoreRecordsWrite`, the surface `FakeCoreRecords`), and on the guarantee `NeverFailsNeverBlocks`. It names open questions 23 and 24 and resolves neither.
-- **Sources read:** on 2026-12-01 (UTC), from 04:10 to 04:25, which was 2026-11-30 in the maintainer's local time (UTC−8). The sections below give the UTC date.
+- **Sources read:** on 2026-12-01 (UTC), from 04:10 to 04:25 for the survey and from 04:42 to 04:50 for the first review's triage, which was 2026-11-30 in the maintainer's local time (UTC−8). The sections below give the UTC date.
 - **Web research:** authorised by the maintainer on 2026-11-30 for this ticket, for the agent working it, for its research subagents and for its reviewers. All of it was read-only: nothing was posted, filed or sent.
 - **State of this file:** the findings only. Nothing here chooses an option, edits the specification or answers an open question.
 
 ## How the sources were checked
 
-- **Survey.** Three research subagents each surveyed one group: Rust forms (A), Python forms (B), and strict options with the Prometheus comparison (C). Each was given leads from the author's memory to check, and fetched every source itself with `curl` or the GitHub CLI, read-only. Each saved the raw text and recorded every fetch, with its pin and its time in UTC, in a manifest. All of them fetched between 04:10 and 04:25 UTC on 2026-12-01, which was 2026-11-30 in the maintainer's local time.
+- **Survey.** Three research subagents each surveyed one group: Rust forms (A), Python forms (B), and strict options with the Prometheus comparison (C). Each was given leads from the author's memory to check, and fetched every source itself with `curl` or the GitHub CLI, read-only. Each saved the raw text and recorded every fetch, with its pin and its time in UTC, in a manifest. All of them fetched between 04:10 and 04:25 UTC on 2026-12-01, which was 2026-11-30 in the maintainer's local time. The sources the first review's triage added were fetched again by the author into a manifest of their own.
 - **Pins.** Every link is pinned to a version, a tag or a commit, except issue and pull request threads, which have no versions and are cited by comment id where one comment is meant.
 - **Where a quotation was checked.** Source and documentation files were checked against the raw file at their pin. Issue, pull request, review-comment and commit text was checked against the API's `body` field, read with CRLF line endings as LF; pytest pull request 7231's body is the one quotation here that needs that. A versioned web page was checked against its text with the HTML tags stripped, where inline code appears without backticks.
 - **Condensing.** The three reports were condensed into sections A, B and C below. Quotations were moved unchanged, each with its `Source:` line before it.
-- **Machine check.** Every blockquote that follows a `Source:` line was checked by machine as a substring of the saved text of the source that line cites. There are 219 blockquotes, from 118 distinct links, and every one matched character for character. A second check confirmed that each is found in its own cited source, not merely in some saved file; a negative control, with one word changed and one link changed, failed both as it should.
+- **Machine check.** Every blockquote that follows a `Source:` line was checked by machine as a substring of the saved text of the source that line cites. There are 243 blockquotes, from 132 distinct links, and every one matched character for character. A second check confirmed that each is found in its own cited source, not merely in some saved file; a negative control, with one word changed and one link changed, failed both as it should.
 - **What the machine check does not cover.** A short phrase quoted inside a sentence was checked by searching the saved text. The quotations from this repository, in "The question" and "What the specification proposes today", were checked against the worktree at `b77d445`.
 - **Speakers.** Each stated why names its speaker and their role. A role comes from the project's own record where one exists, and otherwise from GitHub's association field (`OWNER`, `MEMBER`, `COLLABORATOR`, `CONTRIBUTOR`, `NONE`) as it reads today. A reason given by a user, a reviewer or a third party is labelled as such and is not the authors' stated why.
 - **Absence.** Where a section says no reason was found, it says where was looked.
@@ -110,13 +110,13 @@ How each form reports, and whether its authors stated a reason for the form. "In
 
 | Form | Comparables | Where it reports | Stated why for the form |
 | --- | --- | --- | --- |
-| A fallible call beside one that returns nothing | A1 `cadence` `send` and `try_send`; A2 `Vec::try_reserve`; C6 `WithLabelValues` and `GetMetricWithLabelValues` | The fallible call, in place, by its return value. The other reports to a handler (A1), aborts on allocation failure (A2) or panics (C6) | A1, from a contributor's suggestion the owner relayed and accepted; A2, the RFC; C6, chained calls |
+| A call that returns its error beside a twin that does not | A1 `cadence` `send` and `try_send`; A2 `Vec::try_reserve`; C6 `WithLabelValues` and `GetMetricWithLabelValues` | The fallible call, in place, by its return value. The twin returns nothing and reports to a handler (A1), returns nothing and aborts on allocation failure (A2), or returns the metric alone and panics (C6) | A1, from a contributor's suggestion the owner relayed and accepted; A2, the RFC; C6, chained calls |
 | A panic on a mismatch, in a test double | A3 `tracing-mock`; A4 `mockall` | In place, by a panic inside the call; unmet expectations after the fact, by an explicit call (A3, A4) or at drop (A4) | None found for panicking |
 | An exception from a strict test double | B5 autospec and `spec_set`; C4 Mockito `STRICT_STUBS` | In place, at the call; C4 also at the end of the session | B5, the documentation; C4, issue 769 and the javadoc |
 | A quiet report turned into an exception | B1 the `"error"` filter; B4 pytest's capture handler | In place, at the call that warned or logged | B1, PEP 230; B4, pull request 7231 |
 | A switch at build time | A5 `debug_assert!` and `cfg(debug_assertions)`; A6 Cargo features | Per build, not per call or per test | A5, the std documentation; A6, the Cargo book's rule that features be additive |
 | A configurable error handler | C1 the OpenTelemetry specification; C2 OpenTelemetry Rust (removed); C3 OpenTelemetry Python; A1 `cadence`'s handler | Wherever the handler runs; none documented as throwing into the caller | C1, for staging; none for throwing |
-| Assertions after the fact over what was collected | C5 `get_sample_value`; C6 `testutil` | After the fact, in the test | C5, a purpose ("intended only for use in unittests"); C6, the package documentation, which ranks call-asserting mocks above it |
+| Assertions after the fact over what was collected | C5 `get_sample_value`; C6 `testutil` | After the fact, in the test | C5, a purpose ("intended only for use in unittests"); C6, the package documentation, which prefers mocks that check the expected calls, without saying when they fail |
 | An exception on another thread, reported later | B6 pytest's thread and unraisable plugins | After the test phase, as a warning; a failure only under `-W error` | B6, pull request 8055 for reporting; none for warning rather than failing |
 | What the end of a scope can report | A7 `Drop`; A8 `std::thread::scope` | `Drop` returns nothing; a closure scope can return a value, and propagates a panic | A7, the API Guidelines; A8, RFC 3151 |
 | How a test fails, and what a panic becomes in Python | A9 a `#[test]` returning `Result`; C7 the Rust Book; A10 PyO3's `PanicException` | A Rust test fails on a panic or a returned `Err`; a panic crossing PyO3 becomes a `BaseException` | A9, RFC 1937 (to allow `?`); C7, the Book; A10, pull request 797 and later maintainers |
@@ -465,7 +465,12 @@ Source: https://github.com/asomers/mockall/issues/461#issuecomment-1444047588
 
 **Inferred**
 
-A mocked method must return a value of its declared type, so the signature has no room for an "unexpected call" error. A panic is the channel left. This is inferred from the API shape, not stated.
+A mocked method keeps its declared return type, so mockall cannot add an error to it. For a return type with no room for one (`u32`, say), a panic is the one way left to report an unexpected call at the call itself. Reporting after the fact is another channel, and mockall uses it for call counts (at drop, or at `checkpoint`). A user can also add a last expectation with a fallback value, which then matches the call instead of reporting it:
+
+Source: https://github.com/asomers/mockall/blob/v0.15.0/mockall/src/lib.rs
+> //! specificity.  The last expectation can provide a default or fallback value,
+
+Which channels mockall's authors considered is not stated. This is inferred from the API shape.
 
 **No stated rationale found**
 
@@ -910,10 +915,41 @@ Not applicable.
 **Constraints**
 
 - A panic must not unwind across the FFI boundary, so PyO3 catches it and raises an exception.
-- Each extension module has its own type object, so Python code cannot name one shared `PanicException`. Source: a 2023 maintainer comment (`adamreichold`, `MEMBER`), not the v0.30.1 source:
+- Each extension module has its own type object, so Python code cannot name one shared `PanicException`; an extension can still export its own. Source for the first: a 2023 maintainer comment (`adamreichold`, `MEMBER`):
 
 Source: https://github.com/PyO3/pyo3/issues/2783#issuecomment-1446842011
 > That each PyO3 extension has their own type objects
+
+At v0.30.1 the type is created at run time by `PyErr::new_type`, named under `pyo3_runtime`, and held in a static of the PyO3 crate. That each extension therefore has its own is Inferred, from each extension compiling its own copy of PyO3; the source does not state it:
+
+Source: https://github.com/PyO3/pyo3/blob/v0.30.1/src/internal_tricks.rs
+>         $crate::create_exception_type_object!(pyo3_runtime, $name, $base, Some($doc));
+
+Source: https://github.com/PyO3/pyo3/blob/v0.30.1/src/exceptions.rs
+>                         $crate::PyErr::new_type(
+
+The `pyo3_runtime` package in the repository at v0.30.1, and its only release on PyPI (0.0.1, uploaded 2023-09-12), contain only a version string; nothing in either defines `PanicException`:
+
+Source: https://github.com/PyO3/pyo3/blob/v0.30.1/pyo3-runtime/src/pyo3_runtime/__init__.py
+> __version__ = "0.0.1"
+
+- Issue 3519 ("Make `PanicException` exportable", closed as not planned by its author, wyfo, `CONTRIBUTOR`) records that an extension can already export the type; its author withdrew the premise:
+
+Source: https://github.com/PyO3/pyo3/issues/3519#issuecomment-1774008988
+> I totally forgot that it was possible to export `PanicException`
+
+`davidhewitt` (`MEMBER`), on why one exception per extension does not serve users who catch panics, and on a plan for a shared one, which is not implemented at v0.30.1 (above):
+
+Source: https://github.com/PyO3/pyo3/issues/3519#issuecomment-1774030629
+> I think asking them to add exception catching for N different `PanicException` for all their N rust dependencies (some which they may not know about) is not a satisfying solution for them.
+
+Source: https://github.com/PyO3/pyo3/issues/3519#issuecomment-1773376797
+> Overall the plan which we came up with in #3073 was to publish `pyo3_runtime` on PyPI with a `PanicException`
+
+`adamreichold` (`MEMBER`):
+
+Source: https://github.com/PyO3/pyo3/issues/3519#issuecomment-1774454558
+> So exporting it is a compromise giving control over its interpretation to downstream code instead of e.g. adjusting it via magic environment variables or build time flags.
 
 - Requests to change the base class did not land: issue 2783 was closed by `mejrs` (`MEMBER`), PR 3057 was not merged, and issue 3918 was closed as not planned.
 
@@ -950,6 +986,8 @@ Source: https://github.com/PyO3/pyo3/issues/3918#issuecomment-4085776349
 Source: https://github.com/PyO3/pyo3/issues/3918#issuecomment-4085776349
 > with pytest.raises(BaseException, match="fastar::reader::ArchiveReader is unsendable"):
 
+That holds for one shared exception; an extension may export its own (issue 3519, under Constraints). Whether the extension this user tested exports one was not checked.
+
 A user (`mesner`, `NONE`) on worker pools that catch only `Exception`:
 
 Source: https://github.com/PyO3/pyo3/issues/3918#issuecomment-1973335427
@@ -957,8 +995,8 @@ Source: https://github.com/PyO3/pyo3/issues/3918#issuecomment-1973335427
 
 **Unverified**
 
-- Whether `PanicException` is importable from Python in 0.30.1. Issue 3519 ("Make `PanicException` exportable", closed) was not opened; the user comment above (2026-03-18) reports it was not importable then.
-- The per-module type objects, at v0.30.1.
+- That each extension's type object is its own at v0.30.1: Inferred from the code (see Constraints), not stated in it.
+- Whether the extension in the user's report of 2026-03-18 exports its own `PanicException`.
 
 ## B. Python forms
 
@@ -1034,12 +1072,33 @@ The filter list is process-global; it uses a context variable only when `sys.fla
 
 **Costs and dissent**
 
-A warning already shown under a `once` or `default` rule will not raise later, whatever the filters say:
+The documentation says a warning already shown under a `once` or `default` rule will not be seen again, whatever the filters say, unless its registry has been cleared:
 
 Source: https://github.com/python/cpython/blob/v3.14.10/Doc/library/warnings.rst
 > raised because of a ``once``/``default`` rule, then no matter what filters are
 > set the warning will not be seen again unless the warnings registry related to
 > the warning has been cleared.
+
+The implementation at the same tag clears that registry itself when the filters have changed. `filterwarnings`, `simplefilter`, `resetwarnings`, and entering or leaving `catch_warnings` each increment a filter version; `warn_explicit` clears a registry whose version is stale before it looks up the action, and an `"error"` action then raises. So escalating to `"error"` through those functions does make an earlier warning raise; the documentation does not say so. The module's `onceregistry` is not cleared by a version change, so the documentation's caveat still holds for showing a warning again under `once`.
+
+Source: https://github.com/python/cpython/blob/v3.14.10/Lib/_py_warnings.py
+> def _filters_mutated_lock_held():
+>     _wm._filters_version += 1
+
+Source: https://github.com/python/cpython/blob/v3.14.10/Lib/_py_warnings.py
+>         if registry.get('version', 0) != _wm._filters_version:
+>             registry.clear()
+>             registry['version'] = _wm._filters_version
+
+Source: https://github.com/python/cpython/blob/v3.14.10/Lib/_py_warnings.py
+>         if action == "error":
+>             raise message
+
+The C implementation does the same:
+
+Source: https://github.com/python/cpython/blob/v3.14.10/Python/_warnings.c
+>     if (should_update_version) {
+>         PyDict_Clear(registry);
 
 Third-party warnings make a blanket `error` fail tests the user cannot fix, and pytest documents ignore filters for that case:
 
@@ -1053,7 +1112,7 @@ Source: https://github.com/pytest-dev/pytest/issues/5299#issuecomment-504367348
 
 **Unverified**
 
-None.
+That CPython v3.14.10 behaves as its source reads: the source was read, not run at the tag. During review the behaviour was observed on a local CPython 3.14.8, for both `default` and `once` followed by `error`.
 
 ### B2. PEP 565 and Python Development Mode (PEP 565 at peps `4a98ef2`; CPython v3.14.10 `devmode.rst`)
 
@@ -1176,7 +1235,11 @@ Source: https://github.com/python/cpython/blob/v3.14.10/Doc/howto/logging.rst
 
 **Inferred**
 
-"Notified" here means a printed traceback. The logging call returns normally in both modes, so a test sees the problem only if it reads standard error.
+"Notified" here means a printed traceback. For an error a handler passes to `handleError`, as `StreamHandler.emit` does, the logging call returns normally in both modes, so a test sees the problem only if it reads standard error. `Handler.handle` itself catches nothing: an exception from a handler's filter, or from an `emit` that does not call `handleError`, reaches the logging call whatever the flag:
+
+Source: https://github.com/python/cpython/blob/v3.14.10/Lib/logging/__init__.py
+>         This method should be called from handlers when an exception is
+>         encountered during an emit() call.
 
 **No stated rationale found**
 
@@ -1184,7 +1247,7 @@ For why the development value prints rather than re-raises: not in the docstring
 
 **Constraints**
 
-One process-global flag governs every handler. The default is the development value, and the documentation advises production to change it.
+One process-global flag governs every handler that reports through `handleError`. The default is the development value, and the documentation advises production to change it.
 
 **Costs and dissent**
 
@@ -1192,7 +1255,7 @@ pytest (B4) found the printed traceback invisible in tests and chose to raise in
 
 **Unverified**
 
-None.
+Propagation from a raising `emit` was observed during review on a local CPython 3.14.8, not v3.14.10; the claim rests on the pinned source.
 
 ### B4. pytest `LogCaptureHandler.handleError` (pytest 9.2.0; since 6.0.0rc1, pull request 7231)
 
@@ -1317,7 +1380,7 @@ For why a plain `spec` does not check signatures at the call: not in `unittest.m
 
 **Constraints**
 
-Strictness is opt-in on a permissive default: `Mock` accepts any attribute and any call. The strict form fails in place, raising the exception type the real object would (`AttributeError`, `TypeError`).
+Strictness is opt-in on a permissive default: `Mock` accepts any attribute and any call. The strict form fails in place with the exception type the real object would raise (`AttributeError`, `TypeError`), but not always where the real object would. Autospeccing a class rejects instance attributes set in `__init__`, which a real instance has, and leaves a member whose class value is `None` an ordinary, permissive mock. The documentation offers class attributes as defaults, or an instance as the spec, as workarounds.
 
 **Costs and dissent**
 
@@ -1327,6 +1390,17 @@ Source: https://github.com/python/cpython/blob/v3.14.10/Doc/library/unittest.moc
 > This isn't without caveats and limitations however, which is why it is not
 > the default behaviour. In order to know what attributes are available on the
 > spec object, autospec has to introspect (access attributes) the spec. As you
+> traverse attributes on the mock a corresponding traversal of the original
+> object is happening under the hood. If any of your specced objects have
+> properties or descriptors that can trigger code execution then you may not be
+> able to use autospec.
+
+Source: https://github.com/python/cpython/blob/v3.14.10/Doc/library/unittest.mock.rst
+> *autospec* can't know about any dynamically created attributes and restricts
+> the api to visible attributes.
+
+Source: https://github.com/python/cpython/blob/v3.14.10/Doc/library/unittest.mock.rst
+> autospec doesn't use a spec for members that are set to ``None``.
 
 Source: https://github.com/python/cpython/blob/v3.14.10/Doc/library/unittest.mock.rst
 > Note that this is another reason why you need integration tests as well as
@@ -1486,7 +1560,7 @@ Source: https://github.com/open-telemetry/opentelemetry-specification/issues/696
 
 **Inferred**
 
-The only stated reason for a strict mode names a staging environment, and the MUST added in pull request 757 was argued for as error reporting, a delegate that logs, not as failing fast. Nothing in the specification says a strict handler may throw into the caller. The handler is an SDK-wide setting, not a separate implementation for tests.
+The only stated reason for a strict mode names a staging environment, and the MUST added in pull request 757 was argued for as error reporting, a delegate that logs, not as failing fast. The specification calls a configured custom handler "the only exception" to its basic principles, and those include the rule against throwing at run time, so it does not forbid a strict handler that throws. It does not say what such a handler may do, or whether an error it raises would reach the call that caused it. The handler is an SDK-wide setting, not a separate implementation for tests.
 
 **No stated rationale found**
 
@@ -1494,7 +1568,7 @@ For whether a strict handler may throw at the call site: not in `error-handling.
 
 **Constraints**
 
-A library loaded into other people's applications. It promises no throws at run time, and safe defaults for bad arguments. Its failure model is to lose telemetry rather than disturb the application, and to fail fast only at start. The handler went from MAY (2019, pull request 153) to MUST (2020, pull request 757); the strict sentence is unchanged since 2019.
+A library loaded into other people's applications. Its basic principles promise no throws at run time, and safe defaults for bad arguments; a configured custom handler is the one stated exception to them. Its default failure model is to lose telemetry rather than disturb the application, and to fail fast only at start. The handler went from MAY (2019, pull request 153) to MUST (2020, pull request 757); the strict sentence is unchanged since 2019.
 
 **Costs and dissent**
 
@@ -1532,7 +1606,13 @@ Source: https://github.com/open-telemetry/opentelemetry-rust/issues/2175
 
 **Inferred**
 
-A user wanting strict behaviour from the 0.26.0 hook had only `Fn(Error)`, which returns nothing, so failing the caller meant panicking inside the callback. No source documents that use.
+A user wanting strict behaviour from the 0.26.0 hook had only `Fn(Error)`, which returns nothing, so failing the caller meant panicking inside the callback. No source documents that use. From the 0.26.0 source, read and not run: such a panic reaches the application's call only where the SDK reports on that call's thread. Ending a span hands it to the batch processor on the same thread, which reports a full queue from there; the periodic metric reader reports export errors from a task it spawns:
+
+Source: https://github.com/open-telemetry/opentelemetry-rust/blob/opentelemetry-0.26.0/opentelemetry-sdk/src/trace/span_processor.rs
+>         let result = self.message_sender.try_send(BatchMessage::ExportSpan(span));
+
+Source: https://github.com/open-telemetry/opentelemetry-rust/blob/opentelemetry-0.26.0/opentelemetry-sdk/src/metrics/periodic_reader.rs
+>             self.runtime.spawn(Box::pin(async move {
 
 **No stated rationale found**
 
@@ -1620,10 +1700,18 @@ Three levels on one enum, chosen per test class or session, per mock (since 4.6.
 Source: https://github.com/mockito/mockito/blob/v5.25.0/mockito-core/src/main/java/org/mockito/quality/Strictness.java
 >  *     <li>{@link Strictness#STRICT_STUBS} - ensures clean tests, reduces test code duplication, improves debuggability.
 
-`STRICT_STUBS` fails in two places. In place, at the mocked call made by the code under test, when a stubbed method is called with other arguments (`PotentialStubbingProblem`); and after the fact, when the session ends, for stubs never used (`UnnecessaryStubbingException`):
+`STRICT_STUBS` fails in two places. In place, at the mocked call made by the code under test (`PotentialStubbingProblem`): when no stubbing matches the call, and another stubbing of a method with the same name is still unused, is not lenient, and was made in a different source file from the call; one made in the same file is taken to be test code and is not flagged. And after the fact, when the session ends, for stubs never used (`UnnecessaryStubbingException`):
 
 Source: https://github.com/mockito/mockito/blob/v5.25.0/mockito-core/src/main/java/org/mockito/internal/junit/DefaultStubbingLookupListener.java
 >  * Fails early if stub called with unexpected arguments, but only if current strictness is set to STRICT_STUBS.
+
+Source: https://github.com/mockito/mockito/blob/v5.25.0/mockito-core/src/main/java/org/mockito/internal/junit/DefaultStubbingLookupListener.java
+>                     // If stubbing and invocation are in the same source file we assume they are in
+>                     // the test code,
+>                     // and we don't flag it as mismatch:
+
+Source: https://github.com/mockito/mockito/blob/v5.25.0/mockito-core/src/main/java/org/mockito/internal/stubbing/UnusedStubbingReporting.java
+>         return !stubbing.wasUsed() && stubbing.getStrictness() != Strictness.LENIENT;
 
 Source: https://github.com/mockito/mockito/blob/v5.25.0/mockito-core/src/main/java/org/mockito/MockitoSession.java
 >      * It detects unused stubbings and may throw {@link UnnecessaryStubbingException}
@@ -1656,6 +1744,16 @@ Source: https://github.com/mockito/mockito/blob/v5.25.0/mockito-core/src/main/ja
 Source: https://github.com/mockito/mockito/blob/v5.25.0/mockito-core/src/main/java/org/mockito/Mockito.java
 >  * Ideally, tests failures are immediately obvious and don't require debugger to identify the root cause.
 
+On why the framework stays loose by default, which is a separate matter from strict stubbing, the same javadoc passage:
+
+Source: https://github.com/mockito/mockito/blob/v5.25.0/mockito-core/src/main/java/org/mockito/Mockito.java
+>  * This is intentional and it improves the quality of tests by forcing users to be explicit about what they want to stub / verify.
+
+mockitoguy (`MEMBER`), in issue 1097 (open), the design note for "strict mocks", a level that would fail on an unstubbed call and is not in `Strictness` at v5.25.0:
+
+Source: https://github.com/mockito/mockito/issues/1097
+> Strict mocks offer better debuggability in certain scenarios, however overusing strict mocks leads to overspecified, brittle tests.
+
 On why a warning level exists, and why it is not recommended:
 
 Source: https://github.com/mockito/mockito/blob/v5.25.0/mockito-core/src/main/java/org/mockito/quality/Strictness.java
@@ -1676,7 +1774,10 @@ Source: https://github.com/mockito/mockito/blob/v5.25.0/mockito-core/src/main/ja
 
 **Inferred**
 
-The failure in place is an exception thrown from the mock into the code under test, so code under test that catches broad exceptions could absorb it; the check at the end of the session cannot be absorbed that way. No Mockito source discusses this.
+The failure in place is an exception thrown from the mock into the code under test, so code under test that catches broad exceptions could absorb it; the check at the end of the session cannot be absorbed that way. None of the Mockito files read at v5.25.0 discusses this. In issue 1097, the open design note for "strict mocks" (a level not in `Strictness` at v5.25.0), a commenter (Marcono1234, `CONTRIBUTOR`) raised the same risk for that level's exception and proposed a check afterwards as well. It is a proposal, not the authors' stated why, and no member replied to it:
+
+Source: https://github.com/mockito/mockito/issues/1097#issuecomment-2254664394
+> So that even in case the user code accidentally discarded the Mockito exception (for example only logged it), the test would still fail in the end.
 
 **No stated rationale found**
 
@@ -1696,10 +1797,12 @@ Source: https://github.com/mockito/mockito/blob/v5.25.0/mockito-core/src/main/ja
 Source: https://github.com/mockito/mockito/blob/v5.25.0/mockito-core/src/main/java/org/mockito/junit/MockitoJUnitRunner.java
 >  * detects <strong>stubbing argument mismatches</strong> and is planned to be the default in Mockito v3.
 
-Users in issue 769 objected to false positives and to the differing defaults. A contributor (TimvdLippe, `CONTRIBUTOR`):
+Users in issue 769 objected to false positives and to the differing defaults. A user (Druckles, `NONE`):
 
 Source: https://github.com/mockito/mockito/issues/769#issuecomment-424744236
 > Upon reflection, my issue lies more with the fact that `MockitoExtension` is set to `STRICT_STUBS` by default, while Mockito's default behaviour is not.
+
+A contributor (TimvdLippe, `CONTRIBUTOR`), in the same thread:
 
 Source: https://github.com/mockito/mockito/issues/769#issuecomment-432411147
 > The root issue here is that Mockito does not know what a proper invocation is and what is a "we are stubbing right now and are invoking this method"-invocation.
@@ -1806,7 +1909,7 @@ Source: https://github.com/prometheus/client_golang/blob/v1.25.0/prometheus/coun
 
 **The stated why**
 
-The package documentation, added in commit `74a2f46` ("Add package documentation", 2018-09-04) of pull request 454 by beorn7 (`CONTRIBUTOR` today; `MAINTAINERS.md` at v0.9.0 names Björn Rabenstein maintainer "for everything else", and the pull request's other commit is signed off with that address). The passage is unchanged at v1.25.0. It ranks mocks that assert on the call above reading collected values:
+The package documentation, added in commit `74a2f46` ("Add package documentation", 2018-09-04) of pull request 454 by beorn7 (`CONTRIBUTOR` today; `MAINTAINERS.md` at v0.9.0 names Björn Rabenstein maintainer "for everything else", and the pull request's other commit is signed off with that address). The passage is unchanged at v1.25.0. It calls mocks that check the `Add` or `Register` methods were "called with the expected arguments" "in general more robust and more faithful to the concept of unit tests" than checking a collected value, and allows `ToFloat64` in simple scenarios. It does not say whether such a mock's assertion runs at the call or afterwards, and `testutil.go` defines no mock:
 
 Source: https://github.com/prometheus/client_golang/blob/v1.25.0/prometheus/testutil/testutil.go
 > // own code. Rather than verifying that a prometheus.Counter's value has changed
@@ -1831,6 +1934,14 @@ For why `ToFloat64` panics rather than returning an `error`: none in its doc com
 **Constraints**
 
 A pull model, as C5. A Go test fails by `t.Error`, `t.Fatal` or a panic; the helpers that return an `error` leave that choice to the test.
+
+`WithLabelValues` returns the labelled metric, not nothing, and the chained call its comment gives as the reason uses that return. Its twin returns the metric and an `error`:
+
+Source: https://github.com/prometheus/client_golang/blob/v1.25.0/prometheus/counter.go
+> func (v *CounterVec) WithLabelValues(lvs ...string) Counter {
+
+Source: https://github.com/prometheus/client_golang/blob/v1.25.0/prometheus/counter.go
+> func (v *CounterVec) GetMetricWithLabelValues(lvs ...string) (Counter, error) {
 
 **Costs and dissent**
 
@@ -1900,14 +2011,13 @@ Any claim about what users "expect" beyond these documents.
 
 Each of these chose not to fail in place, or not by default, where a stricter choice was open to it. Its why is given where its authors stated one.
 
-- **OpenTelemetry's specification (C1)** swallows at run time, misuse included: "users would prefer to lose telemetry data rather than have the library significantly change the behavior of the instrumented application." Its strict handler names staging, not tests, and a reviewer's proposal that strict mode stop suppressing errors and name tests was deferred.
+- **OpenTelemetry's specification (C1)** swallows at run time by default, misuse included: "users would prefer to lose telemetry data rather than have the library significantly change the behavior of the instrumented application." Its strict handler names staging, not tests, and a reviewer's proposal that strict mode stop suppressing errors and name tests was deferred.
 - **OpenTelemetry Rust (C2)** removed its error-handler hook in favour of internal logs, because "Internal logs support is now available". A handler is again a planned callback, not a way to fail the caller.
 - **CPython's logging (B3)** prints an error in emitting a record and carries on, "so that errors which occur while handling logging events ... do not cause the application using logging to terminate prematurely". Its development setting prints; it does not raise.
 - **PEP 565 and Development Mode (B2)** show more in development and tests, and turn nothing into an error by default. No reason is stated for recommending `default` over `error` to test runners.
 - **pytest's thread and unraisable plugins (B6)** warn by default and fail only under `-W error`, after the test phase. No pytest author states why; a third party's reason is that failing by default would break many test suites.
 - **`cadence` (A1)** keeps a `send` that returns nothing, with a default handler that discards. No reason is stated for discarding rather than logging.
-- **Mockito's JUnit 4 entry points (C4)** stay at `WARN`, or fail only on unused stubs, because a strict default "would have been an incompatible change". The JUnit 5 extension and the session default to `STRICT_STUBS`.
-- **`client_golang`'s package documentation (C6)** ranks a mock that asserts on the call above reading collected values, the opposite of the after-the-fact form it also ships.
+- **Mockito's JUnit 4 entry points (C4)** stay at `WARN`, or fail only on unused stubs, because a strict default "would have been an incompatible change". The JUnit 5 extension and the session default to `STRICT_STUBS`. Loose mocking, a separate default, is kept because it "improves the quality of tests by forcing users to be explicit about what they want to stub / verify".
 
 ## Leads that did not hold
 
@@ -1933,10 +2043,9 @@ Research 16's quotations re-checked here held: E9 (`cadence`), T2 (`tracing-mock
 
 - The `try_reserve` tracking issue rust-lang/rust#48043, and whether `oom=panic` shipped (A2).
 - RFC 1084 and the scoped-task trilemma, which research 16 records in D2 (A8).
-- PyO3 issue 3519, on exporting `PanicException`, and whether it is importable at 0.30.1 (A10).
 - libtest's source for how an `Err` from a test is reported (A9).
 - pytest issues 4942, 4943, 5282, 13021 and 13027, found by search and not read (B4, B6).
 - PEP 565's resolution message on mail.python.org (B2).
 - OpenTelemetry Java's and Go's error handlers (C1). The specification says Java's goes through `java.util.logging`.
-- Mockito issues 1097 and 792, linked from issue 769 (C4).
+- Mockito issue 792, linked from issue 769 (C4).
 - A PEP on test doubles (C7).
