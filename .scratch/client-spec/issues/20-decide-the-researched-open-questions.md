@@ -225,6 +225,17 @@ One dialog, two questions: the first from the review's triage, the second the ta
     - **Answer:** "Add them on this branch". The option read: "One commit adds four rows to CONTEXT.md's table and updates REVIEW.md's two rows, as previewed. Tickets 21 to 24 then no longer need to raise it."
     - The other option was "Leave for each ticket".
 
+#### Put again after the second review round, 2026-12-01
+
+One dialog, two questions: the two the second round's triage judged material (below). Each restated the evidence the first text left out, in the research's words.
+
+29. **Question 21 again.** "Put again: a review found the strict-fake question left out the case for strictness and the cost of the answer you chose. Research 19 records stated reasons for strictness in tests: pytest's "during tests, it is better not to skip over such mistakes, but propagate them to the user" and Mockito's "making the test fail fast and improve debuggability / productivity", each judged "informs". It records the cost of reading the record afterwards, which is today's fake: "the failure points at the assertion, not the write, and a test that forgets the check passes", and "What this form does not give is what the maintainer asked for, a failure in place". Against that: "Under the non-strict fake a misfit is not invisible: it is recorded with its outcome and counted, and a test can assert on the record." The obstacles still stand: NeverFailsNeverBlocks would need an exception, and Rust cannot fail today's write without a panic or a changed return type. You chose "No strict fake". With this, what do you decide?"
+    - **Answer:** "No strict fake". The option read: "Your answer stands. The specification keeps "It is the only fake core: none fails a write in place, and a test reads what it recorded.""
+    - The other options were "Offer one", "Open question" and "Leave as is".
+30. **Question 10 again.** "Put again: a review found the question on several collectors left out a third shape research 12 records, readers that share the work: "A NATS consumer with AckAll is different: acknowledging a message acknowledges every earlier one, and for a pull consumer it covers the pending messages of all its subscribers", and "Where several readers share the work of one partition instead, Kafka's share groups acknowledge records one by one." Both are pull consumers; how they fit the push you chose was not researched (the triage's reading). The question had given only one reader with one cumulative position, and readers that each need all the data and each keep a position. You chose "One collector". With this, what do you decide?"
+    - **Answer:** "One collector". The option read: "Your answer stands: a run hands over to one collector, which alone confirms; the rules do not model which collector that is."
+    - The other options were "Several share work", "Each its own" and "Leave it open".
+
 ### What changed
 
 #### Set a
@@ -302,7 +313,7 @@ Changed in its own commit, at the maintainer's choice above. `CONTEXT.md` says a
 
 ### Adversarial review
 
-One key moment, before hand-back, as the ticket says. One round.
+One key moment, before hand-back, as the ticket says. Two rounds.
 
 - **Reviewers.** Codex (codex-cli 0.172.0) with `gpt-6-astra`, the model `REVIEW.md` prefers, at its default reasoning effort, `medium`, in a read-only sandbox, one per lens; each session header names the model. The author ran on Claude Opus 5.5. Each was given `AGENTS.md`, `CONTEXT.md`, `REVIEW.md`, the handbook page, this ticket without its hand-back, the answers section of this hand-back alone, `git diff main -- docs/ .scratch/client-spec/CONTEXT.md`, the status-line diff, tickets 21 to 24, the specification on this branch and on `main`, and the research files and tickets 11 to 19 as evidence, with the ticket's four questions. They were not given "What changed" or the previews.
 - **Triage.** One fresh Claude Code subagent on Claude Opus 5.5 (`claude-opus-5-5`), neither author nor reviewer, judged every finding.
@@ -315,7 +326,23 @@ One key moment, before hand-back, as the ticket says. One round.
 | Breakage | 1 | `ConfirmPosition`'s comment says one collector confirms, but the rule accepts any collector and no caveat says so | Valid, low (suggested medium) | The comment adds "The rules do not model which collector that is: they accept a confirmation from any collector." No rule changed |
 | Triage | – | `CONTEXT.md:5` says nothing there is a decision, above five dated decision notes | Raised in triage; a question for the maintainer | Put as question 27; a dated note added |
 
-The fixes were small, so no second round ran. The triage verdict on conformance 1 rests on the preview's text, which the triager could not see in the repository: the author supplied it, and it is in the dialog recorded in this session.
+The first round's fixes were small, so no second round was needed for them.
+**Second round**, after the author's advisor noted that the first round checked the specification against the answers but no one had checked the questions against the research. One Codex reviewer (`gpt-6-astra`, read-only) was given the answers section and the research files, and asked whether each question and chosen option stated the research accurately and completely, and whether any gap was material to the choice. A fresh Claude Code subagent on Claude Opus 5.5 triaged its nine findings. Before the round, the author read research 16's Fit S and Fit G, which the ticket points at open question 14 and question 3 had not cited.
+
+| # | Question | Finding | Verdict | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | 3 (open question 14) | Left out research 16's evidence on a child's failure, and research 13's costs of a dead worker | Valid in part; not material | Research 16's evidence there bears on how a dead data writer is reported, the register's entry on reporting the client's own failures (research 16 `:7524`), not on staying stopped. Research 13's costs of a dead worker (`:1904`) do not arise under this specification's rules, which mark the data writer stopped, count the batch in hand and end the run without it; its costs of restarting (`:1905`), also left out, favour stopping |
+| 2 | 3 | "Erlang/OTP and Akka restart with a limit" repeats research 13's summary (`:1900`); its section on Akka (`:1619`) says typed actors stop by default and limits are opt-in, and its fit holds Akka's reason for stopping by default (`:1810`), "strictly less complex to implement and uses less resources" (`:1642`) | Valid; not material | Recorded here. The omitted reason supports the option chosen. Research 13 contradicts itself at `:1852`, which says no comparable's stated why supports either way |
+| 3 | 8 | "none states why size" is the author's, not the research's | Valid in part; not material | Fluent Bit #2408 and PostgreSQL c655077 state disk-space reasons for the size bounds they introduced (research 12 `:1051` to `:1061`, `:2082` to `:2088`; fit `:2492`). No source compares size with age. The correction strengthens the answer |
+| 4 | 21 (a strict fake) | Left out the stated reasons for strictness and the cost of the option chosen | Valid; material | Put again as question 29, with the evidence. The answer stands |
+| 5 | 2 (open question 12) | Left out SQLite's retryable `COMMIT` and the unknown frequency of transient local failures | Valid in part; not material | Research 13 calls SQLite "Nearest to a local store, and not a retry of a batch" (`:1890` to `:1891`), and no source shows such a conflict under one data writer |
+| 6 | 10 (open question 7) | Left out readers that share the work (NATS `AckAll`, Kafka share groups) | Valid; material | Put again as question 30, with the evidence. The answer stands |
+| 7 | 11 (open question 25) | "PostgreSQL's stream carries the current end of WAL" is what its protocol documentation says; in a logical stream the walsender fills that field otherwise (research 12 `:2572`) | Valid; not material | Recorded here; the question was left open |
+| 8 | 14 (column ids) | Left out that matching by name means a rename needs an alias, and a dissent (research 15 `:3202`) | Valid; not material | Recorded here; the question had named rename as what Delta's ids buy |
+| 9 | 6 (ticket 13's wording) | The summary said no library read restarts a dead worker, dropping sentry-python's exception | Valid; not material | Recorded here; question 3 disclosed the exception, and the applied comment keeps it |
+
+No question 3 was put again, so question 4 (open question 30) stands. The round's files are under `ai_tmp/client-spec-review/20/km1-round-2/`.
+ The triage verdict on conformance 1 rests on the preview's text, which the triager could not see in the repository: the author supplied it, and it is in the dialog recorded in this session.
 
 ### Open points
 
@@ -324,7 +351,10 @@ The fixes were small, so no second round ran. The triage verdict on conformance 
 - **Reassess after the MVP**: that a dead data writer stays stopped is the maintainer's choice for the MVP, as `DataWriterDiesUnexpectedly`'s comment says.
 - **Research tickets written here**: 21 (open question 20), 22 (open question 27), 23 (a declaration refused during a run, ticket 15's case that ticket 16 never picked up) and 24 (names for core and confluence). Each needs web research authorised before it starts.
 - **The previews are not in the repository.** Each answer here records the option's text; the exact text each preview held is in the session's dialog, and "What changed" names every place the committed text differs from a preview.
-- **Not reviewed after the fixes**: the review's three fixes and the changes after question 28 were not seen by a reviewer.
+- **Not reviewed after the fixes**: the first round's three fixes and the changes after question 28 were seen by no reviewer of the specification; the second round read only the answers.
+- **Open question 26 was not put.** Its open parts (the bound, the batch unfinished at it, and the run, data writer and claim afterwards) are unchanged. None of this ticket's answers bears on them; research 16's D1 to D4, G1 to G7 and S1 to S7 do.
+- **Tickets that cite what is now decided**, not edited here: ticket 03 (a configurable wait at shutdown) names open question 15 as its precondition, and the maintainer's note there reads "If we go with a push model we can revisit"; ticket 06 cites open question 12; ticket 08 cites open question 17's pull condition and open question 15.
+- **Akka's stated reason for stopping by default** (research 13 `:1642`, held to fit at `:1810`) could be cited beside the maintainer's reason in `DataWriterDiesUnexpectedly`. It was not put; the comment says the decision does not rest on the seven libraries, which do not include Akka.
 
 ### Gates
 
