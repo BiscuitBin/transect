@@ -148,7 +148,7 @@ Every blockquote, 261 from 135 distinct links, was checked by machine as a subst
 
 - **`just check-docs`** passed after the draft and after every round of fixes.
 - **Quotations.** After every round, every blockquote was checked by machine against the saved text of the source its `Source:` line cites (261 at the end, from 135 distinct links), and every quoted phrase in the prose against the saved text and the repository files cited.
-- CODEREVIEW
+- **`/code-review`** (low, on `main...HEAD`) reported nothing: the diff holds only Markdown, with no code for it to check.
 - FINALGATE
 - **Changed files:** `git diff main...HEAD --stat` shows only this ticket and its research file. The specification, `CONTEXT.md`, `REVIEW.md` and the other tickets are unchanged. No code was added. Nothing was pushed.
 
