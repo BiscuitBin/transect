@@ -262,6 +262,14 @@ Two dialogs, seven questions: the findings of the third review (below) whose fix
     - **Answer:** "Name the configuration". The option read: "The note's last clause names the size and its configuration as still open."
     - The other option was "Leave as is".
 
+#### On the form of a ticket, 2026-12-01
+
+The maintainer asked, after the pull request was opened: "for the tickets that were added in this branch update them so that key fields are closer to the top of the file (e.g. "Blocked by", "Status"). This should also be the case going forward." One dialog followed.
+
+38. **Where the rule is stated.** "I moved Status, Blocked by and External precondition to just under the title in tickets 20 to 24, and saved the rule to my memory. Nothing in the repository states it, so another agent (Codex, say) writing a new ticket would still copy the old order from tickets 01 to 19. Should CONTEXT.md's 'How to work a ticket' section gain a line stating the rule?"
+    - **Answer:** "Add the line". The option read: "One bullet is added at the end of 'How to work a ticket' in .scratch/client-spec/CONTEXT.md. Nothing else there changes, and tickets 01 to 19 are not reordered."
+    - The other option was "Memory only".
+
 ### What changed
 
 #### Set a
@@ -351,6 +359,11 @@ Changed in its own commit, at the maintainer's choice above. `CONTEXT.md` says a
   - Ticket 21 says "how five comparables treat an identical redeclaration", where it had "four ways"; research 15 lists five.
   - Ticket 21 says the case of a table declared during a run "is researched separately in ticket 23", where it had "is put to the maintainer separately in ticket 20".
   - Ticket 24 quotes open question 18 whole, where it had stopped after two of its four sentences.
+
+#### The form of a ticket
+
+- **Tickets 20 to 24**: `**Status:**`, `**Blocked by:**` and, in tickets 21 to 24, `**External precondition:**` moved from above the checklist to directly under the title, before "What to build". No field's text changed.
+- **`CONTEXT.md`**: "How to work a ticket" gains a last bullet stating that order for a new ticket, as previewed (question 38). Tickets 01 to 19 keep their order.
 
 ### Adversarial review
 
