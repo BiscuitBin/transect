@@ -47,7 +47,7 @@ Related open questions, by number and gist. Do not resolve them:
 
 **Blocked by:** ticket 11, which confirms the statements about the fake core the specification describes today.
 
-**Status:** handed back on 2026-11-30: findings and options in the research file, none chosen, nothing pushed
+**Status:** handed back on 2026-11-30: findings and options in the research file, none chosen; pushed and opened as pull request #16 at the maintainer's request
 
 - [x] Each outcome a write can have, and each thing the record flags, is reported with what a strict fake could do with it in place and what a test would gain or lose
 - [x] The forms other libraries use for a test fake that fails in place are reported for Rust and for Python, each with its authors' stated why, its costs and its fit, or with "No stated rationale found"
@@ -154,7 +154,7 @@ Every blockquote, 261 from 135 distinct links, was checked by machine as a subst
 
   > All checks passed and the worktree is unchanged.
 
-- **Changed files:** at hand-back, `git diff main...HEAD --stat` showed only this ticket and its research file. After the maintainer's answers it also shows one row added to `CONTEXT.md` and one changed in `REVIEW.md`, at their choice. The specification and the other tickets are unchanged. No code was added. Nothing was pushed.
+- **Changed files:** at hand-back, `git diff main...HEAD --stat` showed only this ticket and its research file. After the maintainer's answers it also shows one row added to `CONTEXT.md` and one changed in `REVIEW.md`, at their choice. The specification and the other tickets are unchanged. No code was added. At the maintainer's request the branch was then pushed and opened as pull request #16.
 
 ### The maintainer's answers
 
