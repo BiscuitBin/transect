@@ -69,7 +69,7 @@ The rules:
 
 **Blocked by:** tickets 12, 13, 15, 16 and 19, whose findings are put.
 
-**Status:** handed back on 2026-12-01: the maintainer's answers recorded and carried into the specification, nothing pushed
+**Status:** handed back on 2026-12-01: the maintainer's answers recorded and carried into the specification; pushed and opened as pull request #17 at the maintainer's request
 
 - [x] Each question in sets a to e is put to the maintainer, with its finding and an option to leave it open, and each answer is recorded verbatim in the hand-back
 - [x] The specification carries each answer, and nothing the maintainer did not answer is closed or changed
