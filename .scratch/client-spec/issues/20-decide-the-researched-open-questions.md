@@ -370,3 +370,6 @@ No question 3 was put again, so question 4 (open question 30) stands. The round'
 - **Final**, at `a2cb010`, with every answer, the review and its fixes. The commit that records this line changes only this section.
 
   > All checks passed and the worktree is unchanged.
+- **After the second round**, at `c3c757a`, with the answers put again and the round recorded. The commit that records this line changes only this section.
+
+  > All checks passed and the worktree is unchanged.
