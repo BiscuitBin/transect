@@ -186,6 +186,20 @@ Dialog 2, two questions, on the note to question 16. The suggested names in it w
 
 The research the note on question 19 asks for is carried as a follow-up ticket, like the other research answers here, because this ticket is not authorised to reach the web.
 
+#### Set e: a second, strict fake core (ticket 19), 2026-12-01
+
+One dialog, three questions. A question on the strict fake's form was to follow only if one were offered; none was.
+
+21. **A strict fake.** "A second, strict fake core (ticket 19). You raised it in ticket 11: one fake "production-like" that never raises, and "another fake that is very strict" that raises or returns an error in place on improperly formatted or unexpected data, without a panic in Rust. Research 19 found: NeverFailsNeverBlocks has no exception for a fake, so a strict fake failing a write would need one; Python can raise through today's write, but Rust cannot without a panic or a changed return type; six forms exist (a second fallible call, the same write failing, a build-time switch, an error handler, assertions after the fact, a report at the end of the scope), and every fit is "informs"; your Prometheus comparison gives no precedent, since both clients' tests read values after the fact and neither has a strict mode. Today the specification has one fake and says nothing of another. What do you decide?"
+    - **Answer:** "No strict fake". The option read: "Decides that the fake core described today is the only one: it never fails a write, and a test reads the record afterwards."
+    - The other options were "Offer one", "Open question" and "Leave as is".
+22. **Open question 23.** "Open question 23: in a forked child, may a fake core be established on an inherited confluence? Until decided, it is refused loudly like every other establish there; a confluence the child creates for itself may have one. In ticket 11 you answered that a forked child's copy is one whose writes were "meant to be recorded", and are lost for now for want of fork support. No comparable researched covers a test fake after a fork; research 16 records that sentry-sdk and OpenTelemetry Python start a new worker in a child. Allowing it changes rules: EstablishFakeCore loses its guard, and the invariant InheritedConfluencesStayInert must narrow. What do you decide?"
+    - **Answer:** "Leave it open". The option read: "Nothing is decided."
+    - The other options were "Allowed" and "Refused".
+23. **Open question 24.** "Open question 24: what happens to a write that names a table declared against a different confluence from its handle's? Until decided, the module gives it no outcome, and EveryWriteIsCountedOnce names it as its one exception. No research covers it; research 19 notes only that a strict fake failing on it would give it an outcome. Any outcome needs a counter, and a write never fails. What do you decide?"
+    - **Answer:** "Discard, counted". The option read: "Settles that such a write is discarded and counted on the handle's confluence, like a write through a closed handle. Which counter stays open, and the rules do not model it, so the exception in EveryWriteIsCountedOnce stays until it is decided."
+    - The other option was "Leave it open".
+
 ### What changed
 
 #### Set a
@@ -237,3 +251,10 @@ The text is the previews', except that the guidance sentence follows the existin
   - `issues/24-research-names-for-core-and-confluence.md`, for the note on core's name (question 19), with confluence's alternatives beside it.
 
 **Where the text differs from the previews.** Questions 19 and 20 were previewed one at a time, and open question 18 joins them: "What is core renamed to" from question 19's preview and "is there a better name than confluence" from question 20's, with question 19's settled part and the original question's sentence on why each name is in doubt. The Vocabulary sentence joins the two the same way. Ticket 24, which no option previewed, carries the note on question 19.
+
+#### Set e
+
+- **`docs/specs/transect-client.allium`.** One comment and one `open question` line.
+  - `EstablishFakeCore`'s comment ends "It is the only fake core: none fails a write in place, and a test reads what it recorded.", as previewed.
+  - Open question 24 is replaced with the previewed text: which counter counts the write, with its discard and count on the handle's confluence settled and the interim kept. `EveryWriteIsCountedOnce` is unchanged: its exception still holds until the question is decided.
+  - Open question 23 is unchanged.
