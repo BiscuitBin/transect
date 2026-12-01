@@ -1,5 +1,11 @@
 # 22: Research a client handle shared between threads or tasks
 
+**Status:** ready-for-agent
+
+**Blocked by:** None (can start immediately).
+
+**External precondition:** Web research must be authorised in the session that picks this up.
+
 **What to build:** The maintainer can see what comparable libraries promise when one handle, logger, recorder or client is used from several threads or async tasks at once, and why, and what users of the Rust client and of the Python client would each expect, before deciding open question 27. This ticket delivers findings. It recommends no answer, does not edit the specification and adds no code.
 
 The maintainer asked for it on 2026-12-01, in ticket 20, answering open question 27 with "Research first". The option read: "As the question asks: a follow-up ticket, written on this branch, searches prior art for asyncio tasks and Rust threads and tasks, and compares what Rust and Python users expect. The question and its interim stay as they are."
@@ -34,12 +40,6 @@ Related open questions, by number and gist. Do not resolve them:
 2. Is anything said about what Rust or Python users expect given as a finding without a primary source?
 3. Does each fit argument face the differences: a write never fails and never blocks, a handle carries a tenant binding, and one behaviour serves Rust and Python?
 4. Does the file recommend or imply an answer to open question 27?
-
-**External precondition:** Web research must be authorised in the session that picks this up.
-
-**Blocked by:** None (can start immediately).
-
-**Status:** ready-for-agent
 
 - [ ] Threads, async tasks, a carried tenant binding and users' expectations are each covered for Rust and for Python, each comparable with every field under "Citing a comparable" in `CONTEXT.md`
 - [ ] At least one comparable that chose otherwise is recorded with its why

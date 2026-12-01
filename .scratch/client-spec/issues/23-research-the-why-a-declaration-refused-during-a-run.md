@@ -1,5 +1,11 @@
 # 23: Research the why: a declaration refused during a run
 
+**Status:** ready-for-agent
+
+**Blocked by:** None (can start immediately).
+
+**External precondition:** Web research must be authorised in the session that picks this up.
+
 **What to build:** The maintainer can see why comparable libraries fail loudly, or quietly, when a definition is refused after the program has started, and whether those reasons hold for this client, for a table declared while a run is in force. This ticket delivers findings. It recommends no answer, does not edit the specification and adds no code.
 
 The maintainer asked for it on 2026-12-01, in ticket 20. Ticket 15 had put this question: "The specification gives the reason declaring may fail loudly as "it runs at start-up, where the developer can see it". Should that reason cover a table declared during a run, or should ticket 16 take up that case with the rest of the failure posture?" The answer was "Hand it to ticket 16". Ticket 16 ran in parallel from the same base and never gained the case. Asked in ticket 20 what should become of it, the maintainer chose "Follow-up ticket". The option read: "A research ticket, written on this branch, takes the case up as ticket 16 would have. The specification does not change."
@@ -32,12 +38,6 @@ Related open questions, by number and gist. Do not resolve them:
 1. Does each source say what the research file claims, and is every quotation verbatim? Is each "why" stated by the library's own authors?
 2. Does each fit argument face the differences: here a refused declaration is an error result or an exception, never a panic, and the host decides what to do with it?
 3. Does the file recommend or imply a failure posture for a late declaration?
-
-**External precondition:** Web research must be authorised in the session that picks this up.
-
-**Blocked by:** None (can start immediately).
-
-**Status:** ready-for-agent
 
 - [ ] Each comparable records every field under "Citing a comparable" in `CONTEXT.md`, with at least one that chose otherwise
 - [ ] The file says whether any stated reason distinguishes a refusal at start-up from one later, and gives one verdict on the loud refusal of a declaration made while a run is in force

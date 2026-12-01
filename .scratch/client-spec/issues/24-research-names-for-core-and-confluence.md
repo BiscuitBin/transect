@@ -1,5 +1,11 @@
 # 24: Research names for core and confluence
 
+**Status:** ready-for-agent
+
+**Blocked by:** None (can start immediately).
+
+**External precondition:** Web research must be authorised in the session that picks this up.
+
 **What to build:** The maintainer can see what comparable systems call the component this specification calls a core, and the object it calls a confluence, so that a new name for core, and perhaps for confluence, can be borrowed from prior art. This ticket delivers findings. It chooses no name, does not edit the specification and adds no code.
 
 The maintainer asked for it on 2026-12-01, in ticket 20, answering open question 18. Asked what core should become, they chose "Name it later", with the note: "Do some research to see if there are similar components in prior art that we could borrow names from." On confluence they wrote: "the name is accurate, and I like it, but I'm open to alternatives", and chose "Keep, still open". Establish is final.
@@ -30,12 +36,6 @@ Related open questions, by number and gist. Do not resolve them:
 1. Does each source show the name the file claims, at a named version?
 2. Is each comparable's component really the same in kind: installed for a duration, with a real and a test implementation, or an object definitions are declared against?
 3. Does the file choose or recommend a name?
-
-**External precondition:** Web research must be authorised in the session that picks this up.
-
-**Blocked by:** None (can start immediately).
-
-**Status:** ready-for-agent
 
 - [ ] The names comparables give each of the two components are listed, each checked from a primary source with its other meanings
 - [ ] The file chooses no name, and open question 18 is still open

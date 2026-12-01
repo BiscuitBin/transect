@@ -1,5 +1,11 @@
 # 21: Research what makes a declaration valid
 
+**Status:** ready-for-agent
+
+**Blocked by:** None (can start immediately).
+
+**External precondition:** Web research must be authorised in the session that picks this up.
+
 **What to build:** The maintainer can see what comparable systems allow and refuse when a table, a metric or a schema is declared, and why, before deciding open question 20. This ticket delivers findings. It recommends no answer, does not edit the specification and adds no code.
 
 The maintainer asked for it on 2026-12-01, in ticket 20, answering open question 20 with "Research first". The option read: "A follow-up ticket, written on this branch, researches validity rules in comparables, citing research 15's incidental evidence. The question and its interim stay as they are."
@@ -34,12 +40,6 @@ Related open questions, by number and gist. Say what the evidence bears on each.
 1. Does each source say what the research file claims, and is every quotation verbatim? Is each "why" stated by the system's own authors?
 2. Does each fit argument face the differences: a table here has typed and required columns, a keyed table's key identifies a slot, and the client adds fields of its own to each row it hands over?
 3. Does the file recommend or imply an answer to open question 20 or 10?
-
-**External precondition:** Web research must be authorised in the session that picks this up.
-
-**Blocked by:** None (can start immediately).
-
-**Status:** ready-for-agent
 
 - [ ] Each comparable records every field under "Citing a comparable" in `CONTEXT.md`, with the stated why quoted and linked, or "No stated rationale found" with where was looked
 - [ ] Names, keys, collisions and when the check runs are each covered, with at least one comparable that chose otherwise

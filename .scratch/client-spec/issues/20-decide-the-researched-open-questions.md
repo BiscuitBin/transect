@@ -1,5 +1,9 @@
 # 20: Decide the researched open questions
 
+**Status:** handed back on 2026-12-01: the maintainer's answers recorded and carried into the specification; pushed and opened as pull request #17 at the maintainer's request, then reviewed a third time, by Antigravity, with the fixes the maintainer chose pushed to it
+
+**Blocked by:** tickets 12, 13, 15, 16 and 19, whose findings are put.
+
 **What to build:** The maintainer decides, or knowingly leaves open, the open questions in the specification that tickets 12, 13, 15, 16 and 19 researched, and the specification carries what is decided. Those tickets handed back findings and recommended no answer. This ticket puts each question to the maintainer with what the research found, records the answers verbatim in its hand-back, and carries them into `docs/specs/transect-client.allium`. The specification stays a proposal: this ticket adds no code, no type, no dependency and no decision record, and it closes no open question the maintainer has not answered.
 
 Open questions are named by their number and gist at `2c42ce1`. Numbers shift when a question is removed, so trust the gist.
@@ -66,10 +70,6 @@ The rules:
 2. Is any open question closed, narrowed or reworded without an answer that says so, and does each "Until decided" clause keep exactly what the specification did before?
 3. Does any text say "because" of a comparable whose fit rests on an Inferred step, or on no stated reason?
 4. Is every comment that cites a removed or renumbered question, and every count or name the handbook states, still right?
-
-**Blocked by:** tickets 12, 13, 15, 16 and 19, whose findings are put.
-
-**Status:** handed back on 2026-12-01: the maintainer's answers recorded and carried into the specification; pushed and opened as pull request #17 at the maintainer's request, then reviewed a third time, by Antigravity, with the fixes the maintainer chose pushed to it
 
 - [x] Each question in sets a to e is put to the maintainer, with its finding and an option to leave it open, and each answer is recorded verbatim in the hand-back
 - [x] The specification carries each answer, and nothing the maintainer did not answer is closed or changed
