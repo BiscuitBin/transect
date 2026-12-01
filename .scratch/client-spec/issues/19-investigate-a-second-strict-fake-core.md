@@ -178,7 +178,9 @@ Answer: "Add 19 on this branch"
 
 **What changed.** `CONTEXT.md` gained the row for ticket 19 after the row for 17, and `REVIEW.md`'s research row now reads "Research: 01, 02, 12 to 17 and 19", each exactly as previewed. Nothing else in either file changed.
 
-GATEAFTER
+- **Gate after these changes**, at `8ef539a`. The commit that records this line changes only the line itself.
+
+  > All checks passed and the worktree is unchanged.
 
 ### Acceptance
 
