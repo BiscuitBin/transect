@@ -4,7 +4,7 @@
 
 The maintainer asked for it on 2026-12-01, in ticket 20, answering open question 20 with "Research first". The option read: "A follow-up ticket, written on this branch, researches validity rules in comparables, citing research 15's incidental evidence. The question and its interim stay as they are."
 
-Open question 20, at the time of writing, by its gist: what makes a declaration valid. In its words: "What makes a declaration valid: which table, namespace and column names are allowed, which columns may form a keyed table's key and whether their order matters, and what happens to a column name that collides with a field the client adds? Until decided, the only declarations refused are one that omits the tenant scope and one that conflicts with an earlier one." Check it against `docs/specs/transect-client.allium` before relying on it.
+Open question 20, at the time of writing, by its gist: what makes a declaration valid. In its words: "What makes a declaration valid: which table, namespace and column names are allowed, which columns may form a keyed table's key and whether their order matters, and what happens to a column name that collides with a field the client adds? Until decided, the only declarations refused are one that omits the tenant scope and one that conflicts with an earlier declaration." Check it against `docs/specs/transect-client.allium` before relying on it.
 
 What the specification proposes today. Check each before relying on it:
 
@@ -18,9 +18,9 @@ What to investigate:
 - **Names.** Which characters, lengths, cases and reserved words comparables allow in a table, namespace or column name, whether they compare names with case folded, and why.
 - **Keys.** Which columns comparables allow in a key or an identifier, whether an optional or floating-point column may be one, whether order matters, and why.
 - **Collisions.** What comparables do when a declared name collides with one the library or the store adds itself, and why.
-- **When the check runs.** Whether each refuses an invalid declaration at declaration, at first use or downstream, and why. Declaring fails loudly here; whether that should hold for a table declared during a run is put to the maintainer separately in ticket 20.
+- **When the check runs.** Whether each refuses an invalid declaration at declaration, at first use or downstream, and why. Declaring fails loudly here; whether that should hold for a table declared during a run is researched separately in ticket 23.
 
-Where to start: `research/15-table-definitions-over-time.md`, "Open question 20: what makes a declaration valid". It records incidental evidence only: four ways comparables treat an identical redeclaration; OpenTelemetry's case-insensitive instrument names; the Prometheus Python client's check against the suffixes it adds; Protocol Buffers' reserved names; and Iceberg's rule that float, double and optional fields cannot be identifier fields, with a stated reason for the optional ones only. None of it was surveyed for its why.
+Where to start: `research/15-table-definitions-over-time.md`, "Open question 20: what makes a declaration valid". It records incidental evidence only: how five comparables treat an identical redeclaration; OpenTelemetry's case-insensitive instrument names; the Prometheus Python client's check against the suffixes it adds; Protocol Buffers' reserved names; and Iceberg's rule that float, double and optional fields cannot be identifier fields, with a stated reason for the optional ones only. None of it was surveyed for its why.
 
 Related open questions, by number and gist. Say what the evidence bears on each. Do not resolve them:
 

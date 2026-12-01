@@ -4,7 +4,7 @@
 
 The maintainer asked for it on 2026-12-01, in ticket 20, answering open question 18. Asked what core should become, they chose "Name it later", with the note: "Do some research to see if there are similar components in prior art that we could borrow names from." On confluence they wrote: "the name is accurate, and I like it, but I'm open to alternatives", and chose "Keep, still open". Establish is final.
 
-Open question 18, after ticket 20: "What is core renamed to, and is there a better name than confluence? Settled: establish is final, and core is renamed." Check it against `docs/specs/transect-client.allium` before relying on it.
+Open question 18, after ticket 20: "What is core renamed to, and is there a better name than confluence? Settled: establish is final, and core is renamed. Confluence is a well-known product, and core already names the libtransect crate here. Until decided, this module uses confluence and core." Check it against `docs/specs/transect-client.allium` before relying on it.
 
 What the two names stand for, from the specification's Vocabulary:
 
