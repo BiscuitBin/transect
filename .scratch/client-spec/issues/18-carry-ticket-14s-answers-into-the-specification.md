@@ -154,6 +154,10 @@ The two key moments above are the review this change rests on.
 
   > All checks passed and the worktree is unchanged.
 
+- **Final**, at `a17b5ff`, the specification, the handbook and this hand-back with every review recorded:
+
+  > All checks passed and the worktree is unchanged.
+
 ### Acceptance
 
 - [x] The basis of `OnsetThenTotal` names OpenTelemetry Rust's queue-full rule, adopted by the maintainer, and says that the time of the total and its extension to the other kinds have no stated why
