@@ -86,17 +86,17 @@ Given on 2026-11-24, in answer to ticket 14's hand-back, and recorded there unde
 - **Not edited:** `CONTEXT.md`, the research file, ticket 14, the rules, `LogRecord` and the glossary.
   - **The glossary.** It was checked against the acceptance box on handbook text. Its "Dropped tenant" row says the write "is counted and logged" and names no level. Question 33 keeps that true whatever it decides, and the change adds or renames no term.
 
-**Where the text differs from the approved plan.** Each difference narrows a claim to what the research file says:
+**Where the text differs from the approved plan.** The first two narrow a claim to what the research file says; the third follows the glossary:
 
 - **Structured records.** "log gives one for structured records" became "log states a purpose for structured records". The research gives `log` a "stated purpose" for structured records (`research/14-…md:1588`), not a reason.
 - **Total and extension.** "No source states why the total waits" became "No source read states why". The research's finding is about the sources it read (`:1640`).
-- **Question 33's opening.** It now reads "a tenant an accepted write named for a tenant-free table: the row is kept without it, so no data is lost". This came from triage at key moment 1, below.
+- **Question 33's opening.** "A dropped tenant is an accepted row kept without its tenant, not lost data" became "A dropped tenant is a tenant an accepted write named for a tenant-free table: the row is kept without it, so it is not lost data". The first part is the glossary's definition, and came from triage at key moment 1, below; "not lost data" is the approved text's and the research's (`:1606`). An intermediate wording, "so no data is lost", was the author's own and broader than the research, since the named tenant is not stored; it was replaced before key moment 2's second round.
 
 Nothing is marked "Derived". The basis text restates ticket 14's cited findings and the maintainer's recorded answer, each "Until decided" clause restates today's text, and neither key moment's reviewers found anything filled in.
 
 ### Adversarial review
 
-The reviewers were Codex (`codex exec`, v0.172.0) running `gpt-6-astra`, read-only, one per lens. Each was given the ticket, `CONTEXT.md`, `REVIEW.md`, `AGENTS.md`, the handbook page, the ticket's four questions, the `git diff`, and the research file and ticket 14 as evidence. They were not given the author's rationale. Triage was done by two fresh Claude Code subagents on Opus 5.5 (`claude-opus-5-5`), each working on its own. Prompts, findings and triage are under `ai_tmp/client-spec-review/18/`.
+The reviewers were Codex (`codex exec`, v0.172.0) running `gpt-6-astra`, read-only, one per lens; each run's log header names that model. Each was given the ticket, `CONTEXT.md`, `REVIEW.md`, `AGENTS.md`, the handbook page, the ticket's four questions, the `git diff`, and the research file and ticket 14 as evidence. They were not given the author's rationale. Triage was done by two fresh Claude Code subagents on Opus 5.5 (`claude-opus-5-5`), each working on its own. Prompts, findings and triage are under `ai_tmp/client-spec-review/18/`.
 
 **Key moment 1**, after the specification was edited and before the first `just check`. One round.
 
@@ -112,13 +112,24 @@ The reviewers were Codex (`codex exec`, v0.172.0) running `gpt-6-astra`, read-on
 
 The fixes were not substantial, so no second round ran.
 
-**Key moment 2**, on the final diff before this section was written. One round.
+**Key moment 2**, before hand-back. Two rounds.
 
-- **Conformance:** no findings, and no suspicions.
-- **Breakage:** no findings.
-- No triage was needed.
+- **Round 1**, on the uncommitted diff before this section was written:
+  - conformance: no findings, and no suspicions;
+  - breakage: no findings.
+- **Round 2**, after the author replaced "so no data is lost" in question 33 with "so it is not lost data" (see "Where the text differs from the approved plan"). The reviewers were given `git diff main -- docs/` and only the answers section of this hand-back, so that they saw none of the author's account:
+  - conformance: no findings, and no suspicions;
+  - breakage: no findings.
+- No triage was needed in either round.
 
-**The final consistency pass.** The `code-review` skill ran at a low level on the uncommitted diff before the commit. It returned no output after one tool call in about three seconds, so it is not evidence that the diff was read. The two key moments above are the review this change rests on.
+**The final consistency pass.** The `code-review` skill ran twice at a low level.
+
+- **First run**, on the uncommitted diff. It returned no output after one tool call in about three seconds, so it is not evidence that the diff was read.
+- **Second run**, on `main...HEAD` with the question 33 rewording uncommitted. It reported no correctness bugs, and noted that none of the change is code.
+  - It flagged that this hand-back still quoted the intermediate wording "so no data is lost". That is now corrected above.
+  - It flagged that the final gate named a commit without the rewording. The gate below is now re-run at the commit that holds it.
+
+The two key moments above are the review this change rests on.
 
 ### Open points for the maintainer
 
@@ -139,7 +150,7 @@ The fixes were not substantial, so no second round ran.
   - `just check-docs` validated 26 pages and 28 canonical topics.
   - `just check` ended with "All checks passed and the worktree is unchanged."
 
-- **Final**, at `a7082a7`, the specification, the handbook and this hand-back committed:
+- **At `a7082a7`**, the first commit of this work, before question 33's last rewording:
 
   > All checks passed and the worktree is unchanged.
 
