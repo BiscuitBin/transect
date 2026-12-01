@@ -81,3 +81,51 @@ The rules:
 - [ ] `just check-specs` and `just analyse-specs` report zero diagnostics and zero findings, and `just check` ends green
 - [ ] The adversarial review ran as `REVIEW.md` says, and the hand-back lists every finding with its verdict, its resolution and the reviewing model
 - [ ] No code is added
+
+## Hand-back
+
+### The maintainer's answers
+
+Each question was put with `AskUserQuestion`. Each is recorded here as the question put, the option chosen with its text, and any note the maintainer added, verbatim. The previews, which held the exact text each option would leave, are summarised under "What changed".
+
+#### Set a: store failure and data writer death (ticket 13), 2026-12-01
+
+Dialog 1, three questions.
+
+1. **Ticket 13's verdict box.** "Ticket 13 judged "a failed store drops its batch and the data writer carries on": it rests on "a stated why that does not transfer". Carrying on has two stated reasons that fit (sentry-python #7186, OpenTelemetry .NET's resend thread). Dropping at once has stated reasons only about a remote server, a handler hanging its thread, or retrying without limit. The verdict read "drops its batch" as "at once, with no retry". Its triage asked you: did the verdict box mean that, or only "dropped rather than held", with the timing left to open question 12?"
+   - **Answer:** "At once, no retry". The option read: "The research file's reading. Ticket 13's verdict stands as written. The specification does not change because of this answer."
+   - The other options were "Dropped, not held" and "Leave it open".
+2. **Open question 12.** "Open question 12: should a bounded retry come before a failed batch is dropped? Until decided, a failed store drops its batch at once. Research 13: of the libraries that fail at a write to a local file or disk, none retries it (CPython's file handlers, tracing-appender, Logback, Log4j 2, OpenTelemetry .NET's disk buffer, the Collector's persistent queue), and most state no reason. Most that export over a network retry within a bound first, for reasons about transient network failure. No stated reason that transfers chooses either way. Its reading (Inferred): the data writer holds one batch at a time, so a retry holds back every queue while it lasts. What do you decide?"
+   - **Answer:** "Drop at once". The option read: "Decides today's interim. Informs: the local-write comparables, which do not retry, mostly with no stated reason; CPython's maintainer's objection to an unlimited retry transfers only as a stalled data writer. No comparable justifies it."
+   - The other options were "Bounded retry first" and "Leave it open".
+3. **Open question 14.** "Open question 14: does a data writer that has died stay stopped, or is it restarted? Settled: a failure handling one batch costs only that batch. Until decided, it stays stopped for the rest of the run; open question 30 (writes after the death) may depend on this. Research 13: of seven libraries read, none restarts a dead worker with a limit, and none states why it leaves one dead; field reports were answered with a wider guard or a fix. sentry-python restarts on the next submit, with no limit, by a check written for fork. Erlang/OTP and Akka restart with a limit, in runtimes built for it; OTP's reason for a limit is to stop a process that "repeatedly dies for the same reason". What do you decide?"
+   - **Answer:** "Stays stopped". The option read: "Decides today's interim. Informs: the seven libraries, none of which states a reason. No comparable justifies it. Open question 30 then drops its sentence on depending on 14."
+   - **Note:** "For the MVP, let's go with this option for now because it is likely the more simple option and the option that is likely to cause the least harm to consumers. Later, after the MVP, we should reassess."
+   - The other options were "Restart, with a limit", "Restart, no limit" and "Leave it open".
+
+Dialog 2, three questions, put after dialog 1 because open question 30 depends on 14.
+
+4. **Open question 30.** "Open question 30: you have just decided that a dead data writer stays stopped for the rest of the run (open question 14). While it does, are writes still accepted into their queues, where nothing will store them, or discarded at once? Until decided, rows are accepted until their queues fill, then refused as queue-full. Your leaning, quoted in the question: "if we're not going to restart the writer and we're just going to hold that data in memory, that's probably unacceptable." Research 13, each Inferred from the code with no stated reason: OpenTelemetry Python and Java keep queuing until full; OpenTelemetry Rust and tracing-appender (lossy mode) drop each later item at once, and tracing-appender counts it. What do you decide?"
+   - **Answer:** "Discard at once". The option read: "Settles that once the data writer has died, a write is discarded at once and counted, not queued. Which counter counts it, and what becomes of rows already queued, stay open, and the rules do not model the discard yet. Informs: OpenTelemetry Rust and tracing-appender, no stated reason. No comparable justifies it."
+   - The other options were "Accept until full" and "Leave it open".
+5. **The note on open question 14.** "On open question 14 you chose "Stays stopped" with the note: "For the MVP, let's go with this option for now because it is likely the more simple option and the option that is likely to cause the least harm to consumers. Later, after the MVP, we should reassess." The preview you approved held no reason and no reassessment. Where should your note go?"
+   - **Answer:** "Comment, your words". The option read: "The comment above DataWriterDiesUnexpectedly states the decision as yours for the MVP, quotes your reason, and says it is to be reassessed after the MVP. The reason is yours, not a comparable's, so no comparable is cited for it."
+   - The other option was "Hand-back only".
+6. **Ticket 13's proposed wording.** "Ticket 13 proposed basis wording for the specification, never applied: a comment for FailBatch (comparables inform dropping and carrying on), three sentences for DataWriterDiesUnexpectedly (no library read restarts a dead worker or says why), and an addition to the Rust panic guidance (only an unwinding panic can be contained; no comparable read contains one). Each changes only the stated basis, not behaviour. Adapted to your answers, should it be applied?"
+   - **Answer:** "Apply, adapted". The option read: "All three go in. The two that named an open question now say the matter is decided. The death comment ends "The decision does not rest on these libraries", since your answer gave your own reason. Everything else is ticket 13's text."
+   - The other options were "Panic guidance only" and "Leave it".
+
+Open question 26 was not put: none of these answers bears on the end of establish, since no retry is under way at the end and a dead data writer is not restarted.
+
+### What changed
+
+#### Set a
+
+- **`docs/specs/transect-client.allium`.** Comments and `open question` lines only; no rule, entity or guarantee changed.
+  - `FailBatch`: its comment says the batch is dropped at once and counted, with no retry, followed by ticket 13's basis wording, from "Comparable libraries inform this" to "against retrying without limit", as previewed.
+  - `DataWriterDiesUnexpectedly`: its comment says the data writer stays stopped for the rest of the run, quotes the maintainer's reason and says the choice is for the MVP and to be reassessed after it, then states open question 30's settled part and the interim the rules keep, then ticket 13's sentences on the seven libraries.
+  - The `@guidance` of `surface Storing` gains ticket 13's sentences on unwinding, `panic = "abort"` and OpenTelemetry Rust's stated reason.
+  - Open questions 12 and 14 are removed. Open question 30 is replaced with the previewed text: which counter counts a write discarded once the data writer has died, and what becomes of rows already queued, with the discard settled and the interim kept.
+- **`docs/how-to/work-with-the-specs.md:46`**: "31 open questions" becomes "29".
+
+**Where the text differs from the previews.** In `DataWriterDiesUnexpectedly`, ticket 13's sentences open "Comparable libraries inform staying stopped" where the preview read "inform this", and a blank comment line separates them from the decision. After the open question 30 sentences, "this" would no longer have pointed at staying stopped. The words are otherwise the preview's.
