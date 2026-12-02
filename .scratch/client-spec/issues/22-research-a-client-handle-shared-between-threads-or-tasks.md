@@ -1,6 +1,6 @@
 # 22: Research a client handle shared between threads or tasks
 
-**Status:** handed back on 2026-12-01: findings and analysis in the research file, no answer recommended, nothing pushed
+**Status:** handed back on 2026-12-01: findings and analysis in the research file, no answer recommended; pushed and opened as pull request #19 at the maintainer's request
 
 **Blocked by:** None (can start immediately).
 
@@ -186,7 +186,7 @@ Every blockquote, 334 from 168 distinct links, was checked by machine as a subst
 - **Final**, at `d702239`, the research file and this hand-back as reviewed, fixed and corrected. The commit that records this line changes only the line itself.
 
   > All checks passed and the worktree is unchanged.
-- **Changed files:** `git diff main...HEAD --stat` shows only this ticket and its research file. The specification, `CONTEXT.md`, `REVIEW.md` and the other tickets are unchanged. No code was added, and nothing was pushed.
+- **Changed files:** `git diff main...HEAD --stat` shows only this ticket and its research file. The specification, `CONTEXT.md`, `REVIEW.md` and the other tickets are unchanged. No code was added. At the maintainer's request the branch was then pushed and opened as pull request #19.
 
 ### Acceptance
 
