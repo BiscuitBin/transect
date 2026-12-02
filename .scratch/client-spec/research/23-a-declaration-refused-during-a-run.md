@@ -10,7 +10,7 @@
 - **Survey.** Three research subagents each surveyed one group: comparables that refuse a definition loudly after start-up, comparables that went or stayed quiet, and new leads. Each was given leads from the author's memory and from research 15 and 16 as unverified, fetched every source itself with `curl` or the GitHub CLI, read-only, saved the raw text with a manifest of fetch times, and checked its own quotations by machine against that text. Nothing is cited from research 15 or 16 on trust: where this file covers a system those files cover, its sources were fetched again at a pin.
 - **Pins.** Source and documentation files are pinned to the latest release tag on the read date, resolved from the project's releases or tags, not from memory; a project with no releases is pinned to its newest tag or a commit. Issue, pull request and Trac threads have no versions and are cited by comment where one comment is meant.
 - **Condensing.** The three reports were condensed into the sections below. Quotations were moved unchanged, each with its `Source:` line before it. A `Source:` line names the labels of the quotations under it, such as `(quoted as A1.2)`, and the text uses those labels to refer back to them.
-- **Machine check.** Every blockquote was checked again by the author's own script, which fetches each cited source itself into an empty cache, independently of the subagents' saved files: a pinned file through `raw.githubusercontent.com`; an issue, pull request, comment, review comment or commit through the GitHub REST API, a quotation cited to one comment against that comment alone; any other page as HTML with the tags stripped and entities unescaped, where inline code appears without backticks. A quotation that matches only once whitespace is collapsed, because the source uses CRLF line endings, wraps differently or indents code, is still verbatim in its wording. At the draft there were 144 blockquotes from 114 distinct links: 138 matched character for character and 6 once whitespace was collapsed. After the first adversarial review there were 176 blockquotes from 131 distinct links: 170 matched character for character and 6 once whitespace was collapsed. The triagers added quotations from sources they fetched themselves, and the author added four after the first review's second round, from the surveys' evidence on invalid definitions (B1.39, A5.12 to A5.14), which only the second review covers. The check found one wrong link at the draft: a survey had cited the first commit of OpenTelemetry pull request #153 by a full hash that does not exist. The link now names the commit that the pull request's commit list and c24t's comment (B1.18) give, `1b6737a`, and the quotation matches it.
+- **Machine check.** Every blockquote was checked again by the author's own script, which fetches each cited source itself into an empty cache, independently of the subagents' saved files: a pinned file through `raw.githubusercontent.com`; an issue, pull request, comment, review comment or commit through the GitHub REST API, a quotation cited to one comment against that comment alone; any other page as HTML with the tags stripped and entities unescaped, where inline code appears without backticks. A quotation that matches only once whitespace is collapsed, because the source uses CRLF line endings, wraps differently or indents code, is still verbatim in its wording. At the draft there were 144 blockquotes from 114 distinct links: 138 matched character for character and 6 once whitespace was collapsed. After the first adversarial review there were 176 blockquotes from 131 distinct links: 170 matched character for character and 6 once whitespace was collapsed. The triagers added quotations from sources they fetched themselves, and the author added four after the first review's second round, from the surveys' evidence on invalid definitions (B1.39, A5.12 to A5.14), which only the second review covers. After the second review's first round there were 193 blockquotes from 141 distinct links: 187 matched character for character and 6 once whitespace was collapsed. Its triagers added A1.18, A5.15 to A5.19, B1.40 to B1.49 and B2.6, each from a source they fetched. The check found one wrong link at the draft: a survey had cited the first commit of OpenTelemetry pull request #153 by a full hash that does not exist. The link now names the commit that the pull request's commit list and c24t's comment (B1.18) give, `1b6737a`, and the quotation matches it.
 - **What the machine check does not cover.** A short phrase quoted inside a sentence was checked by the subagents against their saved text. The quotations from this repository, in "The question", were checked against the worktree.
 - **Speakers.** Each stated why names its speaker and their role. A role comes from the project's own record where one exists (a maintainers file, a README, Django's committers list, `dev.golang.org/owners`, the person's own statement), and otherwise from GitHub's `author_association` on that comment as fetched (`OWNER`, `MEMBER`, `COLLABORATOR`, `CONTRIBUTOR`, `NONE`). A reason given by a user, a reviewer or a third party is labelled as such and is not the authors' stated why.
 - **Absence.** Where a section says no reason was found, it says where was looked.
@@ -25,7 +25,7 @@ The specification, at `8e0b4d1`, line numbers that commit's:
 - **An identical redeclaration is not refused.** `RedeclarationReturnsTheSameTable` (line 1141): "Redeclaring a namespace and name with an identical definition gives back the table that already exists. Any difference fails loudly."
 - **The reason given.** The `@guidance` of `surface Declaring` (line 1152): "Declaring fails loudly because it runs at start-up, where the developer can see it."
 
-A table declared while a run is in force is not declared at start-up, so that reason does not cover it. Ticket 15 raised this ("A tension in the specification's own guidance", research 15) and the maintainer sent it to ticket 16, which ran in parallel and never took it up. In ticket 20 the maintainer chose a follow-up research ticket. This file is that research.
+A table declared while a run is in force need not be declared at start-up, so that reason does not cover every such declaration (L4, below). Ticket 15 raised this ("A tension in the specification's own guidance", research 15) and the maintainer sent it to ticket 16, which ran in parallel and never took it up. In ticket 20 the maintainer chose a follow-up research ticket. This file is that research.
 
 ## The findings at a glance
 
@@ -42,7 +42,7 @@ A table declared while a run is in force is not declared at start-up, so that re
 | A7 Django | At import | `RuntimeError`; a reload of the same class and module warns | Reload warns and replaces | No: identity, not time |
 | A8 SQLAlchemy | Any time | `InvalidRequestError` for repeated columns or other positional items, unless a flag says what to do; keyword arguments alone are ignored | Refused if it repeats columns or other positional items, unless flagged | No |
 | A9 OpenTelemetry Java `GlobalOpenTelemetry` | Once, before any `get`; early recommended | Throws `IllegalStateException` | Refused | No: an order of calls; early use recommended (A9.2) |
-| B1 OpenTelemetry specification | Any time | A working instrument and a warning (since 2022) | Aggregated together | Yes, for the API and SDK; its examples are configuration (`error-handling.md`, 2019) |
+| B1 OpenTelemetry specification | Any time | A working instrument and a warning (since 2022) | Aggregated together | Yes, for the API and SDK; its examples are configuration (`error-handling.md`, 2019); applied to instrument registration only in discussion (B1.13, B1.16, B1.43) |
 | B2 OpenTelemetry JS | Any time | A separate stream and a diagnostic warning | One stream | Configuration against an API call |
 | B3 Micrometer | Any time (often per call) | Every registry, the Prometheus one included: throws on a type clash under the same name and tags. The Prometheus registry's own checks: skip and warn | Returns the existing meter | No: registration against scrape |
 | B4 .NET `System.Diagnostics.Metrics` | Any time | Kept side by side, no error | Returns the cached instrument | No |
@@ -58,7 +58,7 @@ The official Prometheus client for Go. Tag `v1.25.0` (released 2026-10-08). Read
 
 - `Registry.Register` returns an `error` when a collector's descriptors are invalid or inconsistent with ones already registered; `MustRegister` panics on that error. Registration takes the registry's lock and may happen at any point; nothing in `registry.go` treats a registration before the first scrape differently from one after (Inferred from the code).
 
-  Source: https://github.com/prometheus/client_golang/blob/v1.25.0/prometheus/registry.go (quoted as A1.1, A1.2, A1.3)
+  Source: https://github.com/prometheus/client_golang/blob/v1.25.0/prometheus/registry.go (quoted as A1.1, A1.2)
 
   > // MustRegister works like Register but registers any number of
   > // Collectors and panics upon the first registration that causes an
@@ -116,6 +116,13 @@ The official Prometheus client for Go. Tag `v1.25.0` (released 2026-10-08). Read
   > // time. The former will usually be detected at start-up time of a program,
   > // while the latter will only happen at scrape time, possibly not even on the
   > // first scrape if the inconsistency only becomes relevant later.
+
+  The same paragraph names what the check covers:
+
+  Source: https://github.com/prometheus/client_golang/blob/v1.25.0/prometheus/doc.go (quoted as A1.18)
+
+  > An error is returned if the registered Collector is incompatible or
+  > // inconsistent with already registered metrics.
 
 - *Why a panic is a problem here, and why `promauto` is a separate package.* The `promauto` package documentation, which beorn7 wrote in pull request #385, whose body says the reasoning is in that comment:
 
@@ -525,6 +532,18 @@ Tag `go1.27.4`; Effective Go and the Go wiki pinned to commits of `golang/websit
   >
   > Panicking immediately surfaces the issue in a clear fashion, generally at program start time.
 
+  In the same comment, on returning an error instead:
+
+  Source: https://github.com/golang/go/issues/55942#issuecomment-1262914010 (quoted as A5.15)
+
+  > If panics are a problem due to too many sources registering handlers on `DefaultServeMux`, I don't see how returning an error helps: Instead of a panic, you either get effectively random behavior over which handler is registered, or something looks at the error and panics anyway.
+
+  The next day, on tests:
+
+  Source: https://github.com/golang/go/issues/55942#issuecomment-1263813434 (quoted as A5.16)
+
+  > Panicking in this case seems better than returning an error that the test might ignore.
+
   The proposal was closed as not planned; neild's first comment also gives a compatibility reason, that the standard library takes no breaking changes.
 
 - *`flag`: no failure mode guaranteed for a programmer error.* bcmills (`CONTRIBUTOR`; owner role not checked):
@@ -565,11 +584,29 @@ Tag `go1.27.4`; Effective Go and the Go wiki pinned to commits of `golang/websit
 
   > Returning an error would be an opportunity to handle it in an orderly fashion. For instance, a framework could take that error and export it to a monitoring system.
 
-- ianthehat (`NONE`), against the new panic in `flag.Var`:
+- ianthehat (`NONE`), on checking names. First, against a check when a flag is defined, since some programs use `flag` without ever calling `Parse`, with names that do not matter there:
+
+  Source: https://github.com/golang/go/issues/41792#issuecomment-704274526 (quoted as A5.17)
+
+  > For this reason checking at `Var` time or with a `vet` check both seem like a bad breaking change to me.
+
+  Then on a check at `Parse` instead, the "this" below:
 
   Source: https://github.com/golang/go/issues/41792#issuecomment-704274526 (quoted as A5.14)
 
   > Even this is still a dangerous breaking change, if there is some library out there registering a global flag with a bad name it could break everybody that depends (even indirectly) on that library with no easy workaround.
+
+  His conclusion, in the same comment:
+
+  Source: https://github.com/golang/go/issues/41792#issuecomment-704274526 (quoted as A5.18)
+
+  > My conclusion is if we were starting from nothing I would agree with the checks being added to Parse, but from where we are right now it does not seem like an overall beneficial change to do anything at all.
+
+  When rsc proposed a panic for the default flag set alone, he accepted it:
+
+  Source: https://github.com/golang/go/issues/41792#issuecomment-718133596 (quoted as A5.19)
+
+  > I would be fine with any call that directly ends up in `flag.CommandLine.Var` causing a panic.
 
 **User reports.**
 
@@ -879,6 +916,13 @@ Tag `v1.63.0` (released 2026-11-23); the Java SDK at `v1.68.0`. Read 2026-12-02.
 
   > 2. The API or SDK MAY _fail fast_ and cause the application to fail on initialization, e.g. because of a bad user config or environment, but MUST NOT cause the application to fail later at runtime, e.g. due to dynamic config settings received from the Collector.
 
+- The first principle covers incorrect use of the API, invalid arguments included:
+
+  Source: https://github.com/open-telemetry/opentelemetry-specification/blob/v1.63.0/specification/error-handling.md (quoted as B1.40)
+
+  > 1. API methods MUST NOT throw unhandled exceptions when used incorrectly by end users.
+  >    The API and SDK SHOULD provide safe defaults for missing or invalid arguments.
+
 - Before 2022 the API specification required an error, as quoted in the opening post of issue #2226 by legendecas (`MEMBER`):
 
   Source: https://github.com/open-telemetry/opentelemetry-specification/issues/2226 (quoted as B1.6)
@@ -943,6 +987,32 @@ Tag `v1.63.0` (released 2026-11-23); the Java SDK at `v1.68.0`. Read 2026-12-02.
 
   > Regarding the question from the title: I'm pretty sure we don't want to throw exceptions, as that would violate the error handling guidelines: https://github.com/open-telemetry/opentelemetry-specification/blob/master/specification/error-handling.md#basic-error-handling-principles
 
+- Pull request #2270 by jmacd (`MEMBER`), opened 2022-01-18 to fix #2226, proposed an error for a differing registration, at construction:
+
+  Source: https://github.com/open-telemetry/opentelemetry-specification/blob/e70203c2d4e275337b8b54b1d6aa4bbdd6f2241f/specification/metrics/api.md (quoted as B1.41)
+
+  > If the registration is semantically not identical, the
+  >   implementation MUST return a registration error to the user when the
+  >   instrument is constructed.
+
+  On that line, pichlermarc (`MEMBER`; listed today as a maintainer of OpenTelemetry JavaScript, B2) asked whether that error was allowed by the principle that forbids failing the application later at run time (B1.5, in its wording then):
+
+  Source: https://github.com/open-telemetry/opentelemetry-specification/pull/2270#discussion_r793431797 (quoted as B1.42)
+
+  > I am wondering if instrument registration is considered part of the initialization.
+
+  reyang (`MEMBER`) answered:
+
+  Source: https://github.com/open-telemetry/opentelemetry-specification/pull/2270#discussion_r794977525 (quoted as B1.43)
+
+  > Instrument registration is not part of initialization because libraries can get loaded after the initialization is done, and the library being loaded could register more instruments.
+
+  The answer gives one reason, libraries loaded after initialisation; it says nothing of an instrument the application's own code creates late. jmacd closed #2270 without merging it on 2022-02-02, pointing to the #2226 comment quoted as B1.33, and wrote in the same review thread that the change had moved to #2317 ([r799820805](https://github.com/open-telemetry/opentelemetry-specification/pull/2270#discussion_r799820805)). #2317's body says it supersedes #2270; nothing in #2317 mentions initialisation or cites this exchange. Asked by ocelotl (`CONTRIBUTOR`) whether "return an error" was language-specific, jmacd answered for #2317:
+
+  Source: https://github.com/open-telemetry/opentelemetry-specification/pull/2270#discussion_r799818803 (quoted as B1.44)
+
+  > There's still an error, it's just a question of where it gets surfaced.
+
 *Who added the fail-fast sentence, and why (pull request #153, 2019).* `specification/error-handling.md` was created by the squash of pull request #153 by SergeyKanzhelev (`MEMBER`), which answered issue #141 ("Should span creation operations raise exceptions?"). The sentence is not in the proposal's first commit (`1b6737a`); it first appears in commit `58179c6`, "Reword principles", by Chris Kleinknecht (`c24t`, `MEMBER`), inside #153. The word "later" came from a suggestion by arminru (`MEMBER`). This was established by fetching the file at each commit.
 
 - The original text forbade even a configuration failure from ending the process:
@@ -1001,6 +1071,30 @@ Tag `v1.63.0` (released 2026-11-23); the Java SDK at `v1.68.0`. Read 2026-12-02.
 
   > We don't want the users to see the application running fine for exporter A, and start to see unhandled exceptions when they switch to exporter B.
 
+- jmacd (`MEMBER`), in a review comment on the draft's section on self-diagnostics (commit `d30f90a`), against an error returned as well as one thrown:
+
+  Source: https://github.com/open-telemetry/opentelemetry-specification/pull/153#discussion_r297810229 (quoted as B1.45, B1.46, B1.47)
+
+  > I believe that user-facing instrumentation APIs should never return errors (or throw them).
+
+  > One reason that users should never receive these, is that the'll be tempted to turn around and call the instrumentation library with the error.
+
+  > The SDK will, however, encounter errors, and it a user has a right to know, but _not with in-line code_. In the opentracing Go library we addressed this by letting the application register a callback for receiving self diagnostics, including errors, that would allow the application to handle self diagnostics in a separate module.
+
+- arminru (`MEMBER`) replied with the practice of the Dynatrace agent SDK, a product outside OpenTelemetry; it is a third party's practice, not OpenTelemetry's stated why:
+
+  Source: https://github.com/open-telemetry/opentelemetry-specification/pull/153#discussion_r298538017 (quoted as B1.48)
+
+  > The SDK API never throws, since we do not want to change the application's behavior and risk crashing it if they don't catch everything properly, just because monitoring wouldn't work.
+
+- As #153 merged it (commit `57978d5`), `error-handling.md` has:
+
+  Source: https://github.com/open-telemetry/opentelemetry-specification/blob/57978d540e5a657b007b3d612cfa35949ae120ba/specification/error-handling.md (quoted as B1.49)
+
+  > SDKs MAY expose callbacks to allow end users to handle self-diagnostics separately from application code.
+
+  The sentence is unchanged at `v1.63.0`. Whether jmacd's comment led to it was not traced. `error-handling.md` at `v1.63.0` forbids unhandled exceptions and allows failing fast on initialisation (B1.4, B1.5); no sentence in it forbids an API from returning an error (searched for `return`).
+
 *Does any OpenTelemetry text tie the fail-fast principle to instrument creation?* In the specification at `v1.63.0`, no sentence was found. The metrics SDK specification cites the initialisation allowance only for View and provider configuration, for example:
 
 Source: https://github.com/open-telemetry/opentelemetry-specification/blob/v1.63.0/specification/metrics/sdk.md (quoted as B1.27)
@@ -1009,7 +1103,7 @@ Source: https://github.com/open-telemetry/opentelemetry-specification/blob/v1.63
 >   accordance with initialization [error handling
 >   principles](../error-handling.md#basic-error-handling-principles).
 
-Outside the specification's text, one tie was found: Oberon00's comment of 2020 (B1.16). Issue #2226 and pull request #2317 (body, conversation, 149 review comments, reviews) never cite `error-handling.md` for this; the one match in #2226 is a quoted link to its self-diagnostics section. Where looked: `error-handling.md`, `metrics/api.md`, `metrics/sdk.md`, `metrics/data-model.md`, `metrics/supplementary-guidelines.md` and `library-guidelines.md` at `v1.63.0`, searched for `error-handling`, `fail fast`, `initialization`, `runtime` and `run time`; #2226, #2317 and #153 in full.
+Outside the specification's text, two ties were found: Oberon00's comment of 2020 (B1.16), and, in pull request #2270, which was closed without being merged, pichlermarc's question whether instrument registration is part of initialisation and reyang's answer that it is not (B1.42, B1.43). Issue #2226 and pull request #2317 (body, conversation, 149 review comments, reviews) never cite `error-handling.md` for this; the one match in #2226 is a quoted link to its self-diagnostics section. Where looked: `error-handling.md`, `metrics/api.md`, `metrics/sdk.md`, `metrics/data-model.md`, `metrics/supplementary-guidelines.md` and `library-guidelines.md` at `v1.63.0`, searched for `error-handling`, `fail fast`, `initialization`, `runtime` and `run time`; #2226, #2317 and #153 in full; #2270 in full (body, 3 conversation comments, 34 reviews, 36 review comments), read during the second review.
 
 *Whether an incident lies behind "running fine for days" (B1.13).* The comment is framed as an example ("E.g."), names no user, application or incident, and links nothing. No earlier comment in #2226 describes such a crash. Searches (issue search API, 2026-12-02):
 
@@ -1037,6 +1131,8 @@ No report was found of an application ending because an instrument was created l
   > principles](../error-handling.md#basic-error-handling-principles), or emit a
   > warning, ignore the value, and use `independent`.
 
+- jmacd's "call the instrumentation library with the error" (B1.46) is read here as a user recording the error as telemetry through the same library. The comment does not say what harm would follow, and cites no incident.
+
 **Constraints.**
 
 - OpenTelemetry may be loaded without the developer's involvement:
@@ -1048,7 +1144,7 @@ No report was found of an application ending because an instrument was created l
 
   > We assume that users would prefer to lose telemetry data rather than have the library significantly change the behavior of the instrumented application.
 
-- Instruments are created by shared instrumentation libraries following shared conventions (B1.9), so who registered is often not the application.
+- Instruments are created by shared instrumentation libraries following shared conventions (B1.9), so who registered is often not the application. Libraries loaded after initialisation can register more instruments (B1.43).
 - An opt-in stricter mode is provided for:
 
   > Application developers may want to run with strict error handling in a staging environment to catch invalid uses of the API, or malformed config.
@@ -1061,6 +1157,7 @@ No report was found of an application ending because an instrument was created l
 
   > Do we really want to crash the application on startup if there's an issue with the configuration or if the monitoring backend can't be reached?
 
+- jmacd's position in 2019, that user-facing APIs return no errors at all (B1.45), was not adopted whole: the merged principles allow failing fast on initialisation (B1.5), and jmacd's own #2270 proposed in 2022 that a differing registration return an error (B1.41).
 - jsuereth (`CONTRIBUTOR`) approved #2317 while predicting harm from letting conflicts through:
 
   Source: https://github.com/open-telemetry/opentelemetry-specification/pull/2317#discussion_r800953808 (quoted as B1.32)
@@ -1098,7 +1195,7 @@ Source: https://github.com/open-telemetry/opentelemetry-java/issues/2561#issueco
 
 > ERROR [OpenTelemetryTransactionService] An error occurred with exporting data to Open Telemetry
 
-**Start-up vs later.** Yes, at the project level, for the API and SDK, with configuration and the environment as its examples. The principle draws the line (B1.5), and its authors gave reasons in #153: a failure at start can be checked "easily/quickly", as opposed to errors "once the application has been running for a while" (B1.20); fail fast "at initialization/construction time, but not in ways that might crash the program ... at runtime" (B1.19); "It was meant to prohibit crashing _after_ initialization" (B1.23). For instruments, the reason was given only in discussion (B1.13, B1.16), not in the specification. Dissent: anuraaga argued that even a failure at start-up would confuse users when the conflict is in a library the application does not own (B1.11, B1.12).
+**Start-up vs later.** Yes, at the project level, for the API and SDK, with configuration and the environment as its examples. The principle draws the line (B1.5). In #153 its participants said where the line falls (B1.19, B1.23), and the only reason found for it is carlosalberto's (`CONTRIBUTOR`) reading of the motivation: a failure at start can be checked "easily/quickly", as opposed to errors "once the application has been running for a while" (B1.20). It is not a reason the line's author gave (B1.18, B1.22). For instruments, a reason against a failure late in the program's life was given only in discussion, citing no principle (B1.13). The principles were cited as a whole against throwing on a duplicate name, without their line between initialisation and later (B1.16). In pull request #2270, which was closed without being merged, reyang answered that instrument registration is not part of initialisation, because libraries loaded after it can register more instruments (B1.43). None of these is in the specification. jmacd's reason against returning an error from a user-facing API (B1.45, B1.46) draws no line in time. Dissent: anuraaga argued that even a failure at start-up would confuse users when the conflict is in a library the application does not own (B1.11, B1.12).
 
 **Unverified.** Whether the descriptor in Java #2561 really differed, and whether the request failed; jack-berg's role in 2022; which commit changed "run time" to "runtime" in `error-handling.md`; how the Go, Python and .NET SDKs handle a conflicting registration at their latest tags (not read; JavaScript is B2).
 
@@ -1131,29 +1228,39 @@ Source: https://github.com/open-telemetry/opentelemetry-js/pull/2734#discussion_
 
 > With the change of https://github.com/open-telemetry/opentelemetry-specification/pull/2270, I think we should throw here if the descriptor is not compatible.
 
+Pull request #2270, which legendecas cites, proposed an error at construction for a differing registration (B1.41); legendecas's comment quotes that text after the sentence above. jmacd closed #2270 without merging it on 2022-02-02 (B1).
+
 dyladan (`MEMBER`), in reply:
 
 Source: https://github.com/open-telemetry/opentelemetry-js/pull/2734#discussion_r793084638 (quoted as B2.4)
 
 > @legendecas are you sure we want to throw here? If we do, would it throw during configuration time or when the user calls `createCounter` or whatever method? If the second one, the spec generally tries to discourage throwing when API methods are called in order to avoid crashing a user program.
 
-pichlermarc (`MEMBER`), resolving it:
+pichlermarc (`MEMBER`), in the same thread, naming the specification dyladan meant:
+
+Source: https://github.com/open-telemetry/opentelemetry-js/pull/2734#discussion_r793433606 (quoted as B2.6)
+
+> I think it is this spec [here](https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/error-handling.md#basic-error-handling-principles).
+
+pichlermarc (`MEMBER`), later, resolving it:
 
 Source: https://github.com/open-telemetry/opentelemetry-js/pull/2734#discussion_r808234535 (quoted as B2.5)
 
 > In https://github.com/open-telemetry/opentelemetry-specification/pull/2317 multiple instrument registrations are allowed even if incompatible. I updated the PR to reflect this, so I'm resolving this conversation for now. :)
 
+pichlermarc had asked on #2270, on 2022-01-27, whether instrument registration is part of initialisation, and reyang answered that it is not (B1.42, B1.43).
+
 **Inferred.** In JavaScript an uncaught exception from `createCounter` reaches the host's code; that is the "crashing a user program" dyladan names (B2.4). Not tested.
 
 **No stated rationale found.** No JavaScript report of a crash from a duplicate instrument was found. Searches: `repo:open-telemetry/opentelemetry-js duplicate instrument registration` (16; read #2734, #3467, #3472), `repo:open-telemetry/opentelemetry-js "already been registered"` (1, not read), `repo:open-telemetry/opentelemetry-js duplicate metric throw` (30; read #474).
 
-**Constraints.** The API is used by instrumentation libraries the application does not control, and the specification discourages throwing from API calls (B2.4).
+**Constraints.** The specification discourages throwing from API calls (B2.4), and pichlermarc named its error-handling principles as the source (B2.6). Those principles give as a constraint that OpenTelemetry may be loaded outside the developer's control (B1.28). B2.4 itself names no library.
 
 **Costs and dissent.** legendecas argued for throwing (B2.3). Silent by default: the warning reaches no one unless a diagnostic logger is set (B2.2). In issue #3467 (2022), mothershipper (`CONTRIBUTOR`) reported duplicated metadata in Prometheus output from instrumentation that created its instruments twice (identical); whether scrapes failed is not stated.
 
 **Start-up vs later.** dyladan (B2.4) contrasts SDK configuration with a call to the API, not an early call with a late one: a `createCounter` made at start-up is still "the second one".
 
-**Unverified.** How #3472 was fixed; what specification pull request #2270 said (not fetched).
+**Unverified.** How #3472 was fixed.
 
 ### B3. Micrometer (v1.18.0)
 
@@ -1490,7 +1597,7 @@ Findings, without fit:
 - No report was found of a catchable exception or a returned error, refused after start-up, that ended a host. The reports after start-up of a catchable refusal show a task or a request path meeting the exception, caught by a handler (Micrometer #813) or logged by the application's own class, caught or rethrown not shown (OpenTelemetry Java #2561), and metrics lost (`client_python` #815, `client_golang` #733). In `client_python` #537 the refusal comes after start-up, Inferred from the code shown: on the second pass of a loop with no handler, unless one response repeats a name (A2.9). The reporter states the error, not its effect.
 - The reports of a process ending other than plainly at start-up are a Go runtime fatal error where no refusal existed, from a registration after `Serve` while containerd was still loading its data (grpc-go #1370, A6.7), and panics from an unwrapped error or a Go panic whose timing is not stated (greptimedb#2861; the Go plugin comments). In Micrometer #2399 an uncaught exception ended a reproducer's own `main` thread (B3.26); it is not a report of an application that had been running.
 - jack-berg's "running fine for days" (B1.13) is an example, with no incident found behind it (B1).
-- Of the 18 user-report rows above that repeat an identical definition, 6 are reloads, redeploys and tests: `client_python` #993 and #1042, `client_java` #279 and #359, Rust `prometheus` #386, and Django #23621. The other 12 repeat it within one running program:
+- Of the 18 rows of the user-report tables in sections A and B that repeat an identical definition, 6 are reloads, redeploys and tests: `client_python` #993 and #1042, `client_java` #279 and #359, Rust `prometheus` #386, and Django #23621. The other 12 repeat it within one running program:
   - several applications or middlewares sharing one registry: `client_python` #450 and #1071;
   - a definition made again on each pass of a loop or on each request: `client_python` #537 and #745, Rust `prometheus` #495;
   - a component built more than once: `client_java` #1174, opendal#4854, greptimedb#2861;
@@ -1498,7 +1605,7 @@ Findings, without fit:
   - copies of one package each registering it: Go #24137 and its two plugin comments.
 
   A comment that reports its own case is counted as its own row.
-- Of the 17 user-report rows above with a differing definition:
+- Of the 17 rows of those tables with a differing definition:
   - 8 name the application's own code as the registrant: `client_golang` #203, #669 and #733 (differing per the reporter); `client_python` #818; grpc-go #7527; OpenTelemetry specification #498; Micrometer #2399 and phxql's comment on it.
   - 8 name a library, a framework or a library adapter: `client_golang` #1820; `client_java` #1321 and #1712; Micrometer #813, #1253, #2754, #6434 and #8141. For #8141 that holds for the family; who created the one conflicting meter was not found (B3.35, B3.36).
   - 1 is a reproducer: tkesling's comment on Micrometer #2399.
@@ -1507,7 +1614,7 @@ Findings, without fit:
 
 ## Comparables that chose otherwise
 
-- **Quiet where others are loud.** OpenTelemetry since 2022 (B1), its JavaScript SDK (B2), Micrometer's Prometheus registry since 1.6, for its own registration failures (B3), .NET (B4) and Rust `metrics` (B5). Their stated whys: a conflict at run time must not crash the application (B1.13, B1.19, B1.20, B2.4); libraries register without coordinating (B1.9, B3.9, B3.10); it is better to lose telemetry than change the application (B1.29, B3.10); the order of registrations is not the library's to control (B3.12).
+- **Quiet where others are loud.** OpenTelemetry since 2022 (B1), its JavaScript SDK (B2), Micrometer's Prometheus registry since 1.6, for its own registration failures (B3), .NET (B4) and Rust `metrics` (B5). Their stated whys: a conflict at run time must not crash the application (B1.13, B2.4); for failures in general, not in ways that crash the program at run time (B1.19), with a participant's reading that a failure at start is easier to check (B1.20); instrument registration is not part of initialisation, since libraries loaded after it can register more (B1.43); a user-facing API should return no error at all, since users would be "tempted to turn around and call the instrumentation library with the error" (B1.45, B1.46); libraries register without coordinating (B1.9, B3.9, B3.10); it is better to lose telemetry than change the application (B1.29, B3.10); the order of registrations is not the library's to control (B3.12).
 - **Loud where others are quiet.** `client_golang` (A1), `client_python` (A2), `client_java` (A3), the Rust `prometheus` crate (A4) and the Go standard library (A5) refuse at any time. Their stated whys: a binary should never expose inconsistent metrics over its lifetime (A1.11, A3.5); a failure at registration is easier to fix than a failed scrape (A3.3, A3.8); picking a winner hides a fault in the program (A5.6); two places sharing one metric is ambiguous (A2.3).
 - **A loud refusal softened for one case.** Django turned an error into a warning for a reload of the same class and module (A7.8); a model whose class name or module differs still raises.
 - **Quiet moved to registration.** Micrometer 1.18 refuses a conflicting meter at registration, quietly, rather than fail the scrape (B3.4, B3.5, B3.11); the reporter of #8141 listed failing fast at registration, naming the meter, as one of three improvements, for the sake of diagnosis (B3.17, B3.31), and called the 1.18 refusal with a warning the larger half of a fix (B3.32).
@@ -1542,28 +1649,28 @@ This section and the ones after it were written after the first adversarial revi
 - **L3. What loud means here.** A refused declaration fails loudly and changes nothing: "an exception in Python, an error result in Rust, never a panic" (`LoudFailure`). What happens next is the host's to decide. This differs from the process-ending forms in the sample: grpc-go's `Fatalf` (A6), a Go panic (`MustRegister`, `promauto`, `ServeMux`, `flag`; A1, A5), and the panic of an unwrapped error in the Rust `prometheus` crate's documented pattern (A4.2). It has the form of `client_golang`'s `Register` (a returned error), and of `client_python`, `client_java`, Micrometer's core registry, Django and SQLAlchemy (a catchable exception). The two clients differ (Inferred, from the languages, not from a fetched source): an exception the Python host does not catch propagates up the stack of the code that declared, ending that thread or, where a framework catches it, failing that request; a Rust error result ends nothing by itself, and the caller must handle it or discard it. The repository's lint policy rejects the panic family outside tests (`AGENTS.md`, invariant 3).
 - **L4. "Start-up" is not "a run in force".** The sources speak of start-up, initialisation, `Serve` or a first `get`. The specification speaks of a run, the duration of one establish (`EstablishProductionCore`), and lets a table be declared "with or without a run in force" (`DeclareTable`). Mapping one onto the other is the author's step. A declaration made while a run is in force may still be part of the host's own start-up, for instance in a module imported after establish, or it may come long after (Inferred). A reason about "later at runtime" therefore covers some declarations made while a run is in force and not others.
 - **L5. Never harm the host.** The maintainer's standing guidance: "The client never harms the host application" (`CONTEXT.md`). Opening a client handle and writing "never fail and never block" (`NeverFailsNeverBlocks`); declaring is not among them, and may fail loudly (`LoudFailure`). Whether a catchable refusal harms the host is part of the failure posture, which the maintainer delegated (`CONTEXT.md`, "Where a choice was delegated") and which this file does not decide.
-- **L6. A push, and no scrape to fail.** On 2026-12-01 the maintainer decided a push (ticket 20, in `CONTEXT.md`). The hand-over carries each run's definitions with its rows (`surface HandOver`). The failure the Prometheus clients move to registration, a scrape that fails whole for one inconsistent family (A1.7, A3.3, A3.8, B3.11), has no counterpart in the specification.
-- **L7. No quiet alternative is defined.** The specification defines only the loud refusal. What a quiet refusal would do here (keep the first definition, keep both, return a table that refuses rows, count the refusal) is not defined, and this file does not define one. A comparable's reason that turns on what its quiet alternative did can be weighed here only against a quiet alternative nobody has proposed.
-- **L8. One behaviour for Rust and Python** (`CONTEXT.md`, standing guidance), though L3's form of loud differs between them.
+- **L6. A push, and no scrape to fail.** On 2026-12-01 the maintainer decided a push (ticket 20, in `CONTEXT.md`). The hand-over carries each run's definitions with its rows (`surface HandOver`). The failure the Prometheus clients move to registration, a scrape that fails whole for one inconsistent family (A1.7, A3.3, A3.8, B3.11), has no counterpart in the specification. A push has a downstream failure of its own: in OpenTelemetry, letting a conflict through was expected to mean "backend errors will replace SDK errors and possibly be harder to diagnose" (B1.32), and errors "for certain metric-type-aware vendors" (B1.15). Here a refused declaration creates no table, so no counters are opened for it and its definition is not among those the hand-over exposes (`DeclareTable`, `OpenCountersForLateTable`, `surface HandOver`). What a quiet alternative would hand over is not defined (L7).
+- **L7. No quiet alternative is defined.** The specification defines only the loud refusal. What a quiet refusal would do here (keep the first definition, keep both, return a table that refuses rows, count the refusal) is not defined, and this file does not define one. A comparable's reason that turns on what its quiet alternative did can be weighed here only against a quiet alternative nobody has proposed. The fit marks such a reason as one that cannot be weighed here, not as one that does not hold.
+- **L8. One behaviour for Rust and Python** (`CONTEXT.md`, standing guidance), though L3's form of loud differs between them. This file takes a reason that holds for one client's form and not the other's as bearing on the one behaviour for both; that step is the author's. The fit says which client a reason holds for.
 
 ## Fit of each comparable
 
-"Holds" lists the constraints behind the comparable's stated why that this client shares. "Does not hold" lists those it does not. "Use" says what the comparable may do for the specification, read strictly as the maintainer chose in ticket 15: **justifies** needs a reason its authors stated and an argument that the reason fits this client, with no Inferred step in that argument; everything else **informs**. The quiet comparables and the loud ones are held to the same standard.
+"Holds" lists the constraints behind the comparable's stated why that this client shares. "Does not hold" lists those it does not. "Use" says what the comparable may do for the specification, read strictly as the maintainer chose in ticket 15: **justifies** needs a reason its authors stated and an argument that the reason fits this client, with no Inferred step in that argument; everything else **informs**. The quiet comparables and the loud ones are held to the same standard. Where a row names one client's form of loud, the other client's form differs as L3 says, and L8 applies. A reason that weighs loud against a quiet alternative cannot be weighed here (L7); the row says so, and does not count it as a constraint that fails to hold.
 
 | Comparable | Its stated why, on a late conflict | Holds here | Does not hold here | Use |
 | --- | --- | --- | --- | --- |
-| A1 `client_golang` | Check at registration because it "will usually be" at start-up, against scrape time (A1.7); one binary never exposes inconsistent metrics over its lifetime (A1.11, A1.12); a panic is "problematic", and the error-returning `Register` is the safe form (A1.8, A1.13) | One definition per name within one confluence, refused if it differs (L1). An error result, not a panic, for Rust (L3) | A1.7's premise, that registration is usually at start-up, for a declaration made while a run is in force (L4); its contrast is with a scrape, which has no counterpart here (L6). A1.11 is a reason to refuse a differing definition, not a reason for the refusal to be loud. A1.8 rests on registration "spread widely over the codebase", which L2 does not establish | Informs. A1.7 is the reason the specification's guidance gives, and research 16 found it fits a declaration at start-up; it does not reach a declaration made later |
+| A1 `client_golang` | Check at registration because it "will usually be" at start-up, against scrape time (A1.7), for a collector inconsistent with those already registered (A1.18); one binary never exposes inconsistent metrics over its lifetime (A1.11, A1.12); a panic is "problematic" because an incompatible metric added to an unrelated part of one codebase can make working code panic, and the error-returning `Register` is the safe form (A1.8, A1.13) | One definition per name within one confluence, refused if it differs (L1). An error result, not a panic, for Rust (L3). A1.8's hazard lies within one program's own code, so it does not need third-party libraries (L2); that a host's declarations are spread over its modules is Inferred from "at global scope" | A1.7's premise, that registration is usually at start-up, for a declaration made while a run is in force after the host's start-up (L4); its contrast is with a scrape, which has no counterpart here (L6). A1.11 is a reason to refuse a differing definition, not a reason for the refusal to be loud. A1.8 concerns a panic, which this client never uses (L3); a Python exception the host does not catch propagates through the declaring code (L3, Inferred), which A1.8 does not address | Informs. A1.7 is the reason the specification's guidance gives, and research 16 found it fits a declaration at start-up; it does not reach a declaration made after the host's start-up (L4) |
 | A2 `client_python` | Two places sharing one metric is ambiguous (A2.3); names are unique within an OpenMetrics exposition (A2.4) | A catchable exception, as in Python here (L3) | A2.3 is given for an identical repeat, which is not refused here (L1). A2.4 is an exposition rule with no counterpart here (L6) | Informs |
 | A3 `client_java` | Fail at registration because a failed scrape was hard to debug (A3.3, A3.8); a series should not appear and disappear (A3.5); "an obvious failure at startup" (A3.7) | A catchable exception (L3) | A3.3 and A3.8 rest on a pull scrape (L6). A3.7 assumes start-up (L4). The reloads and redeploys refused there repeat identical definitions (L1) | Informs |
 | A4 Rust `prometheus` | None found from its authors. A contributor's objection to a panicking default, that "the choice to panic is explicit" (A4.4), was not adopted or rejected with a reason | A returned error, as in Rust here (L3) | The panics reported come from callers unwrapping the error (A4.2, A4.6), a form this client does not have (L3); the repeats reported are identical (L1) | Informs |
-| A5 Go standard library | Libraries "should avoid panic", with initialisation as "one possible counterexample" (A5.4); picking a winner hides a fault that can cause "a significant outage or security vulnerability" (A5.6); a clear panic is better than "silently installing an inaccessible flag" (A5.13) | A5.6 and A5.13 are reasons about any time, not only start-up | A5.4 and A5.13 concern a panic, which this client never uses (L3). A5.6's harm is a server routing to the wrong handler; a wrongly kept table definition here loses or misplaces telemetry, which the standing guidance ranks below the host (L5). A5.6 and A5.13 weigh loud against a silent winner; no quiet alternative is defined here (L7). The dissent rests on libraries (A5.9, A5.14; L2) | Informs |
+| A5 Go standard library | Libraries "should avoid panic", with initialisation as "one possible counterexample" (A5.4); picking a winner hides a fault that can cause "a significant outage or security vulnerability", in scenarios it says are not difficult to construct, none cited (A5.6); a returned error gives "effectively random behavior" or a panic anyway (A5.15), and a test might ignore it (A5.16); a clear panic is better than "silently installing an inaccessible flag" (A5.13) | A5.6 and A5.13 are reasons about any time, not only start-up. A5.6's fault, two definitions of one name, is a conflicting redeclaration here (L1); A5.13's, an invalid name, is an invalid declaration here. Neither reason turns on the panic: a refusal here is loud too (L3). For Rust, A5.15 and A5.16 weigh the form this client has, an error result the caller may discard (L3) | A5.4 concerns a panic and a library that "truly cannot set itself up", and this client never panics (L3). For Python, an exception is not discarded unless caught (L3, Inferred), and the behaviour is one for both (L8). A5.6's harm is a server routing to the wrong handler. A5.6 and A5.13 weigh loud against a silent winner or a silent flag, and cannot be weighed here (L7). The dissent rests on large codebases whose registrants nobody controls (A5.9; L2), and on programs already written (A5.14, A5.17, A5.18), which a specification that no code implements does not have (`AGENTS.md`); ianthehat later accepted a panic for the default flag set (A5.19) | Informs |
 | A6 grpc-go | Registration after `Serve` is refused so the handler map can be read without a lock (A6.5) | None | Here a table declared while a run is in force is allowed and usable at once (`OpenCountersForLateTable`); the reason is for refusing the late case, not for its form. `Fatalf` has no stated why and no counterpart (L3) | Informs |
-| A7 Django | "Fails loudly with an exception" beats "fails silently with subtle and inconsistent effects" (A7.4); a reload in a REPL is softened to a warning (A7.8) | A catchable exception (L3). A reload after an edit is a differing declaration here too (L1) | A7.4 weighs loud against Django's own silent path, in a registry whose models refer to one another; no quiet alternative is defined here (L7), and tables here do not refer to one another | Informs |
+| A7 Django | "Fails loudly with an exception" beats "fails silently with subtle and inconsistent effects" (A7.4); a reload in a REPL is softened to a warning (A7.8) | A catchable exception (L3). A reload after an edit is a differing declaration here too (L1) | A7.4 weighs loud against Django's own silent path, in a registry whose models refer to one another, and tables here do not refer to one another; it cannot be weighed here (L7) | Informs |
 | A8 SQLAlchemy | None found for raising; `keep_existing` exists for a function that defines a table on each call (A8.2) | A catchable exception (L3) | An identical repeat is returned here without a flag (L1) | Informs |
-| A9 OpenTelemetry Java `GlobalOpenTelemetry` | The global must not change once it has been read (A9.3) | A declared table does not change: a differing redeclaration is refused (L1) | A9.3 concerns readers holding a stale default instance, a global with no counterpart among tables; the conflicts reported come from libraries and frameworks setting or reading it first (L2) | Informs |
-| B1 OpenTelemetry specification | MAY fail fast on initialisation, MUST NOT fail the application later (B1.5), because a failure at start can be checked "easily/quickly", unlike errors "once the application has been running for a while" (B1.20, B1.19, B1.23); users "would prefer to lose telemetry data" (B1.29); a duplicate instrument must not error because instruments are created throughout the app's life (B1.13) and libraries cannot coordinate (B1.9) | A library inside the host's process that must not change the host's behaviour (L5). B1.20 is a stated reason that separates start-up from later, and the specification's own guidance gives the same reason for start-up | B1.5 forbids causing the application to fail; a refusal here fails nothing by itself, and the host decides (L3), though an exception the Python host does not catch reaches its code (L3, Inferred). B1.9 and B1.28 rest on libraries and agents the developer does not control (L2). B1.13 is a hypothetical, with no incident found (B1). The principle's examples are configuration, and the specification does not apply it to instruments in its text (B1) | Informs |
-| B2 OpenTelemetry JavaScript | Throwing from an API call is discouraged "in order to avoid crashing a user program" (B2.4) | For Python, an exception from a declaration reaches the host's code (L3, Inferred) | For Rust, a returned error is not a throw (L3). Its constraint is instrumentation libraries the application does not control (L2) | Informs |
-| B3 Micrometer | Third-party code the user does not control registers meters (B3.9, B3.10, B3.14); "better to lose some observability info than cause issues for the application" (B3.10); Micrometer cannot control the order of registrations, which may come "two hours later" (B3.12); refusing at registration is better than failing the whole scrape (B3.11) | B3.10's principle matches the standing guidance (L5). B3.12 names late registrations | B3.9, B3.10's application of the principle and B3.14 rest on third-party code (L2); for "code that users control" the same comment calls logging "far more reasonable" (B3.10). B3.12's order matters there because registrants that do not coordinate arrive in any order (L2). B3.11 rests on a scrape (L6). Its core registry still throws on a type clash, for which no reason was found (B3) | Informs |
+| A9 OpenTelemetry Java `GlobalOpenTelemetry` | The global must not change once it has been read (A9.3) | A declared table does not change: a differing redeclaration is refused (L1). A catchable exception, as in Python here (L3) | A9.3 concerns readers holding a stale default instance, a global with no counterpart among tables; the conflicts reported come from libraries and frameworks setting or reading it first (L2) | Informs |
+| B1 OpenTelemetry specification | MAY fail fast on initialisation, MUST NOT fail the application later (B1.5), a line added for a reviewer's comment (B1.18, B1.19), whose only reason found is carlosalberto's (`CONTRIBUTOR`) reading, that a failure at start can be checked "easily/quickly", unlike errors "once the application has been running for a while" (B1.20); API methods must not throw "when used incorrectly by end users" (B1.40); users "would prefer to lose telemetry data" (B1.29); instrument registration is not part of initialisation, because libraries loaded after it can register more (B1.43); a user-facing API should neither return nor throw an error, with diagnostics through a callback instead (B1.45 to B1.47); a duplicate instrument must not error because instruments are created throughout the app's life, given as an example with no incident found (B1.13), and libraries cannot coordinate (B1.9) | The standing guidance that the client never harms the host (L5), though whether a catchable refusal harms it is not decided (L5). B1.13's premise, instruments created throughout the program's life: a table may be declared at any time (`DeclareTable`). For Python, the concern of B1.4, B1.5 and B1.40: an exception from a declaration that the host does not catch reaches its code, as a thrown exception does in OpenTelemetry's languages (L3, Inferred), and the behaviour is one for both (L8). B1.20 separates start-up from later in the terms the specification's own guidance uses for start-up. B1.43's conclusion, that registration may come after initialisation, matches the specification's own text (`DeclareTable`), though reading "initialisation" as "before a run is in force" is the author's step (L4) | For Rust, a returned error is not a throw and fails nothing by itself; the host decides (L3). B1.13's "crashes" is the consequence of a thrown error left unhandled (B1, Inferred), which a Rust error result does not have (L3). B1.20 is a participant's reading, not its authors' reason. B1.9 and B1.28 rest on libraries and agents the developer does not control (L2). The principle's examples are configuration, and the specification does not apply it to instruments in its text (B1). B1.43's reason rests on libraries loaded after initialisation (L2). B1.45 and B1.46 name a returned error, so L3 does not answer them; read as a host recording the error through this client (Inferred, B1), they rest on a precondition this file does not establish | Informs |
+| B2 OpenTelemetry JavaScript | Throwing from an API call is discouraged "in order to avoid crashing a user program" (B2.4), by the specification's error-handling principles (B2.6) | For Python, an exception from a declaration reaches the host's code (L3, Inferred), and the behaviour is one for both (L8). B2.4 covers any call to the API, whenever made, and names no library | For Rust, a returned error is not a throw (L3). The principles B2.4 defers to give as a constraint that OpenTelemetry may be loaded outside the developer's control (B1.28; L2); B2.4 itself does not rest on it | Informs |
+| B3 Micrometer | Third-party code the user does not control registers meters (B3.9, B3.14); in a comment on logging by default, "better to lose some observability info than cause issues for the application", with logging "far more reasonable" for code users control and a problem for third-party code (B3.10); Micrometer cannot control the order of registrations, which may come "two hours later", so the first decides and the instrumentation must fix the rest (B3.12); refusing at registration is better than failing the whole scrape (B3.11) | B3.10's principle matches the standing guidance (L5). B3.12's constraint holds: this client does not control the order of declarations either (Inferred), and here too a differing later declaration is refused and the first kept (L1, `LoudFailure`). The core registry's type clash throws a catchable exception, as in Python here (L3) | B3.9 and B3.14 rest on third-party code (L2), and so does B3.10's case against logging by default; B3.10 weighs how much to log, not whether to refuse loudly. B3.12 says why the first registration wins, not why the later one is refused with a warning rather than an exception. B3.11 rests on a scrape (L6). Its core registry still throws on a type clash, for which no reason was found (B3) | Informs |
 | B4 .NET | Caching identical instruments, against leaks from repeated creation (B4.3, B4.4) | An identical repeat gives back the same object (L1) | No stated why found for keeping differing instruments side by side | Informs |
 | B5 Rust `metrics` | None found for having no error channel | None | No stated why | Informs |
 
@@ -1571,10 +1678,11 @@ No comparable justifies either posture for a declaration made while a run is in 
 
 ## Start-up and later
 
-**Yes, two sources state a reason that separates a failure at start-up from one later in the program's life. Neither is about a conflicting or invalid definition.**
+**Yes. Effective Go states a reason that separates a failure at initialisation from one later (A5.4). OpenTelemetry's error-handling principles draw the same line (B1.5), and the only reason found for it in their history is a participant's reading (B1.20). Neither text is about a conflicting or invalid definition. In OpenTelemetry's discussions the line was applied to one: for a conflicting instrument, a participant in the 2022 reversal gave a reason against a failure late in the program's life, citing no principle (B1.13), and a member answered that instrument registration is not part of initialisation (B1.43).**
 
-- **OpenTelemetry's error-handling principles** (B1). The API or SDK "MAY _fail fast_ and cause the application to fail on initialization", but "MUST NOT cause the application to fail later at runtime" (B1.5). The reason its authors gave in pull request #153: a failure at start can be checked "easily/quickly", as opposed to "suddenly get errors once the application has been running for a while" (B1.20); fail fast "at initialization/construction time, but not in ways that might crash the program ... at runtime" (B1.19); "It was meant to prohibit crashing _after_ initialization" (B1.23). The principle is stated for the API and SDK as a whole, with configuration as its examples. The specification's text does not apply it to instrument creation; participants did, in discussion (B1.13, B1.16).
+- **OpenTelemetry's error-handling principles** (B1). The API or SDK "MAY _fail fast_ and cause the application to fail on initialization", but "MUST NOT cause the application to fail later at runtime" (B1.5). In pull request #153, c24t added the line for iredelmeier's comment (B1.18), which agrees with failing fast "at initialization/construction time, but not in ways that might crash the program ... at runtime" (B1.19). arminru, whose suggestion added "later", read it as meant "to prohibit crashing _after_ initialization" (B1.23). Those say where the line falls. The only reason found for it was given by carlosalberto (`CONTRIBUTOR`), as his reading of the motivation: a failure at start can be checked "easily/quickly", as opposed to "suddenly get errors once the application has been running for a while" (B1.20). c24t, the line's author, answered the same objection with what may fail fast, not why (B1.22). Research 16 likewise found that OpenTelemetry permits failing fast at initialisation without giving a reason. The principle is stated for the API and SDK as a whole, with configuration as its examples. The specification's text does not apply it to instrument creation. Oberon00 cited the principles as a whole in 2020 against throwing on a duplicate instrument name, without their line between initialisation and later (B1.16). In discussion the line was applied to a conflicting definition: asked on pull request #2270, which proposed an error for a differing registration (B1.41), whether instrument registration is part of initialisation (B1.42), reyang answered that it is not, because libraries can be loaded after initialisation and register more instruments (B1.43). The pull request was closed without being merged, and the specification's text still does not apply the principle to instruments.
 - **Effective Go** (A5.4). Library functions "should avoid panic", and "One possible counterexample is during initialization". It is about a panic, and about a library that "truly cannot set itself up".
+- **jack-berg, on a conflicting instrument** (B1.13). Erroring "would be an especially bad experience for apps which create new instruments throughout the app's lifecycle", the app "running fine for days" until a new instrument is created and it crashes. It is an example, with no incident found (B1), and it cites no principle. In the same comment he would "return a no-op instrument and log it" whenever a violation occurs, so it does not say a failure at start-up is acceptable.
 
 What the other sources state is narrower:
 
@@ -1582,6 +1690,7 @@ What the other sources state is narrower:
 - **Configuration against an API call.** dyladan (B2.4) contrasts throwing at configuration time with throwing from `createCounter`, whenever that is called.
 - **A boundary of the library's own.** grpc-go refuses registration after `Serve` (A6.5); `GlobalOpenTelemetry` refuses a `set` after a `get` (A9.2). Each is an order of calls, not a time in the host's life.
 - **Assumes start-up.** neild: a panic shows up "generally at program start time" (A5.6).
+- **Against an error at any time.** jmacd argues that a user-facing instrumentation API should neither return nor throw an error, at start-up or later (B1.45, B1.46); OpenTelemetry did not adopt it whole (B1, "Costs and dissent").
 
 How "start-up" in these sources maps onto "a run in force" is the author's step (L4).
 
@@ -1591,25 +1700,25 @@ The one behaviour judged: **a declaration refused while a run is in force fails 
 
 **It rests on a stated why that does not transfer.**
 
-- **The record's reason.** "Declaring fails loudly because it runs at start-up, where the developer can see it" (`surface Declaring`, `@guidance`). It is, in substance, `client_golang`'s stated why (A1.7) and the reason OpenTelemetry's authors gave for failing fast at start (B1.20), and research 16 found A1.7 fits a declaration at start-up. Its premise is that the declaration runs at start-up. A declaration made while a run is in force may not (L4), and for that case the reason does not hold by its own terms. B1.20 goes further and gives the same reason for not failing the application later.
-- **Other stated whys for refusing loudly at any time.** Each found here rests on a constraint this client does not share, or is a reason for something narrower than the whole behaviour:
+- **The record's reason.** "Declaring fails loudly because it runs at start-up, where the developer can see it" (`surface Declaring`, `@guidance`). For a conflicting redeclaration it is, in substance, `client_golang`'s stated why (A1.7), as research 16 also found, and research 16 found A1.7 fits a declaration at start-up. Its premise is that the declaration runs at start-up. A declaration made while a run is in force may not (L4), and for that case the reason does not hold by its own terms. carlosalberto gave the same reason as his reading of OpenTelemetry's fail-fast line, and with it a reason for not failing the application later (B1.20). It is a participant's reading, not a reason the line's author gave (B1).
+- **An omitted tenant scope.** A1.7's check is for a collector inconsistent with those already registered (A1.18), not for a definition invalid on its own. For this cause the record's reason is no comparable's stated why found here. The one stated why found for refusing an invalid definition loudly at any time is rsc's, a clear panic over "silently installing an inaccessible flag" (A5.13). It does not turn on the panic, and it cannot be weighed here, since what an invalid declaration would do if it were not refused is not defined (L7). It informs this cause and does not cover it. Research 16 found a part in the same position, establish failing loudly, covered by no stated why. Taken alone, this cause rests on no stated why. The verdict above rests on the record's reason being `client_golang`'s, which it is for a conflicting redeclaration only. Whether the one verdict should instead be the third, since research 16's rule asks a stated why for the whole behaviour, is left open here.
+- **Other stated whys for refusing loudly at any time.** None is shown to transfer. Each rests on a constraint this client does not share, or cannot be weighed against a quiet alternative that is not defined, or is a reason for something narrower than the whole behaviour:
   - `client_golang`'s consistency over a binary's lifetime (A1.11, A1.12) is a reason to refuse a differing definition, not for the refusal to be loud.
   - `client_java`'s and Micrometer's preference for registration over a failed scrape (A3.3, A3.8, B3.11) rests on a scrape (L6).
-  - neild's "picking a winner" (A5.6) rests on a server's routing, and weighs loud against a silent winner, which is not defined here (L5, L7).
-  - rsc's panic over a silently inaccessible flag (A5.13) concerns an invalid definition and a panic (L3, L7).
-  - Django's loud over "subtle and inconsistent effects" (A7.4) weighs loud against Django's own silent path, in a registry of models that refer to one another (L7).
+  - neild's "picking a winner" (A5.6) weighs loud against a silent winner, and cannot be weighed here (L7). His reasons against a returned error (A5.15, A5.16) meet the form Rust has here, an error result the caller may discard (L3). A Python exception is not discarded unless caught (L3, Inferred), and the behaviour is one for both (L8).
+  - Django's loud over "subtle and inconsistent effects" (A7.4) weighs loud against Django's own silent path, in a registry of models that refer to one another, and cannot be weighed here (L7).
 - **The part that has a fitting why.** "Never a panic" follows from the repository's lint policy (`AGENTS.md`, invariant 3), and `client_golang`'s authors give the error-returning form as the safe one (A1.13). That covers the form of the refusal, not the choice to refuse loudly while a run is in force.
 
-The verdict says what the behaviour rests on. It does not say the behaviour is wrong, and it does not favour a quiet refusal: the stated whys against a loud refusal after start-up (B1.5, B1.13, B1.20, B2.4, B3.10, B3.12) do not transfer whole either, for the reasons in the fit table (L2, L3, L6), and no quiet alternative is defined (L7). The findings on harm do not settle it: no report was found of a catchable exception or a returned error, refused after start-up, that ended a host ("What loud has cost after start-up").
+The verdict says what the behaviour rests on. It does not say the behaviour is wrong, and it does not favour a quiet refusal. The stated whys against a loud refusal after start-up do not transfer whole either, for the reasons in the fit table. OpenTelemetry's principles (B1.4, B1.5, B1.40) and dyladan's reason (B2.4) hold for Python's exception (L3, Inferred) and not for Rust's error result (L3), and the behaviour is one for both (L8). jack-berg's "crashes" (B1.13) is the consequence of a thrown error left unhandled (B1, Inferred), which a Rust error result does not have (L3). Micrometer's case against logging by default (B3.10) rests on third-party code (L2), and it weighs how much to log, not whether to refuse. reyang's answer that registration is not part of initialisation (B1.43) rests on libraries loaded later (L2) and maps onto a run in force only by the author's step (L4). jmacd's reason against returning an error from a user-facing API at all (B1.45, B1.46) is not answered by the form of the refusal (L3), since it names a returned error; read as a host recording the error through this client (Inferred, B1), it rests on a precondition this file does not establish, and it covers a declaration at start-up too. carlosalberto's reason (B1.20) is a participant's reading, and its line between start-up and later maps onto a run in force only by the author's step (L4). The loud comparables' reasons are weighed against a quiet alternative, which is not defined here (L7). The quiet comparables' reasons are weighed against the loud form this client defines (L3). The findings on harm do not settle it: no report was found of a catchable exception or a returned error, refused after start-up, that ended a host ("What loud has cost after start-up").
 
-The verdict covers both causes of a refusal the specification names, a conflicting redeclaration and an omitted tenant scope. The sample's reasons concern conflicts more than invalid definitions; on invalid ones it has OpenTelemetry's error message for an invalid name (B1.39) and Go's panic for an invalid flag name (A5.12, A5.13). It would need taking again if open question 20 adds causes.
+The verdict covers both causes of a refusal the specification names, a conflicting redeclaration and an omitted tenant scope. The sample's reasons concern conflicts more than invalid definitions. On invalid definitions the sample records what comparables do: `client_golang`'s `Register` returns an error for an invalid descriptor (A1), the Rust `prometheus` macros panic on an invalid definition (A4), `ServeMux` panics on an invalid pattern (A5.3), `flag` panics on an invalid name (A5.12), .NET throws for a null name and for an unsupported measurement type (B4.6, B4.7), and OpenTelemetry emits an error for an invalid instrument name and leaves open whether an instrument comes back (B1.39). It records one rule, that API methods "MUST NOT throw unhandled exceptions when used incorrectly by end users" and should "provide safe defaults for missing or invalid arguments" (B1.40). It records one stated why, rsc's (A5.13), with ianthehat's dissent, which rests on programs already written (A5.14, A5.17 to A5.19). beorn7 sets a conflict apart from input that the caller provides and that is invalid on its own (A1.8), and does not say what should happen to the latter. The verdict would need taking again if open question 20 adds causes.
 
 ## What the findings bear on in the specification
 
 This section reports. It decides nothing, proposes no wording, and answers no open question.
 
-- **`surface Declaring`, its `@guidance`.** The reason it gives covers a declaration at start-up. For a declaration made while a run is in force, this file found no stated why that transfers (the verdict above).
+- **`surface Declaring`, its `@guidance`.** The reason it gives covers a declaration at start-up, and for a conflicting redeclaration it is `client_golang`'s (A1.7). A declaration made while a run is in force may still be part of the host's start-up (L4). For one that is not, this file found no stated why that transfers (the verdict above).
 - **`LoudFailure`.** Its "never a panic" rests on the repository's lint policy and is informed by A1.8 and A1.13. Whether its "fails loudly" should hold the same way for a declaration made while a run is in force is the failure posture that `CONTEXT.md` records as delegated to the agent; this file does not answer it.
 - **`RedeclarationReturnsTheSameTable`.** Most of the identical repeats users reported are not refused here (L1). A module reloaded after an edit is (L1, A7.8).
-- **Open question 20, what makes a declaration valid** (ticket 21 researches it). Each cause of refusal it adds is also a way a declaration made while a run is in force can be refused. B1.39 and A5.12 to A5.14 are the sample's evidence on invalid definitions.
-- **Who declares.** The quiet comparables' reasons rest most often on libraries the developer does not control (L2). Whether third-party libraries will declare tables is not recorded anywhere in the specification or `CONTEXT.md`.
+- **Open question 20, what makes a declaration valid** (ticket 21 researches it). Each cause of refusal it adds is also a way a declaration made while a run is in force can be refused. The sample's evidence on invalid definitions is listed at the end of the verdict above.
+- **Who declares.** The quiet comparables' reasons rest most often on libraries the developer does not control (L2; B1.9, B1.28, B1.43, B3.9, B3.10, B3.14). Whether third-party libraries will declare tables is not recorded anywhere in the specification or `CONTEXT.md`.
