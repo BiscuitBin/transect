@@ -1,6 +1,6 @@
 # 24: Research names for core and confluence
 
-**Status:** ready-for-agent
+**Status:** handed back on 2026-12-01: findings in the research file, no name chosen; nothing pushed
 
 **Blocked by:** None (can start immediately).
 
@@ -37,8 +37,82 @@ Related open questions, by number and gist. Do not resolve them:
 2. Is each comparable's component really the same in kind: installed for a duration, with a real and a test implementation, or an object definitions are declared against?
 3. Does the file choose or recommend a name?
 
-- [ ] The names comparables give each of the two components are listed, each checked from a primary source with its other meanings
-- [ ] The file chooses no name, and open question 18 is still open
-- [ ] A "Hand-back" section appended to this ticket summarises the findings and points to the research file
-- [ ] The adversarial review ran as `REVIEW.md` says, and the hand-back lists every finding with its verdict, its resolution and the reviewing model
-- [ ] No tracked file other than this ticket and its research file is changed, and no code is added
+- [x] The names comparables give each of the two components are listed, each checked from a primary source with its other meanings
+- [x] The file chooses no name, and open question 18 is still open
+- [x] A "Hand-back" section appended to this ticket summarises the findings and points to the research file
+- [x] The adversarial review ran as `REVIEW.md` says, and the hand-back lists every finding with its verdict, its resolution and the reviewing model
+- [x] No tracked file other than this ticket and its research file is changed, and no code is added
+
+## Hand-back
+
+The work is in `research/24-names-for-core-and-confluence.md`, beside the issues folder. This section summarises it. The file chooses no name, ranks none and recommends none; the specification is not edited, open question 18 is still open, and no code is added.
+
+### Findings
+
+- **What the two names stand for**, from the specification and the glossary at `8e0b4d1`, with line numbers. In the specification the confluence is an entity, and the core is not: it is the `core: CoreKind` attribute of a run, `production` or `fake`.
+- **The kind test.** For each comparable the file reports three parts, each with its own quotation. For a core-kind comparable: installed behind a global entry point, for a duration, with a named real implementation and a named test implementation. For a confluence-kind comparable: an object at global scope, definitions declared against it, something later bound on it. Installed only once per process fails the second part.
+- **A. The component behind a facade, 21 comparables.** Nine Rust (A1 to A9): `log`, `tracing` and `tracing-core`, `metrics`, OpenTelemetry Rust, `sentry`, `GlobalAlloc`, `cadence`, `slog`, `fastrace`. Twelve in Python, Go and Java (A10 to A21): CPython `logging`, OpenTelemetry Python, Sentry Python, `structlog`, Django, OpenFeature, SLF4J, zap, Go `log/slog`, Micrometer, Log4j 2, Logback. The names they use include logger, subscriber with a dispatcher, recorder, provider, hub, client and transport, sink, drain, reporter, handler, backend, binding, appender and core (`zapcore.Core`).
+- **B. The object definitions are declared against, 17 comparables** (B1 to B17): the Prometheus registries in Python, Go and Rust, OpenTelemetry's `MeterProvider` and `Meter`, SQLAlchemy's `MetaData` and `registry`, Peewee's `Database` and `DatabaseProxy`, Pony's `Database`, Django's `apps`, Celery's app, Dagster's `Definitions`, Flask's `Blueprint`, Micrometer's `MeterRegistry` and FastAPI's `APIRouter`.
+- **Reasons the authors gave for a word**, each quoted with its speaker. Found for "Provider" over "Registry" and "Factory" (OpenTelemetry's OTEP 76, where one author called a registry "passive"); zap's `Core` over `Facility`; `tracing`'s `Collector` and its verb form `Collect`; `metrics`' "recording"; OpenTelemetry Rust's `Sdk` prefix; Rust's `Global` type; and Flask's "blueprint". No reason was found for the other words; each section says where was looked.
+- **C. What each name already means elsewhere, 36 names** (C1 to C36). For each: the Rust standard library, the Python standard library, the exact crate and PyPI project, a product of that name with its owner's trademark page where one was read, and this repository's own vocabulary. Several names are already terms here: collector, client, core, binding, app, definitions, database and registry.
+- **The tables** under "The names at a glance" give, per comparable, the name, the three parts of the kind test and whether a reason was found, in the order of the survey.
+
+Every blockquote was checked by machine as a substring of the saved text of the source its `Source:` line cites: 336 from 186 distinct links, at `05d8a5f`. A negative control, with one word changed and one link changed, failed both.
+
+### Adversarial review
+
+- **Reviewers.** The maintainer directed the tools for this ticket: "Request one review from Astra, Then request the other from Google's `agy` Neon." This departs from `REVIEW.md`, which names Codex or Claude Code.
+  - *Sources lens:* Codex (codex-cli 0.172.0) with `gpt-6-astra`, in a read-only sandbox with live web search, at Codex's default effort, `medium`. Each session header recorded `model: gpt-6-astra` (sessions `01a234e3-a40e-7721-899f-82589db240f7` and `01a234f3-e394-76e3-8b24-919dacf50d94`).
+  - *Reasoning lens:* `agy` 1.5.21 with `gemini-4-neon-medium`. Its preflight confirmed "Gemini 4 Neon (Medium)". In `--mode plan` it could not open a link: plan mode refuses every shell command, and it has no URL-fetch tool. On the maintainer's two answers it ran in the default mode instead, from a scratch copy of the four files outside the worktree. That run had a session-only allow rule for `curl *` and deny rules for file writes and edits, never `--dangerously-skip-permissions`. A probe showed the deny rule refusing a write. After each round the copies' hashes and `git status` were unchanged.
+- **Preflight.** Before the survey, each tool quoted the `version =` line of a pinned `log` 0.4.27 `Cargo.toml`.
+- **Triage.** Fresh Claude Code subagents on Claude Opus 5.5 (`claude-opus-5-5`), none of them the author or a reviewer: one per lens in the first round and one for both lenses in the second. They read the web read-only. The author ran on Claude Opus 5.5. The author applied each solution, fetched each new source into a manifest and re-ran the quotation check after each round.
+- **Rounds.** Two, before hand-back: the first at `9ac7a7e`, with fixes in `fd22652`; the second at `fd22652`, with fixes in `05d8a5f`.
+- **Coverage, from each review's own table.**
+  - *Sources lens:* every link in A and B both rounds. Section C: 40 of 92 links in the first round, where no crates.io endpoint and some Rust and Python documentation pages loaded. In the second round every link of C and all 74 registry endpoints, except Microsoft's trademark URL, which answers 404, as the file says.
+  - *Reasoning lens:* zero to three links per section, chosen for the verdicts it questioned. It could not see the repository files outside its scratch copy. The first triager checked all 31 repository quotations against `8e0b4d1` and found them right.
+- **Files.** The findings, triage records, survey reports, manifests and saved sources are under `ai_tmp/client-spec-review/24/` and `ai_tmp/client-spec-research/24/`, which are not committed.
+
+**Every finding, 21 in all.** One was judged invalid, and the invalid part of one other; the rest were valid, in whole or in part. None was out of scope.
+
+| Round, lens | # | Finding | Verdict | Resolution |
+| --- | --- | --- | --- | --- |
+| 1, sources | 1 | A2 misses the reason given for the verb form `Collect` | Valid | hawkw's PR 1015 review quoted; table and closing section updated |
+| 1, sources | 2 | B5 drops the MAY behind its part 3 | Valid | Quotation widened to keep the MAY; prose, table and closing section made conditional |
+| 1, sources | 3 | The pinning claim overstates section C's live pages | Valid, and wider | Pins bullet narrowed to versioned sources; every live page listed with its read date |
+| 1, sources | S1 to S5 | fastrace provenance, latest pins, registry values, omitted reasons | Refuted, or valid in part | Archive and files byte-identical; registry rows match the saved responses; unaudited pull request reviews added to "Leads not examined" |
+| 1, reasoning | 1 | A12 counts a no-op test transport as a test form | Invalid | It is described as for tests and installed in the test client (`tests/conftest.py`); A8, A16 and A18 were graded down for no such description |
+| 1, reasoning | 2 | A18 and A20 missing from "fit only in part"; A20's row has no verdicts | Valid | Both added; row given verdicts |
+| 1, reasoning | 3 | Part 3 "holds" where the real implementation is unnamed (A5, A15, A19) | Valid in part | A5 names its transports, and parts 1 and 2 say which object; A15 graded "in part"; A19 names `PrometheusMeterRegistry` |
+| 1, reasoning | 4 | B12 graded "in part" though its order is reversed | Valid | Graded "fails in order" |
+| 1, reasoning | 5 | Section C omits SDK and five other names | Valid in part | The six were surveyed (C31 to C36); closing list completed |
+| 1, reasoning | 6 | "Once per process" graded differently across sections | Valid | The test now says once per process fails part 2; A11 and A20 aligned |
+| 1, reasoning | 7 | Closing summary misstates B's outcomes and the Python list | Valid | Both rewritten from the sections |
+| 1, reasoning | 8 | A10 and A12 quotations do not show their verdicts | Valid | A10 quotes the `force` clause; A12 quotes 3.0.2's `api.py` and `scope.py` |
+| 1, reasoning | S1 to S4 | Repository quotations, A14, B8, B10 | Refuted, or valid in part | All 31 repository lines match; A14's quotation extended |
+| 2, sources | 1 | "No product is named" claims exceed the search | Valid | C13, C14 and C26 bounded to the sources searched |
+| 2, reasoning | 1 | A12: scoped installs exist; the no-op test transport again | Valid in part | Part 2 quotes `init` and `new_scope`; part 3 unchanged, as in round 1 |
+| 2, reasoning | 2 | A16's internal `reset()` graded "in part" against the test | Valid | Graded "fails" |
+| 2, reasoning | 3 | A18's "replaceable" not shown by its quotation | Valid | `defaultLogger.Store(l)` quoted |
+| 2, reasoning | 4 | A20's "once per process" not shown | Valid, and incomplete | `ProviderUtil` and `LogManager.setFactory` quoted; the replaceable `LoggerContextFactory` stated |
+| 2, reasoning | 5 | The "fit only in part" rule does not match its entries | Valid | Rule restated; the nine entries kept |
+| 2, reasoning | 6 | A5 credits `init`'s guard with restoring | Valid in part | It shuts the client down without restoring; quoted |
+| 2, reasoning | 7 | A1 and A20 name real implementations without quoting them | Valid in part | Both quoted |
+| 2, reasoning | 8 | "The 30 names" left in section C's method | Valid | Counts and separators corrected |
+| 2, reasoning | 9 | A4's `Sdk` reason missing from the closing section; A10's row; `Collect` and `DeclarativeBase` | Valid in part | All three corrected; the two identifiers stated as having no C entry |
+
+### Open points
+
+- **The second round's fixes were not reviewed again.** `REVIEW.md` allows two rounds. The fixes in `05d8a5f` passed the quotation check and the gate and were read by the author, but no reviewer saw them.
+- **`Collect` and `DeclarativeBase` have no entry in section C.** `Collect` is the verb form of collector (C5); `DeclarativeBase` is SQLAlchemy's (B9). The file says so where section C opens.
+- **Not read:** the trademark pages of Intel, Microsoft (404), the CNCF, Palantir, Epic Games and Netflix; the review threads of pull requests other than `tracing`'s 1015; Django's Trac. Each is under "Leads not examined" or "Unverified (names)".
+- **The survey reports were not returned as files.** The harness asks subagents to return findings as text. Most returned their reports in parts, and the author saved them. Two wrote theirs into `ai_tmp/` through the shell instead: survey B on its own, and A-Python on a request from the author. The author then withdrew that request after Claude Code's permission classifier refused the same request to another subagent. All four are uncommitted scratch, and each was checked against its manifest by the author's own script.
+- **Read dates.** The sources were read on 2026-12-02 (UTC), which was 2026-12-01 in the maintainer's local time. The subagents' reports gave the local date; the file gives the UTC date from the manifests.
+
+### Gates and files
+
+- **Baseline**, at `8e0b4d1` on the untouched worktree:
+
+  > All checks passed and the worktree is unchanged.
+
+- **At hand-back**, `just check` ends "All checks passed and the worktree is unchanged." and `git status --short` is empty.
+- **Files changed on the branch:** this ticket and `research/24-names-for-core-and-confluence.md`. No other tracked file.
