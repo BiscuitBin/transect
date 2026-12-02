@@ -62,7 +62,7 @@ The first of them, `DiscardWriteThroughClosedHandle` (lines 588 to 595), require
 These follow from the rules as written. The specification does not state them.
 
 - **The rules name no thread and no task.** The party on the surface is the host process (`facing app: HostProcess`, line 1206). Nothing in the rules says which thread or task opens, writes through or closes a handle, so nothing orders a write on one thread against a close on another; `SharedHandle` is the only text that mentions threads or tasks.
-- **A second close changes nothing.** `CloseClientHandle` requires an open handle, and no rule matches a close of a closed one.
+- **A second close has no stated outcome.** `CloseClientHandle` requires an open handle, and the surface `Writing` offers `ApplicationClosesHandle` only `when handle.status = open` (line 1212). No rule matches a close of a closed handle, and the specification does not say what one does.
 - **The handle is passed explicitly.** Every write names its handle as an argument; the specification describes no ambient "current handle".
 
 ### What the earlier research found
@@ -81,22 +81,22 @@ What each comparable shares, how, and whether its authors stated a reason for th
 | A2 | `tracing` `Span` and its guards | The span is explicit; the current span is ambient, per thread | `Span` is `Clone`, `Send` and `Sync`; at 0.1.44 `Entered` is `Send` and `EnteredSpan` `!Send`; `Instrument` carries a span across `.await` | Span fields; each event may name its own parent | The span closes when its last handle is dropped | For `EnteredSpan`, the source; for the `.await` warning, the docs (PR #769); for a `!Send` `Entered`, issue #698, on the unreleased 0.2 line only |
 | A3 | Clippy's `await_holding_*` lints | Not applicable | A lint, not a type rule: flags a lock guard, a `RefCell` borrow or a listed type held across `.await` | Not applicable | Not applicable | Each lint's documentation |
 | A4 | tokio `task_local!` | Ambient | Not shared: a value per scope; `tokio::spawn` does not inherit it and needs `Send + 'static` | A request identifier is the stated use; an inner scope replaces it | `try_with` returns an error; `with` panics | PR #2126; a maintainer on issue #6659 |
-| A5 | OpenTelemetry Rust `Context` | Explicit, and made current per thread by `attach` | `Context` is immutable and `Send`; `ContextGuard` is `!Send`; `with_context` carries it across polls | Any value; a call may pass its own context | The `Context` stays usable; dropping the guard restores the previous one | PR #239, for the `!Send` guard |
+| A5 | OpenTelemetry Rust `Context` | Explicit, and made current per thread by `attach` | `Context` is immutable and `Send`, and each value it stores must be `Send + Sync`; `ContextGuard` is `!Send`; `with_context` carries it across polls | Any value; a call may pass its own context | The `Context` stays usable; dropping the guard restores the previous one | PR #239, for the `!Send` guard; the trace API docs (PR #3759), against a guard held across `.await` |
 | A6 | Rust API Guidelines C-SEND-SYNC | Guidance to library authors | "Where possible" | Not applicable | Not applicable | None beyond the title |
 | A7 | sqlx `Pool` and `Connection` | Explicit | The pool is shared; a connection serves one task at a time (`&mut self`); `acquire` can wait | Not applicable | `acquire` after `close` returns an error | The `Pool` documentation, "for various reasons" |
 | A8 | `reqwest::Client` | Explicit | Meant to be reused; an `Arc` inside | Unverified | No scope | The documentation: to reuse its connection pool |
 | B1 | CPython `logging` `Logger` and `LoggerAdapter` | Explicit | "Intended to be thread-safe" through locks; a call can wait on a handler's lock | `LoggerAdapter`'s `extra`; a call overrides it only with `merge_extra=True` (3.13 and later) | No scope or closed state | PEP 282 states the requirement without a reason; the maintainer, on a fixed `extra` |
 | B2 | `with` and `async with` | Explicit | The language does nothing; `async with` may suspend | Not applicable | No language rule: left to each manager | PEP 343, on a fresh manager per statement |
-| B3 | `contextvars` and asyncio tasks | Ambient | A current context per thread; a task copies the context at creation | `set` shadows a value for the current context only | `reset` with a token from another context raises `ValueError`; a task keeps its copy (Inferred) | PEP 567, against thread-locals in async code; none for that `ValueError` |
+| B3 | `contextvars` and asyncio tasks | Ambient | A current context per thread; a task copies the context at creation unless one is passed (`context=`), and tasks passed the same `Context` share it | `set` shadows a value for the current context only | `reset` with a token from another context raises `ValueError`; a task keeps its copy (Inferred) | PEP 567, against thread-locals in async code; none for that `ValueError` |
 | B4 | A new thread's context | Ambient, with an explicit `context=` | A copy of the starter's context only where `thread_inherit_context` is on: by default on free-threaded builds only | `context=` per thread | A copy outlives its block (Inferred) | A core developer's issues and pull request (gh-128555, gh-130010, gh-154549) |
-| B5 | `sqlite3` connection | Explicit | Refused at run time from another thread, by default | Not applicable | `ProgrammingError` | The 3.4 documentation (older SQLite); the maintainer (the wrapper object, and compatibility) |
+| B5 | `sqlite3` connection | Explicit | Refused at run time from another thread, by default; a call can wait on a locked table up to `timeout` (five seconds by default) | Not applicable | Leaving `with connection:` does not close it; after `close()`, `ProgrammingError` | The 3.4 documentation (older SQLite); the maintainer (the wrapper object, and compatibility) |
 | B6 | `asyncio.TaskGroup` against a bare `create_task` | Explicit | One event-loop thread; the group's exit waits for its tasks; a bare task outlives its block | A copy of the creator's context; `context=` per task | `create_task` on a finished group raises `RuntimeError` | gh-90908 ("similar to nurseries in Trio"); gh-93297 |
 | C1 | The OpenTelemetry API specification | Explicit | Every Span, instrument and Logger method "MUST be documented" safe "for concurrent use by default" | Span attributes, a later one overwriting; `Emit` takes a Context, else the current one | Calls after `End` are ignored (SHOULD) | Two reviewers' reasons, adopted by the author of PR #104; issue #4867 for the rewording; none for ignoring calls after `End` |
 | C2 | The OpenTelemetry context specification | Explicit or implicit, per language | An immutable `Context`; the current context follows one execution unit | Context-scoped attributes (OTEP 4931): an item's own attribute wins | `Detach` restores the previous context | OTEP 0066; OTEP 4931 |
-| C3 | Rust `std::thread::scope` | Explicit | Refused by the type system (`Send`, `'scope`); the end of the scope waits for every thread | Not applicable | Refused at compile time | RFC 3151; RFC 1066 |
+| C3 | Rust `std::thread::scope` | Explicit | Shared within the scope (`Scope` is `Sync`; `spawn` takes `&'scope self`); a spawned closure must be `Send` and may not outlive `'scope`; the end of the scope waits for every thread | Not applicable | Refused at compile time | RFC 3151; RFC 1066 |
 | C4 | Trio nurseries | The nursery is explicit; per-request values are ambient (`contextvars`) | Not thread-safe; the block waits for its tasks | `contextvars`, inherited by tasks and copied into worker threads | `RuntimeError` on a closed nursery | Trio's design document; its author's post |
 | C5 | What users expect | Not applicable | Not applicable | Not applicable | Not applicable | No primary source found |
-| C6 | Go `context.Context` | Explicit, never stored in a struct | "Safe for simultaneous use by multiple goroutines" | `WithValue` derives a new context; a caller overrides per call | A cancelled context stays usable and reports why | The Go blog, 2014 and 2021 |
+| C6 | Go `context.Context` | Explicit; passed as an argument, and stored in a struct only in a "rare case" (`net/http`, for backward compatibility) | "Safe for simultaneous use by multiple goroutines" | `WithValue` derives a new context; a caller overrides per call | A cancelled context stays usable and reports why | The Go blog, 2014 and 2021 |
 
 ## A. Rust: threads and async tasks
 
@@ -480,7 +480,7 @@ Source: https://github.com/open-telemetry/opentelemetry-rust/blob/opentelemetry-
 Source: https://docs.rs/opentelemetry/0.33.1/opentelemetry/context/struct.ContextGuard.html
 > §impl !Send for ContextGuard
 
-The `attach` and `ContextGuard` docs at the tag say nothing about `.await` (a grep of `context.rs` for `await` finds only test code); the warning is in PR #239, below. For async code, `FutureExt::with_context` sets the context around each poll:
+The `attach` and `ContextGuard` docs in `context.rs` at the tag say nothing about `.await` (a grep of `context.rs` for `await` finds only test code). The trace API's documentation in `tracer.rs` at the tag does warn against it, and PR #239 describes the case it made the guard `!Send` for; both are under "The stated why". For async code, `FutureExt::with_context` sets the context around each poll:
 
 Source: https://github.com/open-telemetry/opentelemetry-rust/blob/opentelemetry-0.33.1/opentelemetry/src/context/future_ext.rs
 >     /// When the wrapped type is a future, stream, or sink, the attached context
@@ -494,13 +494,30 @@ Source: https://github.com/open-telemetry/opentelemetry-rust/pull/239
 Source: https://github.com/open-telemetry/opentelemetry-rust/blob/opentelemetry-0.33.1/README.md
 > * [Julian Tescher](https://github.com/jtescher), Maintainer
 
-**Inferred.** None.
+The trace API's documentation at the tag gives a second reason, one that holds without the guard leaving its thread. It was added by PR #3759 (https://github.com/open-telemetry/opentelemetry-rust/pull/3759), by `darkraider01` (MEMBER; not listed among the README's maintainers or approvers at the tag), merged on 2026-10-05 by `scottgerring` (a Maintainer in the README at the tag):
+
+Source: https://github.com/open-telemetry/opentelemetry-rust/blob/opentelemetry-0.33.1/opentelemetry/src/trace/tracer.rs
+> /// Pass a [`Context`] explicitly to [`Tracer::start_with_context`] when you
+> /// want to choose a span's parent. To make a context current within async
+> /// code, use [`FutureExt::with_context`]. Do not hold a [`Context::attach`]
+> /// guard or a [`mark_span_as_active`] guard across an `.await`: while the
+> /// task is suspended, unrelated code on the same thread could see that
+> /// context as current.
+
+**Inferred.** `!Send` keeps a guard from moving to another thread, which rules out holding one across an `.await` in a future that must be `Send`, such as one given to `tokio::spawn` (A4). It does not rule out the same-thread case the documentation above describes, in a future that need not be `Send`.
 
 **No stated rationale found.** For `Context` being `Send + Sync`: the `Context` doc comment at the tag gives none beyond immutability.
 
 **Constraints.**
 1. Explicit or ambient: both. `Context` is an explicit value; `attach` makes it the ambient current context of the thread, read by `Context::current()`.
-2. How sharing is made safe: the value is immutable (writes make a new one); the guard is `!Send`. Blocking: Unverified.
+2. How sharing is made safe: the map is immutable (writes make a new one), and every value stored in it must be `Send + Sync`; a stored value may synchronise itself, as a span stored in a context does, behind a `Mutex` that span operations through the context lock (`inner.lock()`, read from source); the guard is `!Send`. Blocking: Unverified for `attach` and `current`.
+
+Source: https://github.com/open-telemetry/opentelemetry-rust/blob/opentelemetry-0.33.1/opentelemetry/src/context.rs
+>     pub fn with_value<T: 'static + Send + Sync>(&self, value: T) -> Self {
+
+Source: https://github.com/open-telemetry/opentelemetry-rust/blob/opentelemetry-0.33.1/opentelemetry/src/trace/context.rs
+>     /// Mutable span inner that requires synchronization
+>     inner: Option<Mutex<global::BoxedSpan>>,
 3. Per-unit-of-work value: yes, any typed value. A call may name its own context instead of the current one:
 
 Source: https://github.com/open-telemetry/opentelemetry-rust/blob/opentelemetry-0.33.1/opentelemetry/src/trace/tracer.rs
@@ -901,7 +918,34 @@ Source: https://github.com/python/cpython/blob/v3.15.2/Doc/library/contextlib.rs
 
    Whether a call blocks depends on `__enter__`/`__exit__`; `async with` may suspend in both.
 3. Per-unit value and override: none in the language. Not applicable.
-4. Use after the block: no language rule. By library: a closed file refuses further I/O; a `@contextmanager` object raises `RuntimeError` on a second `with`; re-entrant and reusable managers (`threading.RLock`, `threading.Lock`, `redirect_stdout`) accept further use.
+4. Use after the block: no language rule. By library: a closed file refuses further I/O; a `@contextmanager` object refuses a second `with`, though the documentation and the source at the tag disagree on the exception; re-entrant and reusable managers (`threading.RLock`, `threading.Lock`, `redirect_stdout`) accept further use. The documentation shows a `RuntimeError`:
+
+Source: https://github.com/python/cpython/blob/v3.15.2/Doc/library/contextlib.rst
+> Context managers created using :deco:`contextmanager` are also single use
+> context managers, and will complain about the underlying generator failing
+> to yield if an attempt is made to use them a second time::
+
+Source: https://github.com/python/cpython/blob/v3.15.2/Doc/library/contextlib.rst
+>     >>> with cm:
+>     ...     pass
+>     ...
+>     Traceback (most recent call last):
+>         ...
+>     RuntimeError: generator didn't yield
+
+   The source deletes the manager's arguments before it advances the generator:
+
+Source: https://github.com/python/cpython/blob/v3.15.2/Lib/contextlib.py
+>     def __enter__(self):
+>         # do not keep args and kwds alive unnecessarily
+>         # they are only needed for recreation, which is not possible anymore
+>         del self.args, self.kwds, self.func
+>         try:
+>             return next(self.gen)
+>         except StopIteration:
+>             raise RuntimeError("generator didn't yield") from None
+
+   Inferred, read from source and not run at 3.15.2: a second `with` fails at the `del` with `AttributeError` and never reaches that `RuntimeError`.
 
 **Costs and dissent**
 
@@ -909,11 +953,11 @@ None found in the sources read. What Python users expect of an object used after
 
 **Unverified**
 
-None.
+- Which exception a second `with` of a `@contextmanager` object raises at 3.15.2: the documentation shows `RuntimeError` and the source reads as `AttributeError` (above); neither was run at 3.15.2.
 
 ### B3. `contextvars` and the asyncio task context (CPython 3.15.2; PEP 567, and PEP 550 as history, at python/peps `11c90dd`)
 
-Context variables: values looked up in an ambient "current context", copied into each asyncio task when it is created. Read 2026-12-02.
+Context variables: values looked up in an ambient "current context", copied into each asyncio task when it is created unless the task is given a `Context` of its own. Read 2026-12-02.
 
 **What it does**
 
@@ -930,12 +974,23 @@ Source: https://github.com/python/peps/blob/11c90dd248b4d144a8ded297c40d14685087
 >             # Get the current context snapshot.
 >             self._context = contextvars.copy_context()
 
-The 3.15 docs say the same of `create_task`:
+The 3.15 docs say the same of `create_task` when no *context* is passed; a `Context` that is passed is used as it is:
 
 Source: https://github.com/python/cpython/blob/v3.15.2/Doc/library/asyncio-task.rst
 >    An optional keyword-only *context* argument allows specifying a
 >    custom :class:`contextvars.Context` for the *coro* to run in.
 >    The current context copy is created when no *context* is provided.
+
+Source: https://github.com/python/cpython/blob/v3.15.2/Lib/asyncio/tasks.py
+>         if context is None:
+>             self._context = contextvars.copy_context()
+>         elif not isinstance(context, contextvars.Context):
+>             # gh-157301: the passed value must be a contextvars.Context
+>             self._log_destroy_pending = False
+>             raise TypeError('a contextvars.Context was expected, '
+>                             f'got {type(context).__name__}')
+>         else:
+>             self._context = context
 
 `asyncio.to_thread` carries the current context into its worker thread:
 
@@ -1025,8 +1080,8 @@ Source: https://github.com/python/peps/blob/11c90dd248b4d144a8ded297c40d14685087
 
 **Inferred**
 
-- From the task-copy code: a value set inside a `with` block and seen by a task created in that block stays visible to the task after the block ends, because the task holds its own copy; a `reset` in the creating code does not reach the task's copy.
-- Each task's `set` lands in its own copy, so per-task values do not leak to sibling tasks or to the parent.
+- From the task-copy code, for a task created without a `context` argument: a value set inside a `with` block and seen by a task created in that block stays visible to the task after the block ends, because the task holds its own copy; a `reset` in the creating code does not reach the task's copy.
+- Where each task has its own copy, as by default, each task's `set` lands in that copy, so per-task values do not leak to sibling tasks or to the parent. A `Context` passed as `context=` is stored as it is, not copied, so tasks passed the same `Context` share it, and a `set` in one is seen by the others (read from source; not run at 3.15.2).
 
 **No stated rationale found**
 
@@ -1042,9 +1097,9 @@ Source: https://github.com/python/cpython/blob/v3.15.2/Doc/library/contextvars.r
 In-process, per OS thread; built into asyncio since 3.7.
 
 1. Explicit or ambient: ambient. A `ContextVar` is an explicit key, but its value is read from the current thread's current `Context`; a task or `Context.run` makes a context current.
-2. How sharing is made safe: immutable mapping plus copy (O(1) copy via an immutable dictionary); a `Context` entered in one thread cannot be entered in another at the same time (`RuntimeError`). Whether a call can block: no lock is described in PEP 567 or the docs; Unverified for the free-threaded build.
+2. How sharing is made safe: immutable mapping plus copy (O(1) copy via an immutable dictionary), the copy made only when a task is not given a `Context`; a `Context` entered in one thread cannot be entered in another at the same time (`RuntimeError`). Whether a call can block: no lock is described in PEP 567 or the docs; Unverified for the free-threaded build.
 3. Per-unit value and override: yes; any code may `set` a new value in its current context, which shadows the inherited one for that context only, and `reset(token)` restores it.
-4. Use after scope: a token used again raises `RuntimeError`; a token reset from another context raises `ValueError`; a task created inside a block keeps its copy after the block (Inferred above).
+4. Use after scope: a token used again raises `RuntimeError`; a token reset from another context raises `ValueError`; a task created inside a block without a `context` argument keeps its copy after the block (Inferred above).
 
 **Costs and dissent**
 
@@ -1248,9 +1303,22 @@ For the default of `True` at the time it was introduced: not looked for beyond t
 DB-API 2.0 module (PEP 249 requires `threadsafety`); the binding wraps a C library whose own thread mode is fixed at compile time.
 
 1. Explicit or ambient: explicit; the caller holds the `Connection`.
-2. How sharing is made safe: refused at run time by default (`ProgrammingError` from another thread). With `check_same_thread=False`, the docs leave serialising writes to the user. Whether a call blocks inside SQLite: Unverified (SQLite's own docs were not read).
+2. How sharing is made safe: refused at run time by default (`ProgrammingError` from another thread). With `check_same_thread=False`, the docs leave serialising writes to the user. A call can wait: on a locked table the connection waits up to `timeout` seconds, five by default, before raising `OperationalError`. Whether anything else blocks inside SQLite: Unverified (SQLite's own docs were not read).
+
+Source: https://github.com/python/cpython/blob/v3.15.2/Doc/library/sqlite3.rst
+>    :param float timeout:
+>        How many seconds the connection should wait before raising
+>        an :exc:`OperationalError` when a table is locked.
+>        If another connection opens a transaction to modify a table,
+>        that table will be locked until the transaction is committed.
+>        Default five seconds.
 3. Per-unit value and override: none. Not applicable.
-4. Use after close: an error, `ProgrammingError`.
+4. Use after its scope ends: leaving `with connection:` ends the transaction and does not close the connection, which stays usable; use after `close()` is an error, `ProgrammingError`.
+
+Source: https://github.com/python/cpython/blob/v3.15.2/Doc/library/sqlite3.rst
+>    The context manager neither implicitly opens a new transaction
+>    nor closes the connection. If you need a closing context manager, consider
+>    using :meth:`contextlib.closing`.
 
 **Costs and dissent**
 
@@ -1461,11 +1529,17 @@ For "SHOULD ignore all subsequent calls to `End` and any other Span methods": pu
 **Constraints**
 
 - Deployment model: an API that libraries depend on, with a pluggable SDK behind it; the specification states requirements for every language.
-- Guarantee: documented concurrent safety "by default"; `End` performs no blocking I/O on the calling thread.
+- Guarantee: documented concurrent safety "by default"; `End` itself performs no blocking I/O on the calling thread, a requirement that excludes downstream span processors and exporters meant for testing, prototypes or debugging:
+
+Source: https://github.com/open-telemetry/opentelemetry-specification/blob/v1.63.0/specification/trace/api.md
+> Some downstream SpanProcessors and subsequent SpanExporters called
+> from this operation may be used for testing, proof-of-concept ideas, or
+> debugging and may not be designed for production use themselves. They are not
+> in the scope of this requirement and recommendation.
 - Failure model: a call after `End` is ignored (SHOULD).
 - History: pull request 104 (merged 2019-06-12) made every Span method thread-safe; pull request 720 (merged 2020-07-21) added the metrics requirements; pull request 4887 (merged 2026-03-04) reworded the trace API to "MUST be documented that implementations need to be safe for concurrent use by default", and its author names 4868 and 4885 as the metrics and logs counterparts.
 1. Explicit or ambient: the Tracer, Meter, Logger and Span are explicit values the caller holds; a Span may also be made active in a `Context` (C2).
-2. How sharing is made safe: the specification names no mechanism. It permits locks in `End` but asks that they be minimised. Inferred: a call may therefore wait on a lock, though not on I/O. The 2021 thread on pull request 1555 records that a thread-safe span and a non-blocking `End` were read as in tension (see Costs).
+2. How sharing is made safe: the specification names no mechanism. It permits locks in `End` but asks that they be minimised. Inferred: `End` may therefore wait on a lock, and may wait on I/O only in a processor or exporter the requirement excludes. The trace API states no blocking requirement for any other Span method (searched for "block" at the tag). The 2021 thread on pull request 1555 records that a thread-safe span and a non-blocking `End` were read as in tension (see Costs).
 3. Per-unit-of-work value and override: a Span carries attributes, and a later attribute with the same key overwrites ("Setting an attribute with the same key as an existing attribute SHOULD overwrite"). `Emit` on a Logger takes a Context, defaulting to the current one:
 
 Source: https://github.com/open-telemetry/opentelemetry-specification/blob/v1.63.0/specification/logs/api.md
@@ -1583,7 +1657,7 @@ Source: https://github.com/open-telemetry/opentelemetry-specification/blob/v1.63
 
 **Inferred**
 
-Inferred: because a `Context` is immutable, sharing one between threads needs no synchronisation for its values; the specification states immutability but not this consequence.
+Inferred: because a `Context` is immutable, which value each key is bound to in a given `Context` cannot change, so several threads can read those bindings without synchronising on the `Context` itself; the specification states immutability but not this consequence. It says nothing about the values a `Context` carries, which may themselves be mutable.
 
 **No stated rationale found**
 
@@ -1593,7 +1667,7 @@ For requiring immutability: not stated in `context/README.md` at the tag; OTEP 0
 
 - Deployment model: the same API and SDK split as C1. OTEP 4931 is an accepted proposal; whether its text is in the specification proper at `v1.63.0` was not checked.
 1. Explicit or ambient: either, per language. Logger `Emit` accepts an explicit Context and falls back to the current one (C1).
-2. How sharing is made safe: immutability. Inferred: no operation in the context specification needs a lock, so none need block.
+2. How sharing is made safe: immutability of the `Context` itself. The specification says nothing about locks or blocking, for its operations or for the values a `Context` carries; whether an implementation's operations block is Unverified.
 3. Per-unit-of-work value and override: context-scoped attributes (OTEP 4931) are a per-request default; an item's own attribute with the same key wins.
 4. Use after its scope ends: `Detach` restores the previous context; on a wrong call order it "can emit a signal to warn users ... such as logging an error or returning an error value". An immutable `Context` held explicitly stays valid: OTEP 0066 says "explicit handles to prior contexts will not be updated when the current context is changed".
 
@@ -1610,6 +1684,7 @@ It leaves asynchronous metrics unsupported. No regret or reversal of the explici
 
 **Unverified**
 
+- Whether any implementation's context operations can block (the specification is silent).
 - Whether any OpenTelemetry SDK implements OTEP 4931 at today's releases.
 - OTEP 4931's pull request was opened by carlosalberto (CONTRIBUTOR); the OTEP names Christian Neumüller (linked to the login Oberon00) as original author. Their roles beyond `author_association` were not checked.
 
@@ -1672,7 +1747,13 @@ Source: https://github.com/rust-lang/rfcs/pull/1084
 
 **Inferred**
 
-Inferred: in Rust, a guard value's `Drop` cannot be what makes a later use safe, because safe code may skip it (`mem::forget`); a closure scope can, because the borrow ends with the closure. RFC 1066 and RFC 3151 state the parts; neither states it of handles in general.
+Inferred: in Rust, a guard value's `Drop` cannot be what makes a later use memory-safe, because safe code may skip it (`mem::forget`); a closure scope can, because `scope` does not return until every thread it spawned is joined. This concerns memory safety only: in the ordinary case a guard's `Drop` still ends what it began, as the guards in A2 and A5 restore the previous context. RFC 1066 and RFC 3151 state the parts; neither states it of handles in general. RFC 1066's framing:
+
+Source: https://github.com/rust-lang/rfcs/blob/058b4d0f78eae7dc7d25a9371c75c0c265c6ab2e/text/1066-safe-mem-forget.md
+> Given the premise that types must be written assuming that their
+> destructor may not run, it is the fault of the type in question if `mem::forget`
+> would trigger memory unsafety, hence allowing `mem::forget` to be a safe
+> function.
 
 **No stated rationale found**
 
@@ -1683,7 +1764,27 @@ Not applicable: each behaviour cited has its reason stated above.
 - Guarantee: all threads joined before `scope` returns; a panic in a spawned thread becomes a panic of `scope`.
 - History: guard (`thread::scoped`, removed before 1.0), crossbeam's closure scope, then std (RFC 3151, 1.63.0).
 1. Explicit or ambient: explicit; the closure receives a `&Scope`.
-2. How sharing is made safe: refused by the type system (`Send`, and the `'scope` lifetime). The end of the scope blocks: it waits for every thread.
+2. How sharing is made safe: by bounds, not by refusing it. Threads spawned in one scope share the scope and may borrow the same data: `Scope` is `Sync`, `spawn` takes `&'scope self`, and the documentation's example borrows `a` from two scoped threads at once. What the type system refuses is a spawned closure that is not `Send`, a closure whose borrows do not outlive `'scope`, and a `ScopedJoinHandle` that escapes the scope. The end of the scope blocks: it waits for every thread.
+
+Source: https://doc.rust-lang.org/1.100.1/std/thread/struct.Scope.html
+> §impl<'scope, 'env> Sync for Scope<'scope, 'env>
+
+Source: https://github.com/rust-lang/rust/blob/1.100.1/library/std/src/thread/scoped.rs
+>     pub fn spawn<F, T>(&'scope self, f: F) -> ScopedJoinHandle<'scope, T>
+
+Source: https://github.com/rust-lang/rust/blob/1.100.1/library/std/src/thread/scoped.rs
+> /// thread::scope(|s| {
+> ///     s.spawn(|| {
+> ///         println!("hello from the first scoped thread");
+> ///         // We can borrow `a` here.
+> ///         dbg!(&a);
+> ///     });
+> ///     s.spawn(|| {
+> ///         println!("hello from the second scoped thread");
+> ///         // We can even mutably borrow `x` here,
+> ///         // because no other threads are using it.
+> ///         x += a[0] + a[2];
+> ///     });
 3. Per-unit-of-work value: not applicable; the scope carries borrowed data, not a default that calls override.
 4. Use after its scope ends: refused at compile time.
 
@@ -1902,7 +2003,7 @@ These are the PEP authors' statements of what they take to be intuitive, not a r
 
 **Inferred**
 
-Inferred: Rust answers "may this be shared between threads?" in the type, at compile time; Python has no equivalent check, so a Python library can only state its answer in documentation.
+Inferred: Rust answers "may this be shared between threads?" in the type, at compile time. Python has no equivalent compile-time check: a Python library states its answer in documentation, and may also enforce it at run time or synchronise internally, as `sqlite3` refuses a connection used from another thread with `ProgrammingError` by default (B5) and `logging` takes locks (B1).
 
 **No stated rationale found**
 
@@ -1966,7 +2067,7 @@ Source: https://go.dev/blog/context-and-structs
 
 **Inferred**
 
-None.
+Inferred, read from source: `cancel` stores the error before it closes the done channel, so a call to `Err` that races a cancellation can wait for that close.
 
 **No stated rationale found**
 
@@ -1975,10 +2076,18 @@ Not applicable.
 **Constraints**
 
 1. Explicit or ambient: explicit, the first parameter by convention.
-2. How sharing is made safe: immutable values plus internal atomics and a mutex. `Err` takes an atomic fast path; `Done` takes a mutex only while its channel has not yet been created:
+2. How sharing is made safe: immutable bindings plus internal atomics and a mutex; the values a context carries must themselves be safe for simultaneous use, which the 2014 post puts on the caller. `Err` takes an atomic fast path and, once it sees an error, waits on the done channel; `Done` takes a mutex only while its channel has not yet been created:
 
 Source: https://github.com/golang/go/blob/go1.27.4/src/context/context.go
 > 	// An atomic load is ~5x faster than a mutex, which can matter in tight loops.
+
+Source: https://github.com/golang/go/blob/go1.27.4/src/context/context.go
+> 		// Ensure the done channel has been closed before returning a non-nil error.
+> 		<-c.Done()
+
+Source: https://go.dev/blog/context
+> Value allows a Context to carry request-scoped data.
+> That data must be safe for simultaneous use by multiple goroutines.
 
 3. Per-unit-of-work value and override: `WithValue` returns a derived context; a caller overrides for one call by passing a derived context. The 2021 post's reason is exactly per-call control.
 4. Use after its scope ends: a cancelled context stays usable; `Done` is closed and `Err` is non-nil. Nothing is refused.
@@ -1986,6 +2095,9 @@ Source: https://github.com/golang/go/blob/go1.27.4/src/context/context.go
 **Costs and dissent**
 
 The 2021 post names `net/http`'s context-in-struct as a backward-compatibility exception, and calls storing a context in a struct "disfavored".
+
+Source: https://go.dev/blog/context-and-structs
+> It also highlights a rare case where storing Context in a struct type may make sense, and how to do so safely.
 
 **Unverified**
 
