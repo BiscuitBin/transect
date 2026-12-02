@@ -521,7 +521,8 @@ rule EstablishProductionCore {
 -- one. It is the only fake core: none fails a write in place, and a test
 -- reads what it recorded.
 -- Derived: a location named with a fake core is not used, and the establish
--- is not refused for it. The maintainer was not asked.
+-- is not refused for it. The maintainer was not asked whether it should be
+-- refused instead, or what happens where a live process holds that location.
 rule EstablishFakeCore {
     when: HostEstablishes(host, confluence, core, location?)
     requires: core = fake

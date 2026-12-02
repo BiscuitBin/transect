@@ -1,6 +1,6 @@
 # 25: Carry the confluence prototype's findings into the specification
 
-**Status:** in progress
+**Status:** handed back on 2026-12-01: one establish event, one guard and open question 34 carried into the specification; one question left for the maintainer; nothing pushed
 
 **Blocked by:** None.
 
@@ -8,12 +8,12 @@
 
 Where this comes from. `.scratch/prototype-confluence/` holds a throwaway Python sketch, kept for the record by the maintainer's exception to `AGENTS.md` (its `README.md` says what it claims and where its claims end). It explored one `Confluence.establish(core)` that takes `Production(location)` or `Fake()` through an open protocol, and its divergence index lists seven places, D1 to D7, where it departs from the specification. On 2026-12-01 the maintainer first marked D1, D2, D4, D5 and D6 "to be carried into the specification, in a change of their own", and chose D3's split form for the sketch without ruling on the specification.
 
-Advice taken before deciding. The maintainer asked for a recommendation from Astra on Codex (`gpt-6-astra`, read-only sandbox, 2026-12-01). It advised against carrying D1 to D6 as they stand: most are the structure of one Python binding, and the specification describes behaviour. The agent's prompt had told it to be strict on exactly that point, which the maintainer was told. The agent checked the advice against the specification and found one thing it had not said: the specification names no refusal reason, so D3's order between reasons cannot be stated without new vocabulary. Advice is not a decision; the decisions are the maintainer's, below.
+Advice taken before deciding. The maintainer asked for a recommendation from Astra on Codex (`gpt-6-astra`, read-only sandbox, 2026-12-01). It advised against carrying D1 to D6 as they stand: most are the structure of one Python binding, and the specification describes behaviour. The agent's prompt had told it to be strict on exactly that point, which the maintainer was told. The agent checked the advice against the specification and found one thing it had not said: the specification names no refusal reason, so D3's order between reasons cannot be stated without new vocabulary. It also advised carrying D3 as an order between refusals and D4 as records of the latest run only, both of which the maintainer declined. This is the agent's paraphrase: the advice is not tracked in this repository, so a reviewer cannot check it. Advice is not a decision; the decisions are the maintainer's, below.
 
 What the specification proposes today. Check each against the module before relying on it:
 
 - **Two establish events.** The surface `Establishing` provides `HostEstablishesProduction(host, confluence, location)` and `HostEstablishesFake(host, confluence)`, answered by `EstablishProductionCore` and `EstablishFakeCore`.
-- **A closed set of cores.** `enum CoreKind { production | fake }`; nine rules and five invariants read `run.core`.
+- **A closed set of cores.** `enum CoreKind { production | fake }`; six rules and four invariants read `run.core` directly.
 - **Refusals without names.** `EstablishProductionCore` requires no run in force, a process that is not a forked child, an unclaimed location and ready storage. `EstablishFakeCore` requires no run in force and a confluence that is not inherited, the last until open question 23 is decided. The guarantee `LoudFailure` says a refused establish fails loudly and creates no run; it names no reason and no order.
 - **Fake records per run.** `Run.recorded_writes`, and the surface `FakeCoreRecords` exposes them for any fake run.
 
@@ -60,12 +60,64 @@ Related open questions, by number and gist. Do not resolve them:
 3. Does the new open question's "Until decided" clause keep exactly what the specification does today, and does any edit quietly answer open question 6, 18, 23, 26, 29 or 30?
 4. Do this ticket, the prototype's `README.md` and its divergence index state the decisions accurately, and does anything still say D2, D4, D5 or D6 will be carried?
 
-- [ ] The surface `Establishing` provides one establish event that takes the core, and both establish rules answer it
-- [ ] `EstablishProductionCore` requires a confluence that is not inherited, and no establish is refused or allowed that was not before
-- [ ] One open question on host-supplied cores is added, and its "Until decided" clause keeps today's behaviour
-- [ ] `CoreKind`, the rules that read `run.core`, `RunDiagnostics`, `FakeCoreRecords`, `Run.recorded_writes` and `Run.location` are unchanged, and no refusal reason or order is named
-- [ ] Anything the maintainer did not answer is marked "Derived" or recorded as an open question, and no existing open question is resolved
-- [ ] Handbook text that restates the specification is updated in the same change, and the prototype's record says what was decided
-- [ ] `just check-specs` and `just analyse-specs` report zero diagnostics and zero findings, and `just check` ends green
-- [ ] The adversarial review ran as `REVIEW.md` says, and the hand-back lists every finding with its verdict, its resolution and the reviewing model
-- [ ] No code is added
+- [x] The surface `Establishing` provides one establish event that takes the core, and both establish rules answer it
+- [x] `EstablishProductionCore` requires a confluence that is not inherited, and no establish is refused or allowed that was not before
+- [x] One open question on host-supplied cores is added, and its "Until decided" clause keeps today's behaviour
+- [x] `CoreKind`, the rules that read `run.core`, `RunDiagnostics`, `FakeCoreRecords`, `Run.recorded_writes` and `Run.location` are unchanged, and no refusal reason or order is named
+- [x] Anything the maintainer did not answer is marked "Derived" or recorded as an open question, and no existing open question is resolved
+- [x] Handbook text that restates the specification is updated in the same change, and the prototype's record says what was decided
+- [x] `just check-specs` and `just analyse-specs` report zero diagnostics and zero findings, and `just check` ends green
+- [x] The adversarial review ran as `REVIEW.md` says, and the hand-back lists every finding with its verdict, its resolution and the reviewing model
+- [x] No code is added
+
+## Hand-back
+
+### The maintainer's answers
+
+Given on 2026-12-01 in one dialog, after Astra's recommendation. Each question is summarised; the option chosen is verbatim, with the text the dialog showed for it.
+
+1. **Does the specification keep its closed set of cores (`enum CoreKind { production | fake }`)?** The question said this decides D2, D5 and D6 together, that it would reverse the earlier marking of those three as "to be carried", that Astra's verdict was partly an echo of the agent's prompt, and: "D1 I take as settled in Astra's form unless you say otherwise: one `HostEstablishes` event taking the core, with `Run.location` kept, because the invariant OneClaimPerLocation compares it."
+   - Chosen: "Closed, plus a question (Recommended)". Its text: "CoreKind stays. D5 and D6 are dropped as structure. D2 becomes a new open question: may a host supply a core of its own, and what must it promise? Matches your earlier statement that the two built-in cores are the only supported ones for now."
+   - The preview shown gave the question's wording: "May a host supply a core other than the production and fake cores, and if so what must such a core promise? Until decided, the production core and the fake core are the only cores."
+   - Not chosen: "Closed, no question"; "Open the set".
+   - The maintainer added nothing about D1.
+2. **D3: should the specification say which refusal an establish reports, and in what order?** The question said the specification names no refusal reason, and that the refusal of a fake core on an inherited confluence keeps its "until open question 23 is decided" wording either way.
+   - Chosen: "Guard only (Recommended)". Its text: "Add `requires: not confluence.is_inherited` to EstablishProductionCore, so InheritedConfluencesStayInert rests on a guard in both establish rules. No reasons are named and no order is stated. Behaviour is unchanged: the fork_child guard already refuses this case."
+   - The preview shown had the rule answering `HostEstablishes(host, confluence, core, location)` with `requires: core = production` first.
+   - Not chosen: "Name reasons and order"; "Carry nothing".
+3. **D4: what does the specification say about a fake core's records across runs?**
+   - Chosen: "Keep the spec (Recommended)". Its text: "Records stay per run; nothing is lost. A reusable `Fake` object that clears is then a choice of the Python binding, not of the spec. No fake-core identity is added to the model, and nothing about overlap needs deciding."
+   - Not chosen: "Latest only, overlap open"; "Latest only, overlap refused".
+4. **How should the spec change be made?** The question said: "Whatever you answer in this dialog counts as confirmed; only text I add beyond your answers would be marked 'Derived'. No option here settles open questions 23, 26, 29 or 30."
+   - Chosen: "Ticket 25, then edit (Recommended)". Its text: "Write `.scratch/client-spec/issues/25-...md` on this branch with these decisions and its key fields at the top, commit it, then make the spec edit under that ticket on this branch with an adversarial review before hand-back. Nothing is pushed."
+   - Not chosen: "Ticket only, edit later"; "Edit directly, no ticket".
+
+### What was done
+
+- **The specification** (`docs/specs/transect-client.allium`). The surface `Establishing` provides `HostEstablishes(host, confluence, core, location?)` in place of the two events. `EstablishProductionCore` and `EstablishFakeCore` answer it, guarded on `core = production` and `core = fake`. The production rule gains `requires: not confluence.is_inherited`. Open question 34 is added with the wording the maintainer was shown. The comment above the rules says no rule or guarantee names a refusal reason or an order. `CoreKind`, every rule and invariant that reads `run.core`, `RunDiagnostics`, `FakeCoreRecords`, `Run.recorded_writes` and `Run.location` are unchanged.
+- **Two statements are marked "Derived"**, because one event for both cores makes two calls expressible that the two events did not: a production establish that names no location fails loudly (`requires: location != null`), and a location named with a fake core is not used and does not refuse the establish. The dialog's preview showed the event with a location and did not say it was optional; making it optional is the agent's.
+- **The handbook.** `docs/how-to/work-with-the-specs.md` counts 29 open questions. The glossary names neither event and is unchanged.
+- **The prototype's record.** Its `README.md` and the verdict paragraph of its divergence index say what was decided and point here.
+- **Not edited, and raised with the maintainer:** `CONTEXT.md` line 223 and `research/19-a-second-strict-fake-core.md` still name `HostEstablishesProduction`, which the specification no longer has.
+
+### Gates
+
+Baseline before the ticket, at `dcf8a97`: `All checks passed and the worktree is unchanged.` After the edits, `just check-specs` and `just analyse-specs` each report one specification with empty diagnostics and findings, and `just check` ends with the same line.
+
+### Adversarial review
+
+One key moment, one round, at `4a6e2e1`. Two reviewers ran in parallel on Codex with `gpt-6-astra` in a read-only sandbox, one per lens; each session header recorded the model. The author ran on Claude Fable 5.2, so the reviewers ran on the other tool. Triage was by a fresh Claude Code subagent on Claude Fable 5.2 (`claude-fable-5-2`), neither author nor reviewer. Raw output is under `ai_tmp/client-spec-review/25/hand-back-round-1/`, not committed. No high or medium finding was made.
+
+1. **The ticket said nine rules and five invariants read `run.core`** (both lenses, low). Valid: six rules and four invariants do. The ticket is corrected. The same wrong count was in the question put to the maintainer; it does not bear on what was chosen, since the option kept all of them unchanged.
+2. **"A location named with a fake core is not used" is a policy choice, clearer as an open question than as "Derived"** (breakage, remark). Valid, and it needs the maintainer. In the meantime the marker stays and the comment now says what was not asked. See the open point below.
+3. **"A production establish that names no location fails loudly" as "Derived"** (considered with 2). Invalid as a finding: `Run.location` is production only, and the claim and storage guards need one. No edit.
+4. **`OneWriterProcessPerInstance` ("another establish on it fails loudly") against a fake establish that names a claimed location** (breakage, suspicion). No rule or invariant is broken: only a production run holds a claim, and a fake run stores no location. Valid as a new ambiguity in how "on it" reads. The guarantee is the maintainer's text and is not reworded; it is part of the open point below.
+5. **Whether the ticket paraphrases Astra's advice accurately** (conformance, suspicion). Valid as uncheckable: the advice is not tracked. The ticket now says it is a paraphrase and names the two pieces of advice the maintainer declined.
+
+Both reviewers compared the old and new establish rules guard by guard and found no establish refused that was allowed, or allowed that was refused, among the calls the old surface could express. The one difference in the guards, an inherited confluence in a process that is not a forked child, cannot arise: only `ForkCopiesConfluence` sets `origin`, and it requires a forked child.
+
+The comment reworded for finding 2 was not reviewed again; the triager judged a second round unnecessary unless the maintainer's answer to the open point changes a guard, the event or the list of open questions.
+
+### Open point for the maintainer
+
+Is the location optional on the establish event, and what does a fake establish that names one do: is it accepted with the location unused (what the module says now, marked "Derived"), refused loudly, or left as an open question? Until answered, the two "Derived" statements stand unconfirmed.
