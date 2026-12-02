@@ -1,13 +1,13 @@
 # Research: names for core and confluence
 
 - **Ticket:** `issues/24-research-names-for-core-and-confluence.md`. It bears on open question 18 of `docs/specs/transect-client.allium` and resolves nothing.
-- **Sources read:** on 2026-12-02 (UTC), from 03:20 to 03:33 for sections A and B and from 03:39 to 03:45 for section C and from 04:07 to 04:09 for C31 to C36, after the first review, which was 2026-12-01 in the maintainer's local time (UTC−8). The sections below give the UTC date.
+- **Sources read:** on 2026-12-02 (UTC), from 03:20 to 03:33 for sections A and B, from 03:39 to 03:45 for section C, from 04:07 to 04:09 for C31 to C36, and from 04:05 to 04:23 for five sources the author fetched while applying the reviews' fixes, which was 2026-12-01 in the maintainer's local time (UTC−8). The sections below give the UTC date.
 - **Web research:** authorised by the maintainer on 2026-12-01 for this ticket, for the agent working it, for its research subagents and for its reviewers. All of it was read-only: nothing was posted, filed or sent.
 - **State of this file:** findings only. It chooses no name, ranks none, says of none that it is good or bad, edits no specification and adds no code. Open question 18 is as open as it was.
 
 ## How the sources were checked
 
-- **Survey.** Research subagents each surveyed one group: the component behind a facade in Rust (A1 to A9), the same in Python, Go and Java (A10 to A21), the object definitions are declared against (B1 to B17), and what each name found already means elsewhere (C1 to C30). After the first review a fifth surveyed six names it had found missing (C31 to C36). Each was given leads from the author's memory to check, and fetched every source itself with `curl` or the GitHub CLI, read-only, with a generic user agent. Each saved the raw text and recorded every fetch, with its pin and its time in UTC, in a manifest.
+- **Survey.** Research subagents each surveyed one group: the component behind a facade in Rust (A1 to A9), the same in Python, Go and Java (A10 to A21), the object definitions are declared against (B1 to B17), and what each name found already means elsewhere (C1 to C30). After the first review a fifth surveyed six names it had found missing (C31 to C36). While applying the reviews' fixes the author fetched five more sources into a manifest of its own: the review of `tracing`'s PR 1015 (A2), sentry-rust's `transports/mod.rs` (A5), Micrometer's `PrometheusMeterRegistry.java` (A19), and Log4j's `LogManager.java` and `ProviderUtil.java` (A20). Each was given leads from the author's memory to check, and fetched every source itself with `curl` or the GitHub CLI, read-only, with a generic user agent. Each saved the raw text and recorded every fetch, with its pin and its time in UTC, in a manifest.
 - **Pins.** Every link to a versioned source file or versioned documentation is pinned to the latest release at fetch time: a version, a tag or a commit. Python's documentation is pinned to the 3.15 line, whose index read "Python 3.15.2" when fetched. The exceptions are issue and pull request threads, which have no versions and are cited by comment id where one comment is meant; the slf4j.org pages, which cannot be pinned and are given with the date read; the Prometheus documentation, pinned to the head of `prometheus/docs` `main` when read (`9124693`), which has no releases; Pony's documentation, pinned to the head of `ponyorm/pony-doc` `master` (`a94ec96`), which has no tags; fastrace, which has no tag for 0.7.19 and is pinned to the commit its crate names (A9); the registry APIs in section C; and the live web pages section C cites: the four trademark pages, the product pages of Docker Hub, Heroku's log drains, the OpenTelemetry Collector, Vector's sinks and Unreal Engine's Blueprints, and GitHub's logo policy (https://docs.github.com/en/site-policy/other-site-policies/github-logo-policy, read and not quoted). For these the date read, 2026-12-02 UTC, is the only anchor.
 - **Where a quotation was checked.** Source and documentation files were checked against the raw file at their pin. Issue, pull request, review-comment and commit text was checked against the API's `body` field, read with CRLF line endings as LF. An HTML page was checked against its text with the tags stripped and the entities decoded.
 - **Condensing.** The reports were condensed into sections A, B and C below. Quotations were moved unchanged, each with its `Source:` line before it. The reasons OpenTelemetry's authors gave for "Provider" are quoted once, in A11, and A4 and B5 point to them.
@@ -1782,7 +1782,7 @@ Looked in: the `APIRouter` docstring and the "Bigger Applications" tutorial at t
 
 ## C. What each name already means elsewhere
 
-Facts for the maintainer on open question 18, for the names sections A and B found, one entry per word: 36 in all. Two identifiers have no entry of their own: `Collect`, the verb form on `tracing`'s unreleased master (A2; collector is C5), and SQLAlchemy's `DeclarativeBase` (B9). C1 to C20 are the core-kind names and C21 to C30 the confluence-kind names, as the first survey was given them; C31 to C36 are the six the first review found missing. These names are not comparables, so this section records no stated reason. It ranks no name and says of none that it is good or bad. What confluence, establish and core already meant is in research 16, N1 to N3; core is checked again here (C20).
+Facts for the maintainer on open question 18, for the names sections A and B found, one entry per word: 36 in all. A word of an "Its name" cell in the two tables has no entry of its own when it is a qualifier or a plural of a word that has one. Checked by script against those cells, these words have none: `Log`, the trait of A1 (logger is C1); `Collect`, the verb form on `tracing`'s unreleased master (A2; collector is C5); "global" (A6, B7, B16); `Tracer` (A4, A11); "statsd" in `StatsdClient` (A7); "wrapped" in wrapped logger (A13); `zapcore`, zap's package (A17); `DeclarativeBase` (B9); and "API" in `APIRouter` (B17). Names given only in a section's prose, such as `Gatherer` (B2), were not checked. C1 to C20 are the core-kind names and C21 to C30 the confluence-kind names, as the first survey was given them; C31 to C36 are the six the first review found missing. These names are not comparables, so this section records no stated reason. It ranks no name and says of none that it is good or bad. What confluence, establish and core already meant is in research 16, N1 to N3; core is checked again here (C20).
 
 ### How section C was searched
 
@@ -1814,7 +1814,7 @@ Facts for the maintainer on open question 18, for the names sections A and B fou
   trademark guidelines, Docker's trademark guidelines and the Linux Foundation's trademarks
   page (all unpinnable, read 2026-12-02 UTC). Where a name is not mentioned below, it appears on
   none of the four. Intel's trademark page and Microsoft's trademark list could not be read
-  (see Not examined).
+  (see "Leads not examined").
 - **Repository.** `rg -n -i -w '<name>'` over `docs/`, `crates/`, `AGENTS.md` and
   `.scratch/client-spec/CONTEXT.md`. `-w` also matches inside hyphenated compounds
   (`tracing-appender`, `build-backend`, `fake-core`); those are reported as compounds.
@@ -1903,7 +1903,7 @@ It runs on a `v<major>.<minor>.<patch>` tag push and on demand. A dispatch has o
 | Python 3.15.2 | None found. |
 | crates.io | `collector` 0.0.0, "i've come to collect your directories"; 1,892 downloads; created 2020-04-30, updated 2020-04-30 |
 | PyPI | `collector` 0.4.6, "Visym Collector"; first upload 2022-03-03, latest 2022-07-14 |
-| Product or company | The OpenTelemetry Collector. "Collector" is not on the Linux Foundation's trademarks page; the CNCF's own trademark page was not read (Not examined). |
+| Product or company | The OpenTelemetry Collector. "Collector" is not on the Linux Foundation's trademarks page; the CNCF's own trademark page was not read ("Leads not examined"). |
 | This repository | A defined term: the service outside the repository that is handed stored rows. It is an entity in the specification and a glossary entry. 31 matching lines. |
 
 Source: https://opentelemetry.io/docs/collector/
@@ -2261,7 +2261,7 @@ Repository file `AGENTS.md:15`:
 | Python 3.15.2 | None exact. Containing the word: module `email.headerregistry`, `email.headerregistry.HeaderRegistry`, `importlib.machinery.WindowsRegistryFinder`, `winreg.ConnectRegistry`. |
 | crates.io | `registry` 1.3.0, "A safe wrapper for the Windows Registry API"; 333,317 downloads; created 2014-11-21, updated 2024-10-25 |
 | PyPI | `registry` 0.4.2, "Windows registry API"; first upload 2009-01-20, latest 2009-02-23 |
-| Product or company | No single product owns the bare word; on none of the four trademark pages. Microsoft's trademark list was not read (Not examined). |
+| Product or company | No single product owns the bare word; on none of the four trademark pages. Microsoft's trademark list was not read ("Leads not examined"). |
 | This repository | Two meanings, 14 matching lines: (1) a package registry (crates.io, PyPI) in the release how-to, decision 0010 and the crate manifests; (2) Confluent Schema Registry, in CONTEXT.md. |
 
 Repository file `docs/how-to/release.md:15`:
@@ -2437,7 +2437,7 @@ Repository file `docs/specs/transect-client.allium:1148`:
 | Python 3.15.2 | None found. |
 | crates.io | `blueprint` 0.2.0, "Static state machine / protocol blueprints"; 1,020 downloads; created 2025-08-25, updated 2026-09-19 |
 | PyPI | `blueprint` 3.4.2, "reverse engineer server configuration"; first upload 2011-02-24, latest 2013-01-06 |
-| Product or company | Palantir's Blueprint, a React UI toolkit (README at commit `3f30780`, tag `@blueprintjs/docs-theme@6.2.12`); Unreal Engine's Blueprint Visual Scripting system. Neither owner's trademark page was read (Not examined). On none of the four trademark pages read; Atlassian's page uses the word only in prose. |
+| Product or company | Palantir's Blueprint, a React UI toolkit (README at commit `3f30780`, tag `@blueprintjs/docs-theme@6.2.12`); Unreal Engine's Blueprint Visual Scripting system. Neither owner's trademark page was read ("Leads not examined"). On none of the four trademark pages read; Atlassian's page uses the word only in prose. |
 | This repository | No match. |
 
 Source: https://raw.githubusercontent.com/palantir/blueprint/3f30780f4e8239e2ac6e46383928171bee13f92c/README.md
