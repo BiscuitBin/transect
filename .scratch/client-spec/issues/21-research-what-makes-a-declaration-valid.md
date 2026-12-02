@@ -163,7 +163,7 @@ Every review ran as `REVIEW.md` says, with the lenses for research, at two key m
 | 2, 2, sources (Astra) | 1 | client_golang does not check "the same suffixes" as client_python | Valid | Both suffix sets given (`registry.py` L83-L94, `registry.go` L856-L910); C1 and the research 15 table corrected |
 | 2, 2, sources (Astra) | 2 | The exporters' collision paths run together: rewriting, added labels, reserved scope attributes | Valid | Each path stated per exporter, from `exporter.go` and `collector.go`; the "Merged or left out" summary narrowed |
 | 2, 2, sources (Astra) | 3 | The fit said the specification leaves the hand-over's form to the collector; it is open question 15 | Valid | C1's fit and the collisions bearing reworded |
-| 2, 2, sources (Astra) | Suspicion 1 | OpenTelemetry's Rust SDK can switch its name check off | Valid (triage) | "No switch" limited to the Go and Python SDKs; the Rust switch is an open point, not added |
+| 2, 2, sources (Astra) | Suspicion 1 | OpenTelemetry's Rust SDK can switch its name check off | Valid (triage) | "No switch" limited to the Go and Python SDKs; the Rust switch was added later, at the maintainer's request (see "The addition" below) |
 | 2, 2, sources (Astra) | Suspicions 2, 3 | Apache roles; a recommendation on OQ20 or OQ10 | Not findings | Roles already Unverified; none found |
 | 2, 2, reasoning (Neon) | 1 | C2's fit weighed only otel-18 | Partly valid | otel-17, otel-22, otel-23, otel-29 and Views weighed; "defeats transfer" for otel-22 an overreach |
 | 2, 2, reasoning (Neon) | 2 | C5 put Iceberg's reason under "Holds" and left out SQL nulls and default values | Partly valid | ice-5 moved to Use; ice-11's SQL and ice-12's default values added to Does not hold |
@@ -179,6 +179,18 @@ Every review ran as `REVIEW.md` says, with the lenses for research, at two key m
 | 2, 2, reasoning (Neon) | 12 | Wrong line range for DuckDB's duplicate and key checks | Valid | `column_list.cpp` L18-L28 and L38-L51, `bind_create_table.cpp` L192-L208; a second range corrected beside it |
 | 2, 2, reasoning (Neon) | Suspicions | The specification's pin; research 15's table; an exhaustive verbatim check | Invalid or out of scope | HEAD is `8e0b4d1`; the five rows match; the sources lens did the check |
 
+**The addition, after the second key moment.** After the hand-back was first written, the maintainer chose to add OpenTelemetry's Rust SDK switch to the file, with one more review round on the addition only, as ticket 17 did for its addition. The Rust SDK was pinned at `opentelemetry_sdk-0.33.1`, its latest release on the read date. The round ran with the same reviewers, models and lenses; each reviewer had the diff against `ad9f07b` and was told that the rest had been reviewed at the key moments. The sources reviewer opened all three new quotations and found them verbatim. A fresh Claude Code subagent on Claude Opus 5.5 triaged the findings. It traced the switch's proposal and removal attempt through read-only `gh api`; the author fetched those pages again and checked the short quotations from them. The round's fixes were not reviewed again.
+
+| Round, lens (model) | # | Finding | Verdict | Resolution |
+| --- | --- | --- | --- | --- |
+| A, sources (Astra) | 1 | The fit and the bearing dropped the stated reason's conditions: names users cannot *easily* change, whose back ends already accept them | Valid | The back-ends sentence quoted as otel-33; "cannot easily change" and the back-end condition carried into C2's fit and the bearing |
+| A, reasoning (Neon) | 1 | The thread's dissent and the proposer's regret were left out | Partly valid | dashpole's objection quoted as otel-34; the "hacks" and the unmerged removal (opentelemetry-rust pull request 3517) added to C2's "Costs and dissent"; "opposed" added where the switch is listed |
+| A, reasoning (Neon) | 2 | The fit left out the back-end condition, that the switch presupposes a name grammar, and that it is a Cargo feature | Partly valid | Back-end condition as sources 1; "no counterpart in today's specification" added; "for the whole build" added to the listing. The argument about this client's packaging: out of scope, it would sketch a design |
+| A, reasoning (Neon) | 3 | The caveat that the switch's author was not checked was dropped downstream | Valid | Settled at its source: the speaker of otel-31 proposed it (opentelemetry-rust issue 2527) and anujnegi270 wrote it (pull request 2543) |
+| A, reasoning (Neon) | 4 | The switch's scope and its complete bypass not faced | Partly valid | "An empty one included" added; the claims about namespaces, keys and added fields invalid, since the file makes none |
+| A, reasoning (Neon) | 5 | otel-30 dropped the comment marker; "the later comments were read" incomplete | Valid | Marker restored, as the file's rule requires; the earlier comment named |
+| A, reasoning (Neon) | Suspicions | The switch's origin and status; who opened pull request 5092; .NET | Checked, refuted, out of scope | As 3 and 1; cijothomas opened 5092; .NET not in C2's scope |
+
 ### Process notes
 
 - **Survey subagents' report files.** The three survey subagents saved their fetched texts, but the harness refused their writes of a summary file, and they asked the author to write it for them. The author declined, as that would have done what the harness had refused, and read their saved texts and final reports instead.
@@ -188,6 +200,5 @@ Every review ran as `REVIEW.md` says, with the lenses for research, at two key m
 ### Open points
 
 - **Pull request 5092, comment 4452823075**, which OpenTelemetry's pull request 5094 links for exempting View names, returns 404 from the GitHub API. The thread's later comments were read; why View names were exempt in the first place stays "No stated rationale found".
-- **OpenTelemetry's Rust SDK** has a Cargo feature, `experimental_metrics_disable_name_validation`, that skips its name check (found by the second key moment's last triage). The file says only that the Go and Python SDKs have no switch; the Rust feature was not added, because it would be a new source no reviewer had checked.
 - **Apache roles.** JIRA records no role for the speakers quoted from AVRO-1022 and SPARK tickets; that Doug Cutting is an Avro committer, and the like, stays Unverified.
 - **Not examined,** as the file lists under "Candidates not examined, or dropped" and in its sections: among others InfluxDB, Kafka and DynamoDB; Hudi's record keys; how Paimon, DuckDB and ClickHouse treat NaN and -0 in their keys; and some sources not fetched, such as mailing-list threads.
