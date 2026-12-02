@@ -1,6 +1,6 @@
 # 21: Research what makes a declaration valid
 
-**Status:** handed back on 2026-12-01: findings in the research file, recommending no answer; committed on this branch, nothing pushed
+**Status:** handed back on 2026-12-01: findings in the research file, recommending no answer; pushed and opened as pull request #20 at the maintainer's request
 
 **Blocked by:** None (can start immediately).
 
