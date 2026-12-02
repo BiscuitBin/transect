@@ -243,7 +243,7 @@ None of the comparables declares exactly what this client declares. Each section
 
 ### C2. OpenTelemetry: specification, SDKs and Prometheus exporters
 
-**What it does.** Read at the specification `v1.63.0` (its OTEPs are under `oteps/` there), semantic conventions `v1.45.0`, the Go SDK `v1.47.0` and its Prometheus exporter module `exporters/prometheus/v0.69.0`, the Python SDK `v1.45.3`, the Collector's contrib distribution `v0.166.0`, and `prometheus/otlptranslator` `v1.0.0`.
+**What it does.** Read at the specification `v1.63.0` (its OTEPs are under `oteps/` there), semantic conventions `v1.45.0`, the Go SDK `v1.47.0` and its Prometheus exporter module `exporters/prometheus/v0.69.0`, the Python SDK `v1.45.3`, the Collector's contrib distribution `v0.166.0`, and `prometheus/otlptranslator` `v1.0.0`; and the Rust SDK `opentelemetry_sdk-0.33.1`, for its name check's switch only.
 
 - **Names.** An instrument's name has a grammar, a length limit and no case:
 
@@ -357,7 +357,11 @@ None of the comparables declares exactly what this client declares. Each section
   >             # pylint: disable=broad-exception-raised
   >             raise Exception(_NAME_ERROR_MESSAGE.format(name))
 
-  The same name registered twice with different identifying fields is not refused: a working instrument is returned and a warning emitted (otel-17 below). Downstream, the Collector's exporter logs a metric it cannot convert and skips it (`collector.go` L619-L623). No switch turns the name check off in the Go or Python SDK.
+  The same name registered twice with different identifying fields is not refused: a working instrument is returned and a warning emitted (otel-17 below). Downstream, the Collector's exporter logs a metric it cannot convert and skips it (`collector.go` L619-L623). No switch turns the name check off in the Go or Python SDK. The Rust SDK, read only for this, has one: built with the Cargo feature `experimental_metrics_disable_name_validation` (`Cargo.toml` L63, not quoted), its name check accepts any name:
+
+  Source: https://github.com/open-telemetry/opentelemetry-rust/blob/opentelemetry_sdk-0.33.1/opentelemetry-sdk/src/metrics/meter.rs#L577-L581 (quoted as otel-30)
+
+  > No name restrictions when name validation is disabled
 
 - **Namespaces.** Every instrument is created through a Meter, whose name is the instrumentation scope's name. An empty or missing name is invalid, gets no default, and is not refused:
 
@@ -434,6 +438,18 @@ None of the comparables declares exactly what this client declares. Each section
   Source: https://github.com/open-telemetry/opentelemetry-specification/pull/5092#issuecomment-4462080362 (quoted as otel-28)
 
   > #5094 (now approved) clarifies that View names are not subject to the instrument name syntax, so Views are the supported way to handle the use cases driving this PR (Windows perf-counter style names, legacy/third-party names).
+
+- For the Rust SDK's switch, cijothomas (MEMBER), the author of pull request 5092, earlier in that discussion, on the users it serves:
+
+  Source: https://github.com/open-telemetry/opentelemetry-specification/pull/5092#issuecomment-4452694942 (quoted as otel-31, otel-32)
+
+  > Their existing names come from third-party
+  > libraries, legacy systems, OS-level counters, etc. — names they can't easily change.
+
+  > Similarly the OTel Rust
+  > `experimental_metrics_disable_name_validation` feature flag was added for the same kind of user, and we'd love to be able to retire both of these hacks.
+
+  Whether the same person added the feature was not checked.
 
 **No stated rationale found** for making instrument names case-insensitive, for the original 63-character limit (otel-24), for exempting View names from the grammar in the first place (otel-25 records only that implementations diverged; what the exemption serves is below), for merging a label clash rather than refusing or renaming it, or for the Python SDK raising. A maintainer, jack-berg (MEMBER), suspected the missing case rule in the data model was an oversight:
 
@@ -1527,7 +1543,7 @@ For each theme, the choices the comparables made, side by side. A comparable is 
 - **At each write, for the data.** SQLite's NULL key and duplicate key, when a row is inserted or updated; PostgreSQL's (pg-5) and DuckDB's (duck-4) duplicate or NULL key.
 - **Downstream.** The Prometheus server at scrape (prom-18), client_golang's suffix check at gather (prom-13), OpenTelemetry's exporters (C2), Elasticsearch's metadata fields when a document is written (es-1).
 - **Never, for the data.** BigQuery's keys (bq-5), Iceberg's identifier fields (ice-4). ClickHouse does not promise uniqueness at all (ch-1).
-- **Can be switched off.** Avro's validator, and its validation of a data file's schema on read (avro-5, avro-6; why, avro-10, avro-11). ClickHouse's nullable-key and repeated-expression checks, per table; on load, both of them and the lossy-codec check (ch-5; why, for the lossy-codec check only, ch-8). Delta's partition-column check. Prometheus's old character set, per scrape configuration or by environment variable. Protocol Buffers' JSON-name check, for a descriptor pool (why, pb-9), and its naming style, per file or element (`enforce_naming_style`, pb-11). Not switchable: PostgreSQL, DuckDB, Paimon, Iceberg's identifier rules.
+- **Can be switched off.** Avro's validator, and its validation of a data file's schema on read (avro-5, avro-6; why, avro-10, avro-11). ClickHouse's nullable-key and repeated-expression checks, per table; on load, both of them and the lossy-codec check (ch-5; why, for the lossy-codec check only, ch-8). Delta's partition-column check. Prometheus's old character set, per scrape configuration or by environment variable. Protocol Buffers' JSON-name check, for a descriptor pool (why, pb-9), and its naming style, per file or element (`enforce_naming_style`, pb-11). OpenTelemetry's Rust SDK name check, by a Cargo feature (otel-30; why, otel-31, otel-32). Not switchable: PostgreSQL, DuckDB, Paimon, Iceberg's identifier rules.
 - **Moved, with a reason.** Protocol Buffers moved its reserved-number check from the runtime to the compiler (pb-8). Paimon moved a variant key's failure from runtime to creation (paimon-11). Iceberg moved its identifier checks into the schema's constructor (pull request 2943, no reason quoted).
 
 ### Namespaces (open question 10)
@@ -1571,6 +1587,7 @@ The text cites some files by name and line range, without a source line of their
   - `validation.py`: https://github.com/prometheus/client_python/blob/v0.26.0/prometheus_client/validation.py
   - `writing_clientlibs.md`: https://github.com/prometheus/docs/blob/9124693ff7c4fbd447c53af355dfd7c224a8f7c0/docs/instrumenting/writing_clientlibs.md
 - **C2.**
+  - `Cargo.toml`: https://github.com/open-telemetry/opentelemetry-rust/blob/opentelemetry_sdk-0.33.1/opentelemetry-sdk/Cargo.toml
   - `_internal/__init__.py`: https://github.com/open-telemetry/opentelemetry-python/blob/v1.45.3/opentelemetry-sdk/src/opentelemetry/sdk/metrics/_internal/__init__.py
   - `api.md`: https://github.com/open-telemetry/opentelemetry-specification/blob/v1.63.0/specification/metrics/api.md
   - `collector.go`: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/exporter/prometheusexporter/collector.go
@@ -1703,7 +1720,7 @@ For each comparable: which constraints behind its choices this client shares ("h
   - Holds: a library inside the host's process; an SDK may fail at initialisation and not later (otel-20), where this client's declaring fails loudly and is guided to run at start-up (K4); names that reach a collector, and perhaps a store behind it, whose name rules the specification does not state (K3).
   - Does not hold: instruments have no typed columns and no declared key, and attribute keys are given with each measurement (K1, K2); a table here may be declared at any time (K5), where OpenTelemetry forbids failing after initialisation; within a `Metric`, a stream is identified by its whole attribute set (otel-5), and an instrument by its name, kind, unit and description (`api.md` L192-L196, not quoted), where a slot here is identified by declared key columns (K2); many back ends with different name rules, handled in the exporters (otel-21), where a run here hands over to one collector, and what is behind it is outside the specification (K3).
   - Alike in one respect: the specification reserves attribute names beginning `otel.`, which no code read enforces. It carries the scope apart from a point's attributes, and the scope becomes labels only on export to Prometheus, where a clashing scope attribute is dropped and other clashing labels are merged (otel-9, otel-10). In the specification's hand-over, this client's added fields likewise sit beside `row.values` (K3). Whether they ever meet the columns in one set of names depends on the hand-over's form and on what receives it (open question 15; Inferred step).
-  - Use: informs. The meter's stated reason as a namespace, that two libraries may use one metric name without colliding (otel-18), bears on open question 10, but the fit rests on whether several libraries in one process declare tables through one client, which the specification does not say (Inferred step). The reason for returning a working instrument for a duplicate, that users still need to measure (otel-17), has no counterpart in today's specification, where a declaration that repeats a namespace and name with any difference fails loudly (`DeclareTable`, K4); whether that should hold during a run is ticket 23's. The reason for keeping the first spelling seen (otel-22) concerns names compared with case folded; how names are compared here is part of open question 20. The reasons for a longer limit (otel-23) and for a narrow grammar, compatibility with every backend (otel-29), fit only through the names developers choose here and what the collector and any store behind it accept (K3; Inferred step). Views, the way out of the grammar (otel-27, otel-28), have no counterpart in the specification.
+  - Use: informs. The meter's stated reason as a namespace, that two libraries may use one metric name without colliding (otel-18), bears on open question 10, but the fit rests on whether several libraries in one process declare tables through one client, which the specification does not say (Inferred step). The reason for returning a working instrument for a duplicate, that users still need to measure (otel-17), has no counterpart in today's specification, where a declaration that repeats a namespace and name with any difference fails loudly (`DeclareTable`, K4); whether that should hold during a run is ticket 23's. The reason for keeping the first spelling seen (otel-22) concerns names compared with case folded; how names are compared here is part of open question 20. The reasons for a longer limit (otel-23) and for a narrow grammar, compatibility with every backend (otel-29), fit only through the names developers choose here and what the collector and any store behind it accept (K3; Inferred step). Views, the way out of the grammar (otel-27, otel-28), have no counterpart in the specification. The stated reason for the Rust SDK's switch, names from third-party libraries, legacy systems and OS counters that users cannot change (otel-31, otel-32), fits only if developers here declare tables whose names come from such systems, which the specification does not say (Inferred step).
 - **C3. Avro.**
   - Holds: a definition read by parties other than the one that wrote it, as this client hands its definitions to a collector, and the collector and what is behind it may be written in other languages (K3). Typed fields (K1); whether Avro's rules on an absent field bear on required and optional columns was not examined.
   - Does not hold: code generated from names in many languages; schemas stored in data files read by later and other implementations, where this client's on-disk form is private; no key (K2); no fields of the library's own (K3); schemas passed through from other systems, the case avro-14 gives its reason for, where here a developer declares each table (`DeveloperDeclaresTable`). The specification does not say whether a declaration is ever generated from another system's schema.
@@ -1781,7 +1798,7 @@ The question has four parts. For each, the evidence is summarised under "Compara
   - What it touches here: in the specification's hand-over, each row carries its table's namespace and name, its position, observed_time, attribution and tenant, beside `row.values` and not inside it (`surface HandOver`). Those are the specification's names. The hand-over's form, and so the names a receiver sees, is open question 15. Whether these fields and the columns meet in one set of names depends on that form and on how the collector or a store lays them out; the collector's internals are outside the specification.
   - Not known: the hand-over's form (open question 15 settles only that it is pushed); what the collector does with a row.
 - **When the check runs.**
-  - The comparables check at declaration, at registration, at first use, at each write or downstream, each as listed under "When the check runs"; several let a check be switched off or skipped on load. The stated reasons found: failing at creation rather than at runtime (paimon-11); never failing the application after initialisation (otel-19, otel-20), and returning a working instrument for a duplicate registration so that users can still measure (otel-17); reading data already written even when its names are invalid (avro-10, avro-11); old programs loading new schemas (pb-8); and a table stored by an earlier version staying loadable (ch-8).
+  - The comparables check at declaration, at registration, at first use, at each write or downstream, each as listed under "When the check runs"; several let a check be switched off or skipped on load. The stated reasons found: failing at creation rather than at runtime (paimon-11); never failing the application after initialisation (otel-19, otel-20), and returning a working instrument for a duplicate registration so that users can still measure (otel-17); reading data already written even when its names are invalid (avro-10, avro-11); old programs loading new schemas (pb-8); a table stored by an earlier version staying loadable (ch-8); and, for a switch that turns a name check off, users keeping names they cannot change (otel-31, otel-32).
   - What it touches here: declaring already fails loudly and changes nothing (K4), with the two refusals it has today. Whether that holds for a table declared during a run is ticket 23's (K5).
 
 ### Open question 10: one namespace per table, and a default namespace
