@@ -40,7 +40,7 @@ The change must not:
 
 - Remove or open `CoreKind`, change a rule that reads `run.core`, or change `RunDiagnostics`, `FakeCoreRecords`, `Run.recorded_writes` or `Run.location`.
 - Name a refusal reason or state an order between refusals.
-- Edit `CONTEXT.md`, `REVIEW.md`, another ticket or a research file. `CONTEXT.md` line 223 and `research/19-a-second-strict-fake-core.md` name `HostEstablishesProduction`; the hand-back raises that with the maintainer.
+- Edit `CONTEXT.md`, `REVIEW.md`, another ticket or a research file. `CONTEXT.md` and `research/19-a-second-strict-fake-core.md` each name one of the old events; the hand-back raises that with the maintainer.
 
 Related open questions, by number and gist. Do not resolve them:
 
@@ -98,7 +98,7 @@ Given on 2026-12-01 in one dialog, after Astra's recommendation. Each question i
 - **Two statements were marked "Derived"** at first, and are now behaviours that hold until open question 35 is decided (see below), because one event for both cores makes two calls expressible that the two events did not: a production establish that names no location fails loudly (`requires: location != null`), and a location named with a fake core is not used and does not refuse the establish. The dialog's preview showed the event with a location and did not say it was optional; making it optional is the agent's.
 - **The handbook.** `docs/how-to/work-with-the-specs.md` counts 29 open questions. The glossary names neither event and is unchanged.
 - **The prototype's record.** Its `README.md` and the verdict paragraph of its divergence index say what was decided and point here.
-- **Not edited, and raised with the maintainer:** `CONTEXT.md` line 223 and `research/19-a-second-strict-fake-core.md` still name `HostEstablishesProduction`, which the specification no longer has.
+- **Edited afterwards on the maintainer's instruction** (2026-12-01, "update the two files"): `CONTEXT.md` and `research/19-a-second-strict-fake-core.md` each named one of the two old events, and now name `HostEstablishes`. A ticket does not otherwise edit either file.
 
 ### Gates
 
