@@ -1,7 +1,7 @@
 # Research: a client handle shared between threads or tasks
 
 - **Ticket:** `issues/22-research-a-client-handle-shared-between-threads-or-tasks.md`. It bears on the client handle of `docs/specs/transect-client.allium` (`ClientHandle`, `OpenClientHandle`, `CloseClientHandle`, `DiscardWriteThroughClosedHandle`, `AcceptRow`, the surface `Writing` and its guarantee `SharedHandle`). It names open question 27 and resolves it not.
-- **Sources read:** on 2026-12-02 (UTC), from 03:14 to 03:25 for the survey and from 03:52 to 04:18 for the sources the first review added, which was 2026-12-01 in the maintainer's local time (UTC−8). The sections below give the UTC date.
+- **Sources read:** on 2026-12-02 (UTC), from 03:14 to 03:25 for the survey and from 03:52 to 04:42 for the sources the first review added, which was 2026-12-01 in the maintainer's local time (UTC−8). The sections below give the UTC date.
 - **Web research:** authorised by the maintainer on 2026-12-01 for this ticket, for the agent working it, for its research subagents and for its reviewers. All of it was read-only: nothing was posted, filed or sent. The option the maintainer chose also named the subagents that triage the review's findings.
 - **State of this file:** the findings, up to "Leads not examined", are drafted for the first adversarial review. No fit, no analysis by candidate answer and nothing on what the findings bear on is written yet. Nothing here chooses an answer, edits the specification or answers an open question.
 
@@ -11,8 +11,8 @@
 - **Pins.** Each subagent looked up the current release in its registry (crates.io, PyPI, GitHub tags and releases, the Rust stable channel) on the day, and pinned every link to a version, a tag or a commit. The exceptions are issue and pull request threads, which have no versions and are cited by comment id where one comment is meant, and two blog posts, each marked unversioned beside its link.
 - **Where a quotation was checked.** Source and documentation files were checked against the raw file at their pin. Issue, pull request, review-comment and commit text was checked against the API's `body` field, with CRLF line endings read as LF. A versioned web page was checked against its text with the HTML tags stripped, where inline code appears without backticks.
 - **Condensing.** The three reports were condensed into sections A, B and C below, with their section ids kept. Quotations were moved unchanged, each with its `Source:` line before it.
-- **Sources added at the first review.** The fixes from the first review added quotations, and two comparables, A9 and C7. The author fetched every source those fixes depend on again, through the same tool, into manifests of its own, between 03:52 and 04:18 UTC on 2026-12-02; the reviewers' and triagers' own downloads were not used.
-- **Machine check.** Every blockquote that follows a `Source:` line was checked by machine as a substring of the saved text of the very source that line cites, looked up through the manifests. There are 297 blockquotes, from 151 distinct links, and every one matched character for character. A negative control, with one word changed in one quotation and the link changed on another, failed both as it should. The one blockquote without a `Source:` line is open question 27, under "The question", checked against the specification.
+- **Sources added at the first review.** The fixes from the first review added quotations, and two comparables, A9 and C7. The author fetched every source those fixes depend on again, through the same tool, into manifests of its own, between 03:52 and 04:42 UTC on 2026-12-02, over its two rounds; the reviewers' and triagers' own downloads were not used.
+- **Machine check.** Every blockquote that follows a `Source:` line was checked by machine as a substring of the saved text of the very source that line cites, looked up through the manifests. There are 301 blockquotes, from 152 distinct links, and every one matched character for character. A negative control, with one word changed in one quotation and the link changed on another, failed both as it should. The one blockquote without a `Source:` line is open question 27, under "The question", checked against the specification.
 - **What the machine check does not cover.** A short phrase quoted inside a sentence was checked by a second script against the saved text and the repository files cited, with whitespace and comment markers collapsed; what it could not pair was checked by hand. The quotations from this repository, in "The question" and "What the specification proposes today", were checked against the worktree at `8e0b4d1`.
 - **Speakers.** Each stated why names its speaker and their role. A role comes from the project's own record where one exists (an `authors` field, `CODEOWNERS`, a README's list of maintainers), and otherwise from GitHub's association field (`OWNER`, `MEMBER`, `COLLABORATOR`, `CONTRIBUTOR`, `NONE`) as it reads today, not necessarily as it read when the comment was written. A reason given by a user, a reviewer or a third party is labelled as such and is not the authors' stated why.
 - **Guidance and expectation.** A guideline that tells library authors what to do, such as C-SEND-SYNC, is recorded as guidance to authors. A statement of what users expect is reported only where a primary source makes one, with its speaker.
@@ -81,7 +81,7 @@ What each comparable shares, how, and whether its authors stated a reason for th
 | A1 | `metrics` handle and local recorder | The handle is explicit; its recorder is chosen at registration from a thread-local override or the global | The handle is `Send + Sync`; the local recorder is per thread, and its guard is `!Send` | A recorder binding fixed at registration; no per-call override | The handle keeps recording into its recorder (Inferred, read from source) | For a thread-local scope, PR #414; none for the `!Send` guard |
 | A2 | `tracing` `Span` and its guards | The span is explicit; the current span is ambient, per thread | `Span` is `Clone`, `Send` and `Sync`; at 0.1.44 `Entered` is `Send` and `EnteredSpan` `!Send`; `Instrument` carries a span across `.await` | Span fields; each event may name its own parent | The span closes when its last handle is dropped | For `EnteredSpan`, the source; for the `.await` warning, the docs (PR #769); for a `!Send` `Entered`, issue #698, on the unreleased 0.2 line only |
 | A3 | Clippy's `await_holding_*` lints | Not applicable | A lint, not a type rule: flags a lock guard, a `RefCell` borrow or a listed type held across `.await` | Not applicable | Not applicable | Each lint's documentation |
-| A4 | tokio `task_local!` | Ambient | Not shared: a value per scope; `tokio::spawn` does not inherit it and needs `Send + 'static` | A request identifier is the stated use; an inner scope replaces it | `try_with` returns an error; `with` panics | PR #2126; a maintainer on issue #6659 |
+| A4 | tokio `task_local!` | Ambient | Not shared: a value per scope; `tokio::spawn` does not inherit it and needs `Send + 'static` | A request identifier is the stated use; an inner scope replaces it | `try_with` returns an error; `with` panics | PR #2126; a maintainer on issue #6659; the tutorial, for the `Send` and `'static` bounds |
 | A5 | OpenTelemetry Rust `Context` | Explicit, and made current per thread by `attach` | `Context` is immutable and `Send`, and each value it stores must be `Send + Sync`; `ContextGuard` is `!Send`; `with_context` carries it across polls | Any value; a call may pass its own context | The `Context` stays usable; dropping the guard restores the previous one | PR #239, for the `!Send` guard; the trace API docs (PR #3759), against a guard held across `.await` |
 | A6 | Rust API Guidelines C-SEND-SYNC | Guidance to library authors | "Where possible" | Not applicable | Not applicable | None beyond the title |
 | A7 | sqlx `Pool` and `Connection` | Explicit | The pool is shared; a connection serves one task at a time (`&mut self`); `acquire` can wait | Not applicable | `acquire` after `close` returns an error | The `Pool` documentation, "for various reasons" |
@@ -99,7 +99,7 @@ What each comparable shares, how, and whether its authors stated a reason for th
 | C4 | Trio nurseries | The nursery is explicit; per-request values are ambient (`contextvars`) | Not thread-safe; the block waits for its tasks | `contextvars`, inherited by tasks and copied into worker threads | `RuntimeError` on a closed nursery | Trio's design document; its author's post |
 | C5 | What users expect | Not applicable | Not applicable | Not applicable | Not applicable | No primary source found |
 | C6 | Go `context.Context` | Explicit; passed as an argument, and stored in a struct only in a "rare case" (`net/http`, for backward compatibility) | "Safe for simultaneous use by multiple goroutines" | `WithValue` derives a new context; a caller overrides per call | A cancelled context stays usable and reports why | The Go blog, 2014 and 2021 |
-| C7 | Sentry's SDK scopes | Ambient, per execution context | Each execution context gets its own copy-on-write fork; the deprecated model started a new thread from the main hub | A per-request isolation scope; data passed with one capture wins | A `withScope` fork is discarded when its callback returns | The SDK specification; RFC 0122 (an unmerged draft) |
+| C7 | Sentry's SDK scopes | Ambient, per execution context | Copy-on-write forks; the isolation scope holds the current execution context's data and SHOULD be forked at a request, a job or a task (one per execution context is the unmerged RFC's wording); the deprecated model started a new thread from the main hub | A per-request isolation scope; data passed with one capture wins | A `withScope` fork is discarded when its callback returns | The SDK specification; RFC 0122 (an unmerged draft) |
 
 ## A. Rust: threads and async tasks
 
@@ -485,9 +485,18 @@ Source: https://github.com/tokio-rs/website/blob/71cdb3858fbb943843e8cf0e8baf547
 > runtime to move the tasks between threads while they are suspended at an
 > `.await`.
 
+For the `'static` bound, the same tutorial:
+
+Source: https://github.com/tokio-rs/website/blob/71cdb3858fbb943843e8cf0e8baf547fe22180f7/content/tokio/tutorial/spawning.md
+> When we say that a value is `'static`, all that means is that it would not be
+> incorrect to keep that value around forever. This is important because the
+> compiler is unable to reason about how long a newly spawned task stays around.
+> We have to make sure that the task is allowed to live forever, so that Tokio
+> can make the task run as long as it needs to.
+
 **Inferred.** A value borrowed from a closure scope cannot be moved into `tokio::spawn`, because of the `'static` bound; only an owned or reference-counted value can. A task-local set around a caller is not visible inside a task it spawns.
 
-**No stated rationale found.** For the `'static` bound itself, beyond the tutorial's statement of what it means: `spawn.rs` at the tag and the tutorial page.
+**No stated rationale found.** Not applicable for the `Send` and `'static` bounds: the tutorial states both reasons, above.
 
 **Constraints.**
 1. Explicit or ambient: ambient. The value lives in a thread-local that the scope's future sets at each poll:
@@ -719,7 +728,7 @@ Source: https://github.com/rust-lang/log/issues/51#issuecomment-125662452
 Source: https://github.com/rust-lang/log/issues/51#issuecomment-125662452
 > If you need a mutable borrow (such as for mutating inner fields), you can use a `Mutex<T>` which will grant you mutable access once locked (and also indicates that your logger is threadsafe)
 
-**Inferred.** A logger with mutable state takes a lock, as the stated why suggests, so a log call can wait on it; the facade itself promises nothing about blocking.
+**Inferred.** The trait requires `Sync + Send`, not a lock. A `Mutex`, the way the stated why suggests for a logger that mutates its fields, can make a log call wait while another thread holds it; how other implementations synchronise was not read. The facade itself promises nothing about blocking.
 
 **No stated rationale found.** Not applicable for the bounds.
 
@@ -1163,7 +1172,7 @@ Source: https://github.com/python/peps/blob/11c90dd248b4d144a8ded297c40d14685087
 >
 > * Profiling, tracing, and logging in large code bases.
 
-Why the current context cannot be reached directly, only copied:
+Why `contextvars` gives no direct reference to the current context, only a copy (PEP 567, accepted in 2018):
 
 Source: https://github.com/python/peps/blob/11c90dd248b4d144a8ded297c40d14685087730f/peps/pep-0567.rst
 > It is not possible to get a direct reference to the current ``Context``
@@ -1171,6 +1180,18 @@ Source: https://github.com/python/peps/blob/11c90dd248b4d144a8ded297c40d14685087
 > ``contextvars.copy_context()`` function.  This ensures that the
 > *caller* of ``Context.run()`` is the sole owner of its ``Context``
 > object.
+
+Since 3.12, asyncio's `Task` returns the `Context` object associated with it:
+
+Source: https://github.com/python/cpython/blob/v3.15.2/Doc/library/asyncio-task.rst
+>    .. method:: get_context()
+>
+>       Return the :class:`contextvars.Context` object
+>       associated with the task.
+>
+>       .. versionadded:: 3.12
+
+Inferred: that object is the task's own context, not a copy (the pure-Python `Task` in `Lib/asyncio/tasks.py` returns `self._context`; the C task was not read), so code holding a task can reach it, and the sole ownership PEP 567 gives as its reason does not hold for a task's context from 3.12 (not run).
 
 Why copies are cheap:
 
@@ -1212,7 +1233,7 @@ Source: https://github.com/python/cpython/blob/v3.15.2/Doc/library/contextvars.r
 In-process, per OS thread; built into asyncio since 3.7.
 
 1. Explicit or ambient: ambient. A `ContextVar` is an explicit key, but its value is read from the current thread's current `Context`; a task or `Context.run` makes a context current.
-2. How sharing is made safe: immutable mapping plus copy (O(1) copy via an immutable dictionary), the copy made only when a task is not given a `Context`; a `Context` entered in one thread cannot be entered in another at the same time (`RuntimeError`). Whether a call can block: no lock is described in PEP 567 or the docs; Unverified for the free-threaded build.
+2. How sharing is made safe: immutable mapping plus copy (O(1) copy via an immutable dictionary), the copy made only when a task is not given a `Context`; the copy is shallow ("a shallow copy", in the PEP 567 passage on `copy_context()` quoted above), so it separates bindings, not the objects bound: a mutable object bound to a variable is shared by every copy (Inferred; B4 records a reported case); a `Context` entered in one thread cannot be entered in another at the same time (`RuntimeError`). Whether a call can block: no lock is described in PEP 567 or the docs; Unverified for the free-threaded build.
 3. Per-unit value and override: yes; any code may `set` a new value in its current context, which shadows the inherited one for that context only, and `reset(token)` restores it.
 4. Use after scope: a token used again raises `RuntimeError`; a token reset from another context raises `ValueError`; a task created inside a block without a `context` argument keeps its copy after the block (Inferred above).
 
@@ -1303,14 +1324,14 @@ Source: https://github.com/python/cpython/issues/154549
 
 **No stated rationale found**
 
-For why threads started with an empty context in 3.7 to 3.13: PEP 567 at the pin does not discuss threads beyond the per-thread current context; the only statement found is nascheme's "oversight" above. PEP 703 at the pin does not mention context variables or the flag (searched for "contextvar", "inherit", "warnings").
+For why threads started with an empty context in 3.7 to 3.13: PEP 567 at the pin gives none: it shows code run in another thread through an explicit copy (its section "Offloading execution to other threads"), but does not say what context a new thread starts with (searched for "thread"); the only statement found is nascheme's "oversight" above. PEP 703 at the pin does not mention context variables or the flag (searched for "contextvar", "inherit", "warnings").
 
 **Constraints**
 
 CPython 3.14+; the flag is settable by `-X thread_inherit_context` and `PYTHON_THREAD_INHERIT_CONTEXT`; free-threaded builds default it on.
 
 1. Explicit or ambient: ambient context, with an explicit override (`Thread(context=…)`).
-2. How sharing is made safe: the docs give three starts: a copy of the starter's context, an empty context, or whatever `Context` the caller passes as `context=`. Each thread then has its own context stack (B3). No lock is described; whether a call blocks: Unverified.
+2. How sharing is made safe: the docs give three starts: a copy of the starter's context, an empty context, or whatever `Context` the caller passes as `context=`. Each thread then has its own context stack (B3), but a copied context still refers to the same objects (Inferred, B3; a reported case under Costs and dissent). No lock is described; whether a call blocks: Unverified.
 3. Per-unit value and override: inherited only with the flag or `context=`; the thread may `set` its own values in its copy.
 4. Use after scope: not defined by the flag; the copy outlives the starting block (Inferred). Thread pools reuse threads, so a worker keeps the context of whichever `submit()` started it (below).
 
@@ -1340,6 +1361,11 @@ Source: https://github.com/python/cpython/issues/159964#issuecomment-6304012982
 
 Source: https://github.com/python/cpython/issues/159964#issuecomment-6322337241
 > Unfortunately there are significant downstream uses that making this change would break.
+
+- A reported case of a mutable object shared through inherited contexts. `nas` ("CPython core developer" per the forum), in the Discourse thread described below, on the `decimal` context, suspecting the same of other libraries; whether `decimal` at `v3.15.2` still shares that object was not checked (Unverified):
+
+Source: https://discuss.python.org/t/108205/6
+> Briefly, because the decimal context object is mutable, inheriting the context causes this mutable object to be shared between threads and asyncio tasks.  I suspect other libraries that use contextvar might use a similar pattern in that the object they bind to the contextvar is mutable and the “real” context local settings are inside that object.
 
 - What Python users expect: the statements above are `nascheme`'s (MEMBER: "less surprising", "surprising and inconvenient") and `rhettinger`'s opposite ("surprising if they didn't"). gh-128555 also has one user's (NONE) "+1". The Discourse thread gh-154549 links, "Enabling thread_inherit_context and context_aware_warnings by default on both builds" (38 posts, read 2026-12-02 and searched for "expect", "surpris" and "intuitiv"), has more, in both directions, about a thread started inside a `with` block that set a context variable. Statements of surprise also come from `mikeshardmind`, `seberg` and `nas`; four are quoted here. Roles are the forum's titles. Its opening post, by `ngoldbaum` ("CPython core developer"):
 
@@ -1953,7 +1979,13 @@ Not applicable: each behaviour cited has its reason stated above.
 
 **Constraints**
 
-- Guarantee: all threads joined before `scope` returns; a panic in a spawned thread becomes a panic of `scope`.
+- Guarantee: all threads joined before `scope` returns; a panic in a thread joined automatically at the end of the scope becomes a panic of `scope`, while a caller that joins a thread through its handle before then receives that thread's panic itself:
+
+Source: https://github.com/rust-lang/rust/blob/1.100.1/library/std/src/thread/scoped.rs
+> /// If any of the automatically joined threads panicked, this function will panic.
+> ///
+> /// If you want to handle panics from spawned threads,
+> /// [`join`][ScopedJoinHandle::join] them before the end of the scope.
 - History: guard (`thread::scoped`, removed before 1.0), crossbeam's closure scope, then std (RFC 3151, 1.63.0).
 1. Explicit or ambient: explicit; the closure receives a `&Scope`.
 2. How sharing is made safe: by bounds, not by refusing it. Threads spawned in one scope share the scope and may borrow the same data: `Scope` is `Sync`, `spawn` takes `&'scope self`, and the documentation's example borrows `a` from two scoped threads at once. What the type system refuses is a spawned closure that is not `Send`, a closure whose borrows do not outlive `'scope`, and a `ScopedJoinHandle` that escapes the scope. The end of the scope blocks: it waits for every thread.
@@ -2371,7 +2403,7 @@ For starting a new thread's hub from the main hub rather than from the starting 
 **Constraints**
 
 1. Explicit or ambient: ambient; top-level calls write to the current execution context's isolation scope.
-2. How sharing is made safe: each execution context gets its own fork, copied on write; the old model required "concurrency-safe context storage". Whether a call can block: Unverified.
+2. How sharing is made safe: by forks, which the specification calls copy-on-write: after a fork, "the original and forked scopes are fully independent". The isolation scope holds the current execution context's data, SHOULD be forked at the boundaries quoted above, and SHOULD NOT be forked "more than necessary"; the current scope MUST be forked when a span starts and whenever the isolation scope is. That each execution context always has exactly one current and one isolation scope is the unmerged RFC's wording ("For each execution context, there will _always_ be exactly one current & isolation scope"), not the specification's. The old model required "concurrency-safe context storage". Whether a call can block: Unverified.
 3. Per-unit-of-work value and override: the isolation scope holds per-request data; data passed with one capture wins over every scope.
 4. Use after its scope ends: a fork made by `withScope` is "discarded when the callback returns"; what a write to it after that does is not stated (Unverified).
 
