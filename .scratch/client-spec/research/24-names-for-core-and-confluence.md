@@ -11,7 +11,7 @@
 - **Pins.** Every link to a versioned source file or versioned documentation is pinned to the latest release at fetch time: a version, a tag or a commit. Python's documentation is pinned to the 3.15 line, whose index read "Python 3.15.2" when fetched. The exceptions are issue and pull request threads, which have no versions and are cited by comment id where one comment is meant; the slf4j.org pages, which cannot be pinned and are given with the date read; the Prometheus documentation, pinned to the head of `prometheus/docs` `main` when read (`9124693`), which has no releases; Pony's documentation, pinned to the head of `ponyorm/pony-doc` `master` (`a94ec96`), which has no tags; fastrace, which has no tag for 0.7.19 and is pinned to the commit its crate names (A9); the registry APIs in section C; and the live web pages section C cites: the four trademark pages, the product pages of Docker Hub, Heroku's log drains, the OpenTelemetry Collector, Vector's sinks and Unreal Engine's Blueprints, and GitHub's logo policy (https://docs.github.com/en/site-policy/other-site-policies/github-logo-policy, read and not quoted). For these the date read, 2026-12-02 UTC, is the only anchor.
 - **Where a quotation was checked.** Source and documentation files were checked against the raw file at their pin. Issue, pull request, review-comment and commit text was checked against the API's `body` field, read with CRLF line endings as LF. An HTML page was checked against its text with the tags stripped and the entities decoded.
 - **Condensing.** The reports were condensed into sections A, B and C below. Quotations were moved unchanged, each with its `Source:` line before it. The reasons OpenTelemetry's authors gave for "Provider" are quoted once, in A11, and A4 and B5 point to them.
-- **Machine check.** Every blockquote that follows a `Source:` line was checked by machine as a substring of the saved text of the source that line cites. There are 327 blockquotes, from 184 distinct links, and every one matched character for character in the source its own `Source:` line cites. A negative control, with one word changed in one quotation and the link of another changed, failed both as it should.
+- **Machine check.** Every blockquote that follows a `Source:` line was checked by machine as a substring of the saved text of the source that line cites. There are 336 blockquotes, from 186 distinct links, and every one matched character for character in the source its own `Source:` line cites. A negative control, with one word changed in one quotation and the link of another changed, failed both as it should.
 - **What the machine check does not cover.** Short phrases quoted inside a sentence, and registry JSON, which section C gives in tables. The quotations from this repository, in "The question", "What the two names stand for" and section C, are not blockquotes: they are code blocks marked "repository file", checked against the worktree at `8e0b4d1`.
 - **Speakers.** Each stated reason names its speaker and their role. A role comes from the project's own record where one exists, and otherwise from GitHub's association field (`OWNER`, `MEMBER`, `COLLABORATOR`, `CONTRIBUTOR`, `NONE`) as it reads today. Project documentation with no named author is labelled as such.
 - **A reason for the name, not for the design.** The ticket asks only for what each comparable calls the thing and any reason its authors gave for the name ("A name is not a behaviour"). So a reason for the design is not reported as a reason for the name, and nothing here records constraints, costs or fit. Where a section says no reason was found, it says where was looked.
@@ -87,22 +87,22 @@ The tables keep the order of the survey. "Reason" says whether a reason for the 
 | A2 | `tracing`, `tracing-core` | `Subscriber`, in a `Dispatch` ("dispatcher"); `Collect` on unreleased master | Holds | Holds: closure and guard, beside a once-only global | Holds: `MockSubscriber`, `tracing-test` | For `Collector` (issue 641) and for the verb form `Collect` (PR 1015 review); none for `Subscriber` or `Dispatch` |
 | A3 | `metrics` | `Recorder`, also called "exporters" | Holds | Holds: closure and guard, beside a once-only global | Holds: `DebuggingRecorder` | The crate's docs explain "recording" (no named speaker) |
 | A4 | OpenTelemetry Rust | `TracerProvider`, `MeterProvider`; `SdkTracerProvider`; exporters below | Holds | Replaceable only | One level below: in-memory exporters | "Provider": see A11; the `Sdk` prefix: changelog |
-| A5 | `sentry` (Rust) | `Hub`, with a bound `Client` and a `Transport` | Holds | Holds: `Hub::run`, and a guard from `init` | One level below: `ReqwestHttpTransport`; `TestTransport` | None found |
+| A5 | `sentry` (Rust) | `Hub`, with a bound `Client` and a `Transport` | Holds | Holds: `Hub::run`; the guard from `init` shuts the client down, without restoring | One level below: `ReqwestHttpTransport`; `TestTransport` | None found |
 | A6 | `GlobalAlloc` | "the global allocator", `#[global_allocator]` | Holds | Fails: once, at compile time | Fails in part: no test form named | For the `Global` type (PR 49669); none for `GlobalAlloc` |
 | A7 | `cadence` | `MetricSink`; a `StatsdClient` is what is installed | Through `cadence-macros`, for the client | Fails: once per process | At the sink level: `NopMetricSink`, `SpyMetricSink` | None found |
 | A8 | `slog`, `slog-scope` | `Drain`; a `Logger` is what is installed | Through `slog-scope`, for the logger | Holds: guard and closure | Fails in part: no test drain documented | None found; the docs say what the word usually means |
 | A9 | `fastrace` | `Reporter` | Holds | Replaceable only | Holds: `TestReporter`, hidden from the docs | None found; a rename from `Collector` is recorded |
-| A10 | CPython `logging` | `Handler` | Holds | Replaceable; scoped in the test form | Holds: `assertLogs`, `caplog` | None found |
+| A10 | CPython `logging` | `Handler` | Holds | Replaceable; scoped in the test form | Holds: `_CapturingHandler` (`assertLogs`), `LogCaptureHandler` (`caplog`) | None found |
 | A11 | OpenTelemetry Python | `TracerProvider`, `MeterProvider`; "SDK"; exporter, metric reader | Holds | Fails: once per process | At another layer: in-memory exporter and reader | For "Provider" (OTEP 76; specification PRs 422, 449) |
 | A12 | Sentry Python | `Client`, with a `Transport` | Holds | Replaceable; re-initialising is allowed for testing | At the transport, in the SDK's own tests | None found |
 | A13 | `structlog` | wrapped logger, logger factory, processors | Holds | Replaceable; the test form is scoped | Holds: `capture_logs`, `ReturnLogger`, `CapturingLogger` | None found |
 | A14 | Django | email backend (and cache backend) | Holds | Replaced for the test run, and per test | Holds for email: the locmem backend | None found |
 | A15 | OpenFeature | provider | Holds | Replaceable | In part: `InMemoryProvider`; no real provider named | None found |
-| A16 | SLF4J | provider, formerly binding | Holds | Fails in part: once per process | In part: no test provider found | The FAQ defines both words; no reason for the choice |
+| A16 | SLF4J | provider, formerly binding | Holds | Fails: once per process; `reset()` is package-private | In part: no test provider found | The FAQ defines both words; no reason for the choice |
 | A17 | zap | `zapcore.Core`, formerly `Facility` | Through the `Logger` built on it | Replaceable and restorable | Holds: `zaptest/observer` | Found (PR 291) |
 | A18 | Go `log/slog` | `Handler` | Through the `Logger` | Replaceable | In part: no test handler in the release | None found |
 | A19 | Micrometer | `MeterRegistry` | Holds | Added and removed | Holds: `SimpleMeterRegistry` | None found |
-| A20 | Log4j 2 | provider, and `Appender` | Holds | Provider: fails, once per process; appender: not shown | Appender: `ListAppender`; no test provider shown | None found |
+| A20 | Log4j 2 | provider, and `Appender` | Holds | Provider: fails, once per process; its `LoggerContextFactory`: replaceable; appender: not shown | Appender: `ListAppender`; no test provider shown | None found |
 | A21 | Logback | `Appender` | In part | Not shown | In part | None found |
 
 ### The object definitions are declared against (B)
@@ -153,11 +153,14 @@ Source: https://raw.githubusercontent.com/rust-lang/log/v0.4.35/src/lib.rs
 > This function may only be called once in the lifetime of a program. Any log
 
 - (3) Real and test implementations: holds outside the crate. Real implementations are other
-  crates (the docs list `env_logger` and others); the facade's own default is a no-op. The test
+  crates (the docs name `env_logger` and others); the facade's own default is a no-op. The test
   form is the separate crate `testing_logger`, which installs a `TEST_LOGGER` with `set_logger`.
 
 Source: https://raw.githubusercontent.com/rust-lang/log/v0.4.35/src/lib.rs
 > If no logging implementation is selected, the facade falls back to a "noop"
+
+Source: https://raw.githubusercontent.com/rust-lang/log/v0.4.35/src/lib.rs
+> //!     * [env_logger]
 
 Source: https://raw.githubusercontent.com/brucechapman/rust_testing_logger/0.1.1/src/lib.rs
 > This crate supports testing and asserting that appropriate log messages
@@ -431,13 +434,16 @@ Source: https://raw.githubusercontent.com/getsentry/sentry-rust/0.49.6/sentry-co
 Source: https://raw.githubusercontent.com/getsentry/sentry-rust/0.49.6/sentry-core/src/hub_impl.rs
 > Binds a new client to the hub.
 
-- (2) For a duration: holds, on two objects: `Hub::run` binds a `Hub` to the current thread for a closure; the `ClientInitGuard` from `init` drains the bound `Client` when dropped.
+- (2) For a duration: holds through `Hub::run`, which binds a `Hub` to the current thread for a closure. The `ClientInitGuard` from `init` drains the bound `Client` and removes its transport when dropped; it does not unbind the client or restore an earlier one.
 
 Source: https://raw.githubusercontent.com/getsentry/sentry-rust/0.49.6/sentry-core/src/hub_impl.rs
 > Binds a hub to the current thread for the duration of the call.
 
 Source: https://raw.githubusercontent.com/getsentry/sentry-rust/0.49.6/sentry/src/init.rs
 > When this is dropped events are drained with the configured `shutdown_timeout`.
+
+Source: https://raw.githubusercontent.com/getsentry/sentry-rust/0.49.6/sentry-core/src/client/mod.rs
+>     /// client.  After shutting down the transport is removed.
 
 - (3) Real and test implementations: holds one level below the client, for the `Transport`.
   Real: `ReqwestHttpTransport`, `CurlHttpTransport` and `UreqHttpTransport`, each the
@@ -796,7 +802,7 @@ Source: https://raw.githubusercontent.com/getsentry/sentry-python/3.0.2/sentry_s
 Source: https://raw.githubusercontent.com/getsentry/sentry-python/3.0.2/sentry_sdk/scope.py
 >         This checks the current scope, the isolation scope and the global scope for a client.
 
-- (2) Duration: replaceable, and re-initialising is allowed for tests. No scoped install is shown.
+- (2) Duration: replaceable. `init` sets the client on the global scope, and the older Hub-model page allows re-initialising for tests. `scope.py` also has the context managers `new_scope()`, `use_scope()` and `isolation_scope()`, which restore the original scope after the wrapped code, and `Scope.set_client`. No source read shows a client set inside one of them.
 
 Source: https://raw.githubusercontent.com/getsentry/sentry-docs/f3d9278db58c4611d36b97aec79cef386b6be032/develop-docs/sdk/foundations/state-management/hub-and-scope/index.mdx
 > Calling multiple times is permitted (for testing).
@@ -805,6 +811,12 @@ Source: https://raw.githubusercontent.com/getsentry/sentry-docs/f3d9278db58c4611
 
 Source: https://raw.githubusercontent.com/getsentry/sentry-python/3.0.2/sentry_sdk/scope.py
 >         Sets the client for this scope.
+
+Source: https://raw.githubusercontent.com/getsentry/sentry-python/3.0.2/sentry_sdk/_init_implementation.py
+>     sentry_sdk.get_global_scope().set_client(client)
+
+Source: https://raw.githubusercontent.com/getsentry/sentry-python/3.0.2/sentry_sdk/scope.py
+>     After the wrapped code is executed, the original scope is restored.
 
 - (3) Real and test implementations: holds at the transport layer, in the SDK's own test suite only. Real: `HttpTransport`. Test: `TestTransport` in `tests/conftest.py`, a no-op. The `capture_events` fixture monkeypatches the real client's transport rather than being a transport.
 
@@ -961,7 +973,7 @@ Source: https://slf4j.org/manual.html
 Source: https://raw.githubusercontent.com/qos-ch/slf4j/v_2.0.20/slf4j-api/src/main/java/org/slf4j/LoggerFactory.java
 >             serviceLoader = ServiceLoader.load(SLF4JServiceProvider.class, classLoaderOfLoggerFactory);
 
-- (2) Duration: once per process, chosen from the class path at initialisation. Part (2) fails in part. `LoggerFactory.reset()` exists but is package-private and internal.
+- (2) Duration: once per process, chosen from the class path at initialisation. Part (2) fails. `LoggerFactory.reset()` exists, but it is package-private and internal, so code outside `org.slf4j` cannot call it.
 
 Source: https://raw.githubusercontent.com/qos-ch/slf4j/v_2.0.20/slf4j-api/src/main/java/org/slf4j/LoggerFactory.java
 >      * testing purposes. This method is internal. It can be modified, renamed or
@@ -1064,10 +1076,13 @@ Source: https://raw.githubusercontent.com/golang/go/go1.27.4/src/log/slog/logger
 > // SetDefault makes l the default [Logger], which is used by
 > // the top-level functions [Info], [Debug] and so on.
 
-- (2) Duration: replaceable. `SetDefault` may be called again, but no restore function or scope is provided. The design doc expects installation once, in `main`.
+- (2) Duration: replaceable. `SetDefault` stores `l` over the previous default and has no once-only guard, so it may be called again; no restore function or scope is provided. The design doc expects installation once, in `main`.
 
 Source: https://raw.githubusercontent.com/golang/proposal/83ee2aaf9fdcc1a1cf4bb4d20216fc979635cf04/design/56345-structured-logging.md
 > then the application can create a single handler and install it once
+
+Source: https://raw.githubusercontent.com/golang/go/go1.27.4/src/log/slog/logger.go
+> 	defaultLogger.Store(l)
 
 - (3) Real and test implementations: in part. Real: `TextHandler`, `JSONHandler`. The standard library has `DiscardHandler`, which is not described as a test form. `testing/slogtest` tests Handler implementations and is not itself a handler. A test handler writing to `testing.TB` is an open proposal (golang/go#80138), not in the release.
 
@@ -1140,12 +1155,24 @@ Source: https://raw.githubusercontent.com/apache/logging-log4j2/rel/2.26.1/src/s
 Source: https://raw.githubusercontent.com/apache/logging-log4j2/rel/2.26.1/src/site/antora/modules/ROOT/pages/manual/architecture.adoc
 > * A typical `log()` call triggers a chain of invocations through classes `Logger`, `LoggerConfig`, `AppenderControl`, `Appender`, and `AbstractManager` in order
 
-- (2) Duration: the provider is chosen once per process, by property or service loader, so part (2) fails for the provider. For appenders, not shown by any source read.
+- (2) Duration: the provider is selected once, at first use, by the `log4j.provider` property or the service loader, so part (2) fails for the provider. The `LoggerContextFactory` the provider supplies is replaceable at runtime through the public `LogManager.setFactory`, which its docs discourage after startup. For appenders, not shown by any source read.
 
 Source: https://raw.githubusercontent.com/apache/logging-log4j2/rel/2.26.1/src/site/antora/modules/ROOT/pages/manual/installation.adoc
 > log4j.provider = org.apache.logging.log4j.simple.internal.SimpleProvider
 
-- (3) Real and test implementations: holds for appenders. Real: the file, socket and other appenders. Test: `ListAppender` in `log4j-core-test`. No test provider is shown.
+Source: https://raw.githubusercontent.com/apache/logging-log4j2/rel/2.26.1/log4j-api/src/main/java/org/apache/logging/log4j/util/ProviderUtil.java
+>      * Guards the ProviderUtil singleton instance from lazy initialization.
+
+Source: https://raw.githubusercontent.com/apache/logging-log4j2/rel/2.26.1/log4j-api/src/main/java/org/apache/logging/log4j/LogManager.java
+>             ProviderUtil.getProvider().getLoggerContextFactory();
+
+Source: https://raw.githubusercontent.com/apache/logging-log4j2/rel/2.26.1/log4j-api/src/main/java/org/apache/logging/log4j/LogManager.java
+>      * Thus, an alternative LoggerContextFactory can be set at runtime.
+
+- (3) Real and test implementations: holds for appenders. Real: `FileAppender`, `RollingFileAppender`, the Socket Appender and others the appenders manual names. Test: `ListAppender` in `log4j-core-test`. No test provider is shown.
+
+Source: https://raw.githubusercontent.com/apache/logging-log4j2/rel/2.26.1/src/site/antora/modules/ROOT/pages/manual/appenders.adoc
+> [[FileAppender]][[MemoryMappedFileAppender]][[RandomAccessFileAppender]]Single file appenders:::
 
 Source: https://raw.githubusercontent.com/apache/logging-log4j2/rel/2.26.1/log4j-core-test/src/main/java/org/apache/logging/log4j/core/test/appender/ListAppender.java
 >  * This appender is primarily used for testing. Use in a real environment is discouraged as the
@@ -1755,7 +1782,7 @@ Looked in: the `APIRouter` docstring and the "Bigger Applications" tutorial at t
 
 ## C. What each name already means elsewhere
 
-Facts for the maintainer on open question 18, for every name sections A and B found: 36 in all. C1 to C20 are the core-kind names and C21 to C30 the confluence-kind names, as the first survey was given them; C31 to C36 are the six the first review found missing. These names are not comparables, so this section records no stated reason. It ranks no name and says of none that it is good or bad. What confluence, establish and core already meant is in research 16, N1 to N3; core is checked again here (C20).
+Facts for the maintainer on open question 18, for the names sections A and B found, one entry per word: 36 in all. Two identifiers have no entry of their own: `Collect`, the verb form on `tracing`'s unreleased master (A2; collector is C5), and SQLAlchemy's `DeclarativeBase` (B9). C1 to C20 are the core-kind names and C21 to C30 the confluence-kind names, as the first survey was given them; C31 to C36 are the six the first review found missing. These names are not comparables, so this section records no stated reason. It ranks no name and says of none that it is good or bad. What confluence, establish and core already meant is in research 16, N1 to N3; core is checked again here (C20).
 
 ### How section C was searched
 
@@ -1765,11 +1792,11 @@ Facts for the maintainer on open question 18, for every name sections A and B fo
   item, case-insensitive. `all.html` lists structs, enums, unions, primitives, traits, macros,
   attribute and derive macros, functions, type aliases, trait aliases and constants. It does
   not list modules or methods. Module names were checked against the module links of
-  `std/index.html` and `core/index.html` at 1.100.1: none of the 30 names is a module.
+  `std/index.html` and `core/index.html` at 1.100.1: none of the 36 names is a module.
   Methods and other associated items (for example `Vec::drain`, `File::metadata`) were not
   searched, except where an item page names one. Prelude: the re-exports of
   `std::prelude::v1` at 1.100.1, which `rust_2024` extends; no re-export there is named by any
-  of the 30 names. Stability is read from each item's own page.
+  of the 36 names. Stability is read from each item's own page.
 - **Python.** Latest release at fetch time: 3.15.2 (the title of the saved docs index reads
   "Python 3.15.2 documentation"). Searched: the Sphinx inventory `objects.inv` of the 3.15
   docs, matching each name against the last dotted segment of every `py:*` entry,
@@ -1780,8 +1807,8 @@ Facts for the maintainer on open question 18, for every name sections A and B fo
   are unpinnable. Download counts are crates.io totals on that date; PyPI's JSON gives none.
   PyPI dates are the earliest and latest `upload_time_iso_8601` over all files of all
   releases. Descriptions are copied from the JSON with internal newlines collapsed to spaces
-  (only `sink` had any). None of the 30 names contains a separator, so there is no `-` or `_`
-  form to vary.
+  (only `sink` had any). Of the 36 names, only metric reader (C32) and logger factory (C33)
+  contain a separator; crates.io was asked for both the `-` and `_` forms, and PyPI for the `-` form.
 - **Products and trademarks.** Four owners' trademark pages were fetched and searched, case
   sensitive, for each name capitalised and upper-cased: Apple's trademark list, Atlassian's
   trademark guidelines, Docker's trademark guidelines and the Linux Foundation's trademarks
@@ -2049,7 +2076,7 @@ Source: https://doc.rust-lang.org/1.100.1/std/prelude/v1/index.html
 | Python 3.15.2 | None found. |
 | crates.io | `sink` 0.1.0, "This crate aims to provide an abstraction for a thing which can be sent values and, immediately, return a Result indicating success / failure of receipt. As a base primitive this should enable a message oriented variant of the inbound params to the familiar imperitive Result 'and_then' composition pattern."; 5,606 downloads; created 2018-07-20, updated 2018-07-20 |
 | PyPI | `sink` 0.1.0b2, "Arch Linux AUR installer for the lazy"; first upload 2019-02-19, latest 2019-02-19 |
-| Product or company | No product is named "Sink"; on none of the four trademark pages. Vector, the observability pipeline, calls its output components "sinks". |
+| Product or company | No product named "Sink" was found in the sources searched; on none of the four trademark pages. Vector, the observability pipeline, calls its output components "sinks". |
 | This repository | No match. |
 
 Source: https://doc.rust-lang.org/1.100.1/std/io/struct.Sink.html
@@ -2072,7 +2099,7 @@ Source: https://vector.dev/docs/reference/configuration/sinks/
 | Python 3.15.2 | Method `asyncio.StreamWriter.drain`. Containing the word: `termios.tcdrain`. |
 | crates.io | `drain` 0.2.1, "A crate that supports graceful shutdown"; 1,100,597 downloads; created 2021-06-03, updated 2025-03-12 |
 | PyPI | `drain` 0.0.6, "pipeline library"; first upload 2017-04-14, latest 2018-03-13 |
-| Product or company | No product is named "Drain"; on none of the four trademark pages. Heroku calls its log forwarding destinations "log drains". |
+| Product or company | No product named "Drain" was found in the sources searched; on none of the four trademark pages. Heroku calls its log forwarding destinations "log drains". |
 | This repository | Once, as a verb: queues draining. |
 
 Source: https://doc.rust-lang.org/1.100.1/std/vec/struct.Drain.html
@@ -2349,7 +2376,7 @@ Repository file `docs/reference/commands.md:21`:
 | Python 3.15.2 | None found. |
 | crates.io | `apps` 0.2.2, "Helps you to create application launchers in gnome based desktops"; 4,387 downloads; created 2023-10-21, updated 2023-10-26 |
 | PyPI | `apps`: 404 ("Not Found") |
-| Product or company | No product is named the bare plural; on none of the four trademark pages as a mark. See C27 for Apple's "App" compounds. |
+| Product or company | No product named with the bare plural was found in the sources searched; on none of the four trademark pages as a mark. See C27 for Apple's "App" compounds. |
 | This repository | No match. |
 
 ### C27. app
@@ -2563,14 +2590,14 @@ Source: https://raw.githubusercontent.com/prometheus/client_golang/v1.25.0/prome
 
 ## Comparables that fit the kind only in part
 
-No comparable fails all three parts of its kind test. These fail two parts, or fail one and show another only in part. Each stays in the survey; the part that fails is given here and in its section.
+No comparable fails all three parts of its kind test. These fail, or hold only in part, in two or more of the three parts. A part counts as holding only in part where no source read shows it, or where it holds for the installed object but not for the component named. Each stays in the survey; the part that fails is given here and in its section.
 
 - **A6, `GlobalAlloc`.** Part 2 fails: the allocator is chosen once, at compile time. Part 3 fails in part: std names no test implementation.
 - **A7, `cadence`.** Part 2 fails: the global client is set once per process. Part 1 holds for the `StatsdClient` that `cadence-macros` installs, not for the `MetricSink` beneath it.
 - **A8, `slog` with `slog-scope`.** Part 1 holds for the `Logger` that is installed, not for the `Drain` beneath it. Part 3 fails in part: no test drain is documented.
-- **A16, SLF4J.** Part 2 fails in part: the provider is chosen once, from the class path. Part 3 holds only in part: no test provider was found.
+- **A16, SLF4J.** Part 2 fails: the provider is chosen once, from the class path; `LoggerFactory.reset()` is package-private and internal. Part 3 holds only in part: no test provider was found.
 - **A18, Go `log/slog`.** Part 1 holds for the `Logger` that `SetDefault` installs, not for the `Handler` beneath it. Part 3 holds only in part: no test handler is in the release.
-- **A20, Log4j 2.** For the provider, part 2 fails (it is chosen once per process) and no test provider is shown. For the appender, part 3 holds and part 2 is not shown by any source read.
+- **A20, Log4j 2.** For the provider, part 2 fails (it is selected once per process; only the `LoggerContextFactory` it supplies is replaceable) and no test provider is shown. For the appender, part 3 holds and part 2 is not shown by any source read.
 - **A21, Logback.** Parts 1 and 3 hold only in part, and part 2 is not shown by any source read.
 - **B4, Rust `prometheus-client`.** Part 1 fails: there is no global registry. Part 3 fails: the registry is passed to an encoder.
 - **B14, Dagster `Definitions`.** Part 2 fails in form: definitions are passed to its constructor. Part 3 fails in order: resources are bound in the same call.
@@ -2632,13 +2659,13 @@ This section reports. It chooses no name, ranks none, and leaves open question 1
 ### Open question 18: core
 
 - **What comparables call the core-kind component**, in the order of section A: logger (`Log`), subscriber with a dispatcher (`Subscriber`, `Dispatch`; `Collect` on unreleased master), recorder (`Recorder`, also called exporters), provider (`TracerProvider`, `MeterProvider`, and OpenFeature's, SLF4J's and Log4j 2's providers), the SDK, with exporter and metric reader below it (OpenTelemetry), hub, client and transport (Sentry), the global allocator, sink (`MetricSink`), drain (`Drain`), reporter (`Reporter`), handler (`Handler`, in Python's `logging` and Go's `log/slog`), wrapped logger, logger factory and processors (structlog), backend (Django), binding (SLF4J's former word), core (`zapcore.Core`; formerly `Facility`), meter registry (`MeterRegistry`) and appender (`Appender`).
-- **Reasons the authors gave for a word.** Found for "Provider" over "Registry" and "Factory" (A11), for zap's `Core` over `Facility` (A17), for `tracing`'s `Collector` over `CoreSubscriber`, and its verb form `Collect` (A2), for `metrics`' "recording" (A3, project documentation), and for Rust's `Global` type (A6). None was found for the other words; each section says where was looked.
+- **Reasons the authors gave for a word.** Found for "Provider" over "Registry" and "Factory" (A11), for zap's `Core` over `Facility` (A17), for `tracing`'s `Collector` over `CoreSubscriber`, and its verb form `Collect` (A2), for `metrics`' "recording" (A3, project documentation), for OpenTelemetry Rust's `Sdk` prefix (A4, the SDK changelog), and for Rust's `Global` type (A6). None was found for the other words; each section says where was looked.
 - **"Core" as prior art.** zap's `zapcore.Core` is the component installed behind zap's global `Logger`, with a test form in `zaptest/observer`, and its authors' stated reason for the word (A17). `tracing-core` is the crate of `tracing`'s primitives (A2). What "core" already means elsewhere, and in this repository, is in C and in research 16's N3.
 - **Where the test form sits.** In several comparables the test form is not a second installed component but a part of the real one (A4, A5, A7, A11, A12; "Comparables that fit the kind only in part"). The specification's core is chosen at establish, production or fake, as one value of `CoreKind` (line 129).
 
 ### Open question 18: confluence
 
-- **What comparables call the confluence-kind object**, in the order of section B: collector registry and registry (`CollectorRegistry`, `Registry`, `Registerer`), meter provider and meter (`MeterProvider`, `Meter`), metadata (`MetaData`), registry (SQLAlchemy's ORM `registry`), database and database proxy (`Database`, `DatabaseProxy`), the application registry (`Apps`), app (Celery), definitions (`Definitions`), blueprint (`Blueprint`), meter registry (`MeterRegistry`) and router (`APIRouter`).
+- **What comparables call the confluence-kind object**, in the order of section B: collector registry and registry (`CollectorRegistry`, `Registry`, `Registerer`), meter provider and meter (`MeterProvider`, `Meter`), metadata (`MetaData`), registry (SQLAlchemy's ORM `registry`, with `DeclarativeBase`), database and database proxy (`Database`, `DatabaseProxy`), the application registry (`Apps`), app (Celery), definitions (`Definitions`), blueprint (`Blueprint`), meter registry (`MeterRegistry`) and router (`APIRouter`).
 - **Reasons the authors gave for a word.** Found for Flask's "blueprint" (B15, project documentation), and for "Provider" over "Registry" in OpenTelemetry, where one author called a registry "passive" (A11, B5). SQLAlchemy's glossary defines "metadata" without saying why the class has that name (B8). None was found for the other words.
 - **Which hold all three parts of the kind test.** B6, B10, B11, B13 and B16 do; B5 within one SDK provider that offers configuration updates (a MAY); B15 and B17 in reverse. B1, B2, B7 and B8 fail part 3; B12 fails part 3 in order; B4 fails parts 1 and 3; B14 fails parts 2 and 3; B3 and B9 do not show part 3 (the table under "The names at a glance").
 - **What confluence already means elsewhere** is in research 16's N1, and is not repeated here.
