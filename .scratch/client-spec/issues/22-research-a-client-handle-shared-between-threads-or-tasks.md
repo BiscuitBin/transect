@@ -67,7 +67,7 @@ The file has three parts.
   - *A reading that bears on every fit.* The state several threads reach at once already exists behind the handles, in their confluence, whatever the answer; the question adds one handle's own state, its unchanging tenant and its status. It is labelled a reading.
   - *One behaviour for both clients.* Either rule can be stated once in the core, with a write's outcome the same in both clients. What differs: Rust enforces in types at compile time and Python in documentation or at run time; tokio's `spawn` and `spawn_local` against asyncio's one thread; whether a new thread inherits context; what a block's end can refuse; and PyO3's own rules, which were not surveyed. Whether either rule is one behaviour under the standing guidance is left to the maintainer.
   - *What the findings bear on* open question 27, `NeverFailsNeverBlocks`, `DiscardWriteThroughClosedHandle`, how a write finds its tenant, the "guard or closure scope" guidance, and the fork rule; it decides none of them.
-- **What users expect.** No primary source states what Rust users or Python users in general expect of a handle shared between threads or tasks. The file cites individual statements as such: an OpenTelemetry member's supposition and own expectation, statements in both directions on a new Python thread's context, and one core developer's reading of a forum thread's consensus.
+- **What users expect.** No primary source states what Rust users or Python users in general expect of a handle shared between threads or tasks. The file cites individual statements as such: an OpenTelemetry member's supposition and own expectation; and, on a new Python thread's context rather than a handle, statements in both directions, among them one core developer's reading of a forum thread's consensus and one participant's informal poll.
 - **One answer in both clients.** "May be shared" can be the same rule in both. "One at a time" can be stated the same in both, but only Rust can enforce it with no run-time outcome; in Python it would be documentation, or a check that could not raise.
 
 Every blockquote, 334 from 168 distinct links, was checked by machine as a substring of the saved text of the source its `Source:` line cites.
@@ -77,7 +77,7 @@ Every blockquote, 334 from 168 distinct links, was checked by machine as a subst
 - **Reviewers.**
   - *Codex.* Every Codex review ran on codex-cli 0.172.0 with `gpt-6-astra`, the model `REVIEW.md` prefers, at Codex's default reasoning effort, in a read-only sandbox with live web search. Each session header recorded the model. The author ran on Claude Opus 5.5, so the Codex reviewers ran on the other tool, as `REVIEW.md` prefers.
   - *A second sources reviewer.* In the first round Codex's web tool could not open many of the cited pages, and `REVIEW.md` asks the sources lens to open every link. So a fresh Claude Code subagent on Claude Opus 5.5 (`claude-opus-5-5`), neither author nor triager, reviewed the same commit with the same lens. It fetched every link with `curl` and `gh api`, read-only. From the second key moment on, one ran beside the two Codex lenses from the start. This reviewer shares the author's model, which `REVIEW.md` names as the second choice; see "Open points".
-- **Preflight.** Before the survey, a Codex session confirmed `gpt-6-astra` in its header and quoted from two URLs: a pinned raw file and a documentation page.
+- **Preflight.** Before the first review, while the survey ran, a Codex session confirmed `gpt-6-astra` in its header and quoted from two URLs: a pinned raw file and a documentation page.
 - **Triage.** Every finding was triaged by a fresh Claude Code subagent on Claude Opus 5.5, never the author or a reviewer: two in the first round (one for the Codex lenses, one for the second sources reviewer) and one in each later round. The triagers read the web under the ticket's authorisation, read-only, fetched the sources themselves, and checked every quotation in their solutions by script. The author applied each triager's replacements by script, each required to match exactly once. The author then fetched each new or changed source again into a manifest of its own and re-ran the quotation checks.
 - **Rounds.** Two at each key moment.
   - *First key moment*, before any fit was written: round 1 reviewed `671baa9`, with fixes in `854ffd0` and `b228460`; round 2 reviewed `b228460`, with fixes in `4aa42bd`.
@@ -86,10 +86,10 @@ Every blockquote, 334 from 168 distinct links, was checked by machine as a subst
 - **Files.** The survey, review and triage files are under `ai_tmp/client-spec-research/22/` and `ai_tmp/client-spec-review/22/`, which are not committed.
 - **Coverage, from each review's own table.**
   - *First key moment, round 1.* The Codex sources lens opened between none and eleven links per section, far from every link, because its web tool failed on raw files, PEPs, OTEPs and GitHub threads. The second sources reviewer opened all 120 links and matched all 227 quotations. The first triager matched all 227 again.
-  - *First key moment, round 2.* The Codex sources lens opened 48 of the 50 links the round added; the two it could not were rendered pages already matched by the second sources reviewer. Its triager fetched all 151 links and matched all 297 quotations.
+  - *First key moment, round 2.* The Codex sources lens opened 48 of the 50 links the round added. The two it could not, rendered pages for `Counter` and `Scope`, entered after the second sources reviewer's read; that round's triager fetched all 151 links and matched all 297 quotations, those two included, and the second key moment's Claude reviewer opened them again.
   - *Second key moment, round 1.* The Codex sources lens checked 259 quotations directly; the second sources reviewer opened all 152 links and matched all 301. Rendered docs.rs and doc.rust-lang.org pages, and some GitHub comments, did not open for Codex; the triager matched all 62 quotations under those links.
   - *Second key moment, round 2.* The Codex sources lens matched all 322 quotations; the second sources reviewer opened all 163 links and matched all 322.
-  - *Reasoning lens.* Lighter: one to three links per section, chosen for the passages it reviewed, and some GitHub API calls were rate-limited. The triagers checked those threads' quotations and speakers against their own fetches and found no mismatch.
+  - *Reasoning lens.* Lighter: none to three links per section in the first round at each key moment, and up to 17 and 19 in the second rounds, chosen for the passages it reviewed; some GitHub API calls were rate-limited. The triagers checked those threads' quotations and speakers against their own fetches and found no mismatch.
 
 **Every finding, and the suspicions.** 139 items in five sets. All 85 numbered findings were judged valid in whole or in part. Of the 54 suspicions, 26 were judged valid or valid in part, many of them clearances that needed no edit, and 28 invalid, chiefly coverage doubts that a triager's own fetch refuted. None was out of scope, and none needed the maintainer. "S" is the sources lens, "R" the reasoning lens, "C" the second sources reviewer.
 
@@ -166,7 +166,7 @@ Every blockquote, 334 from 168 distinct links, was checked by machine as a subst
 ### Open points
 
 - **What the file leaves to the maintainer.** Open question 27 itself, and whether "may be shared", "one at a time" or a split between the clients counts as one behaviour under the standing guidance. The file reports what differs between the clients under each, and decides none of them.
-- **The last round was not reviewed after it was applied.** The fixes in `4230e04` passed the quotation checks and were read by the author; no reviewer saw them.
+- **The last round was not reviewed after it was applied.** The fixes in `4230e04` passed the quotation checks and were read by the author afterwards, which led to one more change, committed with the corrections to this hand-back: candidate 1's statements of expectation now give both directions, as the closing section does. No reviewer saw either.
 - **A reviewer on the author's model.** The second sources reviewer ran on Claude Opus 5.5, the author's model, because Codex's web tool could not open many of the cited pages. `REVIEW.md` prefers the tool the author is not running on, and Codex reviewed both lenses in every round beside it.
 - **Review depth.** The Codex reviewers ran at Codex's default effort, and the reasoning lens opened fewer links than the sources lenses (see "Coverage").
 - **Not surveyed.** PyO3's rules for sharing a class it exposes between Python threads, which bear on how the Python client could carry either answer; how threads and tasks fare across a fork, which ticket 08 owns; and the leads under "Leads not examined", among them slog, structlog, httpx, OpenTelemetry Python's context, `requests.Session` and rust-prometheus's local counters.
@@ -176,12 +176,12 @@ Every blockquote, 334 from 168 distinct links, was checked by machine as a subst
 
 ### Gates and files
 
-- **Baseline**, at `8e0b4d1`, with its log outside the worktree:
+- **Baseline**, at `8e0b4d1`, with its log under `ai_tmp/`, which is not committed:
 
   > All checks passed and the worktree is unchanged.
 
 - **`just check-docs`** passed after the draft and after every round of fixes.
-- **Quotations.** After every round, every blockquote was checked by machine against the saved text of the source its `Source:` line cites, with a negative control that failed as it should: 334 at the end, from 168 distinct links. Every phrase quoted in the prose was checked against the saved text and the repository files cited; those it could not pair are this file's own headings, the subagents' leads, and phrases with an ellipsis, each checked by hand.
+- **Quotations.** After every round, every blockquote was checked by machine against the saved text of the source its `Source:` line cites, with a negative control that failed as it should: 334 at the end, from 168 distinct links. Every phrase quoted in the prose was checked against the saved text and the repository files cited; those it could not pair are this file's own headings, the subagents' leads, a forum user title, a thread title, a pull-request title, a rhetorical question, and phrases with an ellipsis, each checked by hand.
 - **`/code-review`** (low, on `main...HEAD`, at `845c5a7`) reported one nit: these two gate lines still read "pending". It read the ticket's hunk in full; the diff holds only Markdown, with no code for it to check, and it did not read the research file line by line.
 - **Final**, at `451b9cb`, the research file and this hand-back as reviewed and fixed. The commit that records this line changes only the line itself.
 
