@@ -183,7 +183,9 @@ Every blockquote, 334 from 168 distinct links, was checked by machine as a subst
 - **`just check-docs`** passed after the draft and after every round of fixes.
 - **Quotations.** After every round, every blockquote was checked by machine against the saved text of the source its `Source:` line cites, with a negative control that failed as it should: 334 at the end, from 168 distinct links. Every phrase quoted in the prose was checked against the saved text and the repository files cited; those it could not pair are this file's own headings, the subagents' leads, and phrases with an ellipsis, each checked by hand.
 - **`/code-review`** (low, on `main...HEAD`, at `845c5a7`) reported one nit: these two gate lines still read "pending". It read the ticket's hunk in full; the diff holds only Markdown, with no code for it to check, and it did not read the research file line by line.
-- **Final:** pending at the commit that adds this hand-back.
+- **Final**, at `451b9cb`, the research file and this hand-back as reviewed and fixed. The commit that records this line changes only the line itself.
+
+  > All checks passed and the worktree is unchanged.
 - **Changed files:** `git diff main...HEAD --stat` shows only this ticket and its research file. The specification, `CONTEXT.md`, `REVIEW.md` and the other tickets are unchanged. No code was added, and nothing was pushed.
 
 ### Acceptance
