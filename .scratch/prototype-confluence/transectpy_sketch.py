@@ -102,12 +102,27 @@ core they are working with, and nothing that uses them should come to
 depend on ``Production`` or ``Fake``. D7 has a reason of its own: rows are
 typed classes.
 
-The maintainer's verdict (2026-12-01): D1, D2, D4, D5 and D6 are to be
-carried into the specification, in a change of their own. D3 was first
-sketched as "each core holds all its own refusals"; on review (Gemini 4
-Neon, 2026-12-01) the maintainer chose the split below instead, without
-ruling on carrying it into the specification. D7 is left open. The
-specification is unchanged until then.
+The maintainer's verdict (2026-12-01). At first D1, D2, D4, D5 and D6 were
+marked to be carried into the specification, and D3, first sketched as
+"each core holds all its own refusals", was given the split below on review
+(Gemini 4 Neon) without a ruling on the specification. Later the same day,
+after advice from Astra on Codex, the maintainer decided what the
+specification takes, and ticket 25 under ``.scratch/client-spec/issues/``
+carries it:
+
+- D1 in a changed form: one establish event that takes the core.
+  ``Run.location`` stays in the specification.
+- D2 not carried: ``CoreKind`` stays closed, and whether a host may supply
+  a core of its own becomes an open question there.
+- D3 as one guard: the production establish rule also requires a
+  confluence that is not inherited. The specification names no refusal
+  reason and no order between refusals.
+- D4, D5 and D6 not carried: they are the structure of this binding.
+- D7 left open.
+
+So the entries below describe where this sketch departs from the
+specification as it stood when the sketch was written. They are not a list
+of changes the specification will take.
 
 D1  One ``establish(core)``. A single ``HostEstablishes(host, confluence,
     core)`` replaces the spec's ``HostEstablishesProduction`` and

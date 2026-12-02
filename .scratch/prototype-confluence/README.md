@@ -47,22 +47,29 @@ is logging, which is not claimed. That promise is unresolved here.
   in the specification under `docs/specs/`, and that nothing else should
   choose, sketch or imply one. This folder is kept by the maintainer's
   explicit exception to that rule, made on 2026-12-01, as a record. It
-  proposes nothing. What it found goes into the specification.
-- **It is not adopted.** The specification
-  (`docs/specs/transect-client.allium`), the glossary, the stub, the crates
-  and `docs/project/open-decisions.md` are unchanged by it. It closes no
+  proposes nothing. What the maintainer took from it goes into the
+  specification through ticket 25.
+- **It is not adopted.** The glossary, the stub, the crates and
+  `docs/project/open-decisions.md` are unchanged by it, and it changes the
+  specification (`docs/specs/transect-client.allium`) only through
+  ticket 25. It closes no
   open question, and it authorises no code.
 - **A `STRAWMAN (Q<n>)` mark** is a concrete guess at an open question,
   there to react to. It is not an answer. The strawman index in the module
   docstring lists each one and how it relates to the specification's
   interim position.
 - **A `DIVERGES (D<n>)` mark** is a place the sketch departs from the
-  specification itself. The divergence index lists D1 to D7. On
-  2026-12-01 the maintainer marked D1, D2, D4, D5 and D6 to be carried
-  into the specification, in a change of its own. For D3 the maintainer
-  chose the split form now in the sketch, without saying whether it goes
-  into the specification. D7 is left open. None of this has been carried
-  over, and until it is, the specification stands.
+  specification as it stood when the sketch was written. The divergence
+  index lists D1 to D7. On 2026-12-01 the maintainer first marked D1, D2,
+  D4, D5 and D6 to be carried into the specification, then, after advice
+  from Astra on Codex, decided what it takes: one establish event that
+  takes the core (D1, with `Run.location` kept), one more guard on the
+  production establish rule (D3, with no refusal reason or order named),
+  and an open question on whether a host may supply a core of its own
+  (D2, with the set of cores kept closed). D4, D5 and D6 are not carried:
+  they are the structure of this binding. D7 is left open. Ticket 25 under
+  `.scratch/client-spec/issues/` carries those decisions; the
+  specification, not this folder, says what was taken.
 - **It is not runnable.** Every body is `...`, and nothing here has been
   type-checked or executed. Python only compiled it, which checks syntax.
 

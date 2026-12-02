@@ -420,7 +420,8 @@ entity LogRecord {
 -- both. A negative value of either is not valid; what refuses one, and
 -- when, is part of open question 16. The local database location is not
 -- configuration here.
--- Establish names it, so that two establishes can name different ones.
+-- An establish with the production core names it, so that two establishes
+-- can name different ones.
 config {
     queue_capacity: Integer         -- rows one table's queue may hold
     max_row_size: Integer           -- in the unit open question 21 settles
@@ -479,16 +480,30 @@ rule OpenCountersForLateTable {
 
 -- Establishing ----------------------------------------------
 
--- Each requires is one way establish fails loudly, leaving the confluence
--- as it was, which is inert if it had no run: an establish nested inside an
--- open one (one after another is fine, and each is a new run); a
--- process that is a forked child, at any location; a location a live
--- process already holds; a location that cannot hold the local databases.
+-- Establish is one event for every core: the host names the core, and for
+-- the production core the location. The two rules below answer it, one for
+-- each core, and the first requires of each says which.
+--
+-- Each requires after that is one way establish fails loudly, leaving the
+-- confluence as it was, which is inert if it had no run: an establish nested
+-- inside an open one (one after another is fine, and each is a new run); a
+-- confluence inherited across a fork; a process that is a forked child, at
+-- any location; a location a live process already holds; a location that
+-- cannot hold the local databases. An inherited confluence is in a forked
+-- child, so its requires refuses nothing the next one would allow: it is
+-- stated so that InheritedConfluencesStayInert rests on a requires in both
+-- rules. No rule or guarantee names the reason an establish gives when it
+-- is refused, or which it gives when more than one applies.
 -- What establish does with databases a previous run left at the location is
 -- open question 6.
+-- Derived: a production establish that names no location fails loudly like
+-- the others. The maintainer was not asked.
 rule EstablishProductionCore {
-    when: HostEstablishesProduction(host, confluence, location)
+    when: HostEstablishes(host, confluence, core, location?)
+    requires: core = production
+    requires: location != null
     requires: not confluence.has_run
+    requires: not confluence.is_inherited
     requires: not confluence.process.fork_child
     requires: not Runs.any(r => r.holds_claim and r.location = location)
     requires: storage_ready(location)
@@ -505,8 +520,11 @@ rule EstablishProductionCore {
 -- is decided; a confluence a forked child creates for itself may be given
 -- one. It is the only fake core: none fails a write in place, and a test
 -- reads what it recorded.
+-- Derived: a location named with a fake core is not used, and the establish
+-- is not refused for it. The maintainer was not asked.
 rule EstablishFakeCore {
-    when: HostEstablishesFake(host, confluence)
+    when: HostEstablishes(host, confluence, core, location?)
+    requires: core = fake
     requires: not confluence.has_run
     requires: not confluence.is_inherited
     ensures: Run.created(
@@ -1160,8 +1178,7 @@ surface Establishing {
     facing host: HostProcess
 
     provides:
-        HostEstablishesProduction(host, confluence, location)
-        HostEstablishesFake(host, confluence)
+        HostEstablishes(host, confluence, core, location?)
         HostEndsEstablish(host, run)
         HostForks(host, confluence, child)
 
@@ -1498,3 +1515,4 @@ open question "30. Once the data writer has died, which counter counts a write t
 open question "31. Which Rust crate is 'the language's standard logging facade' in StandardFacade? Rust has none in its standard library: log and tracing are both de facto facades, and each tells libraries to use it. The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, StandardFacade names no Rust crate."
 open question "32. Does attaching a NullHandler to the client's Python logger count as installing a handler? The Python logging HOWTO allows a library to add one, and once one is attached Python no longer prints WARNING and above to standard error when the host has configured no logging. The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, StandardFacade says that the client installs no handlers, and does not say whether a NullHandler is one."
 open question "33. At what level is a dropped tenant logged? A dropped tenant is a tenant an accepted write named for a tenant-free table: the row is kept without it, so it is not lost data, and no source read gives a reason for WARNING, which was added when ticket 02's A2 was adopted. The maintainer's answer: 'Reconsider the level'. The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, a dropped tenant is logged at WARNING, like every host log record."
+open question "34. May a host supply a core other than the production and fake cores, and if so what must such a core promise? Until decided, the production core and the fake core are the only cores."
