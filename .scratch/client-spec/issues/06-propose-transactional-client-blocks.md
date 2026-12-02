@@ -1,5 +1,7 @@
 # 06: Propose transactional client blocks
 
+**Note added on 2026-12-01 by ticket 20.** Open question 12 is removed: the maintainer decided that a failed store drops its batch at once, with no retry. The text below is as it was written.
+
 **What to build:** Application code may opt into a mode in which the rows written through one client handle, within its block, are treated as a group. This ticket delivers that mode as a proposal in the client specification. It adopts nothing and adds no code.
 
 What the specification proposes today: a client handle's block is one unit of work (a request, job or task). The block only scopes bindings, such as the tenant. It holds no rows: each write is offered to the local ingest queue immediately, and rows from one block may be accepted, refused, stored and lost independently of each other. That stays the default.

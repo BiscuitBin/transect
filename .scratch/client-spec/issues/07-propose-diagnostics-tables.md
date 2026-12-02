@@ -1,5 +1,7 @@
 # 07: Propose diagnostics tables
 
+**Note added on 2026-12-01 by ticket 20.** Open question 8 now asks what the size bound on the local databases is and how it is configured. Settled: the bound is on their size, and at the bound the oldest stored rows that are not confirmed are removed first, and counted. The rules do not model the removal yet. The text below is as it was written.
+
 **What to build:** Someone debugging a failing instance can read the client's own health from tables the client keeps, after the process that wrote them has gone. This ticket delivers diagnostics tables as a proposal in the client specification. It adopts nothing and adds no code.
 
 What the specification proposes today: two channels and no tables. An in-process diagnostics snapshot gives counters per table, the run's state, and the confluence-wide discards. The host's logs get structured records under the client's own logger name, at warning level for lost data. Nothing about the client's health survives the pod except what the host application logged. Both channels stay as they are.

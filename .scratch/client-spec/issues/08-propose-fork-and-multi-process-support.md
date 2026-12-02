@@ -2,6 +2,8 @@
 
 **Note added on 2026-11-26 by ticket 11.** The paragraph "Ticket 16's findings" below says the maintainer left ticket 16's question about a forked child's copy of a confluence open on 2026-11-24. On 2026-11-25 the maintainer answered it (ticket 11, round 15): a forked child's writes were "Meant to be recorded", and are lost for now because there is no fork support yet. The answer changed no rule. That the copy has no run and carries the parent's open handles stays confirmed (ticket 11, statements 14c and 15). What follows from the answer is for this ticket.
 
+**Note added on 2026-12-01 by ticket 20.** The maintainer has since decided that the hand-over is a push; its form is still open question 15, and a pull is no longer a leaning. Open question 17 has lost its condition and asks whether the one-process rule must hold per container. Open question 7 is removed: a run hands over to one collector, which alone confirms, and the rules do not model which collector that is. The text below is as it was written.
+
 **What to build:** A host application that forks, or that runs more than one process against the same instance, can use the client in each process. This ticket delivers what a forked child and a second process may do as a proposal in the client specification, replacing "inert" and "refused". It adopts nothing and adds no code.
 
 What the specification proposes today:

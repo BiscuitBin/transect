@@ -57,7 +57,7 @@ Related open questions, by number and gist. Say what the evidence bears on each.
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done: findings handed back in PR #9, and the maintainer's answers recorded
 
 - [x] Each claim listed above is checked again from a primary source, with a link and the date read, or is marked "Unverified" with where was looked; a claim found wrong is reported as wrong
 - [x] The three claims that came from the agent's own knowledge are each checked from a primary source for the first time

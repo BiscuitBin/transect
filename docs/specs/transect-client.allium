@@ -38,8 +38,8 @@
 --
 -- Excludes
 --   The collector's internals, publishing, projection and object storage.
---   How a hand-over is carried, and whether it is a push or a pull (open
---   question 15). The on-disk form of the local databases, which is private
+--   How a hand-over is carried (open question 15); the client pushes it.
+--   The on-disk form of the local databases, which is private
 --   to the client. How a snapshot state table is captured (open questions 4
 --   and 5). More than one process per instance, and fork support (open
 --   questions 1 and 17).
@@ -54,8 +54,8 @@
 --   stored position: the highest position at or below which nothing is
 --   still waiting to be stored. confirmed position: the highest position a
 --   collector has said it safely received. slot: one key of a keyed state
---   table, within one tenant marking. The names confluence, establish and
---   core are provisional (open question 18).
+--   table, within one tenant marking. The names confluence and core are
+--   provisional, and establish is final (open question 18).
 --   docs/project/glossary.md is the glossary.
 --
 -- Black box functions (pure): fits(definition, values) says whether a row
@@ -503,7 +503,8 @@ rule EstablishProductionCore {
 -- location, no data writer, no local databases and no queue bound. On a
 -- confluence inherited across a fork it is refused until open question 23
 -- is decided; a confluence a forked child creates for itself may be given
--- one.
+-- one. It is the only fake core: none fails a write in place, and a test
+-- reads what it recorded.
 rule EstablishFakeCore {
     when: HostEstablishesFake(host, confluence)
     requires: not confluence.has_run
@@ -821,9 +822,16 @@ rule ReplaceKeyedValue {
     ensures: row.status = replaced
 }
 
--- A failed store costs only its batch: the rows are dropped and counted,
--- and the data writer carries on. Whether a bounded retry should come first
--- is open question 12.
+-- A failed store costs only its batch: the rows are dropped at once and
+-- counted, with no retry, and the data writer carries on. Comparable
+-- libraries inform this. Those read that run a background worker keep it
+-- running after a failed batch, so that one failure does not stop later
+-- data. Those read that fail at a write to a local file or disk do not
+-- retry it; most drop it, and one, Logback's plain stream appender, stops
+-- itself. Most of those that export over a network retry a transient
+-- failure within a bound first. The reasons they state for dropping at
+-- once are about the network, about a handler hanging its thread, or
+-- against retrying without limit.
 rule FailBatch {
     when: DataWriterFailsToStore(writer)
     requires: writer.status = running
@@ -852,11 +860,24 @@ rule LoseRowToStoreFailure {
         FailureCounted(counters: row.counters, kind: store_failed)
 }
 
--- A failure that escapes the handling of one batch stops the data writer.
--- Until open question 14 is decided it stays stopped for the rest of the
--- run. The batch in hand is lost and counted as a failed store. Until open
+-- A failure that escapes the handling of one batch stops the data writer,
+-- and it stays stopped for the rest of the run. That is the maintainer's
+-- choice for the MVP, to be reassessed after it: "it is likely the more
+-- simple option and the option that is likely to cause the least harm to
+-- consumers." The batch in hand is lost and counted as a failed store.
+-- Settled in open question 30: once it has died, a write is discarded at
+-- once and counted. These rules do not model the discard: until open
 -- question 30 is decided, nothing more is stored, and rows are accepted
 -- until their queues fill.
+--
+-- Comparable libraries inform staying stopped: of seven read, none
+-- restarts on its own a worker that died in the same process, except
+-- sentry-python's transport worker, which starts a new thread on the next
+-- submit when its thread is not alive in this process, however it ended,
+-- by a check written for fork. In the issues, pull requests and code
+-- searched, none states why it leaves a dead worker dead; one,
+-- OpenTelemetry Python, left a suggested restart open. The decision does
+-- not rest on these libraries.
 rule DataWriterDiesUnexpectedly {
     when: DataWriterDies(writer)
     requires: writer.status = running or writer.status = failing
@@ -871,8 +892,9 @@ rule DataWriterDiesUnexpectedly {
 -- The collector states the highest position it has safely received. A
 -- position above the stored position was never offered, so that statement
 -- is refused and changes nothing; a position at or below the one already
--- confirmed changes nothing either. Which collector
--- confirms when more than one reads an instance is open question 7.
+-- confirmed changes nothing either. A run hands over to one collector,
+-- and only it confirms. The rules do not model which collector that is:
+-- they accept a confirmation from any collector.
 rule ConfirmPosition {
     when: CollectorConfirms(collector, run, position)
     requires: run.core = production
@@ -883,8 +905,8 @@ rule ConfirmPosition {
 -- Off the hot path, and never required: a confirmed row may be purged. A
 -- keyed value is purged only while no newer value for its slot exists.
 -- Purging is the data writer's work, so nothing is purged once it
--- has stopped. What bounds the local databases when no collection confirms
--- anything is open question 8.
+-- has stopped. The size bound on the local databases when no collection
+-- confirms anything is open question 8.
 rule PurgeRow {
     when: DataWriterPurges(writer, row)
     requires: writer.status != stopped
@@ -1129,7 +1151,8 @@ surface Declaring {
     @guidance
         -- Declaring fails loudly because it runs at start-up, where the
         -- developer can see it. Whether a declaration should carry a
-        -- version or a definition hash is open question 13.
+        -- version or a definition hash is open question 13. Columns are
+        -- known by their names, and carry no ids.
 }
 
 -- The host application's start-up and shutdown code.
@@ -1198,8 +1221,12 @@ surface Writing {
     @guarantee EveryWriteIsCountedOnce
         -- A write that is not accepted is counted once, in the counter its
         -- outcome names. A write that is accepted is counted as accepted.
-        -- The exception is the write open question 24 leaves without an
-        -- outcome: until it is decided, this module does not count it.
+        -- The exception is the write of open question 24, which names a
+        -- table declared against a different confluence from its handle's.
+        -- Settled there: it is discarded and counted on the handle's
+        -- confluence. The rules here do not model it: until open question
+        -- 24 is decided, this module gives it no outcome and does not
+        -- count it.
 
     @guarantee ClockNeverMovesBackwards
         -- The client's clock is the wall clock in UTC, in microseconds
@@ -1249,10 +1276,17 @@ surface Storing {
 
     @guidance
         -- In Rust the handling of one batch must contain panics as well as
-        -- errors, or one bad batch stops the data writer for the run.
+        -- errors, or one bad batch stops the data writer for the run. Only
+        -- an unwinding panic can be contained: under `panic = "abort"` a
+        -- panic ends the host's process. No comparable read contains one;
+        -- the Rust libraries read let a panic end the worker. OpenTelemetry
+        -- Rust's stated reason, about user callbacks, is the cost of
+        -- reasoning about `UnwindSafe` and of deciding what state to
+        -- recover.
 }
 
--- The collector. Whether it pulls or is pushed to is open question 15.
+-- The collector, to which the client pushes the hand-over. Its form is
+-- open question 15.
 surface HandOver {
     facing collector: Collector
     context run: Run where core = production
@@ -1442,28 +1476,25 @@ open question "3. Do keyed state writes coalesce by key in the queue, and if not
 open question "4. For a tenant-scoped snapshot state table, does one capture replace one tenant's rows or every tenant's?"
 open question "5. How is a snapshot capture expressed and bounded, including the option of reading the application's database directly? Until decided, this module gives a snapshot state table no way to be written."
 open question "6. What does establish do with local databases a previous run left in the same location?"
-open question "7. Which collector confirms positions when more than one reads an instance?"
-open question "8. What bounds the local databases when no collection happens, and what is lost at the bound? Settled: they are bounded, and anything removed uncollected is counted. Until decided, no rule removes a stored row that has not been confirmed."
+open question "8. What is the size bound on the local databases, and how is it configured? Settled: they are bounded, and anything removed uncollected is counted; the bound is on the size of the local databases; and at the bound, the oldest stored rows that are not confirmed are removed first, and counted. The rules do not model the removal: until decided, no rule removes a stored row that has not been confirmed."
 open question "9. Should a namespace promise anything beyond a name? Until decided, it is a name only."
 open question "10. Does every table belong to exactly one namespace, and is there a default namespace? Until decided, every declaration names one, and a table is known by its namespace and name."
-open question "12. Should a bounded retry come before a failed batch is dropped? Until decided, a failed store drops its batch at once."
-open question "13. Should a declaration carry a version or a definition hash, and stable column ids?"
-open question "14. Does a data writer that has died stay stopped, or is it restarted? Settled: a failure handling one batch costs only that batch. Until decided, it stays stopped for the rest of the run."
-open question "15. How is the hand-over carried, as a push or a pull, and in what form?"
+open question "13. Should a declaration carry a version or a definition hash?"
+open question "15. In what form is the hand-over carried? Settled: the client pushes it to the collector."
 open question "16. What are the default queue capacity and maximum row size, and how is a table given its own? Which values are valid, and what refuses one that is not: a negative capacity would break QueueDepthWithinCapacity. Settled: an identical redeclaration matches in everything, so once a declaration can carry its own capacity and maximum row size, those must match too; and a negative queue capacity or maximum row size is not a valid value. Until decided, both come from configuration with no default, every table takes the configured values, and neither is taken to be negative."
-open question "17. Must the one-process rule hold per container if collection is a pull?"
-open question "18. Are confluence, establish and core the final names? Confluence is a well-known product, and core already names the libtransect crate here."
+open question "17. Must the one-process rule hold per container?"
+open question "18. What is core renamed to, and is there a better name than confluence? Settled: establish is final, and core is renamed. Confluence is a well-known product, and core already names the libtransect crate here. Until decided, this module uses confluence and core."
 open question "20. What makes a declaration valid: which table, namespace and column names are allowed, which columns may form a keyed table's key and whether their order matters, and what happens to a column name that collides with a field the client adds? Until decided, the only declarations refused are one that omits the tenant scope and one that conflicts with an earlier declaration."
 open question "21. How is a row's size measured against the maximum row size?"
 open question "22. When does a kind of failure for a table count as stopped, so that its total is logged before establish ends, and are unattributed rows and the confluence-wide discards logged? Until decided, a total is logged only when establish ends, and those two are counted and not logged."
 open question "23. In a forked child, may a fake core be established on an inherited confluence? Until decided, it is refused loudly like every other establish there."
-open question "24. What happens to a write that names a table declared against a different confluence from its handle's? Until decided, this module gives it no outcome."
+open question "24. Which counter counts a write that names a table declared against a different confluence from its handle's? Settled: it is discarded and counted on the handle's confluence. The rules do not model it: until decided, this module gives it no outcome."
 open question "25. Should a hand-over also carry the stored position? Without it a collector that is given last_position 9 and rows up to 6 cannot tell rows still waiting to be stored from rows lost, and a confirmation above the stored position is refused. Until decided, a hand-over carries only the run id and last_position once per run, as the maintainer confirmed."
 open question "26. Does the end of establish wait for the batch in hand; what bounds that wait when a store never returns; what becomes of a batch that is unfinished when the bound is reached, and how is it counted; and once the end of establish has returned at the bound, what becomes of the run, its data writer and its claim on the location? Settled: nothing waits for the queues; the wait for the batch in hand is bounded; and when the bound is reached the end of establish returns without waiting further for the data writer, even if that batch is unfinished, so the batch in hand is finished only within the bound. The maintainer still wants the ideals of structured concurrency followed in the general case, with this as the exception. Until decided, the rules model no bound: the batch in hand is finished, and the run ends only once the data writer has stopped."
 open question "27. May one client handle be used from several threads or tasks at once? Before deciding, search prior art, and weigh what users of the Rust client and users of the Python client would each expect. The research in .scratch/client-spec/research/16-client-shape-and-failure-posture.md informs this; it covers neither asyncio tasks nor that comparison. Until decided, a handle may be used from several threads or tasks at once."
 open question "28. Do the per-table counters belong to a run and start at zero with each establish, or do they accumulate across runs? The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, they belong to a run and start at zero with it."
 open question "29. Do the run-wide and per-table parts of the diagnostics snapshot describe the most recent run only, or does the snapshot also keep earlier runs, or sum across runs? The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, they describe the most recent run only."
-open question "30. While a data writer that has died stays stopped, are writes still accepted into their queues, where nothing will store them, or discarded at once? The answer may depend on open question 14. The maintainer's leaning, in their words: 'If we were going to, in short order, restart the writer so that it could drain the queues, that would make sense. But if we're not going to restart the writer and we're just going to hold that data in memory, that's probably unacceptable.' The research in .scratch/client-spec/research/13-store-failure-and-data-writer-death.md informs this. Until decided, nothing more is stored, and rows are accepted until their queues fill."
+open question "30. Once the data writer has died, which counter counts a write that is discarded at once, and what becomes of the rows already queued? Settled: once the data writer has died, a write is discarded at once and counted, not queued. The rules do not model the discard: until decided, nothing more is stored, and rows are accepted until their queues fill."
 open question "31. Which Rust crate is 'the language's standard logging facade' in StandardFacade? Rust has none in its standard library: log and tracing are both de facto facades, and each tells libraries to use it. The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, StandardFacade names no Rust crate."
 open question "32. Does attaching a NullHandler to the client's Python logger count as installing a handler? The Python logging HOWTO allows a library to add one, and once one is attached Python no longer prints WARNING and above to standard error when the host has configured no logging. The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, StandardFacade says that the client installs no handlers, and does not say whether a NullHandler is one."
 open question "33. At what level is a dropped tenant logged? A dropped tenant is a tenant an accepted write named for a tenant-free table: the row is kept without it, so it is not lost data, and no source read gives a reason for WARNING, which was added when ticket 02's A2 was adopted. The maintainer's answer: 'Reconsider the level'. The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, a dropped tenant is logged at WARNING, like every host log record."

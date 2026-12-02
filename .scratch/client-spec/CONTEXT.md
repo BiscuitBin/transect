@@ -2,7 +2,7 @@
 
 Read this before picking up a ticket in the issues folder beside it. It holds what the elicitation of the client specification produced that the specification itself does not carry: the maintainer's standing guidance, their leanings, the evidence gathered, worked examples, and what was deliberately left without a proposal ticket. It also holds two things the tickets share: the rule for citing another system, and the list of research files the tickets write.
 
-Nothing here is a decision. The specification is a proposal, its open questions are open, and a leaning is not an answer. The elicitation ran from 2026-11-14 to 2026-11-18 (UTC).
+Nothing here is a decision. The specification is a proposal, its open questions are open, and a leaning is not an answer. The elicitation ran from 2026-11-14 to 2026-11-18 (UTC). Since 2026-12-01, dated notes record what ticket 20 decided; the specification holds each decision.
 
 ## How to work a ticket
 
@@ -15,6 +15,7 @@ Nothing here is a decision. The specification is a proposal, its open questions 
 - Each ticket names its key moments for an adversarial review. The procedure is `REVIEW.md`, beside this file.
 - Append a "Hand-back" section to the ticket when its work is done. Where the ticket has a research file, the hand-back summarises it and points to it.
 - Of the files in this folder, a ticket writes to itself and to its own research file, and edits no other file that already exists here: not this file, not `REVIEW.md`, not another ticket or its research file. Tickets worked in parallel worktrees then never change the same file.
+- A new ticket puts its key fields directly under its title, before "What to build": `**Status:**`, `**Blocked by:**` and, where there is one, `**External precondition:**`. Tickets 01 to 19 carry them near the end; do not copy that order. The maintainer asked for this on 2026-12-01.
 
 ## Standing guidance from the maintainer
 
@@ -41,7 +42,7 @@ For each comparable, a research file records:
 - **"No stated rationale found"**, where that is the result, with where was looked. It is a valid finding, not a failure to report.
 - **The constraints behind the choice**: the system's deployment model, the guarantees it promises, its failure model, and the history that led to it.
 - **Costs and dissent**: known regrets, later reversals, and at least one comparable that chose otherwise, with its why.
-- **Fit**: which of those constraints hold for this client and which do not. A leaning recorded under "Leanings, not decisions" (a pull, DuckDB, ephemeral pods) is cited as a leaning, not as a fact.
+- **Fit**: which of those constraints hold for this client and which do not. A leaning recorded under "Leanings, not decisions" (a pull, DuckDB, ephemeral pods) is cited as a leaning, not as a fact. Since 2026-12-01 a pull is no longer a leaning: the maintainer decided a push (ticket 20).
 
 Anything no primary source confirmed is marked "Unverified". A claim that turns out to be wrong is reported as wrong, with the source that shows it.
 
@@ -67,13 +68,17 @@ One file per ticket that may cite another system, under `research/` beside this 
 | 16 | `research/16-client-shape-and-failure-posture.md` |
 | 17 | `research/17-platform-facts.md` |
 | 19 | `research/19-a-second-strict-fake-core.md` |
+| 21 | `research/21-what-makes-a-declaration-valid.md` |
+| 22 | `research/22-a-client-handle-shared-between-threads-or-tasks.md` |
+| 23 | `research/23-a-declaration-refused-during-a-run.md` |
+| 24 | `research/24-names-for-core-and-confluence.md` |
 
 A research file opens with the ticket it belongs to, the dates the sources were read and who authorised the web research. It then gives one section per comparable with the fields above, a section for the comparables that chose otherwise, and last what the findings bear on in the specification. That last section reports. It decides nothing.
 
 ## Leanings, not decisions
 
 - **Host.** The most common host is an ephemeral cloud environment such as a Kubernetes worker pod. Google's GKE was named as an example.
-- **Collection.** It leans towards a pull. Open question 15 is still open.
+- **Collection.** It leaned towards a pull. On 2026-12-01 the maintainer decided a push (ticket 20); the form is open question 15.
 - **Storage engine.** DuckDB was named once as a possibility: "There can be only one writer process, Especially if we go with DuckDB." The local databases' on-disk format is undecided and is not yet an entry on any register.
 - **What is transmitted.** "TBD on if the collector actually receives the files as they are represented on the disk or if there's some intermediary format. Transmission and local storage are different concerns. It may or may not end up being the same, but we'd like to keep our options open, probably."
 - **Namespaces.** "Currently, name only. Leave an open question to explore further along the proposed dimension as well as others." The proposed dimension was atomic publishing per namespace, which happens downstream.
@@ -87,10 +92,10 @@ The maintainer did not pick the failure posture. Asked which calls may fail loud
 
 No ticket proposes or recommends an answer to these. Where one of tickets 12 to 17 is named, it researches the why behind the evidence that bears on the question, and leaves the question as open as it found it.
 
-- **A bounded retry before a failed batch is dropped.** It is open question 12. The evidence under "Failed stores" below bears on it, and ticket 13 researches that evidence.
-- **A declared table version or definition hash, and stable column ids.** It is open question 13. The evidence under "Changed definitions" bears on it, and ticket 15 researches that evidence.
-- **Whether a dead data writer is restarted.** It is open question 14. The evidence under "Background worker death" bears on it, and ticket 13 researches that evidence. The maintainer asked for that survey and has not chosen.
-- **What bounds the local databases when no collection happens.** It is open question 8, left undecided with no note. Tickets 12 and 17 research evidence that bears on it: what pull sources retain, and what a full disk does to a pod.
+- **A bounded retry before a failed batch is dropped.** It is open question 12. The evidence under "Failed stores" below bears on it, and ticket 13 researches that evidence. Decided on 2026-12-01 in ticket 20: a failed store drops its batch at once, with no retry.
+- **A declared table version or definition hash, and stable column ids.** It is open question 13. The evidence under "Changed definitions" bears on it, and ticket 15 researches that evidence. On 2026-12-01, in ticket 20, columns were decided to carry no ids; a version or hash is still open question 13.
+- **Whether a dead data writer is restarted.** It is open question 14. The evidence under "Background worker death" bears on it, and ticket 13 researches that evidence. The maintainer asked for that survey and has not chosen. Decided on 2026-12-01 in ticket 20: it stays stopped for the rest of the run, for the MVP, to be reassessed after it.
+- **What bounds the local databases when no collection happens.** It is open question 8, left undecided with no note. Tickets 12 and 17 research evidence that bears on it: what pull sources retain, and what a full disk does to a pod. On 2026-12-01, in ticket 20, a size bound was settled, at which the oldest unconfirmed rows go first; the size and how it is configured are still open question 8.
 - **Building the MVP.** The specification authorises no code, and the repository forbids choosing a design without a decision record.
 
 ## Evidence gathered during the elicitation
@@ -114,13 +119,12 @@ Two things the specification leans on had no survey at all and so have no entry 
 
 - **OTel Arrow posts (2024, 2025, 2026).** Arrow there is a wire and in-pipeline format. None covers on-disk storage, durability, shutdown or schema evolution. Useful signals only: bounded channels and memory, overload made visible, larger batches compress better. They do not settle the local database format.
 - **When buffered data may be deleted.**
-  - Durable local buffers delete only after the downstream side confirms: Filebeat states "at least once"; the OTel Collector's persistent queue deletes in the same step as the acknowledgement; Vector does with acknowledgements on.
-  - In-memory SDK buffers are at-most-once: OTel batch processors drop a failed export.
-  - Pull sources keep their data: Prometheus purges nothing; Kafka retains by time or size.
-  - The only documented way to recognise a duplicate is a per-producer sequence number (Kafka). The run id and position in the specification follow it.
-  - Nobody documents an asynchronous purge except in the Kafka style, where deletion is decoupled from reading.
-  - Unverified: Fluent Bit's and Vector's exact delete trigger.
-- **Failed stores.** In-process libraries drop and carry on: OTel SDK batch processors, and Python logging handlers (the second from the agent's own knowledge). Pipeline agents retry within limits, then drop: Fluent Bit once by default; the OTel Collector while its queue fills; Prometheus remote-write for up to two hours.
+  - Durable local buffers wait for the downstream side before deleting, and also delete without it: on a failure, at once or once retries run out (the OpenTelemetry Collector, Fluent Bit); on any finalization, a failure or a drop included (Vector); and at a size or time bound (Fluent Bit, the Prometheus agent, PostgreSQL slots). What counts as confirmation varies: an intermediate queue's write (Filebeat with a disk queue, Vector's source acknowledgement), and drops counted as acknowledged (Filebeat, Vector).
+  - The OpenTelemetry SDK's batch processor drops a failed batch after the exporter's retries; OTLP accepts the duplicates retries cause, and defines no way to recognise them.
+  - A Prometheus client holds current values only, with no rows waiting for collection; the server deletes by time or size. Kafka retains by time or size, and `DeleteRecords` deletes below an offset its caller supplies.
+  - Documented ways to recognise a repeat include a producer identity with a sequence number (Kafka, Pulsar), an id the sender assigns to each message (NATS, SQS FIFO, Azure Service Bus, Elasticsearch), content (Elasticsearch time series, Prometheus), and a position in the sender's log that the receiver may record (PostgreSQL). The run id and position in the specification are an id the sender assigns to each row. Kafka's idempotent producer informs them, since it answers the same failure, a retry after a lost acknowledgement; its broker-assigned producer id, its continuity check and its bounded broker memory do not transfer. Kafka's consumer offset informs the position a collector confirms: one integer stands for what has been received, which Kafka's design ties to one consumer per partition in a group.
+  - Asynchronous purges after what each counts as confirmation are documented by Vector, the libbeat disk queue, Filebeat's `delete.enabled`, Pulsar, PostgreSQL and Kafka Streams.
+- **Failed stores.** In-process libraries that run a background worker keep it running after a failed batch. Most of those that export over a network retry first, within a time limit (the OpenTelemetry exporters) or a count (ddtrace), and then drop; those that fail at a write to a local file or disk do not retry it, and most drop it (CPython's file handlers, tracing-appender, Logback's file appender, Log4j 2), though Logback's plain stream appender stops itself. Pipeline agents retry, then drop: Fluent Bit once by default; the OTel Collector while another attempt can start within 5 minutes of a batch's first, and refuses new data when its queue is full; Prometheus remote-write without limit, losing what its write-ahead log has truncated. See `research/13-store-failure-and-data-writer-death.md`.
 - **Library self-logging.** The elicitation's survey described this as common practice; ticket 14 found it is not. The basis is stated beside StandardFacade and OnsetThenTotal in the specification. What the survey listed: the standard logging facade, a library-named logger, no handlers installed, WARNING for dropped data, a stable name per kind of event, the first occurrence logged at once, then throttled.
   - ddtrace: one record per call site per 60 s, with "[N skipped]".
   - OTel Java: 5 per minute, then 1.

@@ -62,7 +62,7 @@ Related open questions, by number and gist. Say what the evidence bears on each.
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done: findings handed back in PR #11
 
 - [x] Each claim listed above is checked again from a primary source, with a link and the date read, or is marked "Unverified" with where was looked; a claim found wrong is reported as wrong
 - [x] Source code is cited at a named version or commit, for each of the seven libraries
