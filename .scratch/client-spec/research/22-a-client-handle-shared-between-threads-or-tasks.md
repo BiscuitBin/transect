@@ -3,7 +3,7 @@
 - **Ticket:** `issues/22-research-a-client-handle-shared-between-threads-or-tasks.md`. It bears on the client handle of `docs/specs/transect-client.allium` (`ClientHandle`, `OpenClientHandle`, `CloseClientHandle`, `DiscardWriteThroughClosedHandle`, `AcceptRow`, the surface `Writing` and its guarantee `SharedHandle`). It names open question 27 and resolves it not.
 - **Sources read:** on 2026-12-02 (UTC), from 03:14 to 03:25 for the survey and from 03:52 to 04:42 for the sources the first review added, which was 2026-12-01 in the maintainer's local time (UTC−8). The sections below give the UTC date.
 - **Web research:** authorised by the maintainer on 2026-12-01 for this ticket, for the agent working it, for its research subagents and for its reviewers. All of it was read-only: nothing was posted, filed or sent. The option the maintainer chose also named the subagents that triage the review's findings.
-- **State of this file:** the findings, up to "Leads not examined", are drafted for the first adversarial review. No fit, no analysis by candidate answer and nothing on what the findings bear on is written yet. Nothing here chooses an answer, edits the specification or answers an open question.
+- **State of this file:** the findings, up to "Leads not examined", passed the first adversarial review in two rounds. The sections after them, from "Weighing the findings, by candidate answer" to the end, were written after it, and the second review covers them. Nothing here chooses an answer, edits the specification or answers an open question.
 
 ## How the sources were checked
 
@@ -2475,3 +2475,110 @@ Each research subagent was given leads from the author's memory and from researc
 - OpenTelemetry pull requests 4868 and 4885 (the metrics and logs rewordings): not fetched; 4887 and issue 4867 carry the reason.
 - Go's `net/http` context-in-struct case in detail.
 - tracing-appender's `NonBlocking` writer (0.2.5 on crates.io today): per docs.rs, cloneable, `Send` and `Sync`, returned with a `WorkerGuard`, and counting the logs it drops when lossy; research 13 and 16 cover it, and it was not examined here.
+- PyO3's rules for sharing a class it exposes between Python threads, on the default and the free-threaded builds. They bear on how the Python client, a binding over the Rust core, could carry either answer (see "One behaviour for both clients"); they were not surveyed.
+
+## Weighing the findings, by candidate answer
+
+The sections from here to the end were written after the first adversarial review. They report and recommend nothing. Each candidate answer to open question 27 is taken in turn, and under each the same questions in the same order: threads, async tasks, the carried tenant binding, a thread or task that outlives the block, and what users are stated to expect. No candidate is preferred by the order.
+
+### What each fit faces
+
+Every fit below is weighed against three things in which this client may differ from a comparable:
+
+- **A write never fails and never blocks.** `NeverFailsNeverBlocks`: opening a handle, closing one and writing never fail and never block, and a write returns nothing.
+- **A handle carries a tenant binding.** A handle is opened with a tenant or none, and no rule changes it afterwards; each write may name its own tenant, which wins (`let bound = tenant ?? handle.tenant`).
+- **One behaviour serves Rust and Python.** The maintainer's standing guidance asks for one behaviour in both clients, and `AGENTS.md` puts behaviour in the core, with the clients translating it.
+
+A comparable justifies only with a reason its authors stated and an argument that the reason fits this client (`CONTEXT.md`, "Citing a comparable"); otherwise it informs. A fit that rests on any Inferred step informs. Every fit verdict below is "informs".
+
+### Candidate 1: a handle may be used from several threads or tasks at once
+
+This is the interim in `SharedHandle`. Taking it first follows the specification's order, not a preference.
+
+**Threads.**
+
+- *Comparables.* An explicit value meant to be shared between threads: `metrics`' `Counter` (A1), `tracing`'s `Span` (A2), `reqwest::Client` (A8), sqlx's `Pool` (A7), `log`'s global logger (A9), CPython's `Logger` (B1), the OpenTelemetry API's Span, instruments and Logger (C1), and Go's `context.Context` (C6).
+- *Their stated why.* `log`: "Each instance of `Log` can be shared among many threads concurrently (due to the global nature)" (A9). OpenTelemetry: one span for one incoming request, written to from two threads at once, the reviewers' scenario that the pull request's author adopted (C1). Go: "The set of goroutines working on a request typically needs access to request-specific values" (C6). `reqwest`: reuse of its connection pool (A8). PEP 282 states thread safety as a requirement and gives no reason (B1). No reason was found for `Counter` or `Span` being `Send + Sync`.
+- *How they make it safe.* An atomic add, which does not block (A1, Inferred from source); locks, on which a call can wait (B1, Inferred from source; A9, where an implementation takes one); immutable values (C2, C6, A5); for OpenTelemetry's `End`, locks minimised and no blocking I/O, outside excluded processors and exporters (C1).
+- *Fit.*
+  - *Never fails, never blocks.* The comparables that share with locks can make a call wait (B1, A9), which this client's promise excludes; the atomic counter (A1, Inferred) and the immutable values (C2, C6) do not wait on a lock, though Go's `Err` can wait on a racing cancellation (C6, Inferred from source). Which a shared handle would need depends on what state it holds. As specified, a handle's tenant does not change after it is opened, and its status changes once, from open to closed (a reading of the rules; the specification states no implementation).
+  - *A tenant binding.* The comparables whose stated reason concerns a per-request value shared across threads, OpenTelemetry's request span (C1) and Go's request values (C6), are the nearest to a handle carrying a tenant; Go also requires the carried data to be safe for simultaneous use. The others share a process-wide value (A9's global logger, A8's pool).
+  - *One behaviour.* Rust states sharing in the type (`Send`, `Sync`), and C-SEND-SYNC tells library authors to make types `Send` and `Sync` "where possible" (A6). Python states it in documentation (B1).
+  - **Informs.** The stated reasons concern values that their authors meant to be shared; whether a client handle is such a value is the question itself.
+
+**Async tasks.**
+
+- *Rust.* A value given to `tokio::spawn` must be `Send` and `'static`, because, in the tutorial's words, "the compiler is unable to reason about how long a newly spawned task stays around" (A4), so a handle could reach a spawned task only as an owned or reference-counted value, not as a borrow from a closure scope (Inferred, A4). Threads spawned inside `std::thread::scope` may borrow it (C3). Holding a guard for an ambient value across an `.await` is the documented hazard (A2, A5) that Clippy's lints flag (A3); a handle passed as an argument sets no ambient value (a reading of the rules).
+- *Python.* Tasks share one event-loop thread (B6), and nothing in the language stops an object being passed to several tasks (B2). Most asyncio objects are not thread-safe (B6).
+- *Fit.* The `Send` and `'static` bounds bear on how a shared Rust handle reaches a task, not on whether sharing is allowed. **Informs.**
+
+**The tenant binding.**
+
+- *Sharing a handle shares its tenant.* Every thread or task writing through one handle writes under its tenant, unless the write names its own.
+- *The same precedence.* OpenTelemetry's context-scoped attributes, whose stated use is multi-tenancy, give an item's own attribute priority over the context's (C2, OTEP 4931); Sentry gives data passed with one capture priority over every scope (C7). Both carry the default ambiently, in a context or a scope, not in an explicit value.
+- *The opposite default.* `LoggerAdapter` drops a call's own `extra` unless built with `merge_extra=True`, because it "is for when you have a fixed set of `extra` values" (B1).
+- *Per-call control.* Go's authors advise passing a context to each call rather than storing it in a longer-lived value, so that callers can attach values "on a per-call basis" (C6).
+- *Fit.* OTEP 4931's precedence matches `tenant ?? handle.tenant`, and its stated reason, that an SDK per tenant "can be prohibitive", concerns a pipeline per tenant, which this client does not have. **Informs.**
+
+**A thread or task that outlives the block.**
+
+- *As specified.* A write through a handle whose block has ended is discarded and counted (`DiscardWriteThroughClosedHandle`). Under sharing, such a write can come from a thread or task the handle was passed to (research 19 read the same of a write while establish is ending).
+- *Comparables.* OpenTelemetry ignores calls on an ended span (a SHOULD; no stated reason found) (C1). Trio and `asyncio.TaskGroup` raise `RuntimeError` on a closed nursery or a finished group (C4, B6), which this client's promise excludes for a write. `std::thread::scope` refuses at compile time a thread that outlives it, because a closure scope, unlike a guard, does not rely on a destructor running (C3, RFC 3151 and RFC 1066). Python leaves the name bound after a `with` block (B2).
+- *Ordering.* The rules do not order a write on one thread against a close on another (a reading of the rules). One of OpenTelemetry's 2019 reviewers discouraged starting a span on one thread and ending it on another (C1).
+- *Fit.* The discard and the count already give such a write an outcome that neither fails nor blocks. The comparables that refuse do so by raising or at compile time; only the compile-time refusal is compatible with the promise, and only in Rust. **Informs.**
+
+**What users are stated to expect.** No primary source found states what Rust users or Python users in general expect of a handle shared between threads or tasks (A, C5). Individual statements exist: an OpenTelemetry member's supposition that most people expect instruments to be safe for concurrent use, and the same member's own expectation as a reader of the specification (C5, C1); and, on whether a new Python thread should inherit the starting thread's context, statements in both directions (B4). None is a finding about users in general.
+
+### Candidate 2: a handle is used by one thread or task at a time
+
+**Threads.**
+
+- *Comparables that refuse sharing.* `sqlite3` refuses, at run time and by default, a connection used from another thread (B5); sqlx gives a connection to one task at a time through `&mut self` (A7); `tracing`'s `EnteredSpan`, OpenTelemetry Rust's `ContextGuard` and `metrics`' `LocalRecorderGuard` are `!Send` (A2, A5, A1); most of Trio is not thread-safe (C4).
+- *Their stated why.* `sqlite3`: older SQLite versions (the 3.4 documentation), and now the Python wrapper object's own state and compatibility (the maintainer) (B5). sqlx: "for various reasons", and a `Mutex` "will make it a huge bottleneck" (A7). `EnteredSpan` and `ContextGuard`: each restores a per-thread value when dropped (A2, A5). No reason was found for `LocalRecorderGuard` or for Trio.
+- *Fit.*
+  - *Never fails, never blocks.* `sqlite3`'s refusal raises, which this client's promise excludes for opening, closing and writing. A refusal in the type system (`!Send`, `!Sync`, `&mut self`) fails nothing at run time, but exists only in Rust. In Python the choice would be documentation, or a run-time check whose outcome would have to be a discard and a count to keep the promise; no comparable surveyed does that (Inferred from absence among those surveyed).
+  - *A tenant binding.* The guards' reason, a per-thread value restored on drop, would carry over only if a handle's block restored an ambient value per thread. The specification passes the handle explicitly and says nothing of such a value (a reading of the rules). `sqlite3`'s and sqlx's reasons concern a connection's protocol and wrapper state; as specified, a handle holds no rows, and its tenant does not change after it is opened.
+  - *One behaviour.* Rust can refuse at compile time; Python cannot (C5).
+  - **Informs.**
+
+**Async tasks.**
+
+- *Comparables.* tokio's task-locals give each scope its own value and are not inherited by a spawned task (A4); asyncio gives each task its own copy of the context by default (B3); Sentry forks its per-request scope for each request, job or task (C7).
+- *Their stated why.* tokio: a request identifier must not leak across a request and response handled on one runtime task, and the design "is fundamentally tied to scopes" (A4). PEP 567: thread-locals "bleed" between tasks on one thread (B3). Sentry: users "had to manually create hub clones to achieve isolation in async contexts" (C7).
+- *A limit in Rust.* `!Send` keeps a guard on its thread; it does not stop the same-thread hazard of holding one across an `.await` that OpenTelemetry Rust's documentation describes (A5).
+- *Fit.* Each of these keeps one value per task ambiently; a handle is an explicit value. Their reasons concern an ambient value leaking between tasks, which an explicit handle does not do by being passed (Inferred). **Informs.**
+
+**The tenant binding.** Under this candidate a handle's tenant belongs to one thread or task. The comparables that keep a per-request value per task (A4's request identifier, B3's request data, C7's isolation scope) are the nearest; all are ambient. Sentry's move away from a per-thread hub and its replacement by scopes forked per request is the one reversal found (C7). **Informs.**
+
+**A thread or task that outlives the block.** In Rust, a handle lent by a closure scope cannot leave it (C3), and a borrow cannot reach `tokio::spawn` (A4). In Python, a task created inside the block keeps its context copy (B3) and can keep a reference to the handle (B2); only documentation or a run-time check could stop a later write. **Informs.**
+
+**What users are stated to expect.** As under candidate 1: no primary source states it for users in general. `rhettinger`'s stated mental model treats context variables like thread-locals (B4), which bears on ambient values, not on a handle.
+
+### Candidate 3: shared in one client and not in the other
+
+- *What the findings allow.* Rust can refuse sharing at compile time with no run-time failure; Python can refuse it only in documentation or at run time (C5, B5). So the split the findings make expressible without contradicting `NeverFailsNeverBlocks` is a handle that Rust's types refuse to share and that Python documents as one thread's or task's, unenforced. The reverse split, shared in Rust and refused at run time in Python, would raise or would need a discard and a count (Inferred).
+- *Comparables.* A member of OpenTelemetry recommended a safe interface by default with an optional non-safe one, such as a single-threaded Rust API; a Rust request for such a metrics API is open (C1). Neither is adopted.
+- *Fit.* By definition this is two behaviours, which the standing guidance asks to avoid. Whether one rule in the core, expressed differently by each client, meets that guidance is the maintainer's to say, as research 19 found for a strict fake. **Informs.**
+
+## One behaviour for both clients
+
+- **What can be the same.** Either rule, shared or one at a time, can be stated once in the core, and under either a write's outcome stays the same in both clients: counted, never failing, never blocking.
+- **What differs, whichever rule is chosen.**
+  - *Enforcement.* Rust states it in types at compile time (A6, C3, C5); Python in documentation, or at run time (B1, B5, C5).
+  - *Tasks.* A tokio task may move between threads and needs `Send` and `'static` (A4); asyncio tasks share one thread, and asyncio's objects are not thread-safe (B6).
+  - *Ambient context across threads.* Whether a new Python thread inherits the starting thread's context depends on the build and a flag (B4); Rust's thread-locals and task-locals are not inherited (A1, A4). This bears on an ambient value only; the specified handle is explicit.
+  - *The end of a block.* Python leaves the name bound after a `with` block (B2); a Rust closure scope can refuse a use after it at compile time, and a guard cannot, since its destructor may not run (C3).
+  - *The binding itself.* The Python client wraps the Rust core through PyO3. How a class PyO3 exposes may be used from several Python threads, including on the free-threaded build, was not surveyed (see "Leads not examined").
+- **Whether one answer can be the same in both.** "May be shared" can be the same rule in both, enforced by `Send` and `Sync` in Rust and by the object's own safety in Python. "One at a time" can be stated the same in both, but only Rust can enforce it without a run-time outcome; in Python it would be advice, or a check that must not fail the write. Whether either counts as one behaviour under the standing guidance is the maintainer's to say.
+
+## What the findings bear on
+
+This section reports. It decides nothing, and it recommends no answer to any open question.
+
+- **Open question 27** and the interim `SharedHandle`. The findings under each candidate above bear on it; the question and its interim stay as they are.
+- **`NeverFailsNeverBlocks`.** Under sharing, how a shared handle's state is kept safe bears on "never blocks": the comparables with locks can wait (B1, A9), and the atomic and immutable ones do not wait on a lock (A1, C2), each as read from source and labelled Inferred there. Under one at a time, a Python run-time refusal that raises would contradict the promise as written.
+- **`DiscardWriteThroughClosedHandle` and the order of the write rules.** Under sharing, a write on one thread can race a close on another, which the rules do not order (a reading of the rules). OpenTelemetry ignores calls after `End` (C1) and states no reason.
+- **How a write finds its tenant.** OTEP 4931 and Sentry give the per-call value the same precedence as `tenant ?? handle.tenant`; `LoggerAdapter` defaults to the opposite (C2, C7, B1).
+- **The guidance that a Rust handle is "a guard or a closure scope".** C3 and RFC 3151 bear on which of the two can stop a use after the block, and A2 and A5 on why a guard that restores a per-thread value is `!Send`. This is guidance in the specification, not an open question; the findings decide nothing about it.
+- **`InheritedConfluenceCarriesState`.** A forked child receives the parent's open handles. How threads and tasks fare across a fork was not surveyed here; ticket 08 owns fork.
+- **What users expect.** No primary source states it for Rust users or Python users in general. Anything said about their expectations beyond the individual statements cited is Unverified.
