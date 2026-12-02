@@ -1,6 +1,6 @@
 # 24: Research names for core and confluence
 
-**Status:** handed back on 2026-12-01: findings in the research file, no name chosen; nothing pushed
+**Status:** handed back on 2026-12-01: findings in the research file, no name chosen; pushed and opened as pull request #18 at the maintainer's request
 
 **Blocked by:** None (can start immediately).
 
