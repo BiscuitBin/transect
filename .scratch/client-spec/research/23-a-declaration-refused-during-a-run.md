@@ -40,7 +40,7 @@ A table declared while a run is in force is not declared at start-up, so that re
 | A5 Go standard library | Usually in `init` | `ServeMux.Handle` and `flag` panic | Refused | Effective Go: a panic at initialisation as a "possible counterexample" |
 | A6 grpc-go | Before `Serve` only | `log.Fatalf`: the process exits | Refused (`Fatalf`) | The rule is itself a line at `Serve`; no reason for exiting over an error |
 | A7 Django | At import | `RuntimeError`; a reload of the same class and module warns | Reload warns and replaces | No: identity, not time |
-| A8 SQLAlchemy | Any time | `InvalidRequestError` unless a flag says what to do | Refused with arguments unless flagged | No |
+| A8 SQLAlchemy | Any time | `InvalidRequestError` for repeated columns or other positional items, unless a flag says what to do; keyword arguments alone are ignored | Refused if it repeats columns or other positional items, unless flagged | No |
 | A9 OpenTelemetry Java `GlobalOpenTelemetry` | Once, before any `get`; early recommended | Throws `IllegalStateException` | Refused | No: an order of calls; early use recommended (A9.2) |
 | B1 OpenTelemetry specification | Any time | A working instrument and a warning (since 2022) | Aggregated together | Yes, for the API and SDK; its examples are configuration (`error-handling.md`, 2019) |
 | B2 OpenTelemetry JS | Any time | A separate stream and a diagnostic warning | One stream | Configuration against an API call |
@@ -251,7 +251,7 @@ Source: https://github.com/prometheus/client_python/issues/450#issuecomment-5204
 
 **Inferred.** The maintainer's reason for raising on an identical repeat is ambiguity of ownership, two places sharing one metric (A2.3), not timing.
 
-**No stated rationale found.** For raising rather than warning, and for a check on names only, beyond the quotations above. Read `registry.py` and `metrics.py` at `v0.26.0`; issues #221, #281, #450, #468, #626, #815, #818, #993, #1042, #1071. Searches: `repo:prometheus/client_python "Duplicated timeseries"` (18 results), `repo:prometheus/client_python reload metric registry`, `repo:prometheus/client_python "get or create" OR idempotent OR "already registered"`.
+**No stated rationale found.** For raising rather than warning, and for a check on names only, beyond the quotations above. Read `registry.py` and `metrics.py` at `v0.26.0`; issues #221, #281, #450, #468, #537, #626, #815, #818, #993, #1042, #1071. Searches: `repo:prometheus/client_python "Duplicated timeseries"` (18 results), `repo:prometheus/client_python reload metric registry`, `repo:prometheus/client_python "get or create" OR idempotent OR "already registered"`.
 
 **Constraints.** One global registry by default; registration is a side effect of construction, usually at module import. Names are unique within the exposition (A2.4).
 
@@ -279,11 +279,22 @@ Chose otherwise: `client_golang` returns the existing collector inside its error
 | [#450](https://github.com/prometheus/client_python/issues/450) | 2019-08-12 | AndreLouisCaron (`NONE`) | Identical: several WSGI apps in one process | Application | `ValueError` | None stated | By design (A2.5) |
 | [#1071](https://github.com/prometheus/client_python/issues/1071) | 2024-11-15 | Lancetnik (`NONE`) | Identical: a registry shared between middlewares | Third-party library (FastStream) | `ValueError` | None stated | Open |
 | [#745](https://github.com/prometheus/client_python/issues/745) | 2022-01-13 | 4815162342lost (`NONE`) | Identical: dynamic names created again on each loop | Application, after start-up | `ValueError`, caught by the reporter | None stated | Closed by 2022-01-14, no comments |
+| [#537](https://github.com/prometheus/client_python/issues/537) | 2020-04-16 | robinwangrubin (`NONE`) | Identical: gauges constructed again under the same names and help on each pass of a loop (A2.9, A2.10) | Application: a custom exporter, after it started its HTTP server; Inferred: on the loop's second pass, unless one response repeats a name | `ValueError`; the code shown has no handler | Not stated | Closed the same day; brian-brazil pointed to the mailing list |
 | [#818](https://github.com/prometheus/client_python/issues/818) | 2022-06-14 | shaung (`NONE`) | Differing: a gauge and a counter whose family names collide | Application, at import | `ValueError` | None stated | By design (A2.4) |
 
 Source: https://github.com/prometheus/client_python/issues/815 (quoted as A2.8)
 
 > This works for a few calls but eventually I get the dreaded `Duplicated timeseries in CollectorRegistry` error and no additional metrics are populated.
+
+Source: https://github.com/prometheus/client_python/issues/537 (quoted as A2.9, A2.10)
+
+>     start_http_server(8000)
+>     # Generate some requests.
+>     while True:
+>         Aliyun_MongoDB_monitor('dds-xxxxxxxxxxxxx')
+>         time.sleep(60)
+
+> I found out that i can't run `Gauge(monitor_item_name, 'Description of gauge').set(monitor_item_volume)` multiple times.
 
 **Start-up vs later.** None found, in `registry.py`, `metrics.py` and the issues listed.
 
@@ -480,6 +491,16 @@ Tag `go1.27.4`; Effective Go and the Go wiki pinned to commits of `golang/websit
   > // If the given pattern conflicts with one that is already registered
   > // or if the pattern is invalid, Handle panics.
 
+- `flag` panics on an invalid name, and on a name already defined, at whatever time the flag is defined:
+
+  Source: https://github.com/golang/go/blob/go1.27.4/src/flag/flag.go (quoted as A5.12)
+
+  > 	if strings.HasPrefix(name, "-") {
+  > 		panic(f.sprintf("flag %q begins with -", name))
+  > 	} else if strings.Contains(name, "=") {
+  > 		panic(f.sprintf("flag %q contains =", name))
+  > 	}
+
 - **Form of loud:** a Go panic, which ends the process unless recovered. Registration into package-level registries (`DefaultServeMux`, `flag.CommandLine`) commonly runs in `init`.
 
 **Stated why.**
@@ -512,6 +533,12 @@ Tag `go1.27.4`; Effective Go and the Go wiki pinned to commits of `golang/websit
 
   > I think that would over-specify the behavior: it is a programmer error to attempt to register a duplicate flag, so the `flag` package should not guarantee any particular failure mode if that should occur. (For example, it could just as reasonably log an error message and invoke `os.Exit`.)
 
+- *An invalid flag name: a panic rather than a flag nobody can set.* Issue #41792, "flag: panic if flag name begins with - or contains =", was closed in 2021, and the panic is in `flag.go` at `go1.27.4` (A5.12). rsc (`CONTRIBUTOR`; listed as an owner of `net/http` and `regexp` on `dev.golang.org/owners`):
+
+  Source: https://github.com/golang/go/issues/41792#issuecomment-713736983 (quoted as A5.13)
+
+  > The empty string seems unlikely, but I could see someone unfamiliar with how the flag package works trying to use flag.Bool("-b") to add a -b flag. A panic with a clear message would be better than silently installing an inaccessible flag.
+
 - *A duplicate registration as a signal.* bradfitz (`CONTRIBUTOR`; `dev.golang.org/owners` today lists him for other packages, not `net/http`), 2018:
 
   Source: https://github.com/golang/go/issues/24137#issuecomment-409293498 (quoted as A5.8)
@@ -537,6 +564,12 @@ Tag `go1.27.4`; Effective Go and the Go wiki pinned to commits of `golang/websit
   Source: https://github.com/golang/go/issues/55942#issuecomment-1263752221 (quoted as A5.10)
 
   > Returning an error would be an opportunity to handle it in an orderly fashion. For instance, a framework could take that error and export it to a monitoring system.
+
+- ianthehat (`NONE`), against the new panic in `flag.Var`:
+
+  Source: https://github.com/golang/go/issues/41792#issuecomment-704274526 (quoted as A5.14)
+
+  > Even this is still a dangerous breaking change, if there is some library out there registering a global flag with a bad name it could break everybody that depends (even indirectly) on that library with no easy workaround.
 
 **User reports.**
 
@@ -704,16 +737,34 @@ Tag `rel_2_1_9` (released 2026-11-16). Read 2026-12-02.
 
 **What it does.**
 
-- `Table(name, metadata, ...)` for a name already in the `MetaData` returns the existing table if no columns or other arguments are given. With arguments and neither flag it raises `InvalidRequestError`, even if the arguments match the first definition (Inferred from the code: it checks whether arguments were given, not whether they are equal). `keep_existing=True` returns the existing table and ignores the arguments; `extend_existing=True` applies them to it.
+- `Table(name, metadata, ...)` for a name already in the `MetaData` returns the existing table if no columns or other positional schema items are given. With such items and neither flag it raises `InvalidRequestError`, even if they match the first definition: the code checks whether positional items were given, not whether they are equal (A8.3). Keyword arguments are not part of that check. A repeat that differs only in them, such as another `comment`, returns the existing table and does not apply them. The parameter documentation says an error is raised for "flags that modify the table's state" as well (A8.4), but the code does not raise for them. All of this was read from the code at `rel_2_1_9`, not run. `keep_existing=True` returns the existing table and ignores the arguments; `extend_existing=True` applies them to it.
 
-  Source: https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/lib/sqlalchemy/sql/schema.py (quoted as A8.1, A8.2)
+  Source: https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/lib/sqlalchemy/sql/schema.py (quoted as A8.1, A8.3, A8.4)
 
   > f"Table '{key}' is already defined for this MetaData "
   >                     "instance.  Specify 'extend_existing=True' "
 
-- A declarative class with the same name and module as one already registered warns and replaces it in the string lookup.
+  > if not keep_existing and not extend_existing and bool(other_args):
 
-- **Form of loud:** a catchable exception at the call.
+  > specifies additional columns or other constructs
+  >             or flags that modify the table's state, an
+  >             error is raised.
+
+- A declarative class with the same name and module as one already registered triggers a warning that it "will be replaced in the string-lookup table" (A8.5). The code keeps both classes. It adds a weak reference to the new class beside the old one (A8.6). A string lookup that finds more than one class raises `InvalidRequestError`, and a module-qualified path does too (A8.7). The earlier class drops out once it is garbage-collected. The registry's test of the warning checks only the warning, not a later lookup. This was read from the code and tests at `rel_2_1_9`, not run.
+
+  Source: https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/lib/sqlalchemy/orm/clsregistry.py (quoted as A8.5, A8.6, A8.7)
+
+  > "This declarative base already contains a class with the "
+  >                 "same class name and module name as %s.%s, and will "
+  >                 "be replaced in the string-lookup table."
+
+  > self.contents.add(weakref.ref(item, self._remove_item))
+
+  > 'Multiple classes found for path "%s" '
+  >                 "in the registry of this declarative "
+  >                 "base. Please use a fully module-qualified path."
+
+- **Form of loud:** for a table, a catchable exception at the call. For a class, a warning at the class statement and, while both classes are alive, a catchable exception at a later string lookup (Inferred from the code).
 
 **Stated why.** The documented purpose of `keep_existing`, at `rel_2_1_9`:
 
@@ -725,7 +776,7 @@ Source: https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/lib/sqlalchemy/s
 >             without any of the declarations (particularly constraints)
 >             being applied a second time.
 
-**Inferred.** The flags give the caller the choice an identical repeat needs (return the existing table, or extend it); without one, a repeat with arguments is refused.
+**Inferred.** The flags give the caller the choice an identical repeat needs (return the existing table, or extend it). Without one, a repeat with columns or other positional items is refused, and a repeat with keyword arguments only returns the existing table unchanged.
 
 **No stated rationale found.** For raising `InvalidRequestError` without a flag. Read `sql/schema.py`, `orm/clsregistry.py`, the 0.7 changelog and migration notes at `rel_2_1_9`; issues #2109 and #8531. Searches: `repo:sqlalchemy/sqlalchemy "is already defined for this MetaData instance"` (5), `repo:sqlalchemy/sqlalchemy keep_existing extend_existing` (6), `repo:sqlalchemy/sqlalchemy InvalidRequestError "already defined" reload` (0), and code searches for the warning's text.
 
@@ -811,6 +862,14 @@ Tag `v1.63.0` (released 2026-11-23); the Java SDK at `v1.68.0`. Read 2026-12-02.
 
   > the SDK MUST aggregate data from [identical Instruments](api.md#instrument)
   > together in its export pipeline.
+
+- An invalid instrument name gets an error message, and whether a usable instrument comes back is left open:
+
+  Source: https://github.com/open-telemetry/opentelemetry-specification/blob/v1.63.0/specification/metrics/sdk.md (quoted as B1.39)
+
+  > If the instrument name does not conform to this syntax, the Meter SHOULD emit
+  > an error notifying the user about the invalid name. It is left unspecified if a
+  > valid instrument is also returned.
 
 - The project-wide error-handling principles:
 
@@ -969,7 +1028,14 @@ No report was found of an application ending because an instrument was created l
 **Inferred.**
 
 - jack-berg's "crash" (B1.13) is the consequence of an unhandled error in a language where the error is a thrown exception, such as Java; the specification only said "return an error". Nothing in the thread says which languages' users would see a crash.
-- The principle's line between initialisation and "later at runtime" (B1.5) is stated for "The API or SDK" as a whole; its examples are a bad configuration or environment and dynamic configuration from the Collector. It took the place of the draft's principle on configuration errors (B1.17), and the comment it was added for (B1.18, B1.19) was made in the review thread on the draft's principle about incorrect use of the API, where SergeyKanzhelev's comment on API arguments (B1.24) also sits. The specification at `v1.63.0` applies it to no instrument; the 2022 reversal applied the same line to instruments only through the participants' arguments, never through the specification's text.
+- The principle's line between initialisation and "later at runtime" (B1.5) is stated for "The API or SDK" as a whole; its examples are a bad configuration or environment and dynamic configuration from the Collector. It took the place of the draft's principle on configuration errors (B1.17), and the comment it was added for (B1.18, B1.19) was made in the review thread on the draft's principle about incorrect use of the API, where SergeyKanzhelev's comment on API arguments (B1.24) also sits. The metrics SDK specification at `v1.63.0` cites the principle's allowance to fail fast at initialisation only for configuration: an unsupported `view_matching_mode` (B1.38), a View `name` whose selector can match more than one instrument, and an attribute key both included and excluded. It cites the error-handling document once more, for numerical limits in values received from instruments. Its section on duplicate instrument registration cites neither, and `metrics/api.md` cites neither. No instrument-specific derivation of the duplicate-instrument rule from the principle was found. The principle is stated for the API and SDK as a whole, so the missing citation does not exclude instruments from it. The 2022 reversal applied the same line to instruments only through the participants' arguments, never through the specification's text.
+
+  Source: https://github.com/open-telemetry/opentelemetry-specification/blob/v1.63.0/specification/metrics/sdk.md (quoted as B1.38)
+
+  > If an unsupported value is provided, the SDK MUST either fail fast during
+  > initialization in accordance with the [error handling
+  > principles](../error-handling.md#basic-error-handling-principles), or emit a
+  > warning, ignore the value, and use `independent`.
 
 **Constraints.**
 
@@ -1209,12 +1275,20 @@ Tag `v1.18.0` (released 2026-11-19); the 1.18 migration guide pinned to wiki rev
 
   > Not throwing the exception by default was only getting rid of the error; not changing the limitation.
 
-- The reporter of #8141 asked for a loud refusal at registration instead of a failed scrape:
+- The reporter of #8141 (`NONE`) listed three changes, any of which would be an improvement on a failed scrape: grouping families by name and shape so that the mismatch surfaces "as a named, skipped family", keeping the generic type on the map, or failing fast at registration and naming the meter (B3.17). The point they gave was diagnosis (B3.31). They did not say what form a failure at registration should take. On 1.18.0-RC1 they called the refusal at registration with a warning the larger half of a fix (B3.32):
 
-  Source: https://github.com/micrometer-metrics/micrometer/issues/8141 (quoted as B3.17)
+  Source: https://github.com/micrometer-metrics/micrometer/issues/8141 (quoted as B3.17, B3.31)
 
   > * Fail fast at registration, naming the meter whose shape disagrees with its family, instead of at
   >   scrape time naming only two snapshot classes.
+
+  > The practical point is diagnosis. Today the exception names the cast, never the metric.
+
+  Source: https://github.com/micrometer-metrics/micrometer/issues/8141#issuecomment-6598914172 (quoted as B3.32)
+
+  > **The scrape failure is gone.** No `ClassCastException`, no HTTP 500, both exposition formats render.
+  > The conflicting meter is refused at registration and the warning names the meter id and both types.
+  > That is the larger half of this issue solved, thank you.
 
 - Chose otherwise: OpenTelemetry passes both definitions through (B1); Micrometer's own core registry still throws on a type clash under the same name and tags, in the Prometheus registry too (B3.23).
 
@@ -1230,7 +1304,7 @@ Tag `v1.18.0` (released 2026-11-19); the 1.18 migration guide pinned to wiki rev
 | [#2399, comment](https://github.com/micrometer-metrics/micrometer/issues/2399#issuecomment-777138509) | 2021-02-11 | eddified (`NONE`) | Not stated; tag values vary from call to call | Application, registering before every record, seen only in production (B3.29, B3.30) | `IllegalArgumentException`, wrapped in another exception ("Caused by") | Not stated | As above |
 | [#2754](https://github.com/micrometer-metrics/micrometer/issues/2754) | 2021-08-17 | gviczai (`NONE`) | Differing: a gauge and a function counter | Third-party: two cache binders (Spring Boot's and Micrometer's) | `IllegalArgumentException` at start-up | Process ended, at start-up (B3.19) | Users disabled the auto-configuration; a flag added later |
 | [#6434](https://github.com/micrometer-metrics/micrometer/issues/6434) | 2025-06-20 | PaddyDrury (`NONE`) | Differing: a counter and a gauge | Third-party: the same two cache binders | `ClassCastException` at scrape | Scrape/export failed | Refused at registration instead (#6470) |
-| [#8141](https://github.com/micrometer-metrics/micrometer/issues/8141) | 2026-11-02 | KaminskiDaniel0 (`NONE`) | Differing histogram configuration | Framework instrumentation | `ClassCastException` at scrape, HTTP 500 (B3.20) | Scrape/export failed, all families | 1.18 refuses at registration with one warning |
+| [#8141](https://github.com/micrometer-metrics/micrometer/issues/8141) | 2026-11-02 | KaminskiDaniel0 (`NONE`) | Differing histogram configuration | Framework instrumentation for the family: Spring's `http.server.requests` timers (B3.33, B3.34). Who created the one conflicting meter was not found (B3.35, B3.36). In the reproducer, test code | `ClassCastException` at scrape, HTTP 500 (B3.20) | Scrape/export failed, all families | 1.18 refuses at registration with one warning; closed 2026-11-16 as not planned, the case not reproduced |
 
 Source: https://github.com/micrometer-metrics/micrometer/issues/1253 (quoted as B3.18)
 
@@ -1268,6 +1342,23 @@ Source: https://github.com/micrometer-metrics/micrometer/issues/2399#issuecommen
 > we are always calling `register` (to create a `DistributionSummary` object), just before we call `record()`.
 
 > The interesting thing about this is that I can't reproduce locally in a simple test, even when varying the tags. It only occurs in a more interesting environment (such as production).
+
+Source: https://github.com/micrometer-metrics/micrometer/issues/8141#issuecomment-6598914172 (quoted as B3.33)
+
+> `http.server.requests` is the name Spring gives every request; we do not choose it.
+
+Source: https://github.com/micrometer-metrics/micrometer/issues/8141#issuecomment-6676892353 (quoted as B3.34)
+
+> Meters (`http.server.requests` `Timer`s) are created through the Observation API (`DefaultMeterObservationHandler`)
+
+Source: https://github.com/micrometer-metrics/micrometer/issues/8141#issuecomment-6598914172 (quoted as B3.35)
+
+> A heap dump named that one meter; nothing named its
+> creator.
+
+Source: https://github.com/micrometer-metrics/micrometer/issues/8141#issuecomment-6874698041 (quoted as B3.36)
+
+> That is not proof of a single producer, but I found no second registration site.
 
 **Start-up vs later.** None found. The stated reasons separate code the user controls from third-party code (B3.10), production from a local or test environment (the same comment), and registration from scrape (B3.11), but not start-up from later. Where looked: #813, #1253, #2068, #2399, #2754, #4920, #5150, #5228, #6434, #6470, #8141, the 1.18 migration guide, `registry.adoc`, `meters.adoc`, and the registry sources at `v1.18.0`.
 
@@ -1379,6 +1470,7 @@ The reports above, sorted by when the refused or conflicting definition was made
 | After start-up | Micrometer #813 (B3) | Differing | Library instrumentation | Catchable exception, caught by the framework's task handler | Other: a scheduled task errored |
 | After start-up | OpenTelemetry Java #2561 (B1) | Unverified | Application | Catchable exception, logged by the application | Other: an exception in a request path |
 | After start-up | `client_python` #745 (A2) | Identical | Application | Catchable exception, caught by the reporter | None stated |
+| After start-up, Inferred from the code shown: on the loop's second pass, 60 s after the server started, unless one response repeats a name (A2.9) | `client_python` #537 (A2) | Identical | Application | Catchable exception; the code shown has no handler | Not stated |
 | After start-up | `client_python` #815 (A2) | Not stated | Application | Catchable exception | Other: metrics stopped being populated |
 | After start-up, Inferred from warnings 30 s apart | `client_golang` #733 (A1) | Differing, per the reporter; the error is the one for an equal collector, and the same domains recur (A1) | Application | Returned error, logged | Other: metrics not registered |
 | After start-up | Rust `prometheus` #495 (A4) | Identical | Application | Returned error, unwrapped | Not stated; Inferred panic in the request path |
@@ -1386,26 +1478,39 @@ The reports above, sorted by when the refused or conflicting definition was made
 | Under load, per a commenter | Micrometer #2399, phxql (B3.27) | The same keys, differing values, perhaps altered by `MeterFilter`s (B3.28) | Application | Not shown | Not stated |
 | In production, before each record, per a commenter | Micrometer #2399, eddified (B3.29, B3.30) | Not stated | Application | Catchable exception, wrapped | Not stated |
 | In a reproducer's `main` | Micrometer #2399, tkesling (B3.26) | Differing tag keys | A reproducer | Uncaught exception | The reproducer's main thread ended |
-| After start-up, Inferred | Go #24137, plugin comments (A5) | Identical | Third-party library in a plugin | Go panic | Inferred: process ended; when the plugins were loaded not stated |
+| When the plugins were loaded, not stated | Go #24137, plugin comments (A5) | Identical | Third-party library in a plugin | Go panic | Inferred: process ended |
 | Not stated | greptimedb#2861 (A4) | Identical | Third-party library | Panic from an unwrapped error | Process ended (Inferred from "crash") |
+| Not stated | `client_python` #450 (A2) | Identical: several applications in one process sharing one registry | Application | Catchable exception | None stated |
 | At scrape | Micrometer #6434, #8141; `client_java` #1174, #1321, #1712; `client_golang` #1820 | Mostly differing; #1174 identical | Libraries and frameworks, mostly | Exception or error at scrape | Scrape/export failed |
 | At start-up | Micrometer #2754; grpc-go #7527; `client_golang` #716; `client_java` #699; Go #24137 | Mixed | Mostly third-party | Exception, `Fatalf` or panic | Process ended, at start-up |
-| Reload, re-import, test | `client_python` #993, #1042, #450; `client_java` #279, #359; Django #23621; Rust `prometheus` #386 | Identical, or the same class and module | Mostly application | Exception or error | Other: a reload, a redeploy or a test failed |
+| Reload, re-import, test | `client_python` #993, #1042; `client_java` #279, #359; Django #23621; Rust `prometheus` #386 | Identical, or the same class and module | Mostly application | Exception or error | Other: a reload, a redeploy or a test failed |
 
 Findings, without fit:
 
-- No report was found of a catchable exception or a returned error, refused after start-up, that ended a host. The reports after start-up of a catchable refusal show a task or a request path meeting the exception, caught by a handler (Micrometer #813) or logged by the application's own class, caught or rethrown not shown (OpenTelemetry Java #2561), and metrics lost (`client_python` #815, `client_golang` #733).
+- No report was found of a catchable exception or a returned error, refused after start-up, that ended a host. The reports after start-up of a catchable refusal show a task or a request path meeting the exception, caught by a handler (Micrometer #813) or logged by the application's own class, caught or rethrown not shown (OpenTelemetry Java #2561), and metrics lost (`client_python` #815, `client_golang` #733). In `client_python` #537 the refusal comes after start-up, Inferred from the code shown: on the second pass of a loop with no handler, unless one response repeats a name (A2.9). The reporter states the error, not its effect.
 - The reports of a process ending other than plainly at start-up are a Go runtime fatal error where no refusal existed, from a registration after `Serve` while containerd was still loading its data (grpc-go #1370, A6.7), and panics from an unwrapped error or a Go panic whose timing is not stated (greptimedb#2861; the Go plugin comments). In Micrometer #2399 an uncaught exception ended a reproducer's own `main` thread (B3.26); it is not a report of an application that had been running.
 - jack-berg's "running fine for days" (B1.13) is an example, with no incident found behind it (B1).
-- Most reports of a repeated identical definition are reloads, re-imports, redeploys and tests.
-- Most reports of differing definitions name libraries or frameworks as the registrants, not the application's own code.
+- Of the 18 user-report rows above that repeat an identical definition, 6 are reloads, redeploys and tests: `client_python` #993 and #1042, `client_java` #279 and #359, Rust `prometheus` #386, and Django #23621. The other 12 repeat it within one running program:
+  - several applications or middlewares sharing one registry: `client_python` #450 and #1071;
+  - a definition made again on each pass of a loop or on each request: `client_python` #537 and #745, Rust `prometheus` #495;
+  - a component built more than once: `client_java` #1174, opendal#4854, greptimedb#2861;
+  - the same counter registered twice in `main`: `client_golang` #716;
+  - copies of one package each registering it: Go #24137 and its two plugin comments.
+
+  A comment that reports its own case is counted as its own row.
+- Of the 17 user-report rows above with a differing definition:
+  - 8 name the application's own code as the registrant: `client_golang` #203, #669 and #733 (differing per the reporter); `client_python` #818; grpc-go #7527; OpenTelemetry specification #498; Micrometer #2399 and phxql's comment on it.
+  - 8 name a library, a framework or a library adapter: `client_golang` #1820; `client_java` #1321 and #1712; Micrometer #813, #1253, #2754, #6434 and #8141. For #8141 that holds for the family; who created the one conflicting meter was not found (B3.35, B3.36).
+  - 1 is a reproducer: tkesling's comment on Micrometer #2399.
+
+  The five of them that failed a scrape all name a library, a framework or a library adapter, #8141 for its family: `client_golang` #1820, `client_java` #1321 and #1712, Micrometer #6434 and #8141.
 
 ## Comparables that chose otherwise
 
-- **Quiet where others are loud.** OpenTelemetry since 2022 (B1), its JavaScript SDK (B2), Micrometer's Prometheus registry since 1.6, for its own registration failures (B3), .NET (B4) and Rust `metrics` (B5). Their stated whys: a conflict at run time must not crash the application (B1.13, B1.19, B1.20, B2.4); libraries register without coordinating (B1.9, B3.9, B3.10); it is better to lose telemetry than change the application (B1.30, B3.10); the order of registrations is not the library's to control (B3.12).
+- **Quiet where others are loud.** OpenTelemetry since 2022 (B1), its JavaScript SDK (B2), Micrometer's Prometheus registry since 1.6, for its own registration failures (B3), .NET (B4) and Rust `metrics` (B5). Their stated whys: a conflict at run time must not crash the application (B1.13, B1.19, B1.20, B2.4); libraries register without coordinating (B1.9, B3.9, B3.10); it is better to lose telemetry than change the application (B1.29, B3.10); the order of registrations is not the library's to control (B3.12).
 - **Loud where others are quiet.** `client_golang` (A1), `client_python` (A2), `client_java` (A3), the Rust `prometheus` crate (A4) and the Go standard library (A5) refuse at any time. Their stated whys: a binary should never expose inconsistent metrics over its lifetime (A1.11, A3.5); a failure at registration is easier to fix than a failed scrape (A3.3, A3.8); picking a winner hides a fault in the program (A5.6); two places sharing one metric is ambiguous (A2.3).
 - **A loud refusal softened for one case.** Django turned an error into a warning for a reload of the same class and module (A7.8); a model whose class name or module differs still raises.
-- **Quiet moved to registration.** Micrometer 1.18 refuses a conflicting meter at registration, quietly, rather than fail the scrape (B3.4, B3.5, B3.11); the reporter of #8141 asked for it loud (B3.17).
+- **Quiet moved to registration.** Micrometer 1.18 refuses a conflicting meter at registration, quietly, rather than fail the scrape (B3.4, B3.5, B3.11); the reporter of #8141 listed failing fast at registration, naming the meter, as one of three improvements, for the sake of diagnosis (B3.17, B3.31), and called the 1.18 refusal with a warning the larger half of a fix (B3.32).
 - **An identical repeat.** Returned by Micrometer, .NET, OpenTelemetry and SQLAlchemy with `keep_existing`; refused by `client_python`, `client_java` and the Rust `prometheus` crate; refused with the existing collector attached by `client_golang` (A1.2).
 
 ## Leads that did not hold
