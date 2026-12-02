@@ -1,6 +1,6 @@
 # 25: Carry the confluence prototype's findings into the specification
 
-**Status:** handed back on 2026-12-01: one establish event, one guard and open question 34 carried into the specification; one question left for the maintainer; nothing pushed
+**Status:** handed back on 2026-12-01: one establish event, one guard and open questions 34 and 35 carried into the specification; nothing pushed
 
 **Blocked by:** None.
 
@@ -31,7 +31,7 @@ The change must:
 - Replace the two establish events on the surface `Establishing` with one that takes the core, and the location a production core needs.
 - Make `EstablishProductionCore` and `EstablishFakeCore` answer that event, each guarded on its core. Every other guard and every outcome stays as it is.
 - Add `requires: not confluence.is_inherited` to `EstablishProductionCore`. It refuses nothing the rule does not refuse today: an inherited confluence is in a forked child, which the rule already refuses.
-- Add one `open question`: "May a host supply a core other than the production and fake cores, and if so what must such a core promise? Until decided, the production core and the fake core are the only cores."
+- Add an `open question`: "May a host supply a core other than the production and fake cores, and if so what must such a core promise? Until decided, the production core and the fake core are the only cores."
 - Mark as "Derived", or record as an `open question`, anything the single event makes expressible that the maintainer did not answer, such as a fake establish that is given a location.
 - Update the handbook text that restates the specification: the count of open questions, and the glossary if it names either event.
 - Update the prototype's `README.md` and the verdict paragraph of its divergence index, which say D1, D2, D4, D5 and D6 are to be carried, to say what was decided and point here.
@@ -62,7 +62,7 @@ Related open questions, by number and gist. Do not resolve them:
 
 - [x] The surface `Establishing` provides one establish event that takes the core, and both establish rules answer it
 - [x] `EstablishProductionCore` requires a confluence that is not inherited, and no establish is refused or allowed that was not before
-- [x] One open question on host-supplied cores is added, and its "Until decided" clause keeps today's behaviour
+- [x] An open question on host-supplied cores is added, and its "Until decided" clause keeps today's behaviour
 - [x] `CoreKind`, the rules that read `run.core`, `RunDiagnostics`, `FakeCoreRecords`, `Run.recorded_writes` and `Run.location` are unchanged, and no refusal reason or order is named
 - [x] Anything the maintainer did not answer is marked "Derived" or recorded as an open question, and no existing open question is resolved
 - [x] Handbook text that restates the specification is updated in the same change, and the prototype's record says what was decided
@@ -95,7 +95,7 @@ Given on 2026-12-01 in one dialog, after Astra's recommendation. Each question i
 ### What was done
 
 - **The specification** (`docs/specs/transect-client.allium`). The surface `Establishing` provides `HostEstablishes(host, confluence, core, location?)` in place of the two events. `EstablishProductionCore` and `EstablishFakeCore` answer it, guarded on `core = production` and `core = fake`. The production rule gains `requires: not confluence.is_inherited`. Open question 34 is added with the wording the maintainer was shown. The comment above the rules says no rule or guarantee names a refusal reason or an order. `CoreKind`, every rule and invariant that reads `run.core`, `RunDiagnostics`, `FakeCoreRecords`, `Run.recorded_writes` and `Run.location` are unchanged.
-- **Two statements are marked "Derived"**, because one event for both cores makes two calls expressible that the two events did not: a production establish that names no location fails loudly (`requires: location != null`), and a location named with a fake core is not used and does not refuse the establish. The dialog's preview showed the event with a location and did not say it was optional; making it optional is the agent's.
+- **Two statements were marked "Derived"** at first, and are now behaviours that hold until open question 35 is decided (see below), because one event for both cores makes two calls expressible that the two events did not: a production establish that names no location fails loudly (`requires: location != null`), and a location named with a fake core is not used and does not refuse the establish. The dialog's preview showed the event with a location and did not say it was optional; making it optional is the agent's.
 - **The handbook.** `docs/how-to/work-with-the-specs.md` counts 29 open questions. The glossary names neither event and is unchanged.
 - **The prototype's record.** Its `README.md` and the verdict paragraph of its divergence index say what was decided and point here.
 - **Not edited, and raised with the maintainer:** `CONTEXT.md` line 223 and `research/19-a-second-strict-fake-core.md` still name `HostEstablishesProduction`, which the specification no longer has.
@@ -118,6 +118,17 @@ Both reviewers compared the old and new establish rules guard by guard and found
 
 The comment reworded for finding 2 was not reviewed again; the triager judged a second round unnecessary unless the maintainer's answer to the open point changes a guard, the event or the list of open questions.
 
-### Open point for the maintainer
+### The open point, put to the maintainer and answered
 
-Is the location optional on the establish event, and what does a fake establish that names one do: is it accepted with the location unused (what the module says now, marked "Derived"), refused loudly, or left as an open question? Until answered, the two "Derived" statements stand unconfirmed.
+The first hand-back, at `640b92e`, left one point open, and the maintainer answered it the same day. Asked "What should a fake establish that names a location do?", with the two "Derived" statements and the reviewer's remark set out:
+
+- Chosen: "Open question 35". Its text: "Leave it undecided: the rule stays as written, and the \"Derived\" comment on the fake rule becomes an open question with an \"Until decided\" clause. The handbook count becomes 30; needs a second review round."
+- The preview shown: "35. What does an establish with a fake core do when it names a location: is it refused, or is the location unused? Until decided, the location is not used and the establish is not refused for it."
+- The maintainer's note: "Fake probably should not receive a location. And production should not be possible to be established without location. These should be type or compiler errors.."
+- Not chosen: "Confirm as written (Recommended)"; "Refuse loudly"; "Leave as Derived".
+
+What was done with it. Open question 35 is wider than the preview, because the note covers the production core too: "May an establish name a location with a fake core, or name none with the production core?" It records the note as the maintainer's leaning and decides nothing. Its "Until decided" clause keeps what the rules do: a production establish that names no location fails loudly, and a location named with a fake core is not used. The two "Derived" comments became "Until open question 35 is decided" comments, so the module carries no "Derived" marker from this ticket. The handbook counts 30 open questions. No rule, guard or outcome changed.
+
+Second review round, on that change before it was committed: one reviewer on Codex with `gpt-6-astra`, read-only, with both lenses; the session header recorded the model. It made no finding at any severity. It confirmed that the question carries the note without adopting it, that the "Until decided" clause matches the rules, and that 30 is the right count. It noted that "leaning" compresses a tentative "probably should not" for the fake and a firmer "should not be possible" for production; the note is quoted in full above for that reason. It repeated, as a suspicion and not a contradiction, the ambiguity of `OneWriterProcessPerInstance` recorded as finding 4, which open question 35 now owns. With no finding there was nothing to triage. Raw output is under `ai_tmp/client-spec-review/25/hand-back-round-2/`.
+
+After it, `just check-specs` and `just analyse-specs` report empty diagnostics and findings, and `just check` ends `All checks passed and the worktree is unchanged.`
