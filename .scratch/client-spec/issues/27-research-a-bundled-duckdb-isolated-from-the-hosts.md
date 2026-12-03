@@ -8,7 +8,7 @@
 
 **What to build:** The maintainer can see what it takes for a Rust library and a Python extension module to carry their own copy of DuckDB, and what happens when the host's process also loads a DuckDB of another version, before anything about the storage engine is decided. This ticket delivers findings. It recommends no answer, does not edit the specification and adds no code.
 
-The maintainer wrote the idea down on 2026-12-02, in `notes.md` at the repository root. That file's notes are not committed, so the first paragraph of its first note is quoted here in full, as written: "We want use rust in part so that (if we use DuckDB) we can compile a single statically linked binary. Ideally this should allow us to have a version of DuckDB that is different from the host (e.g. a Python user might be using DuckDB for other purposes, we do not want to affect what version they use / depend on.)."
+The maintainer wrote the idea down on 2026-12-02, in a notes file at the repository root that was never committed and has since been removed, so the first paragraph of its first note is quoted here in full, as written: "We want use rust in part so that (if we use DuckDB) we can compile a single statically linked binary. Ideally this should allow us to have a version of DuckDB that is different from the host (e.g. a Python user might be using DuckDB for other purposes, we do not want to affect what version they use / depend on.)."
 
 Everything in this ticket is conditional, as the note is: "if we use DuckDB". DuckDB is a leaning, recorded under "Leanings, not decisions" in `CONTEXT.md`, and is cited as a leaning. The ticket does not ask whether DuckDB should be used. It asks what the note's wish would take if it were.
 

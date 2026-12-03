@@ -8,7 +8,7 @@
 
 **What to build:** The maintainer can see the routes by which a client in another language can reuse a Rust core, what projects with a Rust core and clients in several languages chose, and why, before a third host language is considered. This ticket delivers findings. It recommends no route, names no next language, does not edit the specification and adds no code.
 
-The maintainer wrote the idea down on 2026-12-02, in `notes.md` at the repository root. That file's notes are not committed, so the second paragraph of its first note is quoted here in full, as written; its "Also" follows the paragraph ticket 27 quotes, on why the core is in Rust: "Also, building the core in rust will allow us to reuse it across other languages."
+The maintainer wrote the idea down on 2026-12-02, in a notes file at the repository root that was never committed and has since been removed, so the second paragraph of its first note is quoted here in full, as written; its "Also" follows the paragraph ticket 27 quotes, on why the core is in Rust: "Also, building the core in rust will allow us to reuse it across other languages."
 
 Where this sits. The specification proposes, under "Scope", one behaviour for the Rust client and the Python client, and names the two where they differ, such as a block that is a `with` statement in Python and a guard or a closure scope in Rust. It says nothing about a third language, and its "Excludes" block does not mention one.
 
