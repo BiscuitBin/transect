@@ -8,11 +8,11 @@
 
 **What to build:** The maintainer can see what comparable systems make a producer state about itself, how they keep producers and their tables distinct when several feed one collector and one store, and why, before deciding what this client's hand-over says about where a row came from. This ticket delivers findings. It recommends no identity scheme, does not edit the specification and adds no code.
 
-The maintainer wrote the idea down on 2026-12-02, in a notes file at the repository root that was never committed and has since been removed, so the note is kept here, quoted in full, as written: "For the various tables and such, we should make sure that each application and each component of an application is able to uniquely identify itself in the broader system, considering that we could end up having multiple services contributing data into a single collector and ultimately a single storage system for data lake."
+The maintainer wrote the idea down on 2026-12-02, in `notes.md` at the repository root, as text that was never committed and is no longer there, so the note is kept here, quoted in full, as written: "For the various tables and such, we should make sure that each application and each component of an application is able to uniquely identify itself in the broader system, considering that we could end up having multiple services contributing data into a single collector and ultimately a single storage system for data lake."
 
 Where this sits. What a hand-over carries is inside the specification, under "Includes". Several applications meeting in one collector or one store is outside it: the "Excludes" block lists "The collector's internals, publishing, projection and object storage." `research/21-what-makes-a-declaration-valid.md` says the same of tables declared by different applications meeting downstream.
 
-What the specification proposes today. Check each before relying on it:
+What the specification proposes and the repository says today. Check each before relying on it:
 
 - **A run has an id.** One establish is one run, and its id is a UUIDv7 (`Run`, `uuid_v7`).
 - **What a hand-over says about its source.** It carries the run id and `last_position` once per run, each table's definition, and each row's table, position, observed time, attribution, tenant and values (`surface HandOver`). It carries nothing else about the producer: no application, service, instance, version or component.
@@ -32,11 +32,13 @@ What to investigate:
 
 Where to start: `research/15-table-definitions-over-time.md`, C4, on OpenTelemetry identifying a metric by its Resource, its instrumentation Scope and its name. `research/12-hand-over-confirmation-and-purge.md`: C1 on Kafka's producer id, C2 on UUIDv7, and C7, which quotes a comment on an OTLP pull request about a mandatory `service.instance.id`. `research/21-what-makes-a-declaration-valid.md`, "Open question 10: one namespace per table, and a default namespace", on namespaces as a way for separate parties to share one set of names. `surface HandOver` in the specification.
 
-Related open questions, by number and gist. Say what the evidence bears on each. Do not resolve them:
+Related open questions, by number and gist, at the time of writing. Check each against `docs/specs/transect-client.allium` before relying on it. Say what the evidence bears on each. Do not resolve them:
 
 - 9: whether a namespace promises anything beyond a name.
 - 10: whether every table belongs to exactly one namespace, and whether there is a default namespace.
 - 13: whether a declaration carries a version or a definition hash.
+- 15: the form a hand-over is carried in.
+- 20: what makes a declaration valid, including which table and namespace names are allowed, and a column name that collides with a field the client adds.
 - 25: whether a hand-over also carries the stored position.
 
 **Research file:** `research/31-how-an-application-and-its-components-identify-themselves.md`, created by the agent that works this ticket. `CONTEXT.md`'s table of research files lists it. Follow "Citing a comparable" in `CONTEXT.md`: a comparable justifies only with a reason its authors stated and an argument that the reason fits this client; otherwise it informs. A fit that rests on an Inferred step only informs.
@@ -45,13 +47,13 @@ Related open questions, by number and gist. Say what the evidence bears on each.
 
 1. Does each source say what the research file claims, and is every quotation verbatim? Is each "why" stated by the system's own authors?
 2. Is an attribute said to be mandatory, or unique, where its source only recommends it or leaves uniqueness to the operator?
-3. Does each fit argument face the differences: coordination-free or low-coordination guidance, a run id that is new at every establish, a hand-over pushed to a collector the specification excludes, and ephemeral pods as a leaning?
-4. Does the file recommend or imply an identity scheme, a field for the hand-over, or an answer to open question 9, 10, 13 or 25?
+3. Does each fit argument face the differences: coordination-free or low-coordination guidance, a declaration and an establish that may fail loudly and a write that never fails and never blocks, a run id that is new at every establish, a hand-over pushed to a collector the specification excludes, and ephemeral pods as a leaning?
+4. Does the file recommend or imply an identity scheme, a field for the hand-over, or an answer to open question 9, 10, 13, 15, 20 or 25?
 
 - [ ] What a producer states, uniqueness without coordination, a component inside an application, names that stay distinct downstream, where identity is stated, tying a run to a producer, and identity beside a tenant-like key are each covered, each comparable with every field under "Citing a comparable" in `CONTEXT.md`
-- [ ] At least one comparable that chose otherwise is recorded with its why
+- [ ] At least one comparable that chose otherwise, one in which a producer does not identify itself among them, is recorded with its why
 - [ ] Each claim only a measurement could settle is listed as a follow-up, with what would be measured and on what data; none is measured here
-- [ ] The file says what the findings bear on for open questions 9, 10, 13 and 25, resolves none, and recommends no identity scheme
+- [ ] The file says what the findings bear on for open questions 9, 10, 13, 15, 20 and 25, resolves none, and recommends no identity scheme
 - [ ] A "Hand-back" section appended to this ticket summarises the findings and points to the research file
 - [ ] The adversarial review ran at each key moment as `REVIEW.md` says, and the hand-back lists every finding with its verdict, its resolution and the reviewing model
 - [ ] No tracked file other than this ticket and its research file is changed, and no code is added
