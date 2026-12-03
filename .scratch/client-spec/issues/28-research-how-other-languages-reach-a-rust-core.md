@@ -28,7 +28,7 @@ What to investigate:
 - **What a route asks of the core.** Whether any route constrains the core's own interface, or that of the Rust client through which decision 0003 has a binding reach the core, such as a C-compatible surface or no generics at the boundary, so that the constraint is known before the core is designed. Report it. Do not propose an interface.
 - **A thin client that skips the core.** What is known about clients that reimplement a format instead of binding a core: the stated why of the projects that chose it, what they say it gave them, where behaviour drifted, and what the projects did about it.
 
-Where to start: decision 0003 and decision 0006 under `docs/decisions/`, each under "What would reopen this". `rough_ideas.md`, "Open questions", the paragraph that begins "Not yet discussed". On one behaviour for two clients: `research/19-a-second-strict-fake-core.md` and `research/22-a-client-handle-shared-between-threads-or-tasks.md`, each under "One behaviour for both clients", and `research/16-client-shape-and-failure-posture.md`: under "Fit", constraint K1 and "Guard values and closure scopes (D1 to D4)", and under "Verdicts on the agent's claims", "Claim 2: the scoping claim".
+Where to start: decision 0003 and decision 0006 under `docs/decisions/`, each under "What would reopen this", and decision 0004 under "Decision". `rough_ideas.md`, "Open questions", the paragraph that begins "Not yet discussed". On one behaviour for two clients: `research/19-a-second-strict-fake-core.md` and `research/22-a-client-handle-shared-between-threads-or-tasks.md`, each under "One behaviour for both clients", and `research/16-client-shape-and-failure-posture.md`: under "Fit", constraint K1 and "Guard values and closure scopes (D1 to D4)", and under "Verdicts on the agent's claims", "Claim 2: the scoping claim".
 
 Related open questions: none, at the time of writing. No open question in the specification and no entry on `docs/project/open-decisions.md` is about a third host language, and this ticket invents none; check both before relying on that. Decisions 0003 and 0006 each name a condition that would reopen them; the research file says what the findings bear on for each, and reopens neither.
 
@@ -39,7 +39,7 @@ Related open questions: none, at the time of writing. No open question in the sp
 1. Does each source say what the research file claims, and is every quotation verbatim? Is each "why" stated by the project's own authors?
 2. Is a project's route given as its current one without a source read now, or a change of route missed?
 3. Does each fit argument face the differences: a library inside the host's process, a write that never fails and never blocks, one behaviour for Rust and Python, which the guidance does not extend to a third language, one version for every crate, and unsafe code forbidden in every crate?
-4. Does the file recommend or imply a route, a next language or an interface for the core?
+4. Does the file recommend or imply a route, a next language or an interface for the core or for the Rust client?
 
 - [ ] Each route, what comparable projects chose, what each route costs, what it asks of the core and the thin client that skips the core are each covered, each comparable with every field under "Citing a comparable" in `CONTEXT.md`
 - [ ] At least one comparable that chose otherwise, a client written again in each language among them, is recorded with its why, and so is each change of route that was found
