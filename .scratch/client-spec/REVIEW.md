@@ -10,9 +10,12 @@ Every ticket in `issues/` names its **key moments** and the questions to put to 
 
 ## 2. Request the review
 
-- The agent working the ticket does not review its own work. It requests an adversarial review from Codex or from Claude Code, preferably running Astra on Codex (`gpt-6-astra`) or Opus 5.5 on Claude Code (`claude-opus-5-5`).
-- Where both can be reached, prefer the one the author is not running on. The maintainer named the two tools and the two models; the preference between them was added by the agent that wrote this procedure, in a plan the maintainer approved.
-- If the preferred model is not available, use that tool's default model and say so in the hand-back.
+- The agent working the ticket does not review its own work. It requests an adversarial review from a mix of Antigravity (`agy`) and Codex, each used for its own strengths. The agent chooses the tool for each lens at each key moment, uses both across the ticket where both can be reached, and says in the hand-back why.
+- The usual models are Neon on `agy` (`gemini-4-neon-high`) and Astra on Codex (`gpt-6-astra`). Carbon on `agy` (`gemini-4-carbon-high`) and Sol on Codex (`gpt-6.2-sol`) may be used in some cases.
+- The maintainer asked for the mix on 2026-12-02. First: "At key moments, I want you to request adversarial reviews from antigravity (`agy`, request from Neon)." Then: "Do a mix of agy and Codex. Using each of them for their own strengths. Also consider for codecs using Sol in some cases. and for agy maybe Carbon in some cases." "codecs" is read as Codex. They did not say which lens suits which tool, or which cases suit Carbon or Sol, and on 2026-12-03 left the choice of tool for each lens and key moment to the agent's judgment, with both tools used across the ticket: the agent chooses, and says in the hand-back which tool and model took which lens, and why. Before then the maintainer had named Codex and Claude Code, with Astra and Opus 5.5 (`claude-opus-5-5`), and had asked for Astra and Neon for tickets 23 and 24. The agent that wrote this procedure added the rest: Astra as the usual model on Codex, every lens on one tool when the other cannot be reached, and the four model ids in the bullet above, which it took from the tools. `gemini-4-carbon-high` is in no earlier hand-back: check an id against its tool before relying on it.
+- What earlier hand-backs record about the two tools, to check again before relying on it: Codex's web tool could not open many raw files, proposals and GitHub threads (ticket 22); `agy` has no tool that fetches a URL and opened sources only with `curl` (tickets 23 and 24), and its JSON output names no model, so the evidence of the model is the flag and the conversation id (ticket 24).
+- A reviewer on `agy` runs from a copy of the files outside the worktree, with writes denied in its settings, and never with its permission prompts skipped. Check afterwards that the copy and the worktree are unchanged. The maintainer approved this for ticket 24's run, which its hand-back records, and on 2026-12-03 made it the rule for every reviewer on `agy`.
+- If one of the two tools cannot be reached, run every lens on the other. If a named model is not available, use that tool's default model. Say either in the hand-back.
 - Use subagents for the review: two reviewers in parallel, each with one lens from the table below.
 - Give each reviewer the ticket, `CONTEXT.md`, the ticket's questions, and the work under review: the research file, or the diff or commit range, or at a proposal ticket's first key moment the recorded answers and the change the agent intends to make from them. Do not give a reviewer the author's conclusions or a summary of why the work is correct.
 - A research ticket's first key moment comes before any fit verdict or recommendation is written, so that neither is built on a finding nobody checked. That review covers what each system does, its stated why, the constraints behind it, its costs, and what was missed. Tell the reviewers that fit and recommendation are not written yet: their absence is not a finding, and the questions about them wait for the second key moment.
@@ -22,7 +25,7 @@ Every ticket in `issues/` names its **key moments** and the questions to put to 
 
 | Tickets | Lenses |
 | --- | --- |
-| Research: 01, 02, 12 to 17, 19 and 21 to 24 | Sources and reasoning |
+| Research: 01, 02, 12 to 17, 19, 21 to 24 and 27 to 31 | Sources and reasoning |
 | Proposals, and tickets 09, 11 and 20: 03 to 11 and 20 | Conformance and breakage |
 
 ### The lenses for research
@@ -50,4 +53,4 @@ Every ticket in `issues/` names its **key moments** and the questions to put to 
 ## 5. Record
 
 - The hand-back lists each finding with its verdict and its resolution, and names the tool and model that reviewed and the model that triaged.
-- If neither Codex nor Claude Code could run a reviewer, do not skip silently: say so in the hand-back and run the same two lenses with subagents on a different model from the author's.
+- If neither `agy` nor Codex could run a reviewer, do not skip silently: say so in the hand-back and run the same two lenses with Claude Code subagents, on a different model from the author's where one can be reached.
