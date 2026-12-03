@@ -18,7 +18,7 @@ What the specification proposes today. Check each before relying on it:
 - **What a hand-over says about its source.** It carries the run id and `last_position` once per run, each table's definition, and each row's table, position, observed time, attribution, tenant and values (`surface HandOver`). It carries nothing else about the producer: no application, service, instance, version or component.
 - **A table is known by its namespace and name**, until open question 10 is decided, and a namespace is a name only, until open question 9 is decided.
 - **Nothing is checked across processes.** A declaration that conflicts with an earlier one is refused within its own confluence (`DeclareTable`). `CONTEXT.md`, under "Changed definitions", records that the maintainer chose for the MVP to check nothing across processes and keep conflicting versions side by side downstream. Whether a declaration carries a version or a definition hash is open question 13.
-- **Uniqueness without coordination is standing guidance**: "as much as possible we should strive for coordination free solutions or at least low coordination" (`CONTEXT.md`).
+- **Low coordination is standing guidance**, which bears on how an identity could be made unique: "as much as possible we should strive for coordination free solutions or at least low coordination" (`CONTEXT.md`).
 
 What to investigate:
 

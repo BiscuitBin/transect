@@ -8,7 +8,7 @@
 
 **What to build:** The maintainer can see what it takes for a Rust library and a Python extension module to carry their own copy of DuckDB, and what happens when the host's process also loads a DuckDB of another version, before anything about the storage engine is decided. This ticket delivers findings. It recommends no answer, does not edit the specification and adds no code.
 
-The maintainer wrote the idea down on 2026-12-02, in `notes.md` at the repository root. That file's notes are not committed, so the note is quoted here in full, as written: "We want use rust in part so that (if we use DuckDB) we can compile a single statically linked binary. Ideally this should allow us to have a version of DuckDB that is different from the host (e.g. a Python user might be using DuckDB for other purposes, we do not want to affect what version they use / depend on.)."
+The maintainer wrote the idea down on 2026-12-02, in `notes.md` at the repository root. That file's notes are not committed, so the first paragraph of its first note is quoted here in full, as written: "We want use rust in part so that (if we use DuckDB) we can compile a single statically linked binary. Ideally this should allow us to have a version of DuckDB that is different from the host (e.g. a Python user might be using DuckDB for other purposes, we do not want to affect what version they use / depend on.)."
 
 Everything in this ticket is conditional, as the note is: "if we use DuckDB". DuckDB is a leaning, recorded under "Leanings, not decisions" in `CONTEXT.md`, and is cited as a leaning. The ticket does not ask whether DuckDB should be used. It asks what the note's wish would take if it were.
 
@@ -28,7 +28,7 @@ What to investigate:
 - **Two copies in one process.** What happens when a second DuckDB of another version is loaded in the process that has already imported the `duckdb` Python package, or the other way round: symbol visibility and namespacing on each platform, global state, extension loading and where extensions are found, and anything either copy writes outside its own database files.
 - **Storage format across versions.** What DuckDB promises about reading and writing a database file with another version, since a host's DuckDB or a later reader may meet a file this client wrote.
 - **The six targets and abi3.** What of the above holds on glibc, musl and macOS, on both architectures, and under the stable ABI. Where free-threaded Python changes an answer, say so.
-- **Costs.** Wheel size, build time and what a build needs (a C++ compiler, for one), as the sources state them. A number nobody states is a measurement follow-up, not a finding.
+- **Costs.** Wheel size, build time and what a build needs, such as a compiler or a toolchain beyond Rust's, as the sources state them. A number nobody states is a measurement follow-up, not a finding.
 - **Comparable packages.** How Python packages that embed a native engine or a large native library keep it from colliding with the host's copy, and their stated why. Include at least one that chose otherwise: one that shares the host's copy, or one that accepts the conflict.
 - **"Single statically linked binary".** What the phrase can mean for a wheel, which is a shared library the interpreter loads, as against a Rust binary, and which of the note's two wishes each meaning serves.
 

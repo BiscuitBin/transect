@@ -8,9 +8,9 @@
 
 **What to build:** The maintainer can see the routes by which a client in another language can reuse a Rust core, what projects with a Rust core and clients in several languages chose, and why, before a third host language is considered. This ticket delivers findings. It recommends no route, names no next language, does not edit the specification and adds no code.
 
-The maintainer wrote the idea down on 2026-12-02, in `notes.md` at the repository root. That file's notes are not committed, so the note is quoted here in full, as written: "Also, building the core in rust will allow us to reuse it across other languages."
+The maintainer wrote the idea down on 2026-12-02, in `notes.md` at the repository root. That file's notes are not committed, so the second paragraph of its first note is quoted here in full, as written; its "Also" follows the paragraph ticket 27 quotes, on why the core is in Rust: "Also, building the core in rust will allow us to reuse it across other languages."
 
-Where this sits. The specification promises one behaviour for the Rust client and the Python client, and names the two where they differ, such as a block that is a `with` statement in Python and a guard or a closure scope in Rust. It says nothing about a third language, and its "Excludes" block does not mention one.
+Where this sits. The specification proposes, under "Scope", one behaviour for the Rust client and the Python client, and names the two where they differ, such as a block that is a `with` statement in Python and a guard or a closure scope in Rust. It says nothing about a third language, and its "Excludes" block does not mention one.
 
 What the repository says today. Check each before relying on it:
 
@@ -37,7 +37,7 @@ Related open questions: none. No open question in the specification and no entry
 
 1. Does each source say what the research file claims, and is every quotation verbatim? Is each "why" stated by the project's own authors?
 2. Is a project's route given as its current one without a source read now, or a change of route missed?
-3. Does each fit argument face the differences: a library inside the host's process, a write that never fails and never blocks, one behaviour for every client, and one version for every crate?
+3. Does each fit argument face the differences: a library inside the host's process, a write that never fails and never blocks, one behaviour for Rust and Python, which the guidance does not extend to a third language, and one version for every crate?
 4. Does the file recommend or imply a route, a next language or an interface for the core?
 
 - [ ] Each route, what comparable projects chose, what each route costs, what it asks of the core and the thin client that skips the core are each covered, each comparable with every field under "Citing a comparable" in `CONTEXT.md`

@@ -39,12 +39,12 @@ Related open questions: none on compression. No open question in the specificati
 1. Does each source say what the research file claims, and is every quotation verbatim? Is each "why" stated by the format's or engine's own authors?
 2. Is a compression ratio, or a claim that one layout beats another, given as a finding where only a measurement on this client's data could show it? Is a vendor's benchmark reported as more than its author's claim?
 3. Does each fit argument face the differences: rows that arrive in position order with tables and tenants interleaved, a writer inside the host's process, and formats that are undecided?
-4. Does the file recommend or imply a format, an encoding, a sort order or where compression should happen?
+4. Does the file recommend or imply a format, an encoding, a sort order or where compression should happen, or an answer to open question 15?
 
 - [ ] What helps and harms, the fields the client adds, how at-rest formats differ, where compression is decided and what it costs are each covered, each comparable with every field under "Citing a comparable" in `CONTEXT.md`
 - [ ] At least one comparable that chose otherwise is recorded with its why
 - [ ] Each claim only a measurement could settle is listed as a follow-up, with what would be measured and on what data; prototype 2 of `rough_ideas.md` is among them; none is measured here
-- [ ] DuckDB is cited as a leaning throughout, and the file recommends no format, encoding, sort order or layout
+- [ ] DuckDB is cited as a leaning throughout, and the file says what the findings bear on for open question 15, does not resolve it, and recommends no format, encoding, sort order or layout
 - [ ] A "Hand-back" section appended to this ticket summarises the findings and points to the research file
 - [ ] The adversarial review ran at each key moment as `REVIEW.md` says, and the hand-back lists every finding with its verdict, its resolution and the reviewing model
 - [ ] No tracked file other than this ticket and its research file is changed, and no code is added
