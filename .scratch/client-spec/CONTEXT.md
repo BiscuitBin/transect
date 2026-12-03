@@ -220,7 +220,7 @@ Rule names are the specification's at the time of writing.
 3. **No establish, and a fork.**
    - With no establish, each write hits `DiscardWriteWithoutRun`: `discarded.not_established` goes up, no row exists, no tenant is attributed.
    - When an established parent forks, `ForkCopiesConfluence` gives the child its own copy with the declarations and open handles, and no run.
-   - The child's writes are counted on its own copy. Its `HostEstablishesProduction` fails the `fork_child` guard: loud, no run.
+   - The child's writes are counted on its own copy. Its `HostEstablishes` with the production core fails the `is_inherited` and `fork_child` guards: loud, no run.
 
 ## What was not verified when the specification landed
 

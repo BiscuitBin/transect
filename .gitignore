@@ -26,6 +26,12 @@ ai_tmp/
 # ignored.
 .scratch/*
 !.scratch/client-spec/
+# The prototype-confluence folder is tracked too, on the maintainer's
+# decision: a throwaway API sketch kept for the record, by the maintainer's
+# exception to AGENTS.md's rule on design (see its README, which also says
+# what it claims and where its claims end). Nothing builds, imports or tests
+# it.
+!.scratch/prototype-confluence/
 
 # Claude Code writes runtime state into .claude/ mid-session
 # (settings.local.json, scheduled-task locks, checkpoints, nested worktrees).
