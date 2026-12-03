@@ -72,6 +72,11 @@ One file per ticket that may cite another system, under `research/` beside this 
 | 22 | `research/22-a-client-handle-shared-between-threads-or-tasks.md` |
 | 23 | `research/23-a-declaration-refused-during-a-run.md` |
 | 24 | `research/24-names-for-core-and-confluence.md` |
+| 27 | `research/27-a-bundled-duckdb-isolated-from-the-hosts.md` |
+| 28 | `research/28-how-other-languages-reach-a-rust-core.md` |
+| 29 | `research/29-columnar-compression-of-time-series-tables.md` |
+| 30 | `research/30-an-ordered-key-path-in-place-of-a-single-tenant.md` |
+| 31 | `research/31-how-an-application-and-its-components-identify-themselves.md` |
 
 A research file opens with the ticket it belongs to, the dates the sources were read and who authorised the web research. It then gives one section per comparable with the fields above, a section for the comparables that chose otherwise, and last what the findings bear on in the specification. That last section reports. It decides nothing.
 
