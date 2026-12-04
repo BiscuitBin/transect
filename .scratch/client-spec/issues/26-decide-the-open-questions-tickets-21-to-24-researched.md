@@ -193,3 +193,271 @@ Answers 4 and 5 replace the sentences quoted in answers 2 and 3.
 
 - Round 2 was the last of the two rounds, so its fixes to set e's rule and to "More names than a dialog holds" were read by no reviewer. That includes the fifth reading, several picks to a question before the last, which is the author's.
 - The plan that named the rule's three tests is in no tracked file. No reviewer or triager could check it.
+
+## Hand-back
+
+### The maintainer's answers
+
+Each question was put with `AskUserQuestion`. Each is recorded here as the question put, the option chosen, the text of its preview, which is the exact text the option leaves in the specification, and any note the maintainer added, all verbatim. The other options are named after each answer. The baseline `just check` on the untouched worktree failed at once, with `check: bg-project-check: command not found`, since the fresh worktree had no `.pixi`. After `just sync` and `just install-allium`, which the plan the maintainer approved authorised, it stopped at `fuzz-build` with "error: no such command: `fuzz`"; question 3 below is about that.
+
+#### Set a: what makes a declaration valid (ticket 21), 2026-12-03
+
+Dialog 1, three questions. The character set and case were left for a later dialog, since question 1's answer shapes them.
+
+1. **Open question 20, one rule for every kind of name.** "Open question 20, names, part 1 (ticket 26, set a): does ONE rule govern table, namespace and column names alike (which characters a name may hold, and whether its case is folded), or may each kind of name have its own rule? Research 21 found both. BigQuery folds case in column names but not in dataset or table names, and allows only ASCII-like column names but letters of any script, dashes and spaces in table names. OpenTelemetry folds case in instrument names (otel-2) and keeps it in attribute keys (otel-4). No reason was found for the difference in either. Not known: what the collector or the final store accepts, or whether names are compared with case folded anywhere downstream. No comparable justifies an answer. The character set and case themselves come in a later dialog, since this answer shapes them."
+   - **Answer:** "One rule for all". Its description: "Research 21 names no comparable for this choice; it reports only the two that differ. Cost: table and column names can't differ in what they allow, if the collector or a store treats them differently. The rule itself stays open." Its preview:
+
+     ```text
+     open question "20. What makes a declaration valid: which table,
+     namespace and column names are allowed, which columns may form a
+     keyed table's key and whether their order matters, and what
+     happens to a column name that collides with a field the client
+     adds? Settled: one rule says which characters a name may hold
+     and whether its case is folded, for table, namespace and column
+     names alike; the rule itself is open. Until decided, the only
+     declarations refused are one that omits the tenant scope and
+     one that conflicts with an earlier declaration."
+     ```
+
+   - The other options were "A rule per kind" and "Leave it open".
+2. **Open question 20, two columns of one name.** "Open question 20, names: is a declaration that lists two columns of one name refused? Research 21 found the specification does not say, "though columns are known by their names" (ticket 20 decided columns carry no ids). Columns are a set of (name, type, required), so two columns of one name with different types are two members of it. Refused by: PostgreSQL (pg-7), DuckDB, Paimon (paimon-3), client_golang for label names (prom-7), ClickHouse unless switched off, Iceberg by holding a set. Not refused: client_python's label names (read, not run). Research 21 quotes no stated reason for either choice; no comparable justifies. Not known: what the collector or the final store accepts. Today such a declaration is refused only if it repeats an existing table's namespace and name with a difference."
+   - **Answer:** "Refused". Its description: "Informs: PostgreSQL, DuckDB, Paimon, client_golang, ClickHouse, Iceberg; no stated reason. Cost: a third cause of refusal, so 'when the check runs' is then put, and set c says research 23's verdict covers only today's two causes. LoudFailure as written covers every refusal. The rules don't model it yet." Its preview:
+
+     ```text
+     open question "20. What makes a declaration valid: which table,
+     namespace and column names are allowed, which columns may form a
+     keyed table's key and whether their order matters, and what
+     happens to a column name that collides with a field the client
+     adds? Settled: a declaration that lists two columns of one name
+     is refused. The rules do not model that refusal: until decided,
+     the only declarations refused are one that omits the tenant
+     scope and one that conflicts with an earlier declaration."
+     ```
+
+   - The other options were "Not refused" and "Leave it open".
+3. **Not a specification question: `just install-tools`.** "Not a specification question. The baseline `just check` on the untouched worktree, after the authorised `just sync` and `just install-allium`, stops at fuzz-build: "error: no such command: `fuzz`". cargo-fuzz 0.13.2 is pinned in tools.txt and installed only by `just install-tools`, a network recipe the plan did not authorise. It also installs cargo-hack, cargo-release, rustqual (may compile from source) and the Python 3.11.18 floor interpreter into the gitignored .tools/. The hand-back needs `just check` green. May I run `just install-tools`?"
+   - **Answer:** "Run it now".
+   - The other option was "Not now".
+
+Dialog 2, four questions. Each preview showed open question 20 as dialog 1 left it, with only its own option applied, and the questions said that the answers would be combined and shown again before anything was carried.
+
+4. **Open question 20, which characters a name may hold.** "Open question 20, names: which characters may a name hold? You settled one rule for table, namespace and column names. Research 21 reports: ASCII letters, digits and underscores, or close (Avro's spec avro-1, Protocol Buffers pb-1, OpenTelemetry instrument names otel-2, BigQuery column names bq-1, ClickHouse unquoted); letters of any script, digits, _ and $ (PostgreSQL unquoted); letters, marks, numbers, connectors, dashes and spaces of any script (BigQuery table names); any string or any UTF-8 (Prometheus since 3.0 prom-1, OpenTelemetry attribute keys, Iceberg, Arrow, Parquet, quoted identifiers in PostgreSQL, DuckDB, ClickHouse); a list of refused characters (Delta, unless column mapping is on); wider by an option (BigQuery's flexible column names); wider than its own spec (Avro's Java default). Some consumers rewrite a name they can't take instead (Prometheus, OpenTelemetry's export to Prometheus, Iceberg's names in Avro files). Stated reasons for narrow: interoperation with other languages and tools (avro-9, whose author later proposed accepting names liberally, avro-15; pb-10), compatibility with every backend (otel-29). For wide: holding names other systems produce (prom-21); rewriting to fit cannot be undone and makes names collide (prom-22); schemas from other systems pass through (avro-14); OpenTelemetry Rust's switch, for names users can't easily change (otel-31; opposed, otel-34). Delta's reason (Parquet refuses them, delta-6) is disputed. Each reaches this client only through what the collector or a store accepts, which is not known (Inferred). No comparable justifies. If you pick a set, which set (ASCII or any script) comes in a later dialog. Each preview shows only this answer applied; the four answers here are combined and shown to you before anything is carried."
+   - **Answer:** "An allowed set". Its description: "Informs: Avro, Protocol Buffers, OTel instrument names, BigQuery, ClickHouse, PostgreSQL unquoted; reasons: interoperation, every backend. Cost: a name from another system may not fit; a new cause of refusal. Which set comes later." Its preview:
+
+     ```text
+     open question "20. What makes a declaration valid: which table,
+     namespace and column names are allowed, which columns may form a
+     keyed table's key and whether their order matters, and what
+     happens to a column name that collides with a field the client
+     adds? Settled: one rule says which characters a name may hold
+     and whether its case is folded, for table, namespace and column
+     names alike: a name may hold only the characters of an allowed
+     set, and a declaration with a name outside it is refused; which
+     set, and the rest of the rule, are open; and a declaration that
+     lists two columns of one name is refused. The rules do not model
+     these refusals: until decided, the only declarations refused are
+     one that omits the tenant scope and one that conflicts with an
+     earlier declaration."
+     ```
+
+   - The other options were "All but a refused list", "Any characters" and "Leave it open".
+5. **Open question 20, case.** "Open question 20, names: is a name's case folded? Research 21: compared with case kept: Prometheus (prom-4), Avro (avro-2), OpenTelemetry attribute keys (otel-4), Paimon (read from the code, not run), ClickHouse (Inferred), PostgreSQL quoted names. Folded when compared, spelling kept: OpenTelemetry instrument names keep the first spelling seen (otel-2, otel-3; why: least surprising, otel-22), DuckDB keeps the written spelling (duck-1, duck-2; why: tools that compare with case kept, duck-3). Folded, spelling not read: BigQuery columns, Delta (read from the code), SQLite (Inferred). Folded to one case on input: PostgreSQL unquoted (pg-1; Unicode folding left out for want of infrastructure, pg-13), the OpenTelemetry Python SDK. Left to the reader: Iceberg. SQLite left Unicode out of upper() and lower() as its rules were in flux (sqlite-15; that this extends to names is Inferred). Today the rules compare names as written. If the local databases were DuckDB (a leaning) and its tables and columns were the declared ones one for one, which nothing decides, two names differing only in case could not both be created (duck-1; Inferred, conditional). Not known: whether anything downstream folds case. No comparable justifies."
+   - **Answer:** "Leave it open". Its description: "Nothing more is decided about case. The rules go on comparing names as written, as an interim." Its preview:
+
+     ```text
+     open question "20. What makes a declaration valid: which table,
+     namespace and column names are allowed, which columns may form a
+     keyed table's key and whether their order matters, and what
+     happens to a column name that collides with a field the client
+     adds? Settled: one rule says which characters a name may hold
+     and whether its case is folded, for table, namespace and column
+     names alike, and the rule itself is open; and a declaration that
+     lists two columns of one name is refused. The rules do not model
+     that refusal: until decided, the only declarations refused are
+     one that omits the tenant scope and one that conflicts with an
+     earlier declaration."
+
+     (as dialog 1 left it)
+     ```
+
+   - **Note:** "If we were to use duckdb or apache datafusion what would be the recomended choice?  That would result in the fewest surprises for the user."
+   - The other options were "Kept", "Folded when compared" and "Folded on input".
+6. **Open question 20, length.** "Open question 20, names: is a name's length limited? Research 21: a limit whose breach is an error, the instrument returned or not as the SDK chooses: OpenTelemetry at 255 (otel-2, otel-13; why the limit was raised, otel-23). A stated maximum, the outcome above it not read: BigQuery column names at 300 characters (bq-2), table names at 1,024 UTF-8 bytes. Cut short with a notice: PostgreSQL at 63 bytes (pg-3, pg-4; one byte under its stored size for a trailing zero byte, pg-16, which concerns its catalogue, where this client's storage is private). No limit in the model: Prometheus. The reasons fit only through what the collector or a store accepts, which is not known (Inferred). No comparable justifies. In every option the value of a limit and its unit stay open."
+   - **Answer:** "A limit, refused above". Its description: "Informs: OpenTelemetry (otel-23), BigQuery's stated maxima. Cost: a new cause of refusal; the limit is still to choose." Its preview:
+
+     ```text
+     open question "20. What makes a declaration valid: which table,
+     namespace and column names are allowed, which columns may form a
+     keyed table's key and whether their order matters, and what
+     happens to a column name that collides with a field the client
+     adds? Settled: one rule says which characters a name may hold
+     and whether its case is folded, for table, namespace and column
+     names alike, and the rule itself is open; a declaration with a
+     name longer than a limit is refused, and the limit and its unit
+     are open; and a declaration that lists two columns of one name
+     is refused. The rules do not model these refusals: until
+     decided, the only declarations refused are one that omits the
+     tenant scope and one that conflicts with an earlier declaration."
+     ```
+
+   - The other options were "Cut short at a limit", "No limit" and "Leave it open".
+7. **Open question 20, reserved words.** "Open question 20, names: are some words reserved, so that a name may not be one? Research 21: a primitive's name may not name a type (Avro). A key word must be quoted (PostgreSQL, DuckDB, ClickHouse). Many key words may be used unquoted where the parse allows (SQLite; why: so old schemas keep working, sqlite-14). Each reserves words of the system's own language; this client defines no query or schema language, so none has a counterpart in the specification (the agent's reading). A column name that collides with a field the client adds is a separate part, put later. No comparable justifies."
+   - **Answer:** "Some words reserved". Its description: "Informs: Avro, and the SQL systems' key words. Cost: a new cause of refusal, and which words is still to choose with no language here to draw them from." Its preview:
+
+     ```text
+     open question "20. What makes a declaration valid: which table,
+     namespace and column names are allowed, which columns may form a
+     keyed table's key and whether their order matters, and what
+     happens to a column name that collides with a field the client
+     adds? Settled: one rule says which characters a name may hold
+     and whether its case is folded, for table, namespace and column
+     names alike, and the rule itself is open; a declaration with a
+     name that is a reserved word is refused, and which words are
+     reserved is open; and a declaration that lists two columns of
+     one name is refused. The rules do not model these refusals:
+     until decided, the only declarations refused are one that omits
+     the tenant scope and one that conflicts with an earlier
+     declaration."
+     ```
+
+   - The other options were "No key word reserved" and "Leave it open".
+
+Before dialog 3, the note on question 5 was taken as a decision the maintainer found unclear. It need not be decided now. Astra (Codex, `gpt-6-astra`, read-only, session `01a23ffd-04f1-7f52-ba3b-fcc811f85dce`) and Neon (`agy`, `gemini-4-neon-high`, conversation `ae923c03-cb25-4c93-a16d-47d2f73f8a0c`) were each given one neutral prompt and asked for advice only. Neon ran in `agy`'s default mode, from a scratch directory outside the worktree, with writes denied in `--settings` and its permission prompts not skipped; the prompt's hash and `git status` were the same afterwards. What each said is summarised in question 9 below as it was put. Neither answer is from the research files, so the specification cites neither.
+
+Dialog 3, four questions.
+
+8. **Open question 20, which allowed set.** "Open question 20, names: which allowed set may a name hold? You chose an allowed set. Research 21: a grammar of ASCII letters, digits and underscores, or close to it (Avro's spec avro-1, Protocol Buffers pb-1, OpenTelemetry instrument names otel-2, BigQuery column names bq-1, ClickHouse unquoted). Letters of any script, digits, underscores and $ (PostgreSQL unquoted). Letters, marks, numbers, connectors, dashes and spaces of any script (BigQuery table names). Reasons stated for a narrow, ASCII set: interoperation with other languages and tools (avro-9, whose author later proposed accepting names liberally, avro-15; pb-10, enforced by default from Edition 2024, pb-11) and compatibility with every backend (otel-29). No reason was found for an any-script grammar. Each reason reaches this client only through what the collector or a store accepts, which is not known (Inferred). No comparable justifies. Each preview shows open question 20 with the four answers of dialog 2 combined (the joining words are mine, put for your confirmation at the end of set a) and only this answer applied."
+   - **Answer:** "ASCII letters, digits, _". Its description: "Informs: Avro, Protocol Buffers, OTel instrument names, BigQuery columns, ClickHouse unquoted; reasons: interoperation (avro-9, pb-10), every backend (otel-29). Cost: names in other scripts are refused. Further detail of the grammar stays open." Its preview:
+
+     ```text
+     open question "20. What makes a declaration valid: which table,
+     namespace and column names are allowed, which columns may form a
+     keyed table's key and whether their order matters, and what
+     happens to a column name that collides with a field the client
+     adds? Settled: one rule says which characters a name may hold
+     and whether its case is folded, for table, namespace and column
+     names alike: a name may hold only ASCII letters, digits and
+     underscores, and any further detail of that grammar, and whether
+     case is folded, are open. A declaration is refused if a name in
+     it holds any other character, is longer than a limit, or is a
+     reserved word; the limit and its unit, and which words are
+     reserved, are open. A declaration that lists two columns of one
+     name is refused. The rules do not model these refusals: until
+     decided, the only declarations refused are one that omits the
+     tenant scope and one that conflicts with an earlier declaration."
+     ```
+
+   - The other options were "Letters of any script" and "Leave it open".
+9. **Open question 20, case, put again with advice.** "Open question 20, case, put again with advice. Your note asked which choice gives the fewest surprises under DuckDB or Apache DataFusion. It need not be decided now: the rules compare names as written meanwhile, and nothing else in set a depends on it. Research 21 covers DuckDB (folded when compared, written spelling kept, duck-1, duck-2; reason: tools that compare with case kept, duck-3) and not DataFusion. Astra (Codex, gpt-6-astra) and Neon (agy, gemini-4-neon-high) were asked neutrally. They AGREE: under DuckDB mapped one for one, 'folded when compared, spelling kept' fits best, since DuckDB can't hold two names differing only in case even when quoted; under DataFusion, 'kept' fits best, since it lowercases only unquoted SQL identifiers and its programmatic layer keeps case; nothing forces a decision now, but settle it before the API, stored data or the collector contract depends on it; if folding, name the algorithm (ASCII or Unicode). They DIFFER: Astra would keep 'kept' provisionally and map names inside the private store if DuckDB is chosen. Neon says folding now is the cheaper bet to be wrong with: it can be relaxed later without breaking callers, while 'kept' followed by DuckDB forces a mapping layer. Neon adds that an allowed set without upper case would remove the question. Astra says it checked the engines' documentation; Neon says its engine details came from search summaries and are unverified. None of this is from the research files, so the specification would cite no comparable for it."
+   - **Answer:** no option was selected.
+   - **Note:** "I guesss this, if it is the most well aligned with our goals? Can you help me to better understand through visuals"
+   - The options were "Kept", "Folded when compared", "Folded on input", "Leave it open".
+10. **Open question 20, a float column in a key.** "Open question 20, keys: may a float column be part of a keyed state table's key? Research 21: may be a key in PostgreSQL (which orders NaN so that it can be, pg-12), Paimon (Inferred), DuckDB (Inferred), ClickHouse's sorting key, OpenTelemetry attribute values (Inferred). May not in Iceberg (reason: implementations 'would probably have bugs handling signalling NaN values and -0', ice-10), BigQuery, Protocol Buffers' map keys and ClickHouse's partition key (no reason found for those three). Here a key identifies a slot through same_key, a black box whose treatment of NaN and -0 the specification does not define; Iceberg's reason fits only if same_key or something downstream would compare floats inconsistently (Inferred). How Paimon, DuckDB and ClickHouse treat NaN and -0 in keys was not examined. No comparable justifies. If allowed, how same_key treats NaN and -0 is put in a later dialog."
+    - **Answer:** "May not". Its description: "Informs: Iceberg (ice-10), BigQuery, Protocol Buffers' map keys. Cost: a new cause of refusal; a table keyed by a float measure must key it otherwise." Its preview:
+
+      ```text
+      open question "20. ... adds? Settled: [names, as the answers
+      above leave them] ... A declaration that lists two columns of one
+      name is refused, and so is one whose key holds a float column.
+      The rules do not model these refusals: until decided, the only
+      declarations refused are one that omits the tenant scope and one
+      that conflicts with an earlier declaration."
+
+      (The opening and the names part are those of the other answers.
+      The whole text is shown for confirmation at the end of set a.)
+      ```
+
+    - The other options were "May be in a key" and "Leave it open".
+11. **Open question 20, a json column in a key.** "Open question 20, keys: may a json column be part of a keyed state table's key? Research 21: may not in Iceberg (not primitive; read from the code, not run), Paimon's variant (reason: a key type without a comparator fails at runtime, paimon-11), Delta's partition columns (reason: not comparable, delta-2, about partition columns, not keys), BigQuery's JSON, PostgreSQL's json (Inferred). May in PostgreSQL's jsonb (read from the code, not run), DuckDB (Inferred; compared as text, so whitespace and key order count), OpenTelemetry map values (Inferred). The specification doesn't define how same_key compares JSON; paimon-11 fits only if same_key could fail for one of the seven types, which it doesn't say (Inferred). No comparable justifies. If allowed, how same_key compares JSON (as text or by value) is put in a later dialog."
+    - **Answer:** "May not". Its description: "Informs: Iceberg, Paimon (paimon-11), Delta (delta-2), BigQuery, PostgreSQL json. Cost: a new cause of refusal; a table keyed by a document must key it otherwise." Its preview:
+
+      ```text
+      open question "20. ... adds? Settled: [names, as the answers
+      above leave them] ... A declaration that lists two columns of one
+      name is refused, and so is one whose key holds a json column.
+      The rules do not model these refusals: until decided, the only
+      declarations refused are one that omits the tenant scope and one
+      that conflicts with an earlier declaration."
+
+      (The opening and the names part are those of the other answers.
+      The whole text is shown for confirmation at the end of set a.)
+      ```
+
+    - The other options were "May be in a key" and "Leave it open".
+
+Before dialog 4, the page "Name case options" was published as a private artifact, https://claude.ai/artifact/WWEj5twk3wyBCuD83yQcFM, at the maintainer's request for visuals. It traces one example declaration through each option on case, shows the advisers' fit for DuckDB and DataFusion, what a later change costs, and each option against the standing guidance in `CONTEXT.md`, and recommends none. Its source is not tracked.
+
+Dialog 4, four questions.
+
+12. **Open question 20, case, put a third time.** "Open question 20, case, put a third time. On the last attempt you wrote "I guesss this, if it is the most well aligned with our goals?" and asked for visuals, and no option was selected, so I can't tell which option "this" meant. The page https://claude.ai/artifact/WWEj5twk3wyBCuD83yQcFM traces one example through each option. It shows the advisers' fit for DuckDB and DataFusion, what changing your mind later costs, and how each option sits against the standing guidance in CONTEXT.md, without recommending one. In short: Kept is today's rule and fits DataFusion, but moving to folding later is the breaking direction. Folded when compared fits DuckDB, keeps the declared spelling, and, with names now limited to ASCII, needs only A-Z onto a-z. Folded on input loses the spelling. Leaving it open changes nothing; both advisers say to settle it before the API, stored data or the collector depends on names. No comparable justifies any option."
+    - **Answer:** "Leave it open". Its description: "Case stays open; names are compared as written meanwhile." Its preview:
+
+      ```text
+      open question "20. What makes a declaration valid: which table,
+      namespace and column names are allowed, which columns may form a
+      keyed table's key and whether their order matters, and what
+      happens to a column name that collides with a field the client
+      adds? Settled: one rule says which characters a name may hold
+      and whether its case is folded, for table, namespace and column
+      names alike: a name may hold only ASCII letters, digits and
+      underscores, and any further detail of that grammar, and whether
+      case is folded, are open. A declaration is refused if a name in
+      it holds any other character, is longer than a limit, or is a
+      reserved word; ..."
+
+      (the rest as the other answers leave it)
+      ```
+
+    - The other options were "Kept", "Folded when compared" and "Folded on input".
+13. **Open question 20, the other key types.** "Open question 20, keys: may boolean, integer, text, bytes and timestamp columns form a key? You refused float and json. Research 21: boolean is allowed by every comparable that lists key types (Iceberg, read from the code and questioned and kept, ice-13; BigQuery; Protocol Buffers' map keys; PostgreSQL, read from the code; Paimon, DuckDB and OpenTelemetry attribute values, Inferred). Bytes is allowed by all of those but Protocol Buffers' map keys (no reason found). Timestamp is allowed by Iceberg, PostgreSQL and BigQuery, and by Paimon and DuckDB (Inferred). Protocol Buffers' map keys admit only integral and string types (pb-4). OpenTelemetry's attribute values have no timestamp type. Research 21 records no comparable that refuses integer or text. No comparable justifies."
+    - **Answer:** "Integer and text only". Its description: "Informs: Protocol Buffers' map keys (pb-4); no reason found. Cost: a table keyed by a flag, an id in bytes or a time must key it otherwise; a further cause of refusal." Its preview:
+
+      ```text
+      open question "20. ... adds? Settled: [names, as the answers
+      above leave them] ... A declaration that lists two columns of one
+      name is refused, and so is one whose key holds a column that is
+      not integer or text. The rules do not model these refusals:
+      until decided, the only declarations refused are one that omits
+      the tenant scope and one that conflicts with an earlier
+      declaration."
+
+      (The whole text is shown for confirmation at the end of set a.)
+      ```
+
+    - The other options were "All five may" and "Leave it open".
+14. **Open question 20, the order of a key's columns.** "Open question 20, keys: does the order of a key's columns matter to whether two declarations' keys are the same? Today a key is a list, "compared as written, order included, until open question 20 is decided" (the comment above TableDefinition), so a key of (a, b) and one of (b, a) make two declarations differ, and the second is refused as a conflict. Whether two rows share a slot compares their values column by column through same_key, which order does not change (the agent's reading). Research 21: a set, order not kept, in Iceberg's identifier fields and the label or attribute sets of Prometheus (prom-8) and OpenTelemetry (otel-5). A list whose order sets the sort order on disk or an index's use in ClickHouse (ch-9), PostgreSQL (for the index, not uniqueness, Inferred) and Paimon (not confirmed). No source read gives order a role in whether two keys are the same (Inferred). No comparable justifies."
+    - **Answer:** "Order does not matter". Its description: "Informs: Iceberg, Prometheus (prom-8), OpenTelemetry (otel-5). Cost: the key becomes a set in the specification (a type change in a value, not code); order can't later carry meaning without a change." Its preview:
+
+      ```text
+      In value TableDefinition:
+
+          key: Set<String>
+
+      with its comment:
+
+      -- ... The key is the set of key column names of
+      -- a keyed state table, and is empty for every other kind: two
+      -- declarations that list the same key columns in a different
+      -- order are identical. ...
+
+      and in open question 20, Settled: "... the order of a key's
+      columns does not matter ..." (the whole text shown for
+      confirmation at the end of set a).
+      ```
+
+    - The other options were "Order matters" and "Leave it open".
+15. **Open question 20, a key column must be declared.** "Open question 20, keys: must every key column be one of the table's declared columns? Research 21 found the specification does not say. Today a declaration whose key names a column it does not declare is not refused, and how same_key would read it is not defined. Research 21: a key column must be declared in PostgreSQL (pg-6), DuckDB, Paimon (paimon-4) and Iceberg (Schema.java L165-L168). It reports no comparable that allows an undeclared key column, and quotes no stated reason. No comparable justifies."
+    - **Answer:** "Must be declared". Its description: "Informs: PostgreSQL, DuckDB, Paimon, Iceberg; no stated reason. Cost: a further cause of refusal." Its preview:
+
+      ```text
+      open question "20. ... adds? Settled: [names and key types, as
+      the answers above leave them] ... A declaration is refused if its
+      key names a column it does not declare. The rules do not model
+      these refusals: until decided, the only declarations refused are
+      one that omits the tenant scope and one that conflicts with an
+      earlier declaration."
+
+      (The whole text is shown for confirmation at the end of set a.)
+      ```
+
+    - The other option was "Leave it open".
