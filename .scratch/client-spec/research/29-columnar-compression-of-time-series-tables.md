@@ -138,7 +138,7 @@ Read 2026-12-04 (UTC). Sources: `apache/parquet-format` tag `apache-parquet-form
 
 - Parquet stores data in column chunks grouped into row groups, and splits each column chunk into pages. Compression codecs and encodings are chosen per column (and applied per page). The format defines `PLAIN`, `RLE_DICTIONARY` (with fallback to `PLAIN`), `RLE` (run-length / bit-packing hybrid), `DELTA_BINARY_PACKED` (for `INT32`/`INT64`), `DELTA_LENGTH_BYTE_ARRAY`, `DELTA_BYTE_ARRAY`, `BYTE_STREAM_SPLIT` and `ALP` (Preview status in `2.14.0`), plus eight page-level codecs (`UNCOMPRESSED`, `SNAPPY`, `GZIP`, `LZO`, `BROTLI`, deprecated `LZ4`, `ZSTD`, `LZ4_RAW`).
 - Nulls are represented in run-length-encoded definition levels (from Dremel) rather than stored in the data payload, and definition levels are omitted for required non-nested columns. Semi-structured `Variant` values can be shredded into typed Parquet subcolumns (`VariantShredding.md`).
-- Row groups may record an optional `sorting_columns` list (`parquet.thrift`). The specification recommends 512 MB–1 GB row groups and 8 KB pages, whereas `parquet-java` `1.18.2` defaults to 128 MB row groups (`parquet.block.size`), 1 MB data pages (`parquet.page.size`), 1 MB dictionary pages (`parquet.dictionary.page.size`), and writer version `PARQUET_1_0` (under which `DefaultV1ValuesWriterFactory` falls back from dictionary to `PLAIN`, whereas `DefaultV2ValuesWriterFactory` falls back to `DELTA_BINARY_PACKED` for integers and `DELTA_BYTE_ARRAY` for binaries; `BYTE_STREAM_SPLIT` is off by default).
+- Row groups may record an optional `sorting_columns` list (`parquet.thrift`). The specification recommends 512 MB–1 GB row groups and 8 KB pages, whereas `parquet-java` `1.18.2` defaults to 128 MB row groups (`parquet.block.size`), 1 MB data pages (`parquet.page.size`), 1 MB dictionary pages (`parquet.dictionary.page.size`), and writer version `PARQUET_1_0` (under which `DefaultV1ValuesWriterFactory` falls back from dictionary to `PLAIN`, whereas `DefaultV2ValuesWriterFactory` falls back to `DELTA_BINARY_PACKED` for integers and `DELTA_BYTE_ARRAY` for binaries; `BYTE_STREAM_SPLIT` is off by default). In `FallbackValuesWriter.java`, `parquet-java` falls back when `isCompressionSatisfying(rawDataByteSize, bytes.size())` fails on the first page after a dictionary reset, and checks `shouldFallBack()` after every value written.
 
 Source: https://github.com/apache/parquet-format/blob/apache-parquet-format-2.14.0/README.md (A1.1–A1.4, A1.23)
 
@@ -183,7 +183,12 @@ Source: https://github.com/apache/parquet-format/blob/apache-parquet-format-2.14
 
 Source: https://github.com/apache/parquet-java/blob/apache-parquet-1.18.2/parquet-column/src/main/java/org/apache/parquet/column/values/fallback/FallbackValuesWriter.java (A1.13)
 
+>     if (!fellBackAlready && firstPage) {
 >       // we use the first page to decide if we're going to use this encoding
+>       BytesInput bytes = initialWriter.getBytes();
+>       if (!initialWriter.isCompressionSatisfying(rawDataByteSize, bytes.size())) {
+>         fallBack();
+>       }
 
 >     if (!fellBackAlready && initialWriter.shouldFallBack()) {
 >       fallBack();
@@ -192,7 +197,6 @@ Source: https://github.com/apache/parquet-java/blob/apache-parquet-1.18.2/parque
 **Stated why.**
 
 - *Per-column encodings and codecs (Parquet project).* The specification states that multiple projects demonstrated the performance impact of applying the right encoding and compression scheme to the data (A1.1) and offers codecs across a ratio/CPU spectrum (A1.11). For `DELTA_LENGTH_BYTE_ARRAY` (A1.8), expected savings come from encoding lengths and separating them from byte payloads (A1.24). For `BYTE_STREAM_SPLIT`, the stated reason is explicitly to prepare bytes for a downstream general-purpose codec (A1.10).
-- *Dictionary fallback (Parquet project).* The specification states the rule without stating its rationale: when the dictionary grows too big in size or distinct values, the writer falls back to plain (A1.5). In `parquet-java`, the first page after each dictionary reset is also where the writer compares the encoded size with the raw size and falls back if the dictionary is not paying off (A1.13); the dictionary-size check (`shouldFallBack`) runs on every value written, on any page (A1.13).
 - *Delta frame of reference (Parquet project; Lemire & Boytsov).* Splitting deltas into blocks lets the minimum-delta frame of reference adapt to local shifts in value range, and identical values collapse to zero bit width (A1.6, A1.7). Lemire & Boytsov state why differential coding works on sorted integers and why it hurts random access:
 
   Source: https://arxiv.org/pdf/1209.2137 (A1.14–A1.15)
@@ -201,9 +205,11 @@ Source: https://github.com/apache/parquet-java/blob/apache-parquet-1.18.2/parque
 
   > A possible downside of differential coding is that random access to an integer located at a given index may require summing up several deltas: if needed, we can alleviate this problem by partitioning large arrays into smaller ones.
 
-- *Nested levels and Variant shredding (Dremel authors; Parquet project).* Dremel uses definition levels rather than per-value null flags so sparse schemas with thousands of fields omit NULL payloads and skip levels for always-defined columns; Parquet adds Variant shredding for partially homogeneous semi-structured fields:
+- *Nested levels and Variant shredding (Dremel authors; Parquet project).* Dremel uses integer definition levels rather than is-null bits so a leaf column carries its parents' occurrence information, and does not store levels for always-defined values (A1.25, A1.16); Parquet adds Variant shredding for partially homogeneous semi-structured fields:
 
-  Source: https://www.vldb.org/pvldb/vol3/R29.pdf (A1.16)
+  Source: https://www.vldb.org/pvldb/vol3/R29.pdf (A1.25, A1.16)
+
+  > We use integer definition levels as opposed to is-null bits so that the data for a leaf field (e.g., Name.Language.Country) contains the information about the occurrences of its parent fields;
 
   > Definition levels are not stored for values that are always defined.
 
@@ -249,7 +255,7 @@ Source: https://github.com/apache/parquet-java/blob/apache-parquet-1.18.2/parque
   >     //  However, this information is not available here.
 
 - The original `LZ4` codec was deprecated for interoperability failure caused by undocumented Hadoop framing (`Compression.md`: "an additional undocumented framing scheme"), replaced by `LZ4_RAW`.
-- BtrBlocks (E3) and Lance (E2) challenge Parquet's row-group buffering, static dictionary-first heuristics, and page-level general-purpose codec layering.
+- *Dissenting comparables:* Lance (E2.1) abolishes row groups because its authors state small row groups create "runt pages" on cloud storage while large ones require excessive writer RAM, and BtrBlocks (E3.1, E3.6) rejects Parquet's static dictionary-first/bit-packing heuristics as unable to exploit a dataset's compression potential and omits general-purpose codecs on top of encodings because its authors found them inefficient to decompress.
 
 ---
 
@@ -260,7 +266,7 @@ Read 2026-12-04 (UTC). DuckDB is cited here as a leaning of the maintainer's (`C
 **What it does.**
 
 - DuckDB splits persistent tables into row groups of `DEFAULT_ROW_GROUP_SIZE = 122880` rows (`storage_info.hpp`) stored in fixed-size 256 KiB blocks (`DEFAULT_BLOCK_ALLOC_SIZE = 262144`). Compression is applied only to persistent databases at `CHECKPOINT` (triggered automatically when the WAL reaches `checkpoint_threshold`, default 16 MiB), and is off for in-memory instances by default (`internals/storage.md`, `checkpoint.md`).
-- During checkpointing, `ColumnDataCheckpointer::DetectBestCompressionMethod` runs a two-pass analyze-then-compress loop over every column segment, picking whichever candidate returns the lowest estimated compressed size from `final_analyze` (`column_data_checkpointer.cpp`).
+- During checkpointing, `ColumnDataCheckpointer::DetectBestCompressionMethod` runs a two-pass analyze-then-compress loop over every column segment, picking whichever candidate returns the lowest estimated compressed size from `final_analyze` (`column_data_checkpointer.cpp`; a user may override selection with `force_compression`, and `ATTACH` accepts `ROW_GROUP_SIZE`, documented in `how_to_tune_workloads.md` with the same trade-offs as Parquet).
 - Active schemes in `v2.0.1` (`compression_type.cpp`, `bitpacking.cpp`, `zstd.cpp`, `storage.md`): `Constant`, `RLE`, `BitPacking` (which internally selects `CONSTANT`, `CONSTANT_DELTA`, `DELTA_FOR` or `FOR` per 1,024-value group by comparing bit widths), `Dictionary`, `FSST`, `DICT_FSST` (added in 1.3.0 and enabled by default in the v2.0.0 storage format), `ALP` and `ALPRD` (added in 0.10.0, replacing `Chimp` and `Patas`, which `compression_type.cpp` marks deprecated / phased out), `Roaring` (for validity masks), and `ZSTD` (added in 1.2.0, considered automatically only for strings averaging over 4,096 characters via a 1000× penalty below the threshold in `zstd.cpp`).
 - When exporting Parquet, DuckDB defaults to Snappy and `PARQUET_VERSION v1`, omitting `DELTA_BINARY_PACKED`, `DELTA_LENGTH_BYTE_ARRAY` and `BYTE_STREAM_SPLIT` unless the user opts into `PARQUET_VERSION v2`.
 
@@ -293,7 +299,7 @@ Source: https://github.com/duckdb/duckdb-web/blob/abe8ff78d5d4f9f26c48188f4ad0c6
 
 - *Lightweight encodings over general-purpose codecs (Mark Raasveldt, DuckDB core developer, 2022 post; Zukowski et al., PFOR).* Raasveldt states three reasons DuckDB originally rejected general-purpose codecs: CPU cost when data sits in RAM, black-box bitstreams that prevent execution-time optimizations and exact block filling, and the minimum block size needed for ratio (~256 kB) hurting single-row reads. Zukowski et al. state the matching I/O-vs-CPU criterion for PFOR:
 
-  Source: https://github.com/duckdb/duckdb-web/blob/abe8ff78d5d4f9f26c48188f4ad0c62dec08b569/_posts/2022-10-28-lightweight-compression.md (A2.6–A2.14, A2.34–A2.35)
+  Source: https://github.com/duckdb/duckdb-web/blob/abe8ff78d5d4f9f26c48188f4ad0c62dec08b569/_posts/2022-10-28-lightweight-compression.md (in quote order: A2.6, A2.34, A2.7, A2.8, A2.35, A2.9, A2.10, A2.11, A2.41, A2.12, A2.13, A2.14)
 
   > The downside of general-purpose compression is that (de)compression is generally expensive. While this does not matter if we are reading and writing from a hard disk or over a slow internet connection, the speed of (de)compression can become a bottleneck when data is stored in RAM.
 
@@ -310,6 +316,8 @@ Source: https://github.com/duckdb/duckdb-web/blob/abe8ff78d5d4f9f26c48188f4ad0c6
   > While this approach requires two passes over the data within a segment, this does not incur a significant cost, as the amount of data stored in one segment is generally small enough to fit in the CPU caches. A sampling approach for the analyze step could also be considered, but in general we value choosing the best compression algorithm and reducing file size over a minor increase in compression speed.
 
   > Constant encoding is used when every single value in a column segment is the same value. In that case, we store only that single value.
+
+  > Columns might be filled with `NULL` values, or have values that rarely change (such as e.g., a `year` column in a stream of sensor data).
 
   > RLE is powerful when there are many repeating values in the data. This might occur when data is sorted or partitioned on a particular attribute. It is also useful for columns that have many missing (`NULL`) values.
 
@@ -333,11 +341,11 @@ Source: https://github.com/duckdb/duckdb-web/blob/abe8ff78d5d4f9f26c48188f4ad0c6
 
 - *Why FSST works on short strings and fails on large JSON/XML, and why prefix compression fails on UUIDs (Boncz, Neumann & Leis, VLDB 2020).* The FSST authors state why general codecs and plain dictionaries fail on short strings (generally under 200 bytes), why prefix compression fails on UUIDs, and why on the Silesia corpus FSST is 25% worse than LZ4 on binaries and 2–2.5× worse on large XML/JSON files, arguing composite JSON belongs in a typed layout rather than a string column:
 
-  Source: https://www.vldb.org/pvldb/vol13/p2649-boncz.pdf (A2.18–A2.21, A2.39)
+  Source: https://www.vldb.org/pvldb/vol13/p2649-boncz.pdf (in quote order: A2.39, A2.18, A2.19, A2.20, A2.21)
 
   > Most strings stored in databases are fairly small – generally less than 200 bytes and often less than 30 bytes per string.
 
-  > needs fully repeating strings to reduce size, and thus does not benefit when strings are similar but not equal.
+  > needs fully repeating strings to reduce size, and thus does not benefit when strings are similar but not equal. Also, many systems apply dictionary compression on chunks that are smaller than the whole relation (e.g. row groups or data blocks), which may limit its effectiveness further.
 
   > require input sizes on the order of several kilobytes for good compression factors (cf. Section 6.1).
 
@@ -345,19 +353,27 @@ Source: https://github.com/duckdb/duckdb-web/blob/abe8ff78d5d4f9f26c48188f4ad0c6
 
   > but is 25% worse on the binaries, on average. While we think binary files are not relevant for FSST, its compression ratio on large XML and JSON files, which are relevant, is 2-2.5x worse than LZ4. However, we think database systems should store these composite values not as simple strings, but in a specialized type that allows query
 
-- *Why ALP replaced Chimp and Patas (Liakos et al., VLDB 2022; `Tishj` [MEMBER], PR `#5044`; Afroozeh, Kuffo & Boncz, SIGMOD 2024; DuckDB 0.10.0 release post).* Chimp's authors state that Gorilla's 6-bit trailing-zero field often costs more than it saves on non-identical floats; Patas traded slight ratio for byte-aligned decompression speed; ALP's authors state why Delta/FOR break on IEEE 754 floats (rounding) and evaluate 30 datasets (13 time-series, 17 classical database) to argue converting decimal-origin doubles to integers gives faster, tighter compression, while `ALPrd` reaches at most ~1.2× on true high-precision doubles and repeated values may benefit from dictionary or RLE before ALP:
+- *Why ALP replaced Chimp and Patas (Liakos et al., VLDB 2022; `Tishj` [MEMBER], PR `#5044`; DuckDB 0.6.0 & 0.10.0 release posts; Afroozeh, Kuffo & Boncz, SIGMOD 2024).* Chimp's authors state that Gorilla's 6-bit trailing-zero field often costs more than it saves on non-identical floats (A2.22); Patas trades slight compression ratio for byte-aligned decompression speed (A2.23, A2.42, A2.43); ALP's authors state why Delta/FOR break on IEEE 754 floats (rounding, A2.24) and introduce a vectorized encoding over 1,024-value arrays (A2.44, A2.27), evaluating 30 datasets (13 time-series, 17 classical database, A2.40) to argue converting decimal-origin doubles to integers gives faster, tighter compression, while `ALPrd` reaches at most ~1.2× on true high-precision doubles (A2.36) and repeated values may benefit from dictionary or RLE before ALP (A2.37):
 
   Source: https://www.vldb.org/pvldb/vol15/p3058-liakos.pdf (A2.22)
 
   > with very high probability the resulting values have less than six trailing zeros. Therefore, the design choice of Gorilla to reserve six bits to denote the number of trailing zeros,7 actually increases the
 
-  Source: https://github.com/duckdb/duckdb/pull/5044 (A2.23)
+  Source: https://github.com/duckdb/duckdb/pull/5044 (A2.23, A2.42)
 
   > This PR adds another compression method, which is very similar to Chimp, but can decompress in a fraction of the time that Chimp takes to decompress (from 5x slower to 2x slower than uncompressed).
 
-  Source: https://ir.cwi.nl/pub/33334/33334.pdf (A2.24–A2.27, A2.36–A2.37, A2.40)
+  > By writing the significant bits in a byte-aligned way, reading is much faster because we will never have to deal with any bit-level offsets.
+
+  Source: https://github.com/duckdb/duckdb-web/blob/abe8ff78d5d4f9f26c48188f4ad0c62dec08b569/_posts/2022-11-14-announcing-duckdb-060.md (A2.43)
+
+  > While Patas generally has a slightly lower compression ratio than Chimp, it has significantly faster decompression speed, almost matching uncompressed data in read speed.
+
+  Source: https://ir.cwi.nl/pub/33334/33334.pdf (in quote order: A2.24, A2.44, A2.40, A2.25, A2.26, A2.36, A2.37, A2.27)
 
   > tions introduce rounding errors, making Delta and FOR unusable for raw floating-point data.
+
+  > We introduce ALP, a lightweight floating-point encoding that is vectorized [7]: it encodes and decodes arrays of 1024 values.
 
   > The first 13 datasets presented in Table 1 contain time series data.
 
@@ -369,7 +385,7 @@ Source: https://github.com/duckdb/duckdb-web/blob/abe8ff78d5d4f9f26c48188f4ad0c6
 
   > For instance, due to the high percentage of repeated values we could plug-in a DICTIONARY encoding before applying a floating-point encoding (or RLE, if the repeats are consecutive).
 
-  > remarkable. ALP is x55 faster than Gorilla at decompression since the latter has complex if-then-else (i.e. branch mispredictions) and data dependencies that not only cause wait cycles, but also prevent
+  > remarkable. ALP is x55 faster than Gorilla at decompression since the latter has complex if-then-else (i.e. branch mispredictions) and data dependencies that not only cause wait cycles, but also prevent SIMD.
 
   Source: https://github.com/duckdb/duckdb-web/blob/abe8ff78d5d4f9f26c48188f4ad0c62dec08b569/_posts/2024-02-13-announcing-duckdb-0100.md (A2.28)
 
@@ -399,15 +415,15 @@ Source: https://github.com/duckdb/duckdb-web/blob/abe8ff78d5d4f9f26c48188f4ad0c6
 
 **No stated rationale found.**
 - *Time series:* Searching all 13 fetched `duckdb-web` posts and `docs/2.0` pages for `time[- ]?series` returned only 1 hit (`_posts/2025-09-24-sorting-again.md`, Laurens Kuiper noting in passing that Vergesort helps "time-series data, which is often stored in sorted order already", about sorting speed rather than compression). No fetched DuckDB document states a time-series compression design.
-- *UUID compressibility:* `duckdb-indexing-doc` discusses UUIDs only for zonemap row-group skipping (A2.30) and `duckdb-130-post` introduces `uuidv7()` for uniqueness and sortability; neither states how UUID columns compress.
+- *UUID compressibility:* `docs/2.0/guides/performance/indexing.md` discusses UUIDs only for zonemap row-group skipping (A2.30) and `_posts/2025-05-21-announcing-duckdb-130.md` introduces `uuidv7()` for uniqueness and sortability; neither states how UUID columns compress.
 - *Uncompressed small appends before checkpoint and `DEFAULT_ROW_GROUP_SIZE = 122880`:* The fetched docs state that compression runs at checkpoint and that 122,880 is a multiple of the 2,048 vector size, without stating why small appends stay uncompressed until checkpoint or why 122,880 was picked over other multiples.
 
-**Constraints.** In-process analytical RDBMS supporting in-place ACID updates and deletes (hence fixed-size 256 KiB blocks to avoid fragmentation) and backward-compatible storage versions (v2.0.0 files are unreadable by DuckDB <2.0). Single-writer persistent file; compression runs in the same process at checkpoint.
+**Constraints.** In-process analytical RDBMS supporting in-place ACID updates and deletes (hence fixed-size 256 KiB blocks to avoid fragmentation); storage format backward compatible since v0.10, while forward compatibility is best-effort only (v2.0.0 files cannot be opened by DuckDB versions before 2.0, `docs/2.0/internals/storage.md`). Single-writer persistent file; compression runs in the same process at checkpoint, which synchronizes the WAL to the database file (`docs/2.0/sql/statements/checkpoint.md`; crash-recovery model beyond WAL-to-file synchronization is not stated in the fetched DuckDB docs). History: DuckDB 0.6.0 added Chimp/Patas, 0.10.0 replaced them with ALP, 1.2.0 added Zstd for long strings, and 1.3.0 added `DICT_FSST`.
 
 **Costs and dissent.**
 - Two-pass segment analysis adds checkpoint-time CPU (accepted by the authors in favour of file size, A2.10).
 - Raasveldt's 2022 "only lightweight" rule was partially relaxed in DuckDB 1.2.0 by adding `ZSTD` for long strings (A2.5).
-- Vendor measurements are corpus-specific: Raasveldt's 2022 block-size table (zstd 1.72× at 1 kB vs 2.73× at 1 MB) names no dataset; the 0.10.0 ALP post's 184 MB vs 275 MB table names no dataset; the FSST paper's 2.44× `uuid` row uses 37-byte hyphenated text whose sample (`84e22ac0-2da5-11e8-...`) looks like time-based UUIDv1 rather than random UUIDv4; ALP's own authors note `ALPrd` reaches at most ~1.2× on high-precision doubles (A2.36) and suggest plugging in dictionary or RLE before ALP when values repeat (A2.37).
+- Vendor measurements are corpus-specific: Raasveldt's 2022 block-size table (zstd 1.72× at 1 kB vs 2.73× at 1 MB) names no dataset; PR `#5044`'s 5×/2× decompression figures (A2.23), the 0.10.0 post's 2–4× speedup / twice-the-ratio claim (A2.28), and the 0.10.0 post's 184 MB vs 275 MB table name no dataset; the FSST paper's 2.44× `uuid` row uses 37-byte hyphenated text whose sample (`84e22ac0-2da5-11e8-...`) looks like time-based UUIDv1 rather than random UUIDv4; ALP's own authors note `ALPrd` reaches at most ~1.2× on high-precision doubles (A2.36) and suggest plugging in dictionary or RLE before ALP when values repeat (A2.37).
 - *Dissenting comparable:* ClickHouse (B1.2, B1.3) chooses general-purpose `ZSTD` by default because its authors state codec CPU is usually outweighed by I/O reduction and other specialized codecs rarely add further improvement once `ZSTD` is present.
 
 ---
@@ -433,7 +449,7 @@ Source: https://github.com/apache/orc/blob/v2.3.1/site/specification/ORCv1.md (A
 
 > * Delta - used for monotonically increasing or decreasing sequences
 
-> values is analyzed and the 95 percentile of the bit width is chosen as W. The 5% of values larger than W use patches from a patch list to set the additional bits.
+> The patched base encoding is used for integer sequences whose bit widths varies a lot. The minimum signed value of the sequence is found and subtracted from the other values. The bit width of those adjusted values is analyzed and the 95 percentile of the bit width is chosen as W. The 5% of values larger than W use patches from a patch list to set the additional bits.
 
 > If all of a column's values in a stripe are non-null, the PRESENT stream is omitted from the stripe.
 
@@ -452,11 +468,11 @@ Source: https://github.com/apache/orc/blob/v2.3.1/site/_docs/core-java-config.md
 **Stated why.**
 
 - *Typed encodings plus layered codec (ORC project).* Hive's predecessor RCFile treated columns as untyped binary blobs without semantics (A3.10); retaining table types lets ORC apply type-specific lightweight encodings and then layer a generic codec for smaller files (A3.1).
-- *Patched Base (ORC project).* Using the 95th-percentile bit width prevents 5% outliers from widening every value's bit width (A3.3).
+- *Patched Base (ORC project).* Used for integer sequences whose bit widths vary widely (A3.3).
 - *Independent compression chunks (ORC project).* Chunking lets readers skip compressed bytes without decompressing a full stream, trading memory for compression ratio via chunk size (A3.7, A3.8).
 - *Timestamp nanosecond trimming (ORC project).* Trailing decimal zeros are common in nanosecond timestamps and are stripped into a 3-bit exponent before integer RLE (A3.6).
 
-**Inferred why.** Splitting timestamps into a seconds stream and a nanoseconds stream allows monotonic or slowly advancing seconds to hit RLE v2 `Delta` without nanosecond jitter widening every delta; the specification states the layout and the trailing-zero reason for nanoseconds, not that seconds-delta interaction (*Inferred*).
+**Inferred why.** Using the 95th-percentile bit width with a 5% patch list in Patched Base (A3.3) prevents infrequent outliers from widening every value's bit width, though `ORCv1.md` never uses the word "outlier" (*Inferred*). Splitting timestamps into a seconds stream and a nanoseconds stream allows monotonic or slowly advancing seconds to hit RLE v2 `Delta` without nanosecond jitter widening every delta; the specification states the layout and the trailing-zero reason for nanoseconds, not that seconds-delta interaction (*Inferred*).
 
 **No stated rationale found.**
 - *Time series and UUIDs:* Searching all three fetched ORC spec/config files (`ORCv1.md`, `ORCv2.md`, `core-java-config.md`) returned 0 hits for `time[- ]?series` and 0 hits for `uuid`.
@@ -547,7 +563,7 @@ Source: https://github.com/ClickHouse/ClickHouse/blob/v26.9.45.22-stable/docs/co
 - *Ascending cardinality in sorting keys (ClickHouse project docs).* Putting a low-cardinality column first keeps runs long and leaves secondary columns locally ordered; putting a high-cardinality column (such as a UUID) first scatters lower-cardinality columns into near-random order, degrading their compression (B1.5–B1.7). On the docs' 8.87M-row web analytics sample (authors' claim), `UserID` took 11.24 MiB under `(URL, UserID, IsRobot)` vs 877.47 KiB under `(IsRobot, UserID, URL)`.
 - *Specialized codecs vs plain `ZSTD` (ClickHouse docs; Dale McDiarmid, ClickHouse engineer).* Preprocessing codecs help monotonic/constant-stride sequences (`Delta`, `DoubleDelta`, `T64`) and slowly changing floats (`Gorilla`, `ALP`), and `Delta` improves `ZSTD`; however, in the presence of `ZSTD`, other specialized codecs rarely improve further and can worsen storage on unsuitable floats (B1.3, B1.9, B1.10, B1.22 below).
 - *Background adaptive selection and merge-time recompression (ClickHouse docs).* Manual codec tuning demands expertise and breaks when distributions shift, so adaptive selection runs during background merges/mutations without slowing inserts (B1.11, B1.12).
-- *Batching, small parts, wire codec and async inserts (ClickHouse docs).* Small parts compress less effectively and increase merge load, so clients are encouraged to batch (e.g. 20,000 rows) or use async inserts; client wire compression defaults to `LZ4` unless bandwidth or egress costs warrant `ZSTD`; async inserts move batching to a server buffer to cut part-creation overhead and CPU (B1.21), and data cannot be queried until it is flushed (B1.23); table-level `TTL` can also recompress expired parts (B1.25):
+- *Batching, small parts, wire codec and async inserts (ClickHouse docs).* Small parts compress less effectively and increase merge load, so clients are encouraged to batch (e.g. 20,000 rows) or use async inserts (B1.19, B1.24); client wire compression defaults to `LZ4` unless bandwidth or egress costs warrant `ZSTD` (B1.20); async inserts move batching to a server buffer to cut part-creation overhead and CPU (B1.21), and data cannot be queried until it is flushed (B1.23):
 
   Source: https://github.com/ClickHouse/clickhouse-docs/blob/89036285e33b88b424ebc397cce3cb70e9c2b5a9/docs/tips-and-tricks/too-many-parts.md (B1.19)
 
@@ -577,7 +593,7 @@ Source: https://github.com/ClickHouse/ClickHouse/blob/v26.9.45.22-stable/docs/co
 - *UUID compressibility:* `uuid.mdx` documents 16-byte layout and second-half sorting (relevant to primary-key pruning) without stating how a `UUID` column compresses.
 - *Thresholds:* No mechanism is stated for the 10,000/100,000 `LowCardinality` cutoffs in `lowcardinality.mdx` (and McDiarmid's 2022 post says effective "to a cardinality of a few hundred thousand"), for the 8,192 granule size in `mergetree.mdx`, for why `JSON` subcolumns disallow codecs (`json-type.mdx`), or for the 100 MiB `LZ4` threshold in `codec.mdx`.
 
-**Constraints.** Dedicated analytical DBMS server with LSM-style immutable parts, background merge threads, sparse primary indexes and optional object-storage/cloud deployment where I/O and cache density dominate. Guarantees and failure model: synchronous inserts and default `wait_for_async_insert = 1` acknowledge only after data is flushed to disk (returning flush errors to the client), whereas `wait_for_async_insert = 0` ("fire-and-forget") acknowledges on buffering with no persistence guarantee and no dead-letter queue (`_async_inserts.md`).
+**Constraints.** Dedicated analytical DBMS server with LSM-style immutable parts, background merge threads, sparse primary indexes and optional object-storage/cloud deployment where I/O and cache density dominate. Guarantees and failure model: synchronous inserts and default `wait_for_async_insert = 1` acknowledge only after data is flushed to disk (returning flush errors to the client), whereas `wait_for_async_insert = 0` ("fire-and-forget") acknowledges on buffering with no persistence guarantee and no dead-letter queue (`_async_inserts.md`). History: self-managed ClickHouse defaulted to `LZ4` while ClickHouse Cloud defaulted to `ZSTD(1)`, and unreleased `master` (`97c030682c`, B1.14) transitions the default to `ZSTD(3)` with `LZ4` for parts under 100 MiB.
 
 **Costs and dissent.**
 - Every background merge decompresses input parts, merges sorted streams and recompresses the output (`merges.mdx`: "from the parts to be merged are decompressed and loaded into memory").
@@ -616,7 +632,9 @@ Source: https://github.com/timescale/docs/blob/a28536b21937249fbe2b9bbf642a51039
 
 > Low compression rates are often caused by [high cardinality][cardinality-blog] of the segment key. This means that the column you selected for grouping the rows during compression has too many unique values. This makes it impossible to group a lot of rows in a batch. To achieve better compression results, choose a segment key with lower cardinality.
 
-Source: https://github.com/timescale/docs/blob/a28536b21937249fbe2b9bbf642a51039369153a/use-timescale/hypercore/compression-methods.md (B2.5–B2.7)
+Source: https://github.com/timescale/docs/blob/a28536b21937249fbe2b9bbf642a51039369153a/use-timescale/hypercore/compression-methods.md (in quote order: B2.13, B2.5, B2.6, B2.7)
+
+> With time-series datasets where data collection happens at regular intervals, you can apply delta-of-delta encoding to the time column, which results in only needing to store a series of zeroes.
 
 > Techniques like delta-encoding don't work well for floats, because they do not reduce the number of bits sufficiently.
 
@@ -656,7 +674,7 @@ Source: https://github.com/timescale/timescaledb/blob/2.32.2/tsl/src/compression
 
 **No stated rationale found.** Neither `about-compression.md` nor `src/guc.h` states why `TARGET_COMPRESSED_BATCH_SIZE` is specifically `1000` rather than another number, and `tsl/src/compression/README.md` states no rationale for leaving the second 64-bit half of UUIDv7 uncompressed.
 
-**Constraints.** Built as a PostgreSQL extension on top of PostgreSQL heap tables and TOAST, supporting SQL queries, backward time scans and DML on compressed chunks. Guarantees/failure model beyond PostgreSQL rowstore/chunk semantics: not stated in the fetched TimescaleDB files.
+**Constraints.** Built as a PostgreSQL extension on top of PostgreSQL heap tables and TOAST, supporting SQL queries, backward time scans and DML on compressed chunks. History: added columnar chunk compression on top of PostgreSQL because row-oriented TOAST scattered column homogeneity (B2.11), and later introduced the Adaptive Integer Compressor (`aic`) to better tolerate small batches (B2.10). Guarantees/failure model beyond PostgreSQL rowstore/chunk semantics: not stated in the fetched TimescaleDB files.
 
 **Costs and dissent.**
 - Converting a large backlog of uncompressed chunks risks out-of-memory errors (`columnstore-backlog-ooms.md` advises bounding `maxchunks_to_compress`); merging chunks requires decompressing first; DML on compressed tuples may require converting mini-batches back to rowstore.
@@ -688,7 +706,7 @@ Source: https://www.cs.umd.edu/~abadi/papers/abadisigmod06.pdf (B3.4–B3.5)
 
 > found that their decompression costs were prohibitively expensive for use inside of a database system.
 
-Source: https://www.vldb.org/pvldb/vol5/p1790_andrewlamb_vldb2012.pdf (B3.6–B3.9)
+Source: https://www.vldb.org/pvldb/vol5/p1790_andrewlamb_vldb2012.pdf (in quote order: B3.6, B3.7, B3.8, B3.10, B3.9)
 
 > Numerous small ROS containers decrease compression
 
@@ -696,25 +714,27 @@ Source: https://www.vldb.org/pvldb/vol5/p1790_andrewlamb_vldb2012.pdf (B3.6–B3
 
 > By sorting the data on metric, meter, and collection time, Vertica not only optimizes common query predicates (which specify the metric or a time range), but exposes great compression opportunities for each column.
 
+> Collection Time Stamp: The regular collection intervals present a great compression opportunity. Vertica compressed this column to 20 MB.
+
 > Some are much more random, and less compressible. However, Vertica compressed the data to only 363MB.
 
 **Stated why.**
 
 - *Sort-key column ordering (Abadi et al., SIGMOD 2006).* Placing low-cardinality columns leftmost in the sort key lengthens runs in columns to the right (B3.4).
 - *Leaving the write store uncompressed (Stonebraker et al., VLDB 2005).* The authors assume WS is "trivial in size relative to RS" and therefore make no effort to compress it (B3.3); the Tuple Mover transfers its data into the compressed RS.
-- *Avoiding heavyweight general-purpose codecs inside the query engine (Abadi et al., SIGMOD 2006).* Heavyweight codecs incurred prohibitive decompression CPU cost inside the database; operating directly on lightweight encodings saved CPU as well as I/O (B3.5; `abadisigmod06.pdf`: "cost models that only take into account I/O costs will likely perform poorly").
-- *Column-by-column time-series breakdown (Lamb et al., VLDB 2012).* On a customer meter-data dataset (authors' claim, 200M rows of metric, meter, timestamp, 64-bit float: 6,200 MB CSV → 1,050 MB gzip → 418 MB Vertica), sorting on `(metric, meter, time)` compressed `metric` to 5 KB via RLE and regular `timestamp` to 20 MB, leaving the noisier 64-bit float values responsible for 363 MB of the 418 MB total (B3.8, B3.9). On 1M random integers in `[1, 10M]` (authors' claim), sorting cut gzip from 3.6 MB to 2.2 MB in prose (2.3 MB in the paper's table—an internal inconsistency in the paper) while Vertica's encoding reached 0.6 MB (B3.7).
+- *Rejecting some heavyweight codecs inside the query engine (Abadi et al., SIGMOD 2006).* The authors used a Lempel-Ziv implementation "optimized for decompression performance" for their experiments, but found other heavyweight schemes, "including Huffman and Arithmetic encoding", prohibitively expensive to decompress inside the database (B3.5); operating directly on lightweight encodings saved CPU as well as I/O (`abadisigmod06.pdf`: "cost models that only take into account I/O costs will likely perform poorly").
+- *Column-by-column time-series breakdown (Lamb et al., VLDB 2012).* On a customer meter-data dataset (authors' claim, 200M rows of metric, meter, timestamp, 64-bit float: 6,200 MB CSV → 1,050 MB gzip → 418 MB Vertica), sorting on `(metric, meter, time)` compressed `metric` to 5 KB via RLE and regular `timestamp` to 20 MB (B3.10), leaving the noisier 64-bit float values responsible for 363 MB of the 418 MB total (B3.8, B3.9). On 1M random integers in `[1, 10M]` (authors' claim), sorting cut gzip from 3.6 MB to 2.2 MB in prose (2.3 MB in the paper's table—an internal inconsistency in the paper) while Vertica's encoding reached 0.6 MB (B3.7).
 
 **Inferred why.** None needed beyond the authors' explicit statements above.
 
-**No stated rationale found.** C-Store (`vldb.pdf`) leaves Type 4 (foreign-order, many distinct values) unencoded with "we are still investigating possible compression techniques" (B3.2), and `vertica-paper` does not document how its Database Designer picks default sort orders.
+**No stated rationale found.** C-Store (Stonebraker et al., VLDB 2005) leaves Type 4 (foreign-order, many distinct values) unencoded with "we are still investigating possible compression techniques" (B3.2). Lamb et al. (VLDB 2012) §6.3 states that Vertica's Database Designer chooses projection sort order to optimize query-workload performance and then picks encodings empirically for those sort orders, but it leaves how the Designer "resolve[s] conflicts when different queries are optimized by different projections" "beyond the scope of this paper".
 
-**Constraints.** Multi-projection analytical column store built for read-heavy warehousing with background Tuple Mover merges and dedicated storage servers. Guarantees and failure model: C-Store achieves high availability through K-safety (overlapping projections across sites, `cstore-paper.txt` §1–2) and recovers crashed sites by replaying updates from surviving K-safe peers rather than traditional DBMS redo-log recovery (`cstore-paper.txt` §5).
+**Constraints.** Multi-projection analytical column store built for read-heavy warehousing with background Tuple Mover merges and dedicated storage servers. History: Vertica commercialized the C-Store research architecture seven years later, revising C-Store's four-encoding menu into `Auto` plus type-specific encodings (Lamb et al., VLDB 2012 §3.4). Guarantees and failure model: C-Store achieves high availability through K-safety (overlapping projections across sites, Stonebraker et al. §1–2) and recovers crashed sites by replaying updates from surviving K-safe peers rather than traditional DBMS redo-log recovery (Stonebraker et al. §5).
 
 **Costs and dissent.**
 - Numerous small ROS containers degrade compression (B3.6).
 - In Abadi et al. (SIGMOD 2006), bit-vector encoding had the slowest decompression cost and degraded CPU-bound queries; the authors conclude that encoding choice depends on query workload as well as data distribution.
-- *Dissenting comparable:* BigQuery Capacitor (B4.1–B4.3) argues that non-lexicographic row reordering weighted by column width produces fewer runs than lexicographic sort by any combination of columns.
+- *Dissenting comparable:* BigQuery Capacitor (B4.1–B4.4) shows that, on a small illustration, the optimal non-lexicographic row permutation produces better results than lexicographic sort by any combination of columns "for the given input", and uses a bounded-runtime approximation weighted by column width and query usage because the optimum is NP-complete.
 
 ---
 
@@ -745,10 +765,10 @@ Source: https://cloud.google.com/blog/products/bigquery/inside-capacitor-bigquer
 **Inferred why.** None needed beyond Pasumansky's stated reasoning.
 
 **No stated rationale found.**
-- Searching the fetched BigQuery clustered-tables documentation (`bq-clustered-docs`) for `compress` returned 0 hits (12 hits for `time[- ]?series` relate to partitioning/pruning, not compression).
+- Searching the fetched BigQuery clustered-tables documentation (`cloud.google.com/bigquery/docs/clustered-tables`) for `compress` returned 0 hits (12 hits for `time[- ]?series` relate to partitioning/pruning, not compression).
 - Pasumansky's 2016 post gives no measured compression ratios and makes no time-series-specific statement.
 
-**Constraints.** Managed cloud data warehouse controlling both bulk load and distributed query execution on immutable shards. Guarantees/failure model: not stated in the fetched BigQuery blog post and clustered-tables docs.
+**Constraints.** Managed cloud data warehouse controlling both bulk load and distributed query execution on immutable shards. History: Capacitor succeeded BigQuery's earlier ColumnIO storage format (Pasumansky 2016 post). Guarantees/failure model: not stated in the fetched BigQuery blog post and clustered-tables docs.
 
 **Costs and dissent.** Row reordering adds load-time CPU (hence the bounded approximation model, B4.4) and destroys input arrival order unless preserved separately. *Dissenting comparable:* Apache Iceberg (D5.1) explicitly allows streaming writers to skip sorting on write when sorting is prohibitively expensive, deferring reordering to offline maintenance.
 
@@ -792,9 +812,9 @@ Source: https://www.rfc-editor.org/rfc/rfc8878.txt (C1.6–C1.7)
 
 **Inferred why.** None needed beyond the authors' explicit statements.
 
-**No stated rationale found.** Searching `zstd-readme`, `zstd-h` and `rfc-8878` for `time[- ]?series` returned 0 hits; the Zstandard authors make no statement on layering Zstandard over delta-encoded or columnar data.
+**No stated rationale found.** Searching Zstandard's `README.md`, `lib/zstd.h` and RFC 8878 for `time[- ]?series` returned 0 hits; the Zstandard authors make no statement on layering Zstandard over delta-encoded or columnar data.
 
-**Constraints.** General-purpose byte-stream compressor; benchmarks in `README.md` (zstd 1.5.7 `-1`: ratio 2.896, 510 MB/s compress, 1,550 MB/s decompress vs LZ4 2.101 / 675 / 3,850 and Snappy 2.089 / 520 / 1,500) are the authors' claims on the Silesia general-file corpus on a Core i7-9700K, not columnar tables.
+**Constraints.** Deployment model: general-purpose byte-stream compression library and CLI. Guarantees and failure model: RFC 8878 §3.1.1.1 specifies an optional 32-bit `Content_Checksum` for integrity verification and explicit `Window_Size` framing; crash/storage semantics are outside a byte-stream codec. History: designed at Facebook/Meta and standardized in IETF RFC 8878 (2021) to reach zlib-level ratios at real-time speed (C1.1). Benchmarks in `README.md` (zstd 1.5.7 `-1`: ratio 2.896, 510 MB/s compress, 1,550 MB/s decompress vs LZ4 2.101 / 675 / 3,850 and Snappy 2.089 / 520 / 1,500) are the authors' claims on the Silesia general-file corpus on a Core i7-9700K, not columnar tables.
 
 **Costs and dissent.** Higher levels (`>= 20`) and larger windows raise encoder and decoder RAM and encoder CPU (`zstd.h`, C1.5–C1.6). DuckDB (A2), BtrBlocks (E3) and Prometheus Remote Write 2.0 (D1) cite Zstandard's CPU and block-size costs when choosing lighter encodings or Snappy.
 
@@ -840,9 +860,9 @@ Source: https://github.com/lz4/lz4/blob/v1.11.1/lib/lz4.h (C2.7)
 
 **Inferred why.** Because match offsets cannot exceed 65,535 bytes (C2.6), LZ4 cannot exploit byte repetitions spaced more than 64 KiB apart, limiting how much ratio it gains from very large blocks compared to Zstandard's multi-megabyte window (*Inferred*).
 
-**No stated rationale found.** Searching `lz4-readme`, `lz4-frame-format`, `lz4-block-format` and `lz4-h` for `time[- ]?series` and `uuid` returned 0 hits.
+**No stated rationale found.** Searching LZ4's `README.md`, `doc/lz4_Frame_format.md`, `doc/lz4_Block_format.md` and `lib/lz4.h` for `time[- ]?series` and `uuid` returned 0 hits.
 
-**Constraints.** General-purpose fast byte-stream codec; `README.md` benchmarks (LZ4 default 2.112 ratio, 770 MB/s compress, 4,950 MB/s decompress; LZ4 HC `-9` 2.717, 40 MB/s, 4,800 MB/s) are the authors' claims on the Silesia corpus. Guarantees/failure model: frame checksums and independent-block decoding are optional format features; not further stated in the fetched files.
+**Constraints.** Deployment model: general-purpose fast byte-stream compression library and CLI; `README.md` benchmarks (LZ4 default 2.112 ratio, 770 MB/s compress, 4,950 MB/s decompress; LZ4 HC `-9` 2.717, 40 MB/s, 4,800 MB/s) are the authors' claims on the Silesia corpus. Guarantees/failure model: frame checksums and independent-block decoding are optional format features; not further stated in the fetched files. History: omits an entropy coder by design for simplicity and speed (`lz4_Block_format.md`, C2.5).
 
 **Costs and dissent.** Lower compression ratio than Zstandard (C1, B1) in exchange for low CPU and RAM-bandwidth-level decompression speed. *Dissenting comparables:* Zstandard (C1.1) targets zlib-level and higher compression ratios for real-time scenarios, and ClickHouse (B1.20) advises switching from `LZ4` to `ZSTD` when bandwidth is constrained or data egress incurs cost.
 
@@ -875,9 +895,9 @@ Source: https://github.com/google/snappy/blob/1.3.1/framing_format.txt (C3.3)
 
 **Inferred why.** None needed beyond the authors' explicit statements.
 
-**No stated rationale found.** Searching `snappy-readme`, `snappy-format` and `snappy-framing` for `time[- ]?series` and `uuid` returned 0 hits; Snappy's authors state nothing about columnar encodings.
+**No stated rationale found.** Searching Snappy's `README.md`, `format_description.txt` and `framing_format.txt` for `time[- ]?series` and `uuid` returned 0 hits; Snappy's authors state nothing about columnar encodings.
 
-**Constraints.** General-purpose fast codec optimized primarily for 64-bit x86 (`README.md`); speeds (250 MB/s compress, 500 MB/s decompress on one Core i7 core) and ratios (1.5–1.7× plain text, 2–4× HTML, 1.0× already compressed) are the authors' claims on Google's own benchmark suite. Guarantees/failure model: bitstream format is stable across versions and the decompressor is designed not to crash on corrupted or malicious input (`README.md`).
+**Constraints.** Deployment model: general-purpose fast compression library optimized primarily for 64-bit x86 (`README.md`); speeds (250 MB/s compress, 500 MB/s decompress on one Core i7 core) and ratios (1.5–1.7× plain text, 2–4× HTML, 1.0× already compressed) are the authors' claims on Google's own benchmark suite. History: developed inside Google (formerly called "Zippy") for petabyte-scale production use (`README.md`). Guarantees/failure model: bitstream format is stable across versions and the decompressor is designed not to crash on corrupted or malicious input (`README.md`).
 
 **Costs and dissent.** Gives up 20%–100% file size relative to `zlib` fastest mode (C3.1), and Zstandard's benchmark table (C1) reports higher ratio at comparable speed. *Dissenting comparables:* Zstandard (C1.1) targets zlib-level or better ratios at real-time speed, and ClickHouse (B1.20) chooses `ZSTD` over faster codecs when bandwidth is constrained or egress costs matter. (Prometheus Remote Write 2.0, D1.11–D1.12, and Loki, D3.11, retain or recommend Snappy when receiver or query CPU dominates.)
 
@@ -895,7 +915,9 @@ Read 2026-12-04 (UTC). Sources: Pelkonen et al. (VLDB 2015, Gorilla), `prometheu
 - **Remote Write 2.0:** Senders intern repeated label strings into a per-request symbol table and MUST compress the HTTP body with block `snappy` (`remote_write_spec_2_0.md`).
 - **TSDB storage:** The server's in-memory head appends samples into per-series chunks targeting `DefaultSamplesPerChunk = 120` samples (hard cap 1,024 bytes), encoding timestamps with Gorilla-style delta-of-delta (with widened millisecond buckets in `xor.go` and a byte-packed `xor2.go` option) and 64-bit floats with variable-bit-width XOR (`chunks.md`), with no general-purpose codec layered on top. A write-ahead log (WAL) holds raw uncompacted records with optional Snappy or Zstd compression (Snappy enabled by default since 2.20.0). Two-hour head blocks are flushed to disk and merged in background compaction into larger blocks spanning up to 10% of retention time (`docs/storage.md`).
 
-Source: https://www.vldb.org/pvldb/vol8/p1816-teller.pdf (D1.1–D1.4)
+Source: https://www.vldb.org/pvldb/vol8/p1816-teller.pdf (in quote order: D1.18, D1.1, D1.2, D1.3, D1.4)
+
+> While Gorilla does work more efficiently if data are timestamped at regular intervals, it can handle arbitrary and changing intervals.
 
 > We noticed that the vast majority of ODS data points arrived at a fixed interval. For instance, it is common for a time series to log a single point every 60 seconds. Occasionally, the point may have a time stamp that is 1 second early
 
@@ -942,7 +964,7 @@ Source: https://github.com/prometheus/proposals/blob/3d85921828eeee033fd71f8730a
 - *Why Gorilla delta-of-delta and XOR work, and why blocks cap at two hours (Pelkonen et al., VLDB 2015).* Fixed scrape intervals make second-order timestamp deltas mostly zero (authors' claim on Facebook ODS: ~96% of timestamps take 1 bit, ~51% of values are identical and take 1 bit, 1.37 bytes/point overall against 16-byte raw pairs), and blocks beyond two hours yield diminishing ratio returns while forcing short-range queries to expend extra CPU decoding data (D1.1–D1.4).
 - *Why 120 samples per chunk (Fabian Reinartz, `fabxc` [CONTRIBUTOR], TSDB author, `tsdb#93`).* Citing Gorilla's curve, XOR reaches ideal compression around 120 samples (D1.8).
 - *Why millisecond buckets and byte-packed XOR2 (Prometheus maintainers).* Millisecond timestamps widen deltas relative to Gorilla's seconds (D1.6), and `xor2` byte-aligns delta-of-delta bins for append speed (D1.7).
-- *Why Remote Write 2.0 keeps Snappy and uses stateless string interning (Prometheus / Grafana proposal authors).* Stronger wire codecs (`zstd`, `s2`) offered up to 40% better ratio in tests (authors' claim) but shifted CPU and memory costs (2–7% in tests) onto receivers / SaaS ingest servers; per-request string interning yielded as much as 60% fewer wire bytes and less compression time (authors' claim; the passage names no dataset, D1.17) without requiring stateful streams (D1.11–D1.13).
+- *Why Remote Write 2.0 keeps Snappy and uses stateless string interning (Prometheus / Grafana proposal authors).* Stronger wire codecs (`zstd`, `s2`) offered up to 40% better ratio in tests (authors' claim; the passage names no dataset) but shifted CPU and memory costs (2–7% in tests; the passage names no dataset, D1.11) onto receivers / SaaS ingest servers; per-request string interning yielded as much as 60% fewer wire bytes and less compression time (authors' claim; the passage names no dataset, D1.17) without requiring stateful streams (D1.11–D1.13).
 
 **Inferred why.** Compressing into chunks at append time in Gorilla and Prometheus TSDB keeps the live in-memory working set small enough for an in-memory cache or multi-hour head block (*Inferred*; the papers and docs describe per-point append compression without isolating a single sentence on why append-time rather than flush-time).
 
@@ -966,7 +988,7 @@ Source: https://github.com/prometheus/proposals/blob/3d85921828eeee033fd71f8730a
   > Anecdote from our Cortex installation: changing from v1 `varbit` to v2 `xor` the data got something like 20% bigger.
 
 - Compaction temporarily coexists with input blocks on disk, briefly exceeding `storage.tsdb.retention.size` (`docs/storage.md`), and `tsdb#236` tested merging chunks from 120 to 480 samples at compaction and closed it as not worth the complexity.
-- *Dissenting comparables:* OTel Arrow (D2.8, D2.14) chooses stateful gRPC streams, independent table sorting and Zstd over stateless Snappy to cut WAN transfer cost; ClickHouse (B1.20) switches from fast codecs to `ZSTD` when bandwidth or egress costs constrain the wire; and ALP (A2.27) replaces Gorilla-style XOR with vectorized decimal-to-integer encoding to avoid bit-level branching.
+- *Dissenting comparables:* OTel Arrow (D2.8, D2.14) chooses stateful gRPC streams, independent table sorting and Zstd over stateless Snappy to cut WAN transfer cost; ClickHouse (B1.20) switches from fast codecs to `ZSTD` when bandwidth or egress costs constrain the wire; and ALP (A2.27, A2.44) replaces Gorilla-style XOR with vectorized decimal-to-integer encoding to avoid bit-level branching that prevents SIMD.
 
 ---
 
@@ -991,13 +1013,13 @@ Source: https://github.com/open-telemetry/opentelemetry-specification/blob/v1.63
 
 > **[3]**: If no compression value is explicitly specified, SIGs can default to the value they deem most useful among the supported options. This is especially important in the presence of technical constraints, e.g. directly sending telemetry data from mobile devices to backend servers.
 
-Source: https://github.com/open-telemetry/opentelemetry-collector/blob/v0.166.0/processor/batchprocessor/README.md (D2.3–D2.4, D2.18)
+Source: https://github.com/open-telemetry/opentelemetry-collector/blob/v0.166.0/processor/batchprocessor/README.md (in quote order: D2.3, D2.4, D2.18)
 
 > batches. Batching helps better compress the data and reduce the number of
 
-> The batch processor should be defined in the pipeline after the `memory_limiter` as well as any sampling processors. This is because batching should happen after any data drops such as sampling.
-
 > therefore substantially increase the amount of memory dedicated to
+
+> The batch processor should be defined in the pipeline after the `memory_limiter` as well as any sampling processors. This is because batching should happen after any data drops such as sampling.
 
 Source: https://github.com/open-telemetry/opentelemetry-specification/blob/v1.63.0/oteps/0156-columnar-encoding.md (D2.5–D2.9)
 
@@ -1027,7 +1049,7 @@ Source: https://github.com/open-telemetry/opentelemetry.io/blob/1bd13789862174c8
 
 Source: https://arrow.apache.org/blog/2023/06/26/our-journey-at-f5-with-apache-arrow-part-2/ (D2.14–D2.16)
 
-> Employing a broad and very general schema that covers all cases is usually more memory-intensive.
+> Employing a broad and very general schema that covers all cases is usually more memory-intensive. This is because, for most implementations, a column without value still continues to consume memory space. Likewise, a column with dictionary encoding that indexes a uint64 will occupy four times more memory than the same column with a dictionary encoding based on a uint8.
 
 > According to our observations, the choice of a good sort generally improves the compression ratio by a factor of 1.5 to 8.
 
@@ -1048,7 +1070,7 @@ Source: https://github.com/open-telemetry/opentelemetry-specification/pull/3385#
 
 **No stated rationale found.** `opentelemetry-proto` `docs/specification.md`, `exporter.md` and `trace/sdk.md` state no rationale for choosing `gzip` as the sole specified OTLP codec, give no compression level or SDK CPU/memory cost, state no reason why compression is chosen by the client rather than a collector or receiver, and never tie SDK batch size (512) to compression.
 
-**Constraints.** Multi-hop telemetry pipeline (in-process SDK → local/edge collector → remote collector/backend) optimizing wide-area network bandwidth and collector throughput. History and failure model: Phase 2 Rust OTAP engine is marked incubating ("production workloads are not recommended at this stage") and propagates delivery acknowledgements with backpressure (`otel-arrow-blog-2026`); Collector `batchprocessor` failure/durability semantics are not stated in the fetched `batchprocessor/README.md`.
+**Constraints.** Multi-hop telemetry pipeline (in-process SDK → local/edge collector → remote collector/backend) optimizing wide-area network bandwidth and collector throughput. History and failure model: Phase 2 Rust OTAP engine is marked incubating ("production workloads are not recommended at this stage") and propagates delivery acknowledgements with backpressure (2026 OTel Arrow Phase 2 blog post); Collector `batchprocessor` failure/durability semantics are not stated in the fetched `batchprocessor/README.md`.
 
 **Costs and dissent.**
 - Batching per metadata/tenant key multiplies pending-batch memory in the collector (D2.4).
@@ -1147,11 +1169,11 @@ Source: https://cwiki.apache.org/confluence/display/KAFKA/KIP-390%3A+Support+Com
 **Stated why.**
 
 - *Producer-side batch compression (Kafka design doc; `ProducerConfig`).* Most redundancy lies *across* messages of the same type (JSON field names, user agents, common string values), so per-message compression yields poor ratios (D4.1); compressing whole batches at the producer uses one shared binary format across producer, broker log and consumer to avoid byte copying (D4.2, D4.3, D4.7).
-- *Configurable compression level without level-mismatch recompression (Dongjin Lee, KIP-390).* Lets each workload tune CPU vs compressed size (author's claim on a 16-node AKS cluster: up to 156% higher producer message/sec), while avoiding unnecessary broker recompression when only the level differs (D4.5, D4.6).
+- *Configurable compression level (Dongjin Lee, KIP-390).* Lets each workload tune CPU vs compressed size (author's claim on a 16-node AKS cluster: up to 156% higher producer message/sec, D4.5).
 
 **Inferred why.** None needed beyond the authors' explicit statements.
 
-**No stated rationale found.** `TopicConfig.java` and `design.md` do not quantify the CPU cost of broker recompression beyond KIP-390's rule avoiding it on level mismatch.
+**No stated rationale found.** `TopicConfig.java` and `design.md` do not quantify the CPU cost of broker recompression, and KIP-390 states that a level mismatch does not trigger broker recompression (D4.6) without stating why.
 
 **Constraints.** Append-only partitioned message broker handling byte-opaque records (not columnar), prioritizing network bandwidth and zero-copy broker transfer. Guarantees and failure model: producers choose their durability acknowledgement level (`design.md`, lines 187–195), resend on unacknowledged commits (at-least-once before 0.11.0.0; transactional/exactly-once options since), and Kafka relies on broker replication rather than producer-side local disk persistence.
 
@@ -1191,7 +1213,7 @@ Source: https://github.com/apache/iceberg/blob/apache-iceberg-1.12.0/docs/docs/m
 - Searching all four fetched Iceberg files (`spec.md`, `configuration.md`, `maintenance.md`, `spark-procedures.md`) returned 0 hits for `time[- ]?series`.
 - Neither `spec.md`, `maintenance.md`, nor `spark-procedures.md` states a compression-ratio benefit for sorting or Z-ordering (both are justified by read performance / min-max split pruning), and `configuration.md` states no rationale for defaulting `write.parquet.compression-codec` to `zstd` or row groups to 128 MB.
 
-**Constraints.** Lakehouse metadata layer over immutable cloud object-storage files, decoupled from both producing applications and execution engines (Spark, Trino, Flink, etc.). Guarantees and failure model: atomic metadata-file swaps provide serializable snapshot isolation (`spec.md`, lines 70, 84–92), so readers always see a committed snapshot and concurrent/failed writers never expose partial files.
+**Constraints.** Lakehouse metadata layer over immutable cloud object-storage files, decoupled from both producing applications and execution engines (Spark, Trino, Flink, etc.). Guarantees and failure model: atomic metadata-file swaps provide serializable snapshot isolation (`spec.md`, lines 70, 84–92), so readers always see a committed snapshot and concurrent/failed writers never expose partial files. History: table-format design history not stated in the fetched `spec.md`, `configuration.md`, `maintenance.md` and `spark-procedures.md`.
 
 **Costs and dissent.** Compaction and sort/Z-order rewrites consume separate batch-engine compute (`spark-procedures.md`), and per-file variant shredding buffers rows in writer RAM (`write.parquet.variant-inference-buffer-size`, D5.2). *Dissenting comparables:* ClickHouse (B1.1) sorts every part by its primary key on insert to exploit contiguous patterns, and BigQuery Capacitor (B4.4) reorders rows at load time using a bounded approximation model.
 
@@ -1234,14 +1256,14 @@ Source: https://github.com/grafana/tempo/blob/v3.1.1/docs/sources/tempo/operatio
 **Stated why.**
 
 - *Per-column choices (Tempo maintainers, 2022 Parquet proposal & `parquet.md`).* Dictionary encoding compresses repetitive strings and speeds page-skipping searches (D6.2); `zstd` replaces dictionary on high-cardinality or long strings like UUIDs and stack traces (D6.5); RLE collapses mostly-zero columns (D6.3); keeping a nested trace schema avoids duplicating resource attributes across spans (D6.1); storing unqueried event attributes as JSON strings cut block size ~16% (authors' claim "for our dataset", D6.7).
-- *Ingester writes Parquet directly (Tempo proposal).* Avoids flushing Protobuf and converting format in the compactor (D6.4).
+- *Ingester writes Parquet directly (Tempo proposal).* The proposal states a preference ("This seems better than having the ingester continue to flush proto and the compactor to convert them", D6.4) without stating why it is better.
 - *Row group size (`configuration/_index.md`).* Smaller row groups create larger footers and are harder to shard during search (D6.8).
 
 **Inferred why.** None needed beyond the authors' explicit statements.
 
-**No stated rationale found.** The fetched Tempo proposals and compaction docs do not state a row sort order for Parquet blocks, nor whether compaction re-sorts rows or re-cuts row groups.
+**No stated rationale found.** The fetched Tempo proposals and compaction docs do not state why writing Parquet directly at the ingester is better than compactor-side conversion (D6.4), do not state a row sort order for Parquet blocks, and do not state whether compaction re-sorts rows or re-cuts row groups.
 
-**Constraints.** Distributed trace store writing immutable Parquet blocks to object storage with dedicated ingester and compactor services. Guarantees/failure model: not stated in the fetched Tempo design proposals and compaction docs.
+**Constraints.** Distributed trace store writing immutable Parquet blocks to object storage with dedicated ingester and compactor services. History: transitioned from Protobuf-flushed blocks to Parquet blocks (`2022-04 Parquet.md`) and evolved per-attribute dedicated columns in `vParquet3` (`2023-05 vParquet3.md`). Guarantees/failure model: not stated in the fetched Tempo design proposals and compaction docs.
 
 **Costs and dissent.** Changing per-column dedicated-attribute or encoding config splits blocks into separate compaction groups that cannot be merged together (`compaction.md`, D6.6; `2023-05 vParquet3.md`: "Compactor treats different configs as different encodings"). *Dissenting comparable:* OTel Arrow (D2.8) rejected a nested single-table representation specifically because nesting prevented sorting each level of the telemetry hierarchy independently.
 
@@ -1275,6 +1297,10 @@ Source: https://github.com/apache/arrow/issues/15325#issuecomment-1377493433 (E1
 
 > It may make sense to limit to compressors designed for fast decompression performance: snappy, zstd, lz4.
 
+Source: https://github.com/apache/arrow/issues/15325#issuecomment-1377493439 (E1.8)
+
+> High compression ratios probably only make sense once you have cross-datacenter traffic.
+
 Source: https://github.com/apache/arrow/issues/15325#issuecomment-1377493476 (E1.7)
 
 > If you add compression (either column-wise or whole-file level), you cannot memorymap it anymore.
@@ -1283,13 +1309,13 @@ Source: https://github.com/apache/arrow/issues/15325#issuecomment-1377493476 (E1
 
 - *Giving up compression for zero-decode CPU access (Arrow project FAQ).* Arrow explicitly trades disk/wire space efficiency away so data can be read without decoding and accessed at arbitrary indices at CPU speed; where disk or network is slow, the FAQ points to Parquet (E1.1–E1.3).
 - *Why run-end instead of run-length encoding (Arrow spec).* Storing cumulative run ends preserves O(log n) binary-search random access (E1.5).
-- *Why avoid double compression and restrict IPC codecs (Arrow spec; Wes McKinney [MEMBER], Uwe Korn [maintainer]).* Compressing buffers when transport or storage already compresses worsens performance without meaningful ratio gain (E1.4). In ARROW-300, McKinney limited codecs to fast-decompression options (E1.6) and Korn noted compression forfeits memory mapping (E1.7) and high ratios mainly matter for cross-datacenter traffic (`issuecomment-1377493439`).
+- *Why avoid double compression and restrict IPC codecs (Arrow spec; Wes McKinney [MEMBER], Uwe Korn [maintainer]).* Compressing buffers when transport or storage already compresses worsens performance without meaningful ratio gain (E1.4). In ARROW-300, McKinney limited codecs to fast-decompression options (E1.6) and Korn noted compression forfeits memory mapping (E1.7) and high compression ratios probably only make sense once there is cross-datacenter traffic (E1.8).
 
 **Inferred why.** None needed for the core uncompressed trade; why `snappy` and `zlib` discussed in `#15325` were dropped before PR `#6707` settled on `lz4` and `zstd` is not stated and is inferred as aligning with fast-decompression and ratio coverage (*Inferred*).
 
-**No stated rationale found.** Searching `arrow-columnar`, `arrow-faq` and `arrow-pr-6707` returned 0 hits for `time[- ]?series`. No rationale was found in PR `#6707` or `#15325` for choosing the LZ4 frame format over the LZ4 block format.
+**No stated rationale found.** Searching Arrow's `Columnar.rst`, `faq.md` and PR `#6707` returned 0 hits for `time[- ]?series`. No rationale was found in PR `#6707` or `#15325` for choosing the LZ4 frame format over the LZ4 block format.
 
-**Constraints.** In-memory analytical interchange and IPC standard prioritizing SIMD execution, zero-copy shared memory and cross-language interoperability. Guarantees/failure model: O(1) random access (O(log n) for REE) and zero-copy relocation (`Columnar.rst`); crash/storage failure model not stated in the fetched Arrow files.
+**Constraints.** In-memory analytical interchange and IPC standard prioritizing SIMD execution, zero-copy shared memory and cross-language interoperability. History: optional per-buffer IPC compression was discussed in ARROW-300 (`#15325`, 2016) and added in PR `#6707` (2020); run-end encoding arrived in format 1.3 (`Columnar.rst`). Guarantees/failure model: O(1) random access (O(log n) for REE) and zero-copy relocation (`Columnar.rst`); crash/storage failure model not stated in the fetched Arrow files.
 
 **Costs and dissent.** Much larger files than Parquet (E1.3), higher mutation cost (`Columnar.rst`), and loss of zero-copy memory mapping whenever buffer compression is turned on (E1.7). *Dissenting comparable:* Apache Parquet (A1.1, E1.1) prioritizes maximum space efficiency with per-column encodings and page codecs at the cost of more expensive decoding into memory.
 
@@ -1325,15 +1351,15 @@ Source: https://arxiv.org/html/2504.15247v1 (E2.4–E2.6)
 **Stated why.**
 
 - *Abolishing row groups (Lance spec).* Row groups force a lose-lose choice between "runt pages" on cloud storage (too small) and high writer RAM buffering (too large) (E2.1).
-- *Forbidding delta and multi-value codecs in full-zip (Lance spec & paper).* Opaque encodings create cross-value dependencies that prevent single-IOP random access, and expensive compression can starve NVMe/disk queues on random reads (E2.2–E2.5).
+- *Forbidding delta and multi-value codecs in full-zip (Lance spec & paper).* Full-zip compression must be "transparent" so individual values can be indexed after compression (E2.2); opaque encodings introduce dependencies so that "multiple values must be decompressed to access a single value" (E2.4), which the paper describes as read and compute amplification on the random-access path. The paper also names Parquet's expensive compression as keeping the CPU busy so the disk queue is hard to keep full (E2.5).
 
 **Inferred why.** None needed beyond the authors' explicit statements.
 
-**No stated rationale found.** `lance-index`, `lance-encoding` and `lance-paper` have 0 hits for `uuid`; the single hit for `time[- ]?series` (`encoding.md` line 1032) appears only as a bullet ("Time-series data with consistent precision") for decimal-float encoding, with no analysis of time-series table layout.
+**No stated rationale found.** Lance's `docs/src/format/file/index.md`, `encoding.md` and arXiv:2504.15247v1 have 0 hits for `uuid`; the single hit for `time[- ]?series` (`encoding.md` line 1032) appears only as a bullet ("Time-series data with consistent precision") for decimal-float encoding, with no analysis of time-series table layout.
 
-**Constraints.** Columnar file format designed for multimodal AI/ML workloads (large blobs, embeddings, images, text) requiring fast single-row random access alongside analytical scans. Guarantees/failure model: not stated in the fetched Lance format docs and paper.
+**Constraints.** Columnar file format designed for multimodal AI/ML workloads (large blobs, embeddings, images, text) requiring fast single-row random access alongside analytical scans. History: Lance v2 (`encoding.md`) replaced row groups with independent column pages and full-zip/mini-block layouts; generic block compression (including Delta) is deferred to unstable format 2.3. Guarantees/failure model: not stated in the fetched Lance format docs and paper.
 
-**Costs and dissent.** Lance claims parity with Parquet compression ratios on its benchmark suite (TPC-H dates, reviews, source code, images, embeddings, HTML; authors' claim, E2.6), so it restricts the encoding menu *while claiming not to give up ratio*; however, the transparency requirement forbids delta in full-zip pages (E2.2), and the `v15.0.0` compression table in `encoding.md` also marks delta unused in the mini-block context even though the same document states mini-blocks are decoded as opaque chunks that may use "any compression algorithm that we deem suitable" (`encoding.md`: "Generic block compression (including Range, Delta, block dictionary compositions and generic mini-block offsets) belongs to the **unstable Lance 2.3** file format"), so the standard monotonic-column encoding is absent from the stable layouts, and high random-access speed trades minor scan performance and RAM (`lance-paper`). *Dissenting comparable:* Apache Parquet (A1.23) chooses large multi-column row groups (512 MB–1 GB in the spec) specifically for larger sequential I/O and HDFS block alignment.
+**Costs and dissent.** Lance claims parity with Parquet compression ratios on its benchmark suite (TPC-H dates, reviews, source code, images, embeddings, HTML; authors' claim, E2.6), so it restricts the encoding menu *while claiming not to give up ratio*; however, the transparency requirement forbids delta in full-zip pages (E2.2), and the `v15.0.0` compression table in `encoding.md` also marks delta unused in the mini-block context even though the same document states mini-blocks are decoded as opaque chunks that may use "any compression algorithm that we deem suitable" (`encoding.md`: "Generic block compression (including Range, Delta, block dictionary compositions and generic mini-block offsets) belongs to the **unstable Lance 2.3** file format"), so the standard monotonic-column encoding is absent from the stable layouts. The paper reports that tuning *Parquet* for high random-access speed trades minor scan performance and RAM, and claims Lance's structural encoding avoids those trade-offs (authors' claim, arXiv:2504.15247v1 abstract). *Dissenting comparable:* Apache Parquet (A1.23) chooses large multi-column row groups (512 MB–1 GB in the spec) specifically for larger sequential I/O and HDFS block alignment.
 
 ---
 
@@ -1345,28 +1371,30 @@ Read 2026-12-04 (UTC). Source: Kuschewski, Sauerwein, Alhomssi & Leis, "BtrBlock
 
 - Divides each column into 64,000-entry blocks, selects among lightweight schemes (`One Value`, `RLE`, `Dictionary`, `Frequency`, `FOR` + bit-packing, `FastPFOR`, `FastBP128`, `FSST`, `Roaring` bitmaps for NULLs, `Pseudodecimal`) by sampling 10 runs of 64 values (1% of each block), and **cascades** lightweight encodings recursively up to depth 3 (e.g. compressing an RLE run-length array with `One Value`), deliberately **omitting** any general-purpose codec layer (`Zstd`, `Snappy`, `LZ4`).
 
-Source: https://www.cs.cit.tum.de/fileadmin/w00cfj/dis/papers/btrblocks.pdf (E3.1–E3.5)
+Source: https://www.cs.cit.tum.de/fileadmin/w00cfj/dis/papers/btrblocks.pdf (in quote order: E3.1, E3.2, E3.3, E3.4, E3.5, E3.6)
 
 > on top of simple encodings are quite inefficient to decompress and thus refrain from using them.
 
 > a chunk size of 64,000 values, we use 10 runs of 64 values each, resulting in a sample size of 1% of the data.
 
-> It excludes RLE, for example, if the average run length is < 2 and Frequency Encoding if ≥50% of values are unique.
-
 > specialization for columns with only one unique value per block.
 
-> as well as the date and timestamp columns (which can be represented as integers).
+> Due to their negligible sizes, we also exclude the datasets IUBLibrary, IGlocations and Hatred1 as well as the date and timestamp columns (which can be represented as integers).
+
+> It excludes RLE, for example, if the average run length is < 2 and Frequency Encoding if ≥50% of values are unique.
+
+> Simple, static heuristics as used by Parquet – such as always encoding strings with dictionaries and always bit-packing integers – are not capable of exploiting the full compression potential of a particular dataset.
 
 **Stated why.**
 
 - *Rejecting general-purpose codecs on top of encodings (BtrBlocks authors).* Measured general-purpose layers (Zstd/Snappy over encodings) as inefficient to decompress, which dominates modern cloud-storage / fast-SSD analytical query cost; cascaded lightweight encodings aim to keep Parquet-level size while decompressing much faster (authors' claim on five largest Public BI Benchmark datasets: scans 2.2× faster and 1.8× cheaper than Parquet, E3.1).
-- *Sampled per-block selection (BtrBlocks authors).* Exhaustive trial is slow and Parquet's static heuristics miss dataset patterns; sampling 1% via 10 runs of 64 values detects RLE runs while costing 1.2% of total compression time (authors' claim, E3.2).
+- *Sampled per-block selection (BtrBlocks authors).* Exhaustive trial is slow and Parquet's static heuristics miss dataset patterns (E3.6); sampling 1% via 10 runs of 64 values detects RLE runs while costing 1.2% of total compression time (authors' claim, E3.2).
 
 **Inferred why.** None needed beyond the authors' explicit statements.
 
-**No stated rationale found.** BtrBlocks implements no delta or delta-of-delta encoding, explicitly excluded date and timestamp columns from its benchmark evaluation (E3.4), and has 0 hits for `uuid` (its two `time[- ]?series` hits are bibliography citations to Chimp and Gorilla).
+**No stated rationale found.** BtrBlocks implements no delta or delta-of-delta encoding, excluded date and timestamp columns from its adapted Public BI Benchmark subset (E3.4; the paper also runs TPC-H), and has 0 hits for `uuid` (its two `time[- ]?series` hits are bibliography citations to Chimp and Gorilla).
 
-**Constraints.** Research/data-lake columnar format evaluated on Public BI business-intelligence tables on fast cloud storage/NVMe where decompression speed dominates scan cost. Guarantees/failure model: not stated in the fetched BtrBlocks paper.
+**Constraints.** Research/data-lake columnar format evaluated on Public BI business-intelligence tables on fast cloud storage/NVMe where decompression speed dominates scan cost. History: designed in response to Parquet/ORC decompression bottlenecks on fast cloud storage (`btrblocks.pdf` §1–2). Guarantees/failure model: not stated in the fetched BtrBlocks paper.
 
 **Costs and dissent.** On the authors' Public BI benchmark, BtrBlocks trails Parquet+Zstd slightly on pure compressed file size while outperforming the other tested formats, trading that last margin of size for decompression speed. *Dissenting comparable:* ClickHouse (B1.2, B1.3) layers general-purpose `ZSTD` by default, stating that codec CPU is usually outweighed by reduced I/O and that specialized codecs rarely add further improvement once `ZSTD` is present.
 
@@ -1390,9 +1418,9 @@ Source: https://github.com/vortex-data/vortex/blob/0.96.0/docs/concepts/file-for
 
 **Inferred why.** None needed beyond the authors' explicit statement.
 
-**No stated rationale found.** Searching `vortex-format` and `vortex-readme` returned 0 hits for `time[- ]?series` and 0 hits for `uuid`; the docs give no dataset details behind `README.md`'s headline claim ("Similar compression ratios" and "100x faster random access reads (vs. modern Apache Parquet)", vendor claim only).
+**No stated rationale found.** Searching Vortex's `docs/concepts/file-format.md` and `README.md` returned 0 hits for `time[- ]?series` and 0 hits for `uuid`; the docs give no dataset details behind `README.md`'s headline claim ("Similar compression ratios" and "100x faster random access reads (vs. modern Apache Parquet)", vendor claim only).
 
-**Constraints.** Extensible columnar file format targeting analytical scans and random-access reads. Guarantees/failure model: not stated in the fetched Vortex format doc and README.
+**Constraints.** Extensible columnar file format targeting analytical scans and random-access reads. History and guarantees/failure model: not stated in the fetched `docs/concepts/file-format.md` and `README.md`.
 
 **Costs and dissent.** Explicitly accepts higher decompression CPU in `Compact` mode for smaller files, and larger files in default mode for faster reads (E4.1, E4.2). *Dissenting comparable:* BtrBlocks (E3.1) rejects general-purpose codecs such as Zstd on top of lightweight encodings altogether because its authors found them too slow to decompress.
 
@@ -1404,9 +1432,9 @@ Each row points back to labelled primary quotations in Groups A–E above; no en
 
 | Encoding / layer | Stated target data pattern | Stated failure mode or limit | Primary citations |
 | --- | --- | --- | --- |
-| **Constant / One Value** | Column segment or block where every value is identical (including all-NULL or constant metadata) | Applies only when a whole segment/block holds a single value | DuckDB A2.11; BtrBlocks E3.3; Parquet zero-bit delta A1.7; Tempo RLE on all-zero D6.3 |
+| **Constant / One Value** | Column segment or block where every value is identical (DuckDB's 2022 post names `NULL`-filled columns and rarely changing values such as a sensor `year` column, A2.41) | Applies only when a whole segment/block holds a single value | DuckDB A2.11, A2.41; BtrBlocks E3.3; Parquet zero-bit delta A1.7; Tempo RLE on all-zero D6.3 |
 | **RLE / Run-End Encoding (REE)** | Sorted or partitioned columns with consecutive identical values; NULL-heavy columns | Ineffective when average run length is tiny (BtrBlocks excludes RLE below mean run length 2, E3.5); plain RLE loses O(1) random access (Arrow REE uses O(log n) binary search) | DuckDB A2.12; ClickHouse B1.5; C-Store/Vertica B3.4, B3.8; Arrow E1.5; BtrBlocks E3.5 |
-| **Dictionary** | Low-cardinality repeating strings or values (exact repeats) | Fails when distinct count or dictionary byte size grows large (fallback to plain/direct/zstd); needs exact repeats, not similar strings; chunk-level dictionaries weaken across small blocks | Parquet A1.5, A1.13; ORC A3.5; DuckDB A2.17; FSST A2.18; ClickHouse B1.15; TimescaleDB B2.6; Tempo D6.2, D6.5 |
+| **Dictionary** | Low-cardinality repeating strings or values (exact repeats) | Fails when distinct count or dictionary byte size grows large (fallback to plain/direct/zstd); needs exact repeats, not similar strings; chunk-level dictionaries may be less effective (A2.18) | Parquet A1.5, A1.13; ORC A3.5; DuckDB A2.17; FSST A2.18; ClickHouse B1.15; TimescaleDB B2.6; Tempo D6.2, D6.5 |
 | **FSST & `DICT_FSST`** | Short strings (< 200 B, A2.39) that are unique overall but share internal substrings (URLs, emails), or mixed blocks (`DICT_FSST`) | 25% worse than LZ4 on binaries and 2–2.5× worse on large JSON/XML on the Silesia corpus (authors' claim, A2.21); prefix compression fails on UUIDs lacking shared prefixes (A2.20) | DuckDB A2.14, A2.17; FSST A2.18–A2.21, A2.39 |
 | **Delta & Delta-of-Delta** | Monotonically increasing/decreasing integers (Delta) or fixed-interval timestamps with small jitter (Delta-of-Delta) | Opaque cross-value dependency prevents direct single-value indexing (Lemire-Boytsov, Lance); unusable on raw IEEE 754 floats due to rounding; jitter or irregular intervals widen deltas | Parquet A1.6, A1.7; Lemire-Boytsov A1.14–A1.15; ORC A3.2; ClickHouse B1.3, B1.10; TimescaleDB B2.5, B2.8; Gorilla/Prometheus D1.1, D1.5, D1.6; Lance E2.2, E2.4 |
 | **FOR / PFOR / Bit-Packing** | Clustered integers or Unix timestamps whose absolute values are large but span a narrow local range | Plain FOR is vulnerable to a single outlier widening bit width across the block; PFOR/Patched Base store infrequent outliers (e.g. 5% in ORC, A3.3; 0–30% relevant range in PFOR, A2.38) as exceptions | DuckDB A2.3, A2.13; PFOR A2.16, A2.38; ORC A3.3; ClickHouse `T64` B1.13 |
@@ -1463,7 +1491,7 @@ No format or engine author writes about this client's specific schema. Per the t
 
   >     observed_time: Timestamp        -- the client's clock when the row was accepted; for a keyed value, when its latest write was accepted
 
-- **What authors state about timestamp columns.** DuckDB's Raasveldt states that Frame of Reference is "very powerful when storing dates and timestamps" because absolute Unix microsecond values are large while values within a segment stay close together (A2.13), and DuckDB's indexing guide claims an ordered `DATETIME` column was 2.5× smaller than an unordered one on LDBC SF300 (A2.29). Gorilla (D1.1, D1.2), Prometheus (D1.5, D1.6), TimescaleDB (B2.1, B2.5) and ClickHouse (B1.10) state that delta-of-delta relies on regular, fixed-interval arrivals; Gorilla notes it handles irregular intervals less efficiently (`gorilla-paper`, §3.2), and Prometheus had to widen Gorilla's buckets when moving from seconds to milliseconds (D1.6). ORC splits timestamps into seconds and trailing-zero-trimmed nanoseconds (A3.6). Vertica notes regular intervals compressed 200M timestamps to 20 MB (B3.8).
+- **What authors state about timestamp columns.** DuckDB's Raasveldt states that Frame of Reference is "very powerful when storing dates and timestamps" because Unix microsecond/day values have large absolute numbers while values within a segment stay close together (A2.13), and DuckDB's indexing guide claims an ordered `DATETIME` column was 2.5× smaller than an unordered one on LDBC SF300 (A2.29). Gorilla observes most ODS points arrive at a fixed interval (D1.1, D1.2) and states that while it "does work more efficiently if data are timestamped at regular intervals, it can handle arbitrary and changing intervals" (D1.18); TimescaleDB applies delta-of-delta to regular-interval time columns (B2.13); ClickHouse states `DoubleDelta` is optimal for constant-stride sequences (B1.10); and Prometheus had to widen Gorilla's second-resolution buckets when moving to milliseconds (D1.6). ORC splits timestamps into seconds and trailing-zero-trimmed nanoseconds (A3.6). On a customer meter-data dataset of 200M rows (authors' claim), Vertica compressed the regular-interval timestamp column to 20 MB (B3.10).
 
 ### 4. Attribution (`row.attribution`)
 
@@ -1491,7 +1519,7 @@ No format or engine author writes about this client's specific schema. Per the t
   > }
 
 - **What authors state about nullable, opaque string columns of varying cardinality.**
-  - *All-NULL or sparse-NULL columns:* Parquet encodes NULLs only in RLE definition levels with zero data payload (A1.2); ORC omits the `PRESENT` stream when non-null and writes Boolean RLE otherwise (A3.4); DuckDB uses Constant or RLE for NULL-heavy columns (A2.11, A2.12); OTAP omits all-null optional columns (D2.11); ClickHouse warns `Nullable` adds a separate mask file and usually hurts performance (B1.16).
+  - *All-NULL or sparse-NULL columns:* Parquet encodes NULLs only in RLE definition levels with zero data payload (A1.2); ORC omits the `PRESENT` stream when non-null and writes Boolean RLE otherwise (A3.4); DuckDB's 2022 post names Constant for `NULL`-filled columns and RLE for columns with many `NULL`s (A2.41, A2.12), while `v2.0.1` lists `Roaring` for validity masks; OTAP omits all-null optional columns (D2.11); ClickHouse warns `Nullable` adds a separate mask file and usually hurts performance (B1.16).
   - *Cardinality and sort interaction:* Dictionary encoding helps when distinct values are few relative to rows per group or part (Parquet A1.5, ClickHouse `< 10,000` vs `> 100,000` B1.15, TimescaleDB B2.6), and falls back or hurts when cardinality is high. Sorting/grouping by a low-cardinality column lengthens runs (Abadi B3.4, ClickHouse B1.5–B1.6), whereas high-cardinality grouping starves batch sizes (TimescaleDB B2.4, Loki D3.4–D3.5). Unique strings with internal repetition suit FSST/`DICT_FSST` (A2.14, A2.17); FSST's authors state UUIDs lack long shared prefixes (A2.20), and Tempo notes high-cardinality or long strings such as UUIDs can use `zstd` instead of dictionary encoding (D6.5).
 
 ### 6. Table `namespace` and `name` (exposed per offered row on `surface HandOver`)
@@ -1511,7 +1539,7 @@ Comparing what each at-rest format decides for the writer, what it leaves to the
 | **What the format decides** | Wire grammar of encodings, codecs, Dremel levels, optional `sorting_columns` | Engine-internal automatic two-pass `final_analyze` per column segment at checkpoint (tied to storage version) | Typed streams (`PRESENT`/`DATA`/`LENGTH`/`SECONDARY`), RLE v2 4-mode run grammar, chunk headers | Transparent-only constraint for full-zip (> 256 B); forbids cross-value delta/block codecs there | Sampled 1% per-block scheme selection + depth-3 lightweight cascading; no general codec | Two named strategies (default analytical vs `Compact` using Zstd + PCodec) |
 | **What is left to the writer** | Per-column codec, encoding selection (v1 vs v2 defaults differ sharply across engines), row-group/page/dictionary sizes, sort order | Row insertion order (or explicit sort), `force_compression` override, `zstd_min_string_length`, `ROW_GROUP_SIZE` | Codec choice, stripe/chunk size, `orc.dictionary.key.threshold` (0.8), `SPEED` vs `COMPRESSION` strategy | Page size, mini-block vs full-zip cutoff, choice among allowed transparent encodings | Block size parameter, recursion depth | Choice between default and `Compact` strategy |
 | **General-purpose codec layer** | Optional per page (8 codecs; Snappy common default in Java/DuckDB, Zstd in Iceberg) | None for numeric/short strings; Zstd only for strings > 4,096 chars by default (since 1.2.0) | Optional per 256 KiB stream chunk (incompressible chunks stored raw) | Per-value only in full-zip; disallowed as opaque multi-value block codec there | Omitted deliberately for decompression speed | Absent in default strategy; Zstd in `Compact` |
-| **What authors state about time series** | 0 hits for `time[- ]?series` across 8 fetched spec files; 1 user issue (#401) for Gorilla; ALP added in Preview | ALP's authors (A2.40) evaluate 13 time-series datasets; DuckDB's own docs have 1 passing hit (Vergesort sorting post) and FOR cites Unix timestamps, with no time-series storage guide | 0 hits across 3 fetched spec/config files; Timestamp splits seconds + trimmed nanoseconds without mentioning time series | 1 bullet naming "Time-series data with consistent precision" under decimal-float encoding; no time-series layout discussion | Excluded date/timestamp columns from evaluation; no delta/DoD scheme; hits only in bibliography | 0 hits across fetched format doc and README |
+| **What authors state about time series** | 0 hits for `time[- ]?series` across 8 fetched spec files; 1 user issue (#401) for Gorilla; ALP added in Preview | ALP's authors (A2.40) evaluate 13 time-series datasets; DuckDB's own docs have 1 passing hit (Vergesort sorting post) and FOR cites Unix timestamps, with no time-series storage guide | 0 hits across 3 fetched spec/config files; Timestamp splits seconds + trimmed nanoseconds without mentioning time series | 1 bullet naming "Time-series data with consistent precision" under decimal-float encoding; no time-series layout discussion | Excluded date and timestamp columns from its adapted Public BI Benchmark subset (E3.4; also runs TPC-H); no delta/DoD scheme; hits only in bibliography | 0 hits across fetched format doc and README |
 
 ---
 
@@ -1521,14 +1549,14 @@ Comparable telemetry and analytical pipelines split compression, batching, sorti
 
 | Comparable | Producing client / SDK | Intermediate collector / broker | Final store / compactor | Stated rationale for the split |
 | --- | --- | --- | --- | --- |
-| **Prometheus (D1)** | Raw exposition (HTTP handler compresses only if scraper requests); Remote Write 2.0 sender interns strings + mandatory block Snappy | N/A (or remote-write proxy/Mimir receiver) | TSDB head encodes 120-sample XOR/DoD chunks at append; optional WAL Snappy; background block compaction (2h → larger) | Receiver CPU bounds wire codec (Snappy kept over Zstd); stateless per-request interning avoids stream stickiness; 120-sample chunks hit Gorilla's ratio curve |
-| **OpenTelemetry & OTel Arrow (D2)** | OTLP client chooses `none`/`gzip` (SIG default); SDK batches (512 spans) with no stated compression tie | Collector `batchprocessor` batches (8,192) to compress better; Phase 1 OTel Arrow converts to sorted, Zstd-compressed Arrow IPC at edge collector | Backend store (outside OTel) | SIGs choose the default codec for technical constraints such as mobile senders (D2.2); row OTLP suits < 50 entries while edge collector aggregates large batches to cut WAN egress cost (D2.5, D2.6) |
-| **Grafana Loki (D3)** | Push API sends Snappy-compressed Protobuf (or gzip JSON) | N/A (distributors route to ingesters) | Ingester holds uncompressed head block, compresses 256 KiB cut blocks (`gzip`/`snappy`/`lz4`), flushes 1.5 MiB chunks; no chunk-rewriting compactor documented | Compressing cut blocks in RAM cuts memory TCO vs holding uncompressed order-agnostic chunks (D3.7, D3.8); `snappy` avoids `gzip` read slowdowns (D3.2, D3.11) |
-| **Apache Kafka (D4)** | Producer batches (`batch.size`, `linger.ms`) and compresses full batches (`none`/gzip/snappy/lz4/zstd + level) | Broker decompresses to validate, stores producer's compressed bytes verbatim unless topic codec differs (no recompress on level mismatch) | Consumer decompresses | Cross-message redundancy needs batching (D4.1); one shared compressed batch format avoids byte copying (D4.7) |
+| **Prometheus (D1)** | Raw exposition (HTTP handler compresses only if scraper requests); Remote Write 2.0 sender interns strings + mandatory block Snappy | N/A (or remote-write proxy/Mimir receiver) | TSDB head encodes 120-sample XOR/DoD chunks at append; optional WAL Snappy; background block compaction (2h → larger) | Receiver CPU bounds wire codec (Snappy kept over Zstd, D1.11–D1.12); stateless per-request interning avoids stream stickiness (D1.13); 120-sample chunks hit Gorilla's ratio curve (D1.8); append-time encoding *Inferred* (D1); WAL and Remote Write 1.0 Snappy: no stated rationale found |
+| **OpenTelemetry & OTel Arrow (D2)** | OTLP client chooses `none`/`gzip` (SIG default); SDK batches (512 spans) with no stated compression tie | Collector `batchprocessor` batches (8,192) to compress better; Phase 1 OTel Arrow converts to sorted, Zstd-compressed Arrow IPC at edge collector | Backend store (outside OTel) | SIGs choose the default codec for technical constraints such as mobile senders (D2.2); row OTLP suits < 50 entries while edge collector aggregates large batches to cut WAN egress cost (D2.5, D2.6); `gzip` as sole codec and client-side choice: no stated rationale found (D2); edge rather than SDK conversion *Inferred* |
+| **Grafana Loki (D3)** | Push API sends Snappy-compressed Protobuf (or gzip JSON) | N/A (distributors route to ingesters) | Ingester holds uncompressed head block, compresses 256 KiB cut blocks (`gzip`/`snappy`/`lz4`), flushes 1.5 MiB chunks; no chunk-rewriting compactor documented | Compressing cut blocks in RAM cuts memory TCO vs holding uncompressed order-agnostic chunks (D3.7, D3.8); `snappy` avoids `gzip` read slowdowns (D3.2, D3.11); push-API Snappy: no stated rationale found; uncompressed head *Inferred* (D3.10) |
+| **Apache Kafka (D4)** | Producer batches (`batch.size`, `linger.ms`) and compresses full batches (`none`/gzip/snappy/lz4/zstd + level) | Broker decompresses to validate, stores producer's compressed bytes verbatim unless topic codec differs (no recompress on level mismatch) | Consumer decompresses | Cross-message redundancy needs batching (D4.1); one shared compressed batch format avoids byte copying (D4.7); no stated rationale found for skipping recompression on level mismatch (D4.6) |
 | **ClickHouse (B1)** | Client chooses wire codec (`LZ4` default, `ZSTD` for egress) and optional pre-sorting / 20k-row batching (B1.24) | Optional server-side async insert buffer shifts batching off clients (B1.21) | Server decompresses wire payload, sorts by key, writes compressed part (`LZ4` for < 100 MiB parts on master), background merges decompress + recompress (`ZSTD(3)` / TTL `RECOMPRESS` B1.25 / adaptive codecs) | Wire codec optimizes network vs CPU (B1.20); small parts compress poorly and overload merges (B1.19); adaptive codec selection runs on background merges so insert speed is unaffected (B1.12); writing small parts with `LZ4` and recompressing to `ZSTD(3)` on merge has no stated why (*Inferred*, B1.14) |
 | **TimescaleDB (B2)** | Standard SQL inserts (uncompressed rowstore) | None | Background compression policy converts older chunks into 1,000-row columnar batches sorted by `segmentby`/`orderby` | Keeps recent data uncompressed for high ingest rate and fast recent point queries (B2.12); compresses colder chunks asynchronously |
-| **Apache Iceberg (D5)** | Streaming writers may skip default sort order | Table properties set Parquet codec (`zstd`), row-group size (128 MB) | Offline maintenance (`rewriteDataFiles`) bin-packs, sorts or Z-orders small files into 512 MB targets | Sorting at streaming ingest can be prohibitively expensive (D5.1); maintenance eliminates manifest bloat and file-open overhead (D5.3) |
-| **Grafana Tempo (D6)** | Clients send traces (OTLP/Jaeger/etc.) | None | Ingester writes Parquet directly (`LZ4`, dict, delta, RLE, `zstd` blobs); compactor merges like-encoded Parquet blocks | Writing Parquet in ingester avoids proto-to-Parquet conversion in compactor (D6.4); compactor requires matching encoding/column configs (D6.6) |
+| **Apache Iceberg (D5)** | Streaming writers may skip default sort order | Table properties set Parquet codec (`zstd`), row-group size (128 MB) | Offline maintenance (`rewriteDataFiles`) bin-packs, sorts or Z-orders small files into 512 MB targets | Sorting at streaming ingest can be prohibitively expensive (D5.1); maintenance eliminates manifest bloat and file-open overhead (D5.3); `zstd` and 128 MB defaults, and sort/Z-order for ratio: no stated rationale found (D5) |
+| **Grafana Tempo (D6)** | Clients send traces (OTLP/Jaeger/etc.) | None | Ingester writes Parquet directly (`LZ4`, dict, delta, RLE, `zstd` blobs); compactor merges like-encoded Parquet blocks | Proposal prefers ingester-written Parquet over compactor-side proto conversion without stating why (D6.4); compactor merges only like-encoded blocks (constraint, D6.6; no stated why) |
 | **DuckDB *(leaning)* (A2)** | Embedded single-writer library: no separate tiers (A2 Constraints) | None | Same process: appends go to memory/WAL; at checkpoint (default 16 MiB WAL) it analyses and compresses 122,880-row groups into 256 KiB blocks | No stated rationale found for deferring compression to checkpoint (A2); the two passes over a segment are cheap because a segment fits in CPU caches (A2.10) |
 
 ---
@@ -1537,10 +1565,10 @@ Comparable telemetry and analytical pipelines split compression, batching, sorti
 
 Primary-source statements of compression costs, grouped by cost axis. (Which of these costs would fall inside this client's host process is analyzed in Stage 7.)
 
-- **Write-side CPU:** Higher `ZSTD` levels increase write time with diminishing returns above level 3 (`parquet-java` A1.20; ClickHouse B1.4, B1.14 reporting `ZSTD(1)` 1.5–1.7× slower than `LZ4` on ClickBench `hits`, authors' claim); Kafka KIP-390 frames compression level directly as CPU vs I/O (D4.5); DuckDB pays two-pass segment analysis CPU at checkpoint (A2.10); Capacitor pays bounded row-reordering CPU at load (B4.4); Prometheus Remote Write 2.0 notes that receiver-side decompression CPU—not just sender CPU—limits wire codec choice (D1.11, D1.12).
+- **Write-side CPU:** Higher `ZSTD` levels increase write time with diminishing returns above level 3 (`parquet-java` A1.20; ClickHouse B1.4, and ClickHouse `codec.mdx` `97c030682c` unquoted summary in B1 reporting `ZSTD(1)` 1.5–1.7× slower than `LZ4` on ClickBench `hits`, authors' claim); Kafka KIP-390 frames compression level directly as CPU vs I/O (D4.5); DuckDB pays two-pass segment analysis CPU at checkpoint (A2.10); Capacitor pays bounded row-reordering CPU at load (B4.4); Prometheus Remote Write 2.0 notes that receiver-side decompression CPU—not just sender CPU—limits wire codec choice (D1.11, D1.12).
 - **Write-side memory and buffering:** Larger row groups, stripes and compression chunks require more RAM buffered before flush (Parquet A1.3, A1.18; DuckDB A2.31; ORC A3.8; Lance E2.1); Kafka producers allocate batch buffers plus extra compression memory (D4.4); OpenTelemetry Collector batching per tenant/metadata key multiplies pending-batch RAM (D2.4); TimescaleDB backlogs risk OOM during bulk chunk compression (`columnstore-backlog-ooms.md`); OTel Arrow reports adaptive schemas save RAM over wide static schemas (D2.14).
-- **End-to-end latency and queryability delay:** Accumulating larger batches to improve compression adds pipeline latency (Kafka `linger.ms`, D4; OTel Arrow 2024 post, D2.12; ClickHouse async inserts delay queryability until flush, B1.21).
-- **Read-side CPU, point-read amplification and loss of memory mapping:** Block-based general-purpose codecs force decompressing whole blocks/pages (Raasveldt states general-purpose codecs need blocks of at least 256 kB for a good ratio, on a dataset the post does not name, A2.7) even for a single-row lookup (DuckDB A2.8; Lance E2.3–E2.5; C-Store/Abadi B3.5); `gzip` slows Loki queries under load (D3.2); BtrBlocks measured general-purpose codecs over encodings as inefficient to decompress (E3.1); Arrow loses zero-copy memory mapping whenever buffer compression is enabled (E1.7); Gorilla's bit-level branching slows float decompression compared to byte-aligned Patas or vectorized ALP (A2.23, A2.27); delta coding requires prefix-summing for random access (Lemire-Boytsov A1.15).
+- **End-to-end latency and queryability delay:** Accumulating larger batches to improve compression adds pipeline latency (Kafka `linger.ms`, D4; OTel Arrow 2024 post, D2.12; ClickHouse async inserts delay queryability until flush, B1.23).
+- **Read-side CPU, point-read amplification and loss of memory mapping:** Block-based general-purpose codecs force decompressing whole blocks/pages (Raasveldt states general-purpose codecs need blocks of at least 256 kB for a good ratio, on a dataset the post does not name, A2.7) even for a single-row lookup (DuckDB A2.8; Lance E2.3–E2.5); Abadi et al. also found Huffman and Arithmetic encoding prohibitively expensive to decompress inside a database (B3.5); `gzip` slows Loki queries under load (D3.2); BtrBlocks measured general-purpose codecs over encodings as inefficient to decompress (E3.1); Arrow loses zero-copy memory mapping whenever buffer compression is enabled (E1.7); Gorilla's bit-level branching slows float decompression compared to byte-aligned Patas or vectorized ALP (A2.23, A2.42, A2.43, A2.44, A2.27); delta coding requires prefix-summing for random access (Lemire-Boytsov A1.15).
 - **Compaction, merge and recompression amplification:** ClickHouse merges decompress input parts, merge sorted columns and recompress every merged part (B1); Prometheus compaction briefly coexists with input blocks on disk, temporarily exceeding retention size (D1); TimescaleDB chunk merges decompress first and DML on compressed tuples can revert mini-batches to rowstore (B2); Tempo cannot compact blocks whose encoding or dedicated-column configuration changed (D6.6); Kafka brokers decompress every compressed batch to validate it even when storing the compressed bytes verbatim (D4.2).
 - **Interoperability and reader compatibility:** Newer encodings (`DELTA_BINARY_PACKED`, `BYTE_STREAM_SPLIT`, `ALP`) cannot be written by default in interchangeable Parquet files until downstream readers adopt them (DuckDB A2.32; Parquet `ALP` Preview A1); Parquet deprecated its original `LZ4` codec because undocumented framing broke cross-implementation reads (A1).
 
@@ -1552,7 +1580,7 @@ Systems whose authors explicitly gave up compression ratio—or rejected standar
 
 1. **Giving up compression for zero-decode CPU access — Apache Arrow (E1).** Explicitly sacrifices Parquet-level space efficiency so buffers sit in CPU-native layout for O(1) random access and zero-copy memory mapping (E1.1–E1.3, E1.7), warning against double compression when transport or storage already compresses (E1.4).
 2. **Giving up compression ratio for speed — Snappy (C3) and LZ4 (C2).** Both omit entropy coding by design (C2.5, C3); Snappy explicitly accepts 20%–100% larger files than `zlib` fastest mode for an order-of-magnitude speedup (C3.1), and LZ4 exposes an acceleration knob trading ratio for speed (C2.1). Prometheus Remote Write 2.0 (D1.11–D1.12) and Loki (D3.2) adopt Snappy/LZ4 over heavier codecs for receiver and query CPU.
-3. **Giving up row groups and opaque encodings for single-IOP random access — Lance (E2).** Abolishes row groups to avoid the runt-page vs writer-RAM trap (E2.1) and forbids delta encoding and multi-value block codecs in full-zip pages because cross-value dependencies break single-row random access (E2.2, E2.4), while claiming ratio parity on its multimodal benchmark suite (E2.6).
+3. **Giving up row groups and opaque encodings for random access — Lance (E2).** Abolishes row groups to avoid the runt-page vs writer-RAM trap (E2.1) and forbids delta encoding and multi-value block codecs in full-zip pages because cross-value dependencies prevent indexing or decoding a single value without decompressing others (E2.2, E2.4), while claiming ratio parity on its multimodal benchmark suite (E2.6).
 4. **Rejecting general-purpose codec layering on top of lightweight encodings — BtrBlocks (E3) and DuckDB *(leaning)* (A2).** Both reject general-purpose codecs over lightweight encodings for decompression CPU and small-block point-read costs (E3.1, A2.6–A2.8), though DuckDB later added `ZSTD` specifically for strings longer than 4,096 characters (A2.5) and ClickHouse dissents in the opposite direction by recommending `ZSTD(1)` first and noting specialized codecs rarely improve further in its presence (B1.3, B1.22).
 5. **Shipping an explicit two-ended trade — Vortex (E4).** Separates a read-speed-oriented default strategy from a `Compact` strategy (`ZStd` + `PCodec`) that trades read CPU for minimum disk size (E4.1–E4.2).
 6. **Keeping recent writes uncompressed before columnar compression — TimescaleDB recent chunks (B2.12) and C-Store WS (B3.3).** Freedman states the why (high ingest rates and fast point queries on recent data, B2.12). Stonebraker et al. state that WS is "trivial in size relative to RS" (B3.3). DuckDB *(leaning)* also defers compression to checkpoint (A2) and Loki keeps an uncompressed head block (D3.10), but neither states why (A2 "No stated rationale found"; D3 *Inferred*), and Loki is a stream-oriented log store rather than columnar storage.
