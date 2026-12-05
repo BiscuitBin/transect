@@ -1104,3 +1104,38 @@ Dialog 4, one question: the whole of set e, put for confirmation before it was c
       ```
 
     - The other options were "Put the name again" and "Not as shown".
+
+#### After the sets, 2026-12-04
+
+Before this dialog the tickets not yet handed back were swept with `rg` for open questions 10, 18, 20 and 27, `SharedHandle`, the old identifiers and "core". Tickets 08 and 31 cite changed text; tickets 27 and 28 say "core" for the `libtransect` crate, which is unchanged. The descriptions of the first three questions held the exact text each option leaves.
+
+Dialog 1, four questions.
+
+52. **`CONTEXT.md`.** "After the sets: which lines of .scratch/client-spec/CONTEXT.md should change? A ticket edits CONTEXT.md only as you choose, in a commit of its own. Each option's description holds the exact text it leaves. Tick each to apply; unticked ones stay as they are. Line 29 (one behaviour for Rust and Python; the confluence, establish and client-handle shape) and the uses of confluence (lines 123, 126, 227) are not stale, since confluence is kept and you counted one-at-a-time as one behaviour, so they are not offered."
+    - **Answer:** "ask Neon (via agy). Pick the options that are most well aligned with our goals and meaning. You can escalate to me"
+    - Option "Line 231: reporter": ""Its `HostEstablishes` with the production reporter fails the `is_inherited` and `fork_child` guards: loud, no run.""
+    - Option "Namespaces: dated note": "Appended to the namespaces leaning: "On 2026-12-04 the maintainer decided (ticket 26) that every table belongs to exactly one namespace, which its declaration names, with no default; what a namespace promises beyond a name is still open question 9.""
+    - Option "Failure posture: note": "Appended to "Where a choice was delegated": "Since 2026-12-04 the maintainer has taken a view on parts of it (ticket 26): whether a declaration refused during a run should fail loudly is open question 36, and that a write through a closed handle raises in the Python client is settled in open question 37.""
+    - Option "Research table: 32, 33": "Two rows: "| 32 | `research/32-how-third-party-libraries-declare-tables.md` |" (written only if ticket 32 cites a comparable) and "| 33 | `research/33-how-each-client-could-hold-a-handle-to-its-thread-or-task.md` |"."
+53. **`REVIEW.md`.** "After the sets: .scratch/client-spec/REVIEW.md names the tickets it covers in three places, and none names ticket 26, 32 or 33. This ticket followed it anyway (its answers are recorded before the first review). Tick each to apply."
+    - **Answer:** "ask Neon (via agy). Pick the options that are most well aligned with our goals and meaning. You can escalate to me"
+    - Option "Precondition, line 8": ""- **The maintainer's answers, for a proposal ticket and tickets 11, 20 and 26.**""
+    - Option "Table of lenses": ""| Research: 01, 02, 12 to 17, 19, 21 to 24, 27 to 31 and 33 | Sources and reasoning |" and "| Proposals, and tickets 09, 11, 20 and 26: 03 to 11, 20, 26 and 32 | Conformance and breakage |""
+    - Option "Heading, line 36": ""### The lenses for proposals and for tickets 09, 11, 20 and 26""
+54. **Other tickets.** "After the sets: tickets not yet handed back that cite text an answer changed. Tick each to apply; each description holds the exact new text."
+    - **Answer:** "ask Neon (via agy). Pick the options that are most well aligned with our goals and meaning. You can escalate to me. Also you need to pull the latest from origin/main. Also note that tickets 27 and 30 need to be updated once they merge (they are currently in progress."
+    - Option "08, line 12": ""Any establish of the production reporter in that child fails loudly, at any location.""
+    - Option "08, line 48": ""- Open question 23: whether a fake reporter may be established on an inherited confluence in a forked child.""
+    - Option "31, line 19": ""- **A table is known by its namespace and name**, and every table belongs to exactly one namespace, which its declaration names, with no default (decided in ticket 26); a namespace is a name only, until open question 9 is decided.""
+55. **`.scratch/prototype-confluence/`.** "After the sets: .scratch/prototype-confluence/ is a throwaway sketch kept as a record by your exception to AGENTS.md. It uses "core" about 140 times, and one file is named scene_tests_with_fake_core.py. What becomes of it now that core is the reporter?"
+    - **Answer:** "Rename throughout". Its description: "core becomes reporter in every file, and scene_tests_with_fake_core.py becomes scene_tests_with_fake_reporter.py." Its preview:
+
+      ```text
+      Production(location) and Fake() stay; the Core protocol becomes
+      Reporter, establish(core) becomes establish(reporter), and every
+      comment and README line follows.
+      ```
+
+    - Option "Leave as a record": "Unchanged: it records the sketch as written."
+    - Option "Note in its README": "One sentence under "Where its claims end"; the sketch keeps its words."
+    - Option "Rename throughout": "core becomes reporter in every file, and scene_tests_with_fake_core.py becomes scene_tests_with_fake_reporter.py."
