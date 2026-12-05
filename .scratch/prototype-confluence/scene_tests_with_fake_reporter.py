@@ -2,7 +2,7 @@
 # where its claims end. Not runnable, and not collected by the repository's
 # pytest. It proposes and adopts nothing; see transectpy_sketch.py for
 # the contract and the strawman and divergence indexes.
-"""Scene 3: the application's own tests, against the fake core: the same
+"""Scene 3: the application's own tests, against the fake reporter: the same
 establish the application uses, given a Fake() (DIVERGES D1)."""
 
 from __future__ import annotations
