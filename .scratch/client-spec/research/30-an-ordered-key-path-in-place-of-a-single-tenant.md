@@ -39,7 +39,7 @@ All repository quotations below are checked against commit `bf6deef`.
 - **A tenant is one opaque identifier.** `ClientHandle` has `tenant: String?` commented as "an opaque identifier (open question 2)" (`docs/specs/transect-client.allium` L216). Open question 2 states: "Until decided, a tenant is an opaque identifier and only an absent one is no tenant." (`docs/specs/transect-client.allium` L1491)
 - **Table tenant scope.** `TableDefinition` includes `tenant_scope: TenantScope?` (`docs/specs/transect-client.allium` L99), where `enum TenantScope { tenant_scoped | tenant_free }` (`docs/specs/transect-client.allium` L127). `DeclareTable` requires `definition.tenant_scope != null` (`docs/specs/transect-client.allium` L451), and `DeclaredTablesStateTheirTenantScope` asserts `table.definition.tenant_scope != null` (`docs/specs/transect-client.allium` L1138-L1141).
 - **Row attribution.** `enum Attribution { attributed | unattributed | untenanted }` (`docs/specs/transect-client.allium` L134), commented as "attributed: it carries the tenant that was bound. unattributed: its table is tenant-scoped and no tenant was bound. untenanted: its table is tenant-free." (`docs/specs/transect-client.allium` L131-L133). `OnlyAttributedRowsCarryATenant` enforces `(row.attribution = attributed implies row.tenant != null) and (row.attribution != attributed implies row.tenant = null)` (`docs/specs/transect-client.allium` L1071-L1075), and `TenantFreeTablesStoreNoTenant` enforces that `untenanted` holds if and only if `not row.counters.table.is_tenant_scoped` (`docs/specs/transect-client.allium` L1077-L1081).
-- **Handle binding and write override.** `ClientHandle` "scopes a tenant binding and holds no rows" (`docs/specs/transect-client.allium` L211). `OpenClientHandle` takes `tenant?` and never fails or blocks (`docs/specs/transect-client.allium` L584-L588). `ForkCopiesConfluence` copies `handle.tenant` to each inherited open handle (`docs/specs/transect-client.allium` L578-L579). On `ApplicationWrites(app, handle, table, values, tenant?)`, both `AcceptRow` and `AcceptRowOnFakeCore` resolve `let bound = tenant ?? handle.tenant` (`docs/specs/transect-client.allium` L694, L729), documented as "The tenant is the one the write names, else the one its handle bound." (`docs/specs/transect-client.allium` L684).
+- **Handle binding and write override.** `ClientHandle` "scopes a tenant binding and holds no rows" (`docs/specs/transect-client.allium` L211). `OpenClientHandle` takes `tenant?` and never fails or blocks (`docs/specs/transect-client.allium` L584-L588). `InheritedConfluenceCarriesState`, which runs on the copy `ForkCopiesConfluence` creates, gives each inherited open handle its parent's `handle.tenant` (`docs/specs/transect-client.allium` L559-L567, L578-L579). On `ApplicationWrites(app, handle, table, values, tenant?)`, both `AcceptRow` and `AcceptRowOnFakeCore` resolve `let bound = tenant ?? handle.tenant` (`docs/specs/transect-client.allium` L694, L729), documented as "The tenant is the one the write names, else the one its handle bound." (`docs/specs/transect-client.allium` L684).
 - **Dropped tenant and unattributed rows.** For a tenant-free table, `drops_tenant` is `not table.is_tenant_scoped and tenant != null` (`docs/specs/transect-client.allium` L697, L732): "A tenant-free table stores none, and its handle's tenant is not applied." (`docs/specs/transect-client.allium` L684-L685). An explicit tenant on a write to a tenant-free table is counted in `TableCounters.tenant_dropped` (`docs/specs/transect-client.allium` L300), recorded on `Row.tenant_dropped` (`docs/specs/transect-client.allium` L340) and `RecordedWrite.tenant_dropped` (`docs/specs/transect-client.allium` L388), and logged via `FailureKind.tenant_dropped` (`docs/specs/transect-client.allium` L148) at `WARNING` pending open question 33 (`docs/specs/transect-client.allium` L1421-L1425, L1517). A tenant-scoped write with `bound = null` is kept, marked `unattributed`, and counted in `TableCounters.unattributed` (`docs/specs/transect-client.allium` L299, L716-L717).
 - **Slot identity.** Vocabulary defines `slot` as "one key of a keyed state table, within one tenant marking" (`docs/specs/transect-client.allium` L56-L57). `Row.shares_slot_with(other)` checks `attribution = other.attribution and (attribution != attributed or tenant = other.tenant)` (`docs/specs/transect-client.allium` L357-L361).
 - **Hand-over and fake-core surfaces.** `surface HandOver` exposes `c.table.definition.tenant_scope` per table and `row.attribution`, `row.tenant` beside `row.values` (`docs/specs/transect-client.allium` L1318, L1326-L1328); `Row.tenant_dropped` is "not handed over" (`docs/specs/transect-client.allium` L340). `surface FakeCoreRecords` exposes `write.attribution`, `write.tenant` and `write.tenant_dropped` (`docs/specs/transect-client.allium` L1481-L1483).
@@ -69,6 +69,12 @@ Source: https://github.com/grafana/mimir/blob/mimir-3.2.7/docs/sources/mimir/con
 Source: https://github.com/grafana/loki/blob/v3.7.11/docs/sources/operations/multi-tenancy.md
 
 > Requests to the Loki API should include an HTTP header (`X-Scope-OrgID`) that identifies the tenant for the request. Tenant IDs must not be longer than 150 bytes and can only include a specific set of characters; see [Restrictions](#restrictions) below for the full rules. Operators are recommended to use a reasonable limit for uniquely identifying tenants; 20 bytes is usually enough.
+
+Mimir's guide asks for the header to be injected by an authenticating reverse proxy, and also documents setting it directly in a sender's remote-write configuration:
+
+Source: https://github.com/grafana/mimir/blob/mimir-3.2.7/docs/sources/mimir/manage/secure/authentication-and-authorization.md
+
+> To protect Grafana Mimir from accidental or malicious calls, you must add a layer of protection such as a reverse proxy that authenticates requests and injects the appropriate tenant ID into the `X-Scope-OrgID` header.
 
 Cross-tenant query federation lets a query request join several flat tenant IDs with `|` in `X-Scope-OrgID` (query-side only; ingestion still targets a single tenant).
 
@@ -243,7 +249,7 @@ Source: https://github.com/apple/foundationdb/blob/7.4.8/documentation/sphinx/so
 
 ### A6. VictoriaMetrics cluster multitenancy
 
-**What it does.** Read on 2026-12-05 (UTC) at VictoriaMetrics `v1.157.0` (`Cluster-VictoriaMetrics.md`). VictoriaMetrics cluster identifies a tenant by a fixed two-level numeric pair, `accountID` or `accountID:projectID`, where each component is an unsigned 32-bit integer (`[0 .. 2^32)`); omitting `projectID` defaults it to `0`. Tenants may be passed in the request URL path, via HTTP headers `AccountID` and `ProjectID` (enabled by default from `v1.150.0`), or per time series via labels `vm_account_id` and `vm_project_id` on the `/insert/multitenant/` endpoint.
+**What it does.** Read on 2026-12-05 (UTC) at VictoriaMetrics `v1.157.0` (`Cluster-VictoriaMetrics.md`). VictoriaMetrics cluster identifies a tenant by a fixed two-level numeric pair, `accountID` or `accountID:projectID`, where each component is an unsigned 32-bit integer (`[0 .. 2^32)`); omitting `projectID` defaults it to `0`. Tenants may be passed in the request URL path, via HTTP headers `AccountID` and `ProjectID` (enabled by default from `v1.150.0`), or per time series via labels `vm_account_id` and `vm_project_id` on the `/insert/multitenant/` endpoint (or with the header `AccountID: multitenant`), where a missing or invalid label sets its ID to `0`. A tenant given in the URL wins over the headers. The guide says the separate relational database for tenant information is managed by a service in front of the cluster, such as `vmauth` or `vmgateway`, and that a tenant is created automatically when its first data point is written.
 
 **Stated why.** VictoriaMetrics's cluster documentation states where other tenant information is expected to live (it does not state why the identifiers are integers), and why label-based multitenancy was added:
 
@@ -257,6 +263,12 @@ Source: https://github.com/VictoriaMetrics/VictoriaMetrics/blob/v1.157.0/docs/vi
 > ingestion or querying. This feature allows [ingesting workload with mixed tenants](#multitenant-writes) and [querying
 > data from multiple tenants](#multitenant-reads) via the same URL.
 
+Labels are read only on the `multitenant` endpoints; a series without them is not given a tenant from elsewhere:
+
+Source: https://github.com/VictoriaMetrics/VictoriaMetrics/blob/v1.157.0/docs/victoriametrics/Cluster-VictoriaMetrics.md
+
+> If `vm_account_id` or `vm_project_id` labels are missing or invalid, then the corresponding `accountID` and `projectID` are set to 0.
+
 **Inferred.** Fixing the tenant key to two 32-bit integers keeps per-series index overhead small (8 bytes) and avoids variable-length string handling in storage hot paths, while pushing human-readable names and hierarchies to an external database.
 
 **No stated rationale found.** `Cluster-VictoriaMetrics.md` does not state why two numeric levels (`accountID` and `projectID`) were chosen instead of one or three.
@@ -267,7 +279,7 @@ Source: https://github.com/VictoriaMetrics/VictoriaMetrics/blob/v1.157.0/docs/vi
 
 **Producer identity.** Separate. Tenant is `(accountID, projectID)`; producer/target identity is carried in Prometheus-style metric labels (`job`, `instance`, etc.).
 
-**Whole design.** Has a fixed two-level numeric key (optional per-series override via `vm_account_id`/`vm_project_id` labels); does not materialize arbitrary user-named levels into Hive-style object-storage paths.
+**Whole design.** Has a fixed two-level numeric key (or, on separate `multitenant` endpoints, a per-series tenant from `vm_account_id`/`vm_project_id` labels, `0` when missing or invalid); does not materialize arbitrary user-named levels into Hive-style object-storage paths.
 
 ---
 
@@ -334,7 +346,13 @@ In this section and in B9 and C9, a field an entry does not name was not examine
 
   > From the release of the 1.1.x series, Graphite supports storing data using tags to identify each series. This allows for much more flexibility than the traditional hierarchical layout. When using tag support, each series is uniquely identified by its name and set of tag/value pairs.
 
-  By contrast, Prometheus's data model identifies every time series by a metric name and an unordered set of key-value labels, where an empty label value equals an absent label (`data_model.md`, quoted in "Terms" below). *Producer identity:* in Graphite, host/service segments were traditionally baked into the dotted path; in Prometheus, target identity (`job`, `instance`) shares the flat label set with user labels (see B6).
+  By contrast, Prometheus's data model identifies every time series by a metric name and an unordered set of key-value labels, where an empty label value equals an absent label:
+
+  Source: https://github.com/prometheus/docs/blob/9124693ff7c4fbd447c53af355dfd7c224a8f7c0/docs/concepts/data_model.md
+
+  > Labels with an empty label value are considered equivalent to labels that do not exist.
+
+  *Producer identity:* in Graphite, host/service segments were traditionally baked into the dotted path; in Prometheus, target identity (`job`, `instance`) shares the flat label set with user labels (see B6).
 - **Apache Kafka KIP-37 (flat topics)** (read 2026-12-05 UTC from Apache cwiki `KIP-37 - Add Namespaces to Kafka` and JIRA `KAFKA-2630`). Kafka topics remain a flat namespace. KIP-37 proposed SQL-database-like namespaces to group topics for multi-tenancy, default configs and ACLs:
 
   Source: https://cwiki.apache.org/confluence/display/KAFKA/KIP-37+-+Add+Namespaces+to+Kafka
@@ -589,7 +607,7 @@ Source: https://github.com/elastic/elasticsearch/blob/v9.5.7/docs/reference/inge
 
 **Costs and dissent.** ECS states that `type`, `dataset` and `namespace` must not contain `-` (`data_stream.yml`); the reroute processor's documentation states it for `dataset` only, and Elasticsearch `v9.5.7` (`server/src/main/java/org/elasticsearch/cluster/metadata/DataStream.java`) disallows `-` in `type` and `dataset` but not in `namespace`, whose part is read as everything after the second `-` (`modules/ingest-common/src/main/java/org/elasticsearch/ingest/common/RerouteProcessor.java`). **Inferred:** the restriction follows from `-` separating the parts, and a fourth part would break the three-part scheme.
 
-**Producer identity.** Combined in one three-part name: `dataset` identifies the source/integration (producer kind), while `namespace` is the user-chosen scope/environment/tenant grouping.
+**Producer identity.** Combined in one three-part name: `dataset` "can contain anything that makes sense to signify the source of the data" (a kind of producer), while `namespace` is "A user defined namespace" for "grouping of data" (example `production`); ECS gives the namespace no tenant or environment meaning of its own (`data_stream.yml`).
 
 **Whole design.** Fixed three-part ordered name that both mirrors into document fields (b) and determines backing index names (analogous to c, though Elasticsearch indices rather than Hive object-storage paths); not an arbitrary-depth client handle path (partial a).
 
@@ -722,7 +740,7 @@ Source: https://github.com/grafana/loki/blob/v3.7.11/docs/sources/get-started/la
 
 These comparables directly address the client-side binding-and-override seam ("structlog-style binding" in `rough_ideas.md` L42).
 
-- **`structlog`** (read 2026-12-05 UTC at `hynek/structlog` `26.1.0`, `docs/bound-loggers.md`, `docs/contextvars.md`, `docs/why.md`). A *bound logger* wraps an insertion-ordered Python `dict` ("context dictionary") via `bind()`, `unbind()` and `new()`; `structlog.contextvars` additionally provides `bind_contextvars` / `bound_contextvars` / `merge_contextvars` for task- or thread-local context. Bound values merge into every log call, and per-call keyword arguments override bound values.
+- **`structlog`** (read 2026-12-05 UTC at `hynek/structlog` `26.1.0`, `docs/bound-loggers.md`, `docs/contextvars.md`, `docs/why.md`). A *bound logger* wraps a *context dictionary*, changed via `bind()`, `unbind()` and `new()` (the pages read do not say whether its key order is kept, and `contextvars.md` passes an explicit `key_order` to its renderer); `structlog.contextvars` additionally provides `bind_contextvars` / `bound_contextvars` / `merge_contextvars` for task- or thread-local context. Bound values merge into every log call, and per-call keyword arguments override bound values.
 
   Source: https://github.com/hynek/structlog/blob/26.1.0/docs/bound-loggers.md
 
@@ -752,7 +770,7 @@ These comparables directly address the client-side binding-and-override seam ("s
   > Duplicate keys can be avoided by handing each subsystem a `Logger` with a
   > different group.
 
-  *Stated why:* Jonathan Amsterdam's design doc explicitly introduces ordered nested groups (`WithGroup`) to prevent key-name collisions across subsystems without forcing every handler to deduplicate flat keys. *Constraints:* Go standard-library structured logger where handlers stream output with minimal allocations and never fail calls on duplicate keys. *Costs and dissent:* the design records that dots inside a group or key name make the group structure ambiguous unless the keys are escaped:
+  *Stated why:* Jonathan Amsterdam's design doc explicitly introduces ordered nested groups (`WithGroup`) to prevent key-name collisions across subsystems without forcing every handler to deduplicate flat keys. *Constraints:* Go standard-library structured logger. Its `Logger` methods return nothing (`func (l *Logger) Error(msg string, args ...any)`), a `Handler`'s `Handle` returns an `error`, and "The built-in handlers acquire a lock before calling io.Writer.Write to ensure that each record is written in one piece."; whether a duplicate key fails, or overrides a key bound with `With`, was not examined. *Costs and dissent:* the design records that dots inside a group or key name make the group structure ambiguous unless the keys are escaped:
 
   Source: https://github.com/golang/proposal/blob/83ee2aaf9fdcc1a1cf4bb4d20216fc979635cf04/design/56345-structured-logging.md
 
@@ -803,6 +821,12 @@ Source: https://github.com/apache/hive-site/blob/3604c2eeb4ba505f2599e7741e5164a
 > * Default Value: `100`
 > * Added In: Hive 0.6.0
 > Maximum number of [dynamic partitions]({{% ref "#dynamic-partitions" %}}) allowed to be created in each mapper/reducer node.
+
+A dynamic partition whose value is null or an empty string is written under the name `hive.exec.default.partition.name` gives, `__HIVE_DEFAULT_PARTITION__` by default:
+
+Source: https://github.com/apache/hive-site/blob/3604c2eeb4ba505f2599e7741e5164a3ad7aa3b3/content/docs/latest/user/configuration-properties.md
+
+> The default partition name in case the dynamic partition column value is null/empty string or any other values that cannot be escaped.
 
 **Stated why.** The dynamic partitions design document explains why directory path characters and length are constrained and why column order fixes directory nesting (quoted in B1):
 
@@ -963,7 +987,11 @@ Source: https://github.com/delta-io/delta/blob/v4.4.1/docs/src/content/docs/delt
 
 ### C5. Amazon Athena partition projection and BigQuery external Hive tables
 
-**What it does.** Read on 2026-12-04 (UTC) from AWS Athena docs (`partition-projection.html`, `partition-projection-setting-up.html`) and Google Cloud BigQuery docs (`hive-partitioned-queries-gcs`). In **Athena partition projection**, an operator declares a path template (`storage.location.template`) and value domains in table properties so Athena computes S3 paths in memory without querying the AWS Glue Data Catalog. In **BigQuery external Hive tables**, BigQuery supports auto-detected Hive `key=value` paths as well as a `CUSTOM` layout where path levels are positional and the reader supplies the ordered key names and types.
+**What it does.** Read on 2026-12-04 (UTC) from AWS Athena docs (`partition-projection.html`, `partition-projection-setting-up.html`) and Google Cloud BigQuery docs (`hive-partitioned-queries-gcs`). In **Athena partition projection**, an operator declares a path template (`storage.location.template`) and value domains in table properties so Athena computes S3 paths in memory without querying the AWS Glue Data Catalog. In **BigQuery external Hive tables** (`hive-partitioned-queries-gcs` now redirects to `hive-partitioned-queries`), the data must follow the default Hive layout, with `key=value` directories and the keys always in the same order; of BigQuery's three schema detection modes (`AUTO`, `STRINGS`, `CUSTOM`), `CUSTOM` takes each key's type from a template in the source URI prefix (`gs://my_bucket/my_table/{dt:DATE}/{val:STRING}`), and the page names no exception to the layout rule for it. A path that does not encode the key names fails detection, as do files whose keys are in different orders.
+
+Source: https://docs.cloud.google.com/bigquery/docs/hive-partitioned-queries
+
+> If the partition key names are not encoded in the directory path, partition schema detection fails.
 
 Source: https://docs.aws.amazon.com/athena/latest/ug/partition-projection.html
 
@@ -977,7 +1005,7 @@ Source: https://docs.aws.amazon.com/athena/latest/ug/partition-projection-settin
 
 **Inferred.** Both systems show that raw object-storage Hive paths without a modern lakehouse manifest (Iceberg/DuckLake/Delta) push either heavy catalog-maintenance overhead onto operators or rigid path-template contracts onto readers.
 
-**No stated rationale found.** BigQuery's `hive-partitioned-queries-gcs` page had heavy navigation markup; exact prose quotations from its `CUSTOM` layout body were not extracted cleanly and are noted under "Candidates not examined".
+**No stated rationale found.** BigQuery's page states its layout rules and detection modes (above) but gives no reason for them.
 
 **Constraints.** Serverless query engines reading external files directly on S3 or GCS.
 
@@ -1007,7 +1035,13 @@ Source: https://github.com/fluent/fluent-bit-docs/blob/32657ebf0fc37129c4d4f4046
 
 **No stated rationale found.** No single design document was found stating why Fluent Bit adopted positional `$TAG[0]` indexing from `rewrite_tag` rather than a named map.
 
-**Constraints.** Out-of-process log forwarding agents buffering events in memory/files before uploading objects to S3.
+**Constraints.** Out-of-process log forwarding agents buffering events in memory/files before uploading objects to S3. Its Python client reports a failed `emit` through its return value, and its asynchronous sender, which keeps the caller from blocking on the network, avoids blocking on a full queue only in circular mode, which discards the oldest event:
+
+Source: https://github.com/fluent/fluent-logger-python/blob/8dc9a4312e45548ef0c3726cc3c5395191112ddb/README.rst
+
+> If an error happens in `emit`, `emit` returns `False` and get an error object using `last_error` method.
+
+> By doing so the thread doing the logging won't block even when the queue is full, the new event will be added to the queue by discarding the oldest one.
 
 **Costs and dissent.** `fluent-plugin-s3`'s README explicitly warns operators to watch S3 costs (`github.com/fluent/fluent-plugin-s3/issues/160`), and Fluentd's buffer docs distinguish blank chunk keys (one combined chunk) from keyed chunking.
 
@@ -1098,9 +1132,9 @@ Source: https://docs.aws.amazon.com/firehose/latest/dev/buffering.html
 
 ### C8. OpenTelemetry Collector `awss3exporter` and Vector `aws_s3`
 
-**What it does.** Read on 2026-12-04 and 2026-12-05 (UTC) at `open-telemetry/opentelemetry-collector-contrib` `v0.166.0` (`exporter/awss3exporter/README.md`, `issues/37858`, `pull/39634`) and `vectordotdev/vector` `v0.63.0` (`website/cue/reference/components/sinks/aws_s3.cue`).
+**What it does.** Read on 2026-12-04 and 2026-12-05 (UTC) at `open-telemetry/opentelemetry-collector-contrib` `v0.166.0` (`exporter/awss3exporter/README.md`, `issues/37858`, `pull/39634`, `pull/41026`) and `vectordotdev/vector` `v0.63.0` (`website/cue/reference/components/sinks/aws_s3.cue`).
 
-- **`awss3exporter`** writes telemetry batches to S3 under `s3_prefix` and time-based `s3_partition_format` (default `"year=%Y/month=%m/day=%d/hour=%H/minute=%M"`). PR `#39634` (fixing `#37858`) added `resource_attrs_to_s3`, which dynamically overrides `s3_prefix` (and later `s3_bucket` in `#41026`) from a named OpenTelemetry Resource attribute, falling back to the static prefix if absent or empty.
+- **`awss3exporter`** writes telemetry batches to S3 under `s3_prefix` and time-based `s3_partition_format` (default `"year=%Y/month=%m/day=%d/hour=%H/minute=%M"`). PR `#39634` (fixing `#37858`) added `resource_attrs_to_s3`, which dynamically overrides `s3_prefix` (and later `s3_bucket` in `#41026`, https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/41026, `bogdan-st`, GitHub `CONTRIBUTOR`) from a named OpenTelemetry Resource attribute, falling back to the static prefix if absent or empty.
 
   Source: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/exporter/awss3exporter/README.md
 
@@ -1112,7 +1146,7 @@ Source: https://docs.aws.amazon.com/firehose/latest/dev/buffering.html
 
   > Vector appends a [UUIDV4](\(urls.uuidv4)) token to ensure there are no naming conflicts in the unlikely event that two Vector instances are writing data at the same time.
 
-**Stated why.** In `opentelemetry-collector-contrib#37858`, the requester (`Erog38`, GitHub `CONTRIBUTOR` — a contributor's request, not maintainer rationale; PR `#39634` is also a contributor's, `yshengli`, GitHub `CONTRIBUTOR`, so neither is a statement by the project's maintainers; the exporter's README, quoted below, is the project's own documentation) described the operational pain of needing one exporter per tenant prefix, and PR `#39634` implemented mapping one resource attribute to `s3_prefix`:
+**Stated why.** In `opentelemetry-collector-contrib#37858`, the requester (`Erog38`, GitHub `CONTRIBUTOR` — a contributor's request, not maintainer rationale: the issue's automated code-owner ping named `atoulme` and `pdelewski`, and the exporter's README at `v0.166.0` lists `Erog38` as a Code Owner beside `atoulme`, a role held later; PR `#39634` is also a contributor's, `yshengli`, GitHub `CONTRIBUTOR`, so neither is a statement by the project's maintainers; the exporter's README, quoted below, is the project's own documentation) described the operational pain of needing one exporter per tenant prefix, and PR `#39634` implemented mapping one resource attribute to `s3_prefix`:
 
 Source: https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/37858
 
@@ -1160,11 +1194,17 @@ Source: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v
 
   > | `<tenant_id>/` (for example, `fake/` in single-tenant mode, or your org ID per tenant) | Chunk objects (the log data). | Yes. These are the only objects a lifecycle rule should target. |
 
-- **Thanos (chose otherwise: external labels, no tenant path by default)** (read 2026-12-04 and 2026-12-05 UTC at Thanos `v0.42.5`, `docs/operating/multi-tenancy.md`, `docs/components/receive.md` (https://github.com/thanos-io/thanos/blob/v0.42.5/docs/components/receive.md), `docs/proposals-done/201812-thanos-remote-receive.md`). Thanos separates tenant identification from storage paths by default: multi-tenancy is modelled with Prometheus **external labels** (`tenant_id` injected by Thanos Receive from the `THANOS-TENANT` header), and blocks share one bucket layout rather than partitioning paths by tenant (Thanos's `docs/storage.md` at `v0.42.5`, read in survey C and not yet cached for quoting, names each block's directory by its ULID and lists tenancy among the external labels kept in the block's `meta.json`):
+- **Thanos (chose otherwise: external labels, no tenant path by default)** (read 2026-12-04 and 2026-12-05 UTC at Thanos `v0.42.5`, `docs/operating/multi-tenancy.md`, `docs/components/receive.md` (https://github.com/thanos-io/thanos/blob/v0.42.5/docs/components/receive.md), `docs/proposals-done/201812-thanos-remote-receive.md`). Thanos separates tenant identification from storage paths by default: multi-tenancy is modelled with Prometheus **external labels** (`tenant_id` injected by Thanos Receive from the `THANOS-TENANT` header), and blocks share one bucket layout rather than partitioning paths by tenant (Thanos's `docs/storage.md` at `v0.42.5`, quoted below, names each block's directory by its ULID and keeps the block's external labels, some of which may be tenancy labels, in its `meta.json`):
 
   Source: https://github.com/thanos-io/thanos/blob/v0.42.5/docs/operating/multi-tenancy.md
 
   > Thanos supports multi-tenancy by using external labels. For such use cases, the [Thanos Sidecar](../components/sidecar.md) based approach with layered [Thanos Queriers](../components/query.md) is recommended.
+
+  Source: https://github.com/thanos-io/thanos/blob/v0.42.5/docs/storage.md
+
+  > TSDB Block means particularly a set of Blobs (files) in a single directory (or `prefix` if we talk in Object Storage terms) named with [ULID](https://github.com/ulid/spec) e.g `01ARZ3NDEKTSV4RRFFQ69G5FAV`.
+
+  > * Some of those labels can be chosen as **tenancy** labels. This allows read, write and storage isolation mechanism.
 
   *Stated why:* the Receive design proposal (`owner: brancz` in its front matter), linked from `receive.md`, states why each tenant gets its own TSDB and why one bucket may hold every tenant:
 
@@ -1242,6 +1282,8 @@ Each term below is traced to a defining primary source, with its meaning there a
 
   > A namespace is a container for CloudWatch metrics. Metrics in different namespaces are isolated from each other, so that metrics from different applications are not mistakenly aggregated into the same statistics.
 
+  > There is no default namespace.
+
   Source: https://github.com/apache/iceberg/blob/apache-iceberg-1.12.0/api/src/main/java/org/apache/iceberg/catalog/Namespace.java
 
   > /** A namespace in a {@link Catalog}. */
@@ -1282,7 +1324,9 @@ Each term below is traced to a defining primary source, with its meaning there a
   > The last is an example of a multi-valued RDN; that is, an RDN
   > composed of multiple AVAs.
 
-  *Comparison:* A DN is an ordered sequence of RDNs (`OU=Sales,O=ACME,C=US`) identifying a position in a tree, and each RDN is an unordered set of one or more attribute value assertions, so one level may carry several named pairs; comes specifically from X.500/LDAP directory trees. A DN names one entry's position in a directory tree: it shares an ordered sequence of named levels with an ordered key map, and differs in naming an entry rather than being a value attributed to a row.
+  > UID=nobody@example.com,DC=example,DC=com
+
+  *Comparison:* A DN is an ordered sequence of RDNs (`OU=Sales,O=ACME,C=US`) identifying a position in a tree, and each RDN is an unordered set of one or more attribute value assertions, so one level may carry several named pairs; comes specifically from X.500/LDAP directory trees. A DN names one entry's position in a directory tree: it shares an ordered sequence of named levels with an ordered key map, and differs in two ways: the same attribute may name more than one level (`DC=example,DC=com` above), where a map's keys would usually be unique (**Inferred** from the word "map"), and it names an entry rather than being a value attributed to a row.
 
 - **Resource name / ARN** — Google AIP-122 (`aip-dev/google.aip.dev` commit `b78e92a9`, read 2026-12-04 UTC) and AWS IAM ARN reference (read 2026-12-04 UTC):
 
@@ -1294,7 +1338,7 @@ Each term below is traced to a defining primary source, with its meaning there a
 
   > Amazon Resource Names (ARNs) uniquely identify AWS resources.
 
-  *Comparison:* AIP-122 alternates named collection keys and values in a `/`-delimited ordered path (`publishers/123/books/les-miserables`), structurally close to an ordered key-value path; AWS ARNs are fixed positional colon-separated tuples. Both identify *API resources* rather than scoping a batch of telemetry rows.
+  *Comparison:* AIP-122 alternates named collection keys and values in a `/`-delimited ordered path (`publishers/123/books/les-miserables`), structurally close to an ordered key-value path; an AWS ARN is a fixed colon-separated prefix (`arn:partition:service:region:account-id:`) followed by a service-specific resource part (`resource-id`, `resource-type/resource-id` or `resource-type:resource-id`) that may hold a path or a qualifier (`reference-arns.html`). Both identify *API resources* rather than scoping a batch of telemetry rows.
 
 - **Topic / subject / routing key / logger name** — OASIS MQTT 5.0 §4.7.1.1 (read 2026-12-05 UTC), NATS subjects (`nats-io/nats.docs` commit `f115becf`), RabbitMQ exchanges (`rabbitmq/rabbitmq-website` commit `6f332c67`), CPython `logging.rst` (`v3.15.2`):
 
@@ -1321,6 +1365,8 @@ Each term below is traced to a defining primary source, with its meaning there a
   Source: https://github.com/prometheus/docs/blob/9124693ff7c4fbd447c53af355dfd7c224a8f7c0/docs/concepts/data_model.md
 
   > Every time series is uniquely identified by its metric name and optional key-value pairs called labels.
+
+  > Labels with an empty label value are considered equivalent to labels that do not exist.
 
   Source: https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html
 
@@ -1397,7 +1443,7 @@ Across the comparables surveyed here, producer identity (which application, serv
 2. **One combined key or shared flat map:**
    - **Elastic data streams (B5):** combines source/integration (`dataset`) and user scope (`namespace`) into one fixed three-part stream name `{type}-{dataset}-{namespace}`.
    - **Fluentd / Fluent Bit (C6):** by convention encodes both source/component and scope into one dot-separated `tag`, though record fields can keep them separate.
-   - **Prometheus (B6) and Thanos (C9):** share one flat label map for target identity (`job`, `instance`) and external/tenant labels (`tenant_id`), requiring `honor_labels` / `exported_` conflict rules.
+   - **Prometheus (B6) and Thanos (C9):** share one label representation. In Prometheus, target identity (`job`, `instance`) and scraped labels sit in one flat label map, with `honor_labels` / `exported_` conflict rules; globally configured `external_labels` are unaffected by `honor_labels` and are applied only to a series that lacks the label (B6). In Thanos, Receive takes the tenant from a request header and gives each tenant's blocks a `tenant_id` label (C9); how that label meets a same-named label on a series was not examined.
    - **Go `log/slog` (B9), `structlog` (B9) and Sentry scopes (B9):** allow both application-wide/subsystem context and per-request context to merge into the same event output (with `slog`'s `WithGroup` qualifying keys to avoid collisions, and Sentry's DSN, **Unverified**, keeping project and organisation separate from scope tags).
 3. **Not modelled by the system:** storage formats and engines (Hive B1/C1, Spark B2, Arrow B3, DuckDB B4, Iceberg C2, DuckLake C3, Delta Lake C4, Athena/BigQuery C5, Cosmos DB A4, Firehose/Kafka Connect C7) have no built-in producer-identity concept separate from user columns.
 
@@ -1405,7 +1451,7 @@ Across the comparables surveyed here, producer identity (which application, serv
 
 Ticket 31's research file (`.scratch/client-spec/research/31-how-an-application-and-its-components-identify-themselves.md`, read on 2026-12-05 UTC in sibling worktree `ticket/31-research-how-an-application-and-its-components-identify-themselves` at commit `38019b2`, where it is marked complete and handed back on 2026-12-04 UTC; not edited) surveys producer identity and asks the same one-key-or-two question. On the six systems both files cover:
 
-- **Grafana Mimir, Grafana Loki and Cortex:** both files agree. Both record that the tenant travels apart in `X-Scope-OrgID`, producer identity travels in metric or stream labels, and no primary source states why the two are kept apart. Ticket 31 additionally quotes Cortex's stated reason for adding a tenant label only to cross-tenant federated query results ("series in different tenants might have exactly the same labels").
+- **Grafana Mimir, Grafana Loki and Cortex:** both files record, for Mimir and Loki, that the tenant travels apart in `X-Scope-OrgID`, that producer identity travels in metric or stream labels, and that no primary source states why the two are kept apart; both also record Mimir's guidance that an authenticating reverse proxy injects the tenant ID (A1; ticket 31 C5.2), on which ticket 31 rests an **Inferred** why. They differ on Cortex: ticket 31's C5 reads Cortex `v1.22.0` documents beside Mimir and Loki but states its kept-apart finding for Mimir and Loki only, citing Cortex for HA-pair handling and for its stated reason for adding a tenant label only to cross-tenant federated query results ("series in different tenants might have exactly the same labels"); this file states the same finding for Cortex as well (A1).
 - **OpenTelemetry:** both files agree that producer identity lives in `Resource` (`service.*`) and emitting software in `Instrumentation Scope`, apart from per-event attributes. They differ in scope: ticket 31 records that OpenTelemetry has no built-in tenant concept beyond OTEP 4665's motivation, whereas this file examines `Baggage` (B7) and `awss3exporter`'s `resource_attrs_to_s3` (C8), where operators can route on a resource attribute.
 - **Prometheus:** both files agree that Prometheus has no tenant concept of its own and attaches target identity (`job`, `instance`) server-side in the same flat label set as metric labels. Ticket 31 quotes Prometheus's stated reasons for server-side attachment; this file adds `honor_labels` / `exported_` collision handling (B6) and Thanos's external-label tenancy (C9).
 - **Elastic Common Schema (ECS):** difference in focus, compatible in substance. Ticket 31 places Elastic under "Kept apart" because `data_stream.namespace` is distinct from `service.*` and `organization.*` (while noting ECS's own example puts an application name in `data_stream.namespace`). This file (B5) focuses on the three-part stream name `{type}-{dataset}-{namespace}`, noting that `data_stream.dataset` names the data's source/integration inside the same three-part name as `data_stream.namespace`.
@@ -1446,7 +1492,7 @@ Two properties of this specification are not part of this test: a key bound on a
 - **Fluentd (C6):** a form of (a), (b) and (c) through separate pieces: a producer-set, ordered, delimited `tag` that becomes part of S3 keys (`${tag}`; indexed parts such as `${tag[1]}` are **Inferred** for `fluent-plugin-s3`, C6) and, through filters, optional named record fields. Fluent Bit, a separate agent, indexes tag parts in S3 keys directly (`$TAG[0]`). Its levels are positional and unnamed, and their names in fields or `key=value` segments come from collector configuration (**Inferred**, C6). A client appends to a bound prefix rather than overriding it, and the tag also identifies the event's origin. Beside this specification: no typed table declarations.
 - **Amazon Data Firehose dynamic partitioning & Kafka Connect `FieldPartitioner` (C7):** (c) only: record fields -> ordered Hive-style `key=value/` S3 paths; the levels are ordinary record fields rather than a separate scope key set by a producer, so neither (a) nor (b) as defined above.
 - **Elastic data streams (B5):** fixed three-part ordered name (`{type}-{dataset}-{namespace}`) mirrored into `constant_keyword` document fields and backing index names; fixed at three parts, not arbitrary-depth or Hive object-storage paths.
-- **DuckDB / Spark / Arrow / Hive (B1–B4):** ordered partition keys -> Hive-style paths and optional column materialization on read/write; storage/query engines rather than an in-process telemetry client.
+- **DuckDB / Spark / Arrow / Hive (B1–B4):** ordered partition keys -> Hive-style paths, with path levels read back as columns (B1–B4), optionally on read and on write in DuckDB (B4); storage/query engines rather than an in-process telemetry client.
 - **Iceberg / DuckLake (C2, C3):** partition values derived from table columns and kept in metadata, with Hive-style file paths written by default (c, without paths as the source of truth); values come from columns rather than levels being materialized into columns, as in C7, so not (b) as defined above; table formats rather than an in-process telemetry client.
 
 ---
@@ -1456,7 +1502,7 @@ Two properties of this specification are not part of this test: a key bound on a
 - **Not examined in depth or unreachable:**
   - **DogStatsD:** `https://docs.datadoghq.com/developers/dogstatsd/` returned only 238 bytes of stripped HTML (client-side rendered shell) and was dropped.
   - **Elastic rendered web docs (`www.elastic.co/docs/...`):** returned fetch errors/near-empty responses; Elastic coverage relies on pinned repository files (`elastic/ecs` `v9.5.0` `schemas/data_stream.yml` and `elastic/elasticsearch` `v9.5.7` `reroute-processor.md`) and did not verify the exact error message when a document's `constant_keyword` value conflicts with its target data stream.
-  - **BigQuery `CUSTOM` Hive layout prose & Snowflake / BigQuery fixed-level rationales:** BigQuery's `hive-partitioned-queries-gcs` page was fetched, but its custom-layout body and Snowflake's three-level rationale were not quoted; BigQuery and Snowflake fixed levels remain brief/not examined for rationale.
+  - **Snowflake / BigQuery fixed-level rationales:** BigQuery's Hive layout rules and `CUSTOM` detection mode are recorded in C5; Snowflake's three-level rationale was not read; BigQuery and Snowflake fixed levels remain brief/not examined for rationale.
   - **InfluxDB (v2 org/bucket, v3 database/table)** and **Snowplow / Segment** pipelines: not fetched; dropped for scope and time.
   - **Kafka KIP-37 mailing-list discussion (`lists.apache.org`):** 13 messages of the `[DISCUSS] KIP-37` thread, the 2015-10-20 KIP meeting mails and a 2016-01-08 status mail were read through the archive's API (the thread page serves only a 2 KB script shell). The remaining messages were not read.
   - **Fields not examined for the brief entries:** every entry in A8, B9 and C9 was examined only for the fields it names; stated why, constraints, costs and dissent, producer identity and whole design were not examined wherever an entry gives none. Among them: Iceberg namespaces (constraints, and the reason behind its free namespace depth), Unity Catalog, Graphite and Prometheus (constraints, costs, whole design, and the reason behind Prometheus's unordered labels), the cloud resource hierarchies, Honeycomb, `structlog` (constraints), Logback MDC, Sentry scopes, Rust `tracing`, Micrometer, the Cortex and Loki storage paths (constraints, costs, producer identity, whole design), Mimir's storage paths (named but not read), Hudi, Paimon and Amazon S3 prefixes.
@@ -1485,12 +1531,12 @@ This section and the two after it were written after key moment 1. They cite the
 
 Taken from `docs/specs/transect-client.allium` at commit `bf6deef`, `.scratch/client-spec/CONTEXT.md`, and `rough_ideas.md`. Every leaning is marked as a leaning, not a decision.
 
-- **K1. Bound on a handle, overridable on a write.** `ClientHandle` "scopes a tenant binding and holds no rows" (`docs/specs/transect-client.allium` L211); `ForkCopiesConfluence` copies `handle.tenant` (`docs/specs/transect-client.allium` L578-L579); `AcceptRow` and `AcceptRowOnFakeCore` resolve `let bound = tenant ?? handle.tenant` (`docs/specs/transect-client.allium` L694, L729).
+- **K1. Bound on a handle, overridable on a write.** `ClientHandle` "scopes a tenant binding and holds no rows" (`docs/specs/transect-client.allium` L211); `InheritedConfluenceCarriesState` copies `handle.tenant` to a forked child's open handles (`docs/specs/transect-client.allium` L578-L579); `AcceptRow` and `AcceptRowOnFakeCore` resolve `let bound = tenant ?? handle.tenant` (`docs/specs/transect-client.allium` L694, L729).
 - **K2. Writes and handle opens never fail and never block.** `NeverFailsNeverBlocks` guarantees that opening a handle, closing one and writing never fail and never block (`docs/specs/transect-client.allium` L1233-L1236). Declaring a table fails loudly (`LoudFailure`).
 - **K3. Typed table declarations and keyed-state slots.** Columns are typed, required or optional, and known by name without ids (`TableDefinition`, `ColumnDefinition`). A keyed-state slot is "one key of a keyed state table, within one tenant marking" (`docs/specs/transect-client.allium` L56-L57; `shares_slot_with` L357-L361).
-- **K4. Excludes boundary and hand-over seam.** Under `Excludes`: "The collector's internals, publishing, projection and object storage." (`docs/specs/transect-client.allium` L40). The local databases' on-disk form is private to the client (`PrivateOnDiskForm`, `docs/specs/transect-client.allium` L1290-L1292). Only what crosses `surface HandOver` (`run.id`, `last_position`, table definitions, row `position`, `observed_time`, `attribution`, `tenant`, `values`; `docs/specs/transect-client.allium` L1307-L1328) leaves the client; the hand-over's wire form is open question 15 (settled: push).
+- **K4. Excludes boundary and hand-over seam.** Under `Excludes`: "The collector's internals, publishing, projection and object storage." (`docs/specs/transect-client.allium` L40). The local databases' on-disk form is private to the client (`PrivateOnDiskForm`, `docs/specs/transect-client.allium` L1290-L1292). Rows and table definitions leave the client only through `surface HandOver`, which faces the collector (`run.id`, `last_position`, table definitions, row `position`, `observed_time`, `attribution`, `tenant`, `values`; `docs/specs/transect-client.allium` L1307-L1328); the hand-over's wire form is open question 15 (settled: push). The client also reports on itself to the host, through the diagnostics snapshot and the host's logs "and through nothing else" (`TwoChannels`, `docs/specs/transect-client.allium` L1370-L1372): `surface RunDiagnostics` exposes each table's `unattributed` and `tenant_dropped` counters (L1394-L1395), and `surface HostLog` its log records (L1407).
 - **K5. Per-tenant segmentation cost.** The brief names "**Per-tenant segmentation** of runtime data on a platform, where sending data to the wrong consumer is costly." (`rough_ideas.md` L15). Today `OnlyAttributedRowsCarryATenant` and `TenantFreeTablesStoreNoTenant` govern row attribution (`docs/specs/transect-client.allium` L1071-L1081), and an `unattributed` row is "kept and never given to any tenant." (`docs/project/glossary.md` L35).
-- **K6. One behaviour for Rust and Python.** Behaviour lives in `libtransect`, exposed identically through `transect` and `transectpy` (`CONTEXT.md`, standing guidance).
+- **K6. One behaviour for Rust and Python.** "One behaviour for Rust and Python." (`.scratch/client-spec/CONTEXT.md` L29, standing guidance).
 - **K7. Leanings, not decisions.** DuckDB as a possible storage engine for the local databases; an ephemeral cloud container such as a Kubernetes worker pod (GKE named as an example) as the usual host (`CONTEXT.md`, "Leanings, not decisions").
 - **K8. Standing guidance.** Prefer coordination-free or low-coordination solutions; keep the MVP simple without closing off later options; follow existing practice rather than invent (`CONTEXT.md`, "Standing guidance from the maintainer").
 
@@ -1499,9 +1545,9 @@ Taken from `docs/specs/transect-client.allium` at commit `bf6deef`, `.scratch/cl
 Every comparable below is weighed against the three differences the ticket names: (1) a key bound on a handle and overridable on a write (K1), (2) a write that never fails and never blocks (K2), and (3) a collector and object store the specification excludes (K4). Every storage-path comparable (B1–B4 and C1–C9) sits behind `Excludes` (K4), and each entry states what, if anything, reaches the client through `surface HandOver`.
 
 - **A1. Grafana Mimir, Grafana Loki and Cortex.**
-  - *Holds:* multi-tenant isolation where tenant separation matters (K5); coordination-free tenant strings passed by producers without a central tenant catalog (K8).
+  - *Holds:* multi-tenant isolation where tenant separation matters (K5); coordination-free tenant strings carried per request in `X-Scope-OrgID`, set in the sender's configuration or injected by an authenticating reverse proxy (Mimir's guide asks for the proxy, A1), without a central tenant catalog (K8).
   - *Does not hold:* HTTP ingestion servers that reject invalid tenant IDs synchronously on write (unlike K2, where writes never fail); no handle-bound key with per-write override (K1); storage layout (`<tenant>/`, stated for Loki, Inferred for Cortex) sits behind `Excludes` (K4).
-  - *Use:* **informs.** Mimir's stated reason for forbidding `.` and `..` ("For security reasons") and Cortex's stated reason for query-side `|` federation (spanning departments kept as separate tenants) concern an ingestion server and object-storage paths behind `Excludes` (K4). Whether path-safety rules ever reach this client depends on whether the collector interpolates scope strings into paths without escaping (**Inferred** step across K4).
+  - *Use:* **informs.** Mimir's stated reason for forbidding `.` and `..` is only "For security reasons"; that the rule protects object-storage paths is **Inferred** (A1). Cortex's stated reason for query-side `|` federation (queries that span departments kept as separate tenants) concerns querying, not storage. Both concern servers downstream of the collector, outside this specification (K4). Whether path-safety rules ever reach this client depends on whether the collector interpolates scope strings into paths without escaping (**Inferred** step across K4).
 - **A2. Kubernetes namespaces and HNC.**
   - *Holds:* illustrates the tension between flat isolation scopes and multi-dimensional ownership/environment grouping (K5).
   - *Does not hold:* cluster control-plane API with synchronous validation and RBAC propagation rather than an in-process write-only client with handle binding/override (K1, K2); no collector or object storage (K4).
@@ -1512,16 +1558,16 @@ Every comparable below is weighed against the three differences the ticket names
   - *Use:* **informs.** PIP-10's stated reasons (a local topic cannot become global when `cluster` is in its name; the path creates a false hierarchy for a many-to-many relationship) fit this client only if application developers choose a mutable or non-hierarchical attribute as a path level (**Inferred** step).
 - **A4. Azure Cosmos DB hierarchical partition keys.**
   - *Holds:* ordered multi-level key (up to 3 levels) supporting multi-tenant isolation and prefix-scoped queries.
-  - *Does not hold:* distributed NoSQL database whose partition key is fixed immutably at container creation, rejected synchronously on mismatch/missing key (K2), with no handle-bound override (K1); its 20 GB and 10,000 RU/s physical partition limits belong to Cosmos DB's storage engine, behind `Excludes` here (K4).
+  - *Does not hold:* distributed NoSQL database whose partition key is fixed immutably at container creation, whose handling of an item with a mismatched or missing key level is **Unverified**: the pages read do not say (K2), with no handle-bound override (K1); its 20 GB and 10,000 RU/s physical partition limits belong to Cosmos DB's storage engine, behind `Excludes` here (K4).
   - *Use:* **informs.** Microsoft's stated reasons (scaling past 20 GB / 10,000 RU/s per logical partition and routing prefix queries) are storage-engine reasons tied to Cosmos DB's partition model (K4); applying its cardinality and immutability warnings to a downstream lakehouse is **Inferred**.
 - **A5. FoundationDB tuple layer, subspaces and directory layer.**
   - *Holds:* ordered string-tuple paths of free depth; shows how indirection separates logical hierarchy from physical storage prefixes.
   - *Does not hold:* transactional KV database requiring database coordination and a high-contention allocator to open/create directories (conflicts with K2 never-blocking writes and K8 coordination-free guidance); no handle-bound override (K1); physical key layout sits behind `Excludes` (K4).
   - *Use:* **informs.** Its stated reasons for directory indirection (keeping keys short and making directory renames/moves fast without rewriting keys) apply to physical storage layout behind `Excludes` (K4) and reach this client only via an **Inferred** step about downstream layout evolution.
 - **A6. VictoriaMetrics cluster multitenancy.**
-  - *Holds:* fixed two-level tenant key (`accountID:projectID`), with optional per-series override via `vm_account_id`/`vm_project_id` labels resembling per-write override (K1).
-  - *Does not hold:* HTTP ingestion server expecting an external relational database for names/metadata (unlike K8 coordination-free client); numeric 32-bit IDs only; no stated rationale for choosing integers or two levels; writes can fail over HTTP (K2); storage sits behind `Excludes` (K4).
-  - *Use:* **informs.** Its stated reason for label-based multitenancy (ingesting mixed tenants over one URL) resembles per-write override on a shared connection, but fits this client only by analogy (**Inferred** step) since Transect's handles already allow multiple handles and per-write tenant overrides without HTTP routing.
+  - *Holds:* fixed two-level tenant key (`accountID:projectID`); on its `multitenant` endpoints each series may name its own tenant through `vm_account_id`/`vm_project_id` labels (`0` when missing or invalid), so one connection carries mixed tenants.
+  - *Does not hold:* HTTP ingestion server that creates a tenant on its first data point and expects auth tokens, tenant names, limits and accounting to live in a separate relational database managed by a service in front of the cluster (A6); numeric 32-bit IDs only; no stated rationale for choosing integers or two levels; no tenant bound on a connection that a series' labels then override, since labels are read only on the `multitenant` endpoints and a missing or invalid label means tenant `0` (K1); writes can fail over HTTP (K2); storage sits behind `Excludes` (K4).
+  - *Use:* **informs.** Its stated reason for label-based multitenancy (ingesting mixed tenants over one URL) resembles a write naming its own tenant on a shared connection, with no bound tenant to override, and fits this client only by analogy (**Inferred** step), since Transect already allows several handles and a tenant named on a write without HTTP routing.
 - **A7. OpenStack Keystone hierarchical multitenancy.**
   - *Holds:* multi-level organizational trees (domain -> nested projects).
   - *Does not hold:* relational IAM control plane with coordinated project creation, fixed initial parents and synchronous auth checks (not K1, K2, K4 or K8).
@@ -1540,7 +1586,7 @@ Every comparable below is weighed against the three differences the ticket names
   - *Use:* **informs.** PR `#16030`'s stated reason (fixing a logical-vs-physical layer type mismatch in `HadoopFsRelation` and `VectorizedParquetRecordReader`) is specific to Spark's internal reader layers behind `Excludes` (K4).
 - **B3. Apache Arrow Dataset partitioning.**
   - *Holds:* contrasts positional paths (`DirectoryPartitioning`, reader-named) with self-describing named maps (`HivePartitioning`, path-named).
-  - *Does not hold:* file/dataset I/O library sitting behind `Excludes` (K4); no handle-bound key or never-failing writes (K1, K2); no stated rationale found for offering both modes. What reaches the client through `surface HandOver`: whether level names must travel with every row/table definition (named map) or only positional values (array path) if a downstream reader uses Arrow.
+  - *Does not hold:* file/dataset I/O library sitting behind `Excludes` (K4); no handle-bound key or never-failing writes (K1, K2); no stated rationale found for offering both modes. What reaches the client through `surface HandOver`: nothing directly; which layout a collector writes is chosen behind `Excludes`, and the level names a Hive layout needs could come from what crosses `surface HandOver` or from collector configuration (**Inferred**; compare C6, where they come from collector configuration).
   - *Use:* **informs.** No stated rationale was found; informs the trade-off between positional array paths and named key maps only by design contrast.
 - **B4. DuckDB Hive partitioning and `PARTITION_BY` (a leaning, K7).**
   - *Holds:* embedded engine (a leaning for local databases, K7, though local databases' on-disk form is private, K4); optional column materialization on read (`hive_partitioning`) and write (`WRITE_PARTITION_COLUMNS`, default `false`).
@@ -1552,19 +1598,19 @@ Every comparable below is weighed against the three differences the ticket names
   - *Use:* **informs.** Its stated reason for the `reroute` processor (dynamically directing documents based on content or metadata) is an ingest-server routing reason behind `Excludes` (K4; **Inferred** step to this client).
 - **B6. Prometheus label collisions.**
   - *Holds:* concrete collision policies (`exported_` rename vs precedence) when system-attached and producer-supplied keys meet in one namespace.
-  - *Does not hold:* flat pull-based metrics scraper with no typed columns, no ordered levels, and no handle-bound override (K1, K3); server-side scrape relabelling sits behind `Excludes` (K4).
+  - *Does not hold:* flat pull-based metrics scraper with no typed columns, no ordered levels, and no handle-bound override (K1, K3); server-side scrape relabelling sits behind `Excludes` (K4); K2 was not examined for it, since B6 read the server's scrape configuration and no client library.
   - *Use:* **informs.** Its stated reasons for `honor_labels` (federation and Pushgateway) concern proxied scrapes, not an in-process client's table columns (**Inferred** step to open question 20).
 - **B7. OpenTelemetry Resource, Instrumentation Scope, Baggage and `service.*`.**
-  - *Holds:* in-process telemetry SDK across Rust and Python (K6) whose writes never throw into the host (K2); separates producer identity (`Resource`, `Instrumentation Scope`) from request-scoped `Baggage` and per-event attributes, just as `surface HandOver` currently separates `attribution`/`tenant` from `row.values` (K4).
-  - *Does not hold:* no typed table declarations or keyed-state slots (K3); attributes and `Baggage` are unordered maps rather than ordered paths; `Baggage` does not auto-attach to signals and has no handle-bound per-write table-scope rule (K1); Prometheus flattening (`otel_scope_*`) sits in an exporter (K4).
+  - *Holds:* in-process telemetry SDK across Rust and Python (K6) whose specification forbids unhandled exceptions at run time, the never-fail half of K2 (`specification/error-handling.md` at `v1.63.0`); separates producer identity (`Resource`, `Instrumentation Scope`) from request-scoped `Baggage` and per-event attributes, just as `surface HandOver` currently separates `attribution`/`tenant` from `row.values` (K4).
+  - *Does not hold:* no typed table declarations or keyed-state slots (K3); attributes and `Baggage` are unordered maps rather than ordered paths; `Baggage` does not auto-attach to signals and has no handle-bound per-write table-scope rule (K1); Prometheus flattening (`otel_scope_*`) sits in an exporter (K4); the never-block half of K2 is not promised: span processors' `OnStart` and `OnEnd` are called synchronously and "should not block", and `Export` may block without a deadline when it writes synchronously through an API that cannot cancel a blocked write (`specification/trace/sdk.md` at `v1.63.0`).
   - *Use:* **informs.** The Resource SDK's stated reason (decoupling resource discovery from exporters) concerns SDK/exporter architecture rather than ordered scope levels (**Inferred** step).
 - **B8. Grafana Loki stream labels, structured metadata and tenant.**
   - *Holds:* explicitly separates low-cardinality indexed routing dimensions from high-cardinality unindexed metadata and keeps the tenant outside stream labels.
   - *Does not hold:* log-aggregation backend behind `Excludes` (K4); no handle-bound override (K1) or typed table declarations (K3); HTTP writes can be rejected (K2).
   - *Use:* **informs.** Loki's stated reason for structured metadata (high-cardinality metadata degrades index performance if indexed as labels) concerns Loki's log index behind `Excludes` (K4) and informs downstream storage/partitioning cardinality only via an **Inferred** step.
 - **B9. Client-side bound context (`structlog`, Go `log/slog`, CPython `logging`, brief: Logback MDC, Sentry, `tracing`, Micrometer).**
-  - *Holds:* closest match to K1 and K2—in-process libraries binding context onto a logger/handle/scope with per-call override (`structlog` is explicitly named in `rough_ideas.md` L42; `log/slog` and Sentry do not fail log calls on duplicate keys, matching K2). Go `log/slog`'s `WithGroup` binds an ordered path of group names on a logger.
-  - *Does not hold:* none declares typed tables or keyed-state slots (K3); CPython `logging` raises `KeyError` on an `extra` name clash (violates K2); none maps bound context to downstream Hive-style storage paths (K4); brief entries have unexamined fields.
+  - *Holds:* closest match to K1—in-process libraries binding context onto a logger/handle/scope that each call adds to (`structlog` is explicitly named in `rough_ideas.md` L42, and a `structlog` call's keyword arguments are added to its copy of the bound context, B9); `log/slog`'s `Logger` methods return nothing, matching the never-fails half of K2 (B9). Go `log/slog`'s `WithGroup` binds an ordered path of group names on a logger.
+  - *Does not hold:* none declares typed tables or keyed-state slots (K3); `WithGroup` only appends a group to a derived logger, and no call replaces a bound group path (**Inferred** from the API read; K1); `log/slog`'s built-in handlers write each record synchronously under a lock (`src/log/slog/handler.go` at `go1.27.4`, `commonHandler.handle`), so a call waits on its writer (B9; the never-blocks half of K2); whether `log/slog` or Sentry fail or override on a duplicate key was not examined (B9); CPython `logging` raises `KeyError` on an `extra` name clash (violates K2); none maps bound context to downstream Hive-style storage paths (K4); brief entries have unexamined fields.
   - *Use:* **informs.** Go `log/slog`'s stated reason for `WithGroup` (qualifying each subsystem's keys to avoid duplicate attribute keys) fits only if scope levels and table columns share one flat key namespace (**Inferred** step, undecided under open question 20). `structlog`'s stated reason (logging events in a context of key-value pairs rather than prose) informs handle-bound context ergonomically but does not address ordered levels, keyed slots or downstream storage paths.
 - **C1. Hive-style directory layout.**
   - *Holds:* the exact target layout named in the maintainer's note ("Hive format in object storage").
@@ -1588,15 +1634,15 @@ Every comparable below is weighed against the three differences the ticket names
   - *Use:* **informs.** Athena's stated reason (avoiding slow Glue Data Catalog lookups on highly partitioned tables) sits behind `Excludes` (K4).
 - **C6. Fluentd and Fluent Bit.**
   - *Holds:* closest end-to-end analogy to a producer-set ordered delimited key (`tag`) reaching optional record fields and S3 object keys; `fluent-logger-python` binds a tag prefix on a sender handle (`FluentSender('app')`).
-  - *Does not hold:* sits largely behind `Excludes` (K4) as out-of-process log forwarding agents; per-write `emit('follow', ...)` appends to the bound prefix rather than overriding it (unlike K1); levels are unnamed/positional; no typed table declarations or keyed-state slots (K3); no stated rationale was found for exposing tag parts as S3 key parts; `fluent-plugin-s3` warns about S3 costs from chunk explosion. What reaches the client through `surface HandOver`: illustrates the seam between a producer-supplied ordered key and collector-configured field/path mapping.
+  - *Does not hold:* sits largely behind `Excludes` (K4) as out-of-process log forwarding agents; per-write `emit('follow', ...)` appends to the bound prefix rather than overriding it (unlike K1); levels are unnamed/positional; no typed table declarations or keyed-state slots (K3); `fluent-logger-python`'s synchronous `FluentSender` sends under a lock over a socket (3-second default timeout) and returns `False` on an error rather than raising (`fluent/sender.py` at `8dc9a431`), while its asynchronous sender avoids blocking on a full queue only with `queue_circular`, which discards the oldest event (C6; unlike K2, where a write returns nothing and never blocks); no stated rationale was found for exposing tag parts as S3 key parts; `fluent-plugin-s3`'s README warns of unexpectedly high S3 costs, which the issue it links traces to one S3 `HEAD` request per earlier file in a time slice before each upload, to find a free object name (`fluent/fluent-plugin-s3#160`, opened by a user, GitHub `NONE`), while that high-cardinality chunk keys multiply chunks and objects is **Inferred** (C6). What reaches the client through `surface HandOver`: illustrates the seam between a producer-supplied ordered key and collector-configured field/path mapping.
   - *Use:* **informs.** No stated rationale was found in the pages read for mapping tag parts to S3 keys, so it cannot justify.
 - **C7. Amazon Data Firehose dynamic partitioning and Kafka Connect S3 (`FieldPartitioner`).**
   - *Holds:* downstream streaming sinks writing ordered Hive-style `key=value/` S3 paths from record fields.
-  - *Does not hold:* sit entirely behind `Excludes` (K4); `FieldPartitioner` throws `DataException` on a missing field (unlike K2); Firehose routes records past its active-partition quota (500 default, up to 2,500 on request) to an error prefix; neither has handle-bound scope binding/override separate from record fields (K1). What reaches the client through `surface HandOver`: demonstrates that downstream dynamic partitioning bounds active partition combinations per buffer window (5–15 minutes in `rough_ideas.md` L5).
+  - *Does not hold:* sit entirely behind `Excludes` (K4); `FieldPartitioner` throws `DataException` on a missing field (unlike K2); Firehose routes records past its active-partition quota (500 default, up to 2,500 on request) to an error prefix; neither has handle-bound scope binding/override separate from record fields (K1). What reaches the client through `surface HandOver`: none directly; Firehose counts as active each partition held in its delivery buffer until its object is delivered, and longer while delivery fails (`buffering.html`), so its quota bounds the distinct prefixes open within a buffering interval set in Firehose, not within the brief's publication cadence of 5 to 15 minutes (`rough_ideas.md` L5).
   - *Use:* **informs.** Firehose's stated reasons (minimizing data scanned, optimizing query cost, granular access) belong to downstream S3 analytics behind `Excludes` (K4).
 - **C8. OpenTelemetry Collector `awss3exporter` and Vector `aws_s3`.**
   - *Holds:* collector-side S3 exporters routing batches by a producer-set attribute or field template.
-  - *Does not hold:* sit behind `Excludes` (K4); no handle-bound per-write scope override (K1) or typed table declarations (K3); `awss3exporter` treats the attribute value as one opaque prefix rather than named ordered levels. What reaches the client through `surface HandOver`: shows a collector can build multi-segment S3 prefixes from metadata handed over by the client without the client knowing S3 layout.
+  - *Does not hold:* sit behind `Excludes` (K4); no handle-bound per-write scope override (K1) or typed table declarations (K3); both run in a collector or agent, not on a host application's write path, and whether their own intake can refuse or block was not examined (K2); `awss3exporter` treats the attribute value as one opaque prefix rather than named ordered levels. What reaches the client through `surface HandOver`: shows a collector can build multi-segment S3 prefixes from metadata handed over by the client without the client knowing S3 layout.
   - *Use:* **informs.** The `awss3exporter` README's stated purpose (consistent base-path structure with dynamic routing to subdirectories) sits behind `Excludes` (K4).
 - **C9. Per-tenant block paths (Mimir, Cortex, Loki, Thanos) and brief storage comparables (Hudi, Paimon, S3 prefixes).**
   - *Holds:* show two downstream models—per-tenant top-level object prefixes (Loki stated, Cortex Inferred) versus shared bucket layout with external labels (Thanos)—plus S3's per-prefix throughput scaling (3,500 PUT / 11,000 GET).
@@ -1619,25 +1665,26 @@ Replacing the single optional opaque `tenant: String?` in `docs/specs/transect-c
    - what an empty path/map counts as (absent/`unattributed`, or a valid zero-level root scope);
    - how a *partial* binding (some levels supplied and others absent, or fewer levels than a table expects) is represented in `Attribution`—whether it is `attributed`, `unattributed`, or a new partial state;
    - what `OnlyAttributedRowsCarryATenant` and `TenantFreeTablesStoreNoTenant` assert over a list or ordered map rather than a nullable string.
-3. **`ClientHandle` binding, `OpenClientHandle`, `ForkCopiesConfluence` and write override (`AcceptRow`, `AcceptRowOnFakeCore`)** (`docs/specs/transect-client.allium` L210-L216, L578-L579, L584-L588, L684-L754). Today `ClientHandle.tenant: String?` holds one optional string, `ForkCopiesConfluence` copies `handle.tenant`, and a write resolves `let bound = tenant ?? handle.tenant`. With multiple ordered levels, the specification would have to define:
+3. **`ClientHandle` binding, `OpenClientHandle`, `ForkCopiesConfluence` with `InheritedConfluenceCarriesState`, and write override (`AcceptRow`, `AcceptRowOnFakeCore`)** (`docs/specs/transect-client.allium` L210-L216, L559-L580, L584-L588, L684-L754). Today `ClientHandle.tenant: String?` holds one optional string, `InheritedConfluenceCarriesState` copies `handle.tenant` to a forked child's open handles, and a write resolves `let bound = tenant ?? handle.tenant`. With multiple ordered levels, the specification would have to define:
    - what a write-time override does against a handle's bound levels: replace the entire path/map atomically, merge/override by level key (if an ordered map), append deeper levels onto a handle's prefix (as Fluentd's client does, C6), or allow unsetting/clearing a bound level;
    - if merging or appending is allowed, what order the resulting levels take when a write introduces new keys or overrides an earlier key;
-   - whether a handle itself can derive nested child handles (refining a prefix) and what `ForkCopiesConfluence` copies for every open handle;
-   - how invalid level shapes supplied at handle-open or write time behave under `NeverFailsNeverBlocks` (K2: refused and counted as `rejected_invalid`, coerced/dropped, or accepted opaque).
+   - whether a handle itself can derive nested child handles (refining a prefix) and what `InheritedConfluenceCarriesState` copies for every open handle;
+   - how invalid level shapes supplied at write time behave under `NeverFailsNeverBlocks` (K2: refused and counted as `rejected_invalid`, coerced/dropped, or accepted opaque), and what an invalid shape supplied at handle-open time does, where `OpenClientHandle` names no table and applies whether or not a run is in force (`docs/specs/transect-client.allium` L584-L588), so no per-run, per-table counter such as `rejected_invalid` exists to count it.
 4. **Slot identity and `shares_slot_with` on keyed state tables** (`docs/specs/transect-client.allium` L56-L57, L355-L361). Today a slot is "one key of a keyed state table, within one tenant marking", and `shares_slot_with` compares `attribution = other.attribution and (attribution != attributed or tenant = other.tenant)`. With multiple ordered levels, the specification would have to define:
    - exact equality semantics for two multi-level keys: whether `[("org", "a"), ("env", "prod")]` and `[("env", "prod"), ("org", "a")]` share a slot or are distinct slots (testing whether order is part of identity or only serialization);
    - whether a prefix `[("org", "a")]` and a fuller path `[("org", "a"), ("env", "prod")]` are distinct slots (never overwriting each other);
    - how missing/empty level values compare and how unattributed or partially attributed rows group into slots.
-5. **Dropped tenant, `TableCounters.tenant_dropped`, `TableCounters.unattributed`, `FailureKind.tenant_dropped`, `HostLog` and open question 33** (`docs/specs/transect-client.allium` L148, L299-L300, L340, L388, L697, L716-L721, L1418-L1440, L1517). Today `drops_tenant` fires when `not table.is_tenant_scoped and tenant != null`, incrementing `tenant_dropped` and logging a `FailureKind.tenant_dropped` episode (at `WARNING`, pending open question 33), while `unattributed` counts scoped writes with `bound = null`. With multiple ordered levels, the specification would have to define:
+5. **Dropped tenant, `TableCounters.tenant_dropped`, `TableCounters.unattributed`, `FailureKind.tenant_dropped`, `RunDiagnostics`, `HostLog` and open questions 22 and 33** (`docs/specs/transect-client.allium` L148, L299-L300, L340, L388, L697, L716-L721, L1394-L1395, L1418-L1440, L1506, L1517). Today `drops_tenant` fires when `not table.is_tenant_scoped and tenant != null`, incrementing `tenant_dropped` and logging a `FailureKind.tenant_dropped` episode (at `WARNING`, pending open question 33), while `unattributed` counts scoped writes with `bound = null`. With multiple ordered levels, the specification would have to define:
    - whether a write supplying an empty path/map to a scope-free table triggers a drop;
    - if a table declares expected levels, what happens when a write supplies *extra* undeclared levels (dropped and counted, or whole row refused as invalid) or *fewer* levels than declared (counted under `unattributed`, kept as partial, or refused);
-   - whether `tenant_dropped` and `unattributed` stay single counters/failure kinds or split if partial/extra-level mismatches are distinct outcomes, and what log level applies (open question 33).
+   - whether levels bound on a handle, not named by the write, that do not match a table's declared levels are treated as today's handle tenant on a tenant-free table, which is not applied and not counted (`drops_tenant` tests only the write's own `tenant`, `docs/specs/transect-client.allium` L697, L732), or as the write's own levels are;
+   - whether `tenant_dropped` (a counter, a `FailureKind` and a logged episode) and `unattributed` (a counter only, not logged until open question 22 is decided; `docs/specs/transect-client.allium` L148, L1506) stay single counters or split if partial/extra-level mismatches are distinct outcomes; at what level a dropped level would be logged (open question 33 asks this for a dropped tenant), and whether an unattributed or partial row is logged at all (open question 22). Each counter is also exposed on `surface RunDiagnostics` (L1394-L1395) and checked against the rows by `CountersMatchTheRows` (L1090-L1097).
 6. **`surface HandOver`, `surface FakeCoreRecords` and optional column translation** (`docs/specs/transect-client.allium` L61-L63, L1307-L1328, L1352-L1354, L1471-L1483). Today `HandOver` exposes `c.table.definition.tenant_scope` per table and `row.attribution`, `row.tenant` beside `row.values`; `FakeCoreRecords` exposes `write.attribution`, `write.tenant` and `write.tenant_dropped`; and `ValuesPerDeclaredColumn` promises "A row's values are one per declared column, or absent for an optional column the write did not supply." With multiple ordered levels, the specification would have to define:
    - how the ordered sequence of levels (values only, or ordered `(key, value)` pairs) and any per-table level declaration cross `surface HandOver` and `surface FakeCoreRecords`;
    - where optional translation of scope levels into additional fields or columns happens: if strictly in the collector/store (behind `Excludes`), `row.values` and `ValuesPerDeclaredColumn` stay untouched and the specification only carries the scope key beside `row.values`; if inside the client, the specification would have to define how synthesized level columns interact with `TableDefinition.columns`, `fits(definition, values)`, `size_of(values)`, and column-name collisions (open question 20).
 7. **Per-tenant segmentation in the brief** (`rough_ideas.md` L15, L41, L45, L62, L74). Today the brief describes "Shared files with a tenant column" and an optional projection service writing tenant-specific files where "sending data to the wrong consumer is costly." With multiple ordered levels, downstream design (outside the client specification, `Excludes` L40) would have to define:
    - which level or prefix defines a security/isolation boundary for projection and access control (compare Cosmos DB's full-path-only permissions, A4, and HNC's unidimensionality trade-off when ownership and environment are orthogonal, A2);
-   - how rows with missing, partial, or differently ordered levels are quarantined so they never reach the wrong consumer (`rough_ideas.md` L62, L74).
+   - what happens to rows with missing, partial, or differently ordered levels so that none reaches the wrong consumer; the brief lists "Required at bind time; validated against an allow-list; quarantined at projection" as options for a wrong or missing tenant (`rough_ideas.md` L62), and leaves what happens to rows with a missing tenant to its tenant-projection prototype (`rough_ideas.md` L74).
 
 ---
 
@@ -1650,10 +1697,10 @@ This section reports what the evidence bears on for the five open questions name
 Gist at `bf6deef` (`docs/specs/transect-client.allium` L1491): whether the client accepts any non-empty tenant identifier or checks a host-supplied set, and whether an empty identifier counts as no tenant.
 
 - **What the evidence bears on:**
-  - *Path- and URL-safety constraints:* systems that interpolate a scope string into storage paths or URLs restrict characters and length—Mimir/Loki/Cortex forbid `/`, spaces, `.`, `..` and cap length at 150 bytes (A1); Hive notes filesystem path-length limits and reserved characters like `/` and `..` (C1); DuckDB documents percent-encoding for slashes (`url_encode` / `hive_partition_component`, B4); Iceberg REST's `%1F` separator triggered Servlet specification rejections (`apache/iceberg#14448`, A8); Go `log/slog` notes unescaped dots inside group/key names make group structure ambiguous (B9).
-  - *Empty values:* Prometheus treats an empty label value as equivalent to an absent label (Terms); Hive maps null/empty dynamic partition values to `__HIVE_DEFAULT_PARTITION__` (C1); in an ordered path/map, both an empty collection (`[]` / `{}`) and an empty string inside a level (`""`) would arise.
-  - *Coordination vs opaque values:* Mimir/Loki/Cortex accept opaque strings without a central registry (A1), whereas VictoriaMetrics pushes human-readable names and validation to an external relational database (A6), and Pulsar/Keystone validate against operator-provisioned entities (A3, A7). Checking a host-supplied set locally at write time stays coordination-free (K8), but requires defining what happens under `NeverFailsNeverBlocks` (K2) when a value is not in the set.
-- **What remains unknown:** whether downstream collectors escape arbitrary UTF-8 scope values before forming paths/columns or expect the client to restrict characters and lengths, and whether a host-supplied allow-list (or per-level allow-list) is checked in the client or downstream (`rough_ideas.md` L62).
+  - *Path- and URL-safety constraints:* systems restrict a scope string's characters and length where it may reach a storage path or URL—Mimir/Loki/Cortex forbid `/`, spaces, `.`, `..` and cap length at 150 bytes (A1; Mimir's stated reason for `.` and `..` is "For security reasons", and that these rules protect storage paths is **Inferred**, A1); Hive notes filesystem path-length limits and reserved characters like `/` and `..` (C1); DuckDB documents percent-encoding for slashes (`url_encode` / `hive_partition_component`, B4); Iceberg REST's `%1F` separator triggered Servlet specification rejections (`apache/iceberg#14448`, A8); Go `log/slog` notes unescaped dots inside group/key names make group structure ambiguous (B9).
+  - *Empty values:* Prometheus treats an empty label value as equivalent to an absent label (A8, Terms); Hive maps null/empty dynamic partition values to `__HIVE_DEFAULT_PARTITION__` (C1); in an ordered path/map, both an empty collection (`[]` / `{}`) and an empty string inside a level (`""`) would arise.
+  - *Coordination vs opaque values:* Mimir/Loki/Cortex accept opaque strings without a central registry (A1), whereas VictoriaMetrics creates a tenant on its first data point and expects tenant names, auth tokens, limits and accounting to be kept in a separate database managed by a service in front of the cluster (A6), and Pulsar/Keystone validate against operator-provisioned entities (A3, A7). Checking a host-supplied set locally at write time stays coordination-free (K8), but requires defining what happens under `NeverFailsNeverBlocks` (K2) when a value is not in the set.
+- **What remains unknown:** whether downstream collectors escape arbitrary UTF-8 scope values before forming paths/columns or expect the client to restrict characters and lengths, and whether any host-supplied set (or per-level set) is checked at all and, if so, in the client or downstream (`docs/specs/transect-client.allium` L1491; `rough_ideas.md` L62).
 
 ### Open question 4: snapshot state table capture scope
 
@@ -1673,14 +1720,14 @@ Gist at `bf6deef` (`docs/specs/transect-client.allium` L1497): whether a namespa
 
 Gist at `bf6deef` (`docs/specs/transect-client.allium` L1498): whether every table belongs to exactly one namespace, and whether there is a default namespace.
 
-- **What the evidence bears on:** multi-level namespace models vary in both depth and defaults—Iceberg allows zero or more levels (`Namespace.empty()` valid, A8; also research 21 L1562-L1563), Pulsar added a short default (`public/default` via PIP-11, A3) after requiring explicit `tenant/namespace`, CloudWatch requires an explicit namespace with no default (Terms), and Unity Catalog / BigQuery / Snowflake fix a catalog-defined level count (A8). Terminologically, "namespace" is already defined in `docs/project/glossary.md` L33 as "A name that groups tables." (Terms).
+- **What the evidence bears on:** multi-level namespace models vary in both depth and defaults—Iceberg allows zero or more levels (A8; `Namespace.empty()` in `Namespace.java` at `apache-iceberg-1.12.0`; also research 21 L1562-L1563), Pulsar added a short default (`public/default` via PIP-11, A3) after requiring explicit `tenant/namespace`, CloudWatch has no default namespace ("There is no default namespace.", Terms), Unity Catalog fixes three levels (`catalog.schema.table`, A8) and BigQuery two, its project and dataset (research 21 L1562); Snowflake's levels were not examined ("Candidates not examined, or dropped"). Terminologically, "namespace" is already defined in `docs/project/glossary.md` L33 as "A name that groups tables." (Terms).
 - **What remains unknown:** whether table namespaces remain single-level strings independent of any multi-level row scope key.
 
 ### Open question 20: declaration validity, including column-name collisions with client-added fields
 
 Gist at `bf6deef` (`docs/specs/transect-client.allium` L1504): what makes a declaration valid, including which names are allowed, keyed-table key rules, and what happens to a column name that collides with a field the client adds.
 
-- **What the evidence bears on:** if ordered scope levels can optionally be materialized into fields or columns, every comparable in Group B illustrates a distinct collision strategy:
+- **What the evidence bears on:** if ordered scope levels can optionally be materialized into fields or columns, the Group B comparables below illustrate distinct collision strategies (none was verified for B3 or B5; see "Candidates not examined, or dropped"):
   - *Refuse at declaration or write time:* Apache Hive rejects any column name repeated between data columns and `PARTITIONED BY` at DDL analysis (`COLUMN_REPEATED_IN_PARTITIONING_COLS`, B1); CPython `logging` raises `KeyError` at write time when `extra` collides with a `LogRecord` attribute (B9, which would violate `NeverFailsNeverBlocks` K2 if done on a write here).
   - *Keep out of data files by default:* Apache Hive (B1) and DuckDB (`WRITE_PARTITION_COLUMNS` default `false`, B4) omit partition columns from data files so path-derived columns do not duplicate in-file columns.
   - *Merge with explicit precedence:* Apache Spark merges overlapping data and partition schemas on read, keeping data-schema position and partition-schema type (`HadoopFsRelation`, `apache/spark#16030`, B2).
