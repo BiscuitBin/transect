@@ -604,3 +604,103 @@ rule DeclareTable, comment, sentence added at its end:
 -- settles further causes of refusal, which these rules do not
 -- model.
 ```
+
+#### Sets b and c: one namespace per table, and a declaration refused during a run (tickets 21 and 23), 2026-12-04
+
+Before set c was put, `docs/project/open-decisions.md` was read. Its Product entry "How the client reports its own failures to the host application" is near set c; no option put closes it, since the specification stays a proposal and only a decision record closes an entry, and each question on set c said so.
+
+Dialog 1, three questions. Set b's first question and set c's were put together, as neither depends on the other.
+
+22. **Open question 10, one namespace per table.** "Set b, open question 10: does every table belong to exactly one namespace? (A default namespace is put next, as it depends on this.) Today every declaration names one, and a table is known by its namespace and name. Research 21: every table in exactly one, with a named default (PostgreSQL public, DuckDB main, SQLite main, ClickHouse default, Paimon default); exactly one, which must be named (BigQuery's dataset; OpenTelemetry's meter, required, though an empty one is tolerated, otel-16); optional, left empty or absent when none is given (Avro, Protocol Buffers pb-6, Iceberg ice-9); none (Prometheus, where a namespace is a prefix joined into the name; Delta's protocol). Levels vary: one, two, any number, or one flat dotted string. Stated reasons are for HAVING namespaces: separate parties use one name without colliding (OpenTelemetry: a meter lets a library "register a metric using any name, such as latency, without worrying about collisions", otel-18; PostgreSQL pg-19, pg-14; Protocol Buffers pb-6, pb-7), and logical groups easier to manage (pg-20). Each fits only if several libraries declare tables through one client, which the specification doesn't say, or tables from different applications meet in one collector or store, which is outside it (Inferred). Your leaning, as a leaning (CONTEXT.md:89): "Currently, name only. Leave an open question to explore further along the proposed dimension as well as others." Open question 9 (what a namespace promises) was not researched and is not put. No comparable justifies."
+    - **Answer:** "Exactly one". Its description: "Informs: PostgreSQL, DuckDB, SQLite, ClickHouse, Paimon, BigQuery, OpenTelemetry's meter. Matches today's rules. Cost: every declaration carries a namespace, unless a default (next) supplies one." Its preview:
+
+      ```text
+      open question "10. Is there a default namespace? Settled: every
+      table belongs to exactly one namespace. Until decided, every
+      declaration names one, and a table is known by its namespace and
+      name."
+
+      and in the comment above rule DeclareTable:
+
+      -- A table may be declared at any time, with or without a run in
+      -- force. Within a confluence a table is known by its namespace and
+      -- name. A declaration that omits ...
+      ```
+
+    - The other options were "Optional", "None" and "Leave it open".
+23. **Set c, the `@guidance` sentence and `LoudFailure`.** "Set c, a declaration refused during a run: what becomes of the @guidance sentence "Declaring fails loudly because it runs at start-up, where the developer can see it", and of LoudFailure for such a declaration? Research 23's verdict: the loud refusal of a declaration made while a run is in force "rests on no stated why". The sentence's reason is client_golang's for a conflicting redeclaration (A1.7) and doesn't hold by its own terms for a declaration that isn't part of the host's start-up; an omitted tenant scope rests on none. The verdict "does not say the behaviour is wrong, and it does not favour a quiet refusal": reasons against loud after start-up don't transfer whole either (OpenTelemetry's principles hold for Python's exception, not Rust's error result; others rest on third-party libraries or on a quiet path nobody has defined). No report was found of a catchable exception or a returned error, refused after start-up, that ended a host. The verdict covers only today's two causes; set a added many (characters, length, reserved words, two columns of one name, key types, optional, undeclared, repeated or empty keys, collisions), and research 23 says it "would need taking again". The failure posture was delegated: you didn't pick it (CONTEXT.md:92, "Where a choice was delegated"). No preview holds a quiet refusal, which the specification doesn't define (L7); if you want one, say so in a note and I'll ask which parts you decide and record them in a new open question. That framing is the ticket author's, not the research's. Whatever you choose stays a proposal: the register entry on how the client reports its own failures stays open."
+    - **Answer:** "Record an open question". Its description: "Keeps the loud refusal until decided, and adds open question 36; the count of open questions becomes 31." Its preview:
+
+      ```text
+      surface Declaring, @guidance:
+
+      -- Declaring fails loudly. At start-up the developer can see the
+      -- failure; whether a declaration refused while a run is in force
+      -- should fail loudly too is open question 36. Whether a
+      -- declaration should carry a version or a definition hash is open
+      -- question 13. Columns are known by their names, and carry no ids.
+
+      open question "36. Should a declaration refused while a run is
+      in force fail loudly, as one refused at start-up does? The
+      research in
+      .scratch/client-spec/research/23-a-declaration-refused-during-a-run.md
+      informs this: it found no stated reason that transfers for a loud
+      refusal at that time, and none against one that transfers whole.
+      Until decided, every refused declaration fails loudly, whenever
+      it is made."
+
+      LoudFailure: unchanged.
+      ```
+
+    - The other options were "Loud; reword sentence" and "Leave as it is".
+24. **Set c, who declares tables.** "Set c, who declares tables: will third-party libraries declare tables, or only the host application's own code? Research 23: "Whether third-party libraries will declare tables is not recorded anywhere in the specification or CONTEXT.md." The specification names a developer declaring "at global scope". Many of the quiet comparables' reasons rest on libraries the developer doesn't control: OpenTelemetry (libraries register without coordinating, B1.9; registration isn't part of initialisation because libraries loaded later register more, B1.43), Micrometer (third-party code registers meters, B3.9, B3.14; "better to lose some observability info than cause issues for the application", B3.10). The same premise bears on namespaces (otel-18). Where the answer is recorded is put next, and if recording it would decide the product's design I'll stop and ask."
+    - **Answer:** "Libraries will". Its description: "Third-party libraries are expected to declare tables. Then the quiet comparables' premise (L2) holds here, and set c may be worth taking again." Its preview:
+
+      ```text
+      The sentence to record (where, asked next):
+
+      Third-party libraries, as well as the host application's own
+      code, are expected to declare tables.
+      ```
+
+    - The other options were "Only the application" and "Not known yet".
+
+Dialog 2, three questions, each depending on an answer in dialog 1.
+
+25. **Open question 10, a default namespace.** "Set b, open question 10, second part: is there a default namespace? You settled that every table belongs to exactly one namespace, and that third-party libraries will declare tables. Research 21: a named default when none is given in PostgreSQL (public), DuckDB and SQLite (main), ClickHouse and Paimon (default). PostgreSQL's stated reason, for a default found on a search path: "Qualified names are tedious to write, and it's often best not to wire a particular schema name into applications anyway" (pg-17). The cost it names: "The ability to create like-named objects in different schemas complicates writing a query that references precisely the same objects every time. It also opens up the potential for users to change the behavior of other users' queries, maliciously or accidentally" (pg-18). No default, the namespace must be named: BigQuery's dataset (unless a query request names a default, bq-7), OpenTelemetry's meter (required; an empty name gets no default, otel-16). These reasons concern SQL text that many users write against one server; they fit here only through several parties declaring through one client or tables meeting downstream (Inferred). Your answer that libraries will declare tables bears on that premise. Two libraries that both took a default would share one namespace (the agent's reading). Not known: how a default would appear in the hand-over or downstream. No comparable justifies."
+    - **Answer:** "No default". Its description: "Informs: BigQuery (bq-7), OpenTelemetry's meter (otel-16). Cost: every declaration must name its namespace. Decides open question 10 whole, so it is removed (open question 36 is added in set c, so the count stays 30)." Its preview:
+
+      ```text
+      open question 10: removed.
+
+      Comment above rule DeclareTable:
+
+      -- A table may be declared at any time, with or without a run in
+      -- force. Every table belongs to exactly one namespace, which its
+      -- declaration names, and within a confluence a table is known by
+      -- its namespace and name. A declaration that omits the tenant
+      -- scope ...
+      ```
+
+    - The other options were "A named default" and "Leave it open".
+26. **Set c, where the answer on who declares is recorded.** "Set c: where is your answer that third-party libraries will declare tables recorded? The specification is a proposal, so recording it there decides nothing outside it: the register is unchanged. Today the comment over surface Declaring reads "The developer, at global scope." CONTEXT.md holds leanings and context for the tickets; a ticket edits it only as you choose, in a commit of its own."
+    - **Answer:** "Both". Its description: "In the specification's comment and in CONTEXT.md, as in the two previews before this one."
+    - **Note:** "I'd also like you to create a ticket to consider what this would look like internally, how we model it, as well as what the interface would look like (e.g. sketch out a prototype of what this would look like in practice). /to-tickets"
+    - The other options were "Specification", "CONTEXT.md" and "Hand-back only".
+27. **Set c, a note in open question 36.** "Set c: should open question 36 note that libraries will declare tables? Research 23 set aside several quiet comparables' reasons because they rest on libraries the developer doesn't control (its L2: OpenTelemetry B1.9, B1.28, B1.43; Micrometer B3.9, B3.10, B3.14). Your answer makes that premise hold here. Whether those reasons then fit is a fit judgement no one has made: research 23 didn't weigh them under this premise, so the note would say they may bear, not that they do."
+    - **Answer:** "Add the note". Its description: "Open question 36 gains one sentence; nothing is judged." Its preview:
+
+      ```text
+      open question "36. Should a declaration refused while a run is
+      in force fail loudly, as one refused at start-up does? The
+      research in
+      .scratch/client-spec/research/23-a-declaration-refused-during-a-run.md
+      informs this: it found no stated reason that transfers for a loud
+      refusal at that time, and none against one that transfers whole.
+      Third-party libraries are expected to declare tables, so the
+      reasons it set aside for resting on them may bear on this. Until
+      decided, every refused declaration fails loudly, whenever it is
+      made."
+      ```
+
+    - The other option was "No note".

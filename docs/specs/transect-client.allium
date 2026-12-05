@@ -443,12 +443,12 @@ rule CreateConfluence {
 }
 
 -- A table may be declared at any time, with or without a run in force.
--- Within a confluence a table is known by its namespace and name (until
--- open question 10 is decided). A declaration that omits the tenant scope
--- matches neither rule here, and neither does one that repeats a namespace
--- and name with any difference: both fail loudly and change nothing. Open
--- question 20 settles further causes of refusal, which these rules do not
--- model.
+-- Every table belongs to exactly one namespace, which its declaration
+-- names, and within a confluence a table is known by its namespace and
+-- name. A declaration that omits the tenant scope matches neither rule
+-- here, and neither does one that repeats a namespace and name with any
+-- difference: both fail loudly and change nothing. Open question 20
+-- settles further causes of refusal, which these rules do not model.
 rule DeclareTable {
     when: DeveloperDeclaresTable(developer, confluence, definition)
     requires: definition.tenant_scope != null
@@ -1147,7 +1147,9 @@ invariant DeclaredTablesStateTheirTenantScope {
 -- Surfaces
 ------------------------------------------------------------
 
--- The developer, at global scope.
+-- The developer, at global scope. Third-party libraries, as well
+-- as the host application's own code, are expected to declare
+-- tables.
 surface Declaring {
     facing developer: HostProcess
 
@@ -1170,10 +1172,11 @@ surface Declaring {
         -- they were written with.
 
     @guidance
-        -- Declaring fails loudly because it runs at start-up, where the
-        -- developer can see it. Whether a declaration should carry a
-        -- version or a definition hash is open question 13. Columns are
-        -- known by their names, and carry no ids.
+        -- Declaring fails loudly. At start-up the developer can see the
+        -- failure; whether a declaration refused while a run is in force
+        -- should fail loudly too is open question 36. Whether a
+        -- declaration should carry a version or a definition hash is open
+        -- question 13. Columns are known by their names, and carry no ids.
 }
 
 -- The host application's start-up and shutdown code.
@@ -1498,7 +1501,6 @@ open question "5. How is a snapshot capture expressed and bounded, including the
 open question "6. What does establish do with local databases a previous run left in the same location?"
 open question "8. What is the size bound on the local databases, and how is it configured? Settled: they are bounded, and anything removed uncollected is counted; the bound is on the size of the local databases; and at the bound, the oldest stored rows that are not confirmed are removed first, and counted. The rules do not model the removal: until decided, no rule removes a stored row that has not been confirmed."
 open question "9. Should a namespace promise anything beyond a name? Until decided, it is a name only."
-open question "10. Does every table belong to exactly one namespace, and is there a default namespace? Until decided, every declaration names one, and a table is known by its namespace and name."
 open question "13. Should a declaration carry a version or a definition hash?"
 open question "15. In what form is the hand-over carried? Settled: the client pushes it to the collector."
 open question "16. What are the default queue capacity and maximum row size, and how is a table given its own? Which values are valid, and what refuses one that is not: a negative capacity would break QueueDepthWithinCapacity. Settled: an identical redeclaration matches in everything, so once a declaration can carry its own capacity and maximum row size, those must match too; and a negative queue capacity or maximum row size is not a valid value. Until decided, both come from configuration with no default, every table takes the configured values, and neither is taken to be negative."
@@ -1520,3 +1522,4 @@ open question "32. Does attaching a NullHandler to the client's Python logger co
 open question "33. At what level is a dropped tenant logged? A dropped tenant is a tenant an accepted write named for a tenant-free table: the row is kept without it, so it is not lost data, and no source read gives a reason for WARNING, which was added when ticket 02's A2 was adopted. The maintainer's answer: 'Reconsider the level'. The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, a dropped tenant is logged at WARNING, like every host log record."
 open question "34. May a host supply a core other than the production and fake cores, and if so what must such a core promise? Until decided, the production core and the fake core are the only cores."
 open question "35. May an establish name a location with a fake core, or name none with the production core? One establish event for both cores lets a host express both. The maintainer's leaning: a fake core should not receive a location, a production core should not be established without one, and both should be type or compiler errors. Until decided, a production establish that names no location fails loudly, and a location named with a fake core is not used and the establish is not refused for it."
+open question "36. Should a declaration refused while a run is in force fail loudly, as one refused at start-up does? The research in .scratch/client-spec/research/23-a-declaration-refused-during-a-run.md informs this: it found no stated reason that transfers for a loud refusal at that time, and none against one that transfers whole. Third-party libraries are expected to declare tables, so the reasons it set aside for resting on them may bear on this. Until decided, every refused declaration fails loudly, whenever it is made."
