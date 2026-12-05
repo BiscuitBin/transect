@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 
-from transectpy_sketch import Config, Confluence, Core, Production
+from transectpy_sketch import Config, Confluence, Reporter, Production
 
 # The host configures logging; the client only emits to "transectpy".
 logging.basicConfig(level=logging.INFO)
@@ -75,15 +75,15 @@ def run_job(job) -> None:
         client.write(JobState(job_id=job.id, phase="done", progress=1.0, updated_by="w1"))
 
 
-def main(core: Core) -> None:
-    # main does not know which core it was given, and nothing below names
+def main(reporter: Reporter) -> None:
+    # main does not know which reporter it was given, and nothing below names
     # Production or Fake (DIVERGES D1, D2). A test can call main(Fake()) and
-    # read fake.writes afterwards; that is the point of passing the core in.
-    with confluence.establish(core):
+    # read fake.writes afterwards; that is the point of passing the reporter in.
+    with confluence.establish(reporter):
         for job in poll_jobs():
             run_job(job)
     # Here, after the block: still-queued rows were counted lost_shutdown
-    # (the core reported them through report_loss as closing began, so the
+    # (the reporter reported them through report_loss as closing began, so the
     # confluence logged an onset record for that kind then), and each open
     # episode logged its total, e.g.
     #   WARNING transectpy: rows lost: jobs.item_processed queue_full total=48120

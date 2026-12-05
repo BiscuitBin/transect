@@ -3,8 +3,8 @@
 A throwaway Python sketch of the client's surface, kept for the record and
 for later reference. Nothing builds, imports, tests or maintains it. It
 answers one question: how a Python application would configure a confluence,
-establish it with a core, and get a client, if that code should not know or
-care whether it runs against the production core or the fake one.
+establish it with a reporter, and get a client, if that code should not know or
+care whether it runs against the production reporter or the fake one.
 
 ## What it claims
 
@@ -12,32 +12,32 @@ These parts are what the sketch explored, and the only parts reviewed as one:
 
 - **Configuration.** `Config` and `Confluence(config)`. Config stays on the
   confluence and is the same for production and tests.
-- **Establishing.** One `Confluence.establish(core)`, where the core is
-  `Production(location)` or `Fake()`. Both implement an open `Core` protocol
+- **Establishing.** One `Confluence.establish(reporter)`, where the reporter is
+  `Production(location)` or `Fake()`. Both implement an open `Reporter` protocol
   that the confluence calls without asking which it has. This covers the
   protocol's methods, who raises each refusal, how a run ends, and the
-  reuse rule: either core may serve one run after another.
+  reuse rule: either reporter may serve one run after another.
 - **Getting a client.** `Confluence.get_client()`, the handle's lifetime,
-  and how a write is split between the confluence (the checks every core
-  shares) and the core (what only it knows).
+  and how a write is split between the confluence (the checks every reporter
+  shares) and the reporter (what only it knows).
 
 `transectpy_sketch.py` is the contract. The three `scene_*.py` files show
-it in use: a web service, a worker whose `main(core)` never names a core,
+it in use: a web service, a worker whose `main(reporter)` never names a reporter,
 and the application's own tests against `Fake()`.
 
 ## What it does not claim
 
 Everything else is background, present only so the scenes read naturally.
 It makes no claim and was not reviewed. That covers declarations and the
-column mapping, write outcomes beyond the confluence/core split,
+column mapping, write outcomes beyond the confluence/reporter split,
 diagnostics fields, logging and hand-over. Where the background disagrees
 with the specification, the specification wins.
 
 The row API is outside the scope as well. D7 below records an open issue
 in it.
 
-One claimed part leans on background: the loss sink a core reports
-through promises never to block or raise in the core's thread, but it
+One claimed part leans on background: the loss sink a reporter reports
+through promises never to block or raise in the reporter's thread, but it
 logs, and how a log record reaches the host's handlers without blocking
 is logging, which is not claimed. That promise is unresolved here.
 
@@ -63,10 +63,10 @@ is logging, which is not claimed. That promise is unresolved here.
   index lists D1 to D7. On 2026-12-01 the maintainer first marked D1, D2,
   D4, D5 and D6 to be carried into the specification, then, after advice
   from Astra on Codex, decided what it takes: one establish event that
-  takes the core (D1, with `Run.location` kept), one more guard on the
+  takes the reporter (D1, with `Run.location` kept), one more guard on the
   production establish rule (D3, with no refusal reason or order named),
-  and an open question on whether a host may supply a core of its own
-  (D2, with the set of cores kept closed). D4, D5 and D6 are not carried:
+  and an open question on whether a host may supply a reporter of its own
+  (D2, with the set of reporters kept closed). D4, D5 and D6 are not carried:
   they are the structure of this binding. D7 is left open. Ticket 25 under
   `.scratch/client-spec/issues/` carries those decisions; the
   specification, not this folder, says what was taken.
@@ -78,19 +78,19 @@ is logging, which is not claimed. That promise is unresolved here.
 All of these are the maintainer's, made on 2026-12-01. Each is recorded in
 the sketch where it lands.
 
-- One `establish(core)`, with `Production(location)` and `Fake()` behind an
-  open `Core` protocol. The protocol is public, but the two built-in cores
+- One `establish(reporter)`, with `Production(location)` and `Fake()` behind an
+  open `Reporter` protocol. The protocol is public, but the two built-in reporters
   are its only supported implementations.
 - Config stays on `Confluence(config)`, so production and tests differ
-  only in the core.
-- The fake's records live on the `Fake`. Either core may serve one run
+  only in the reporter.
+- The fake's records live on the `Fake`. Either reporter may serve one run
   after another, and a `Fake` keeps only its latest run's writes.
 - `establish` refuses a nested establish and an inherited confluence for
-  every core. The production core refuses a forked child, a claimed
+  every reporter. The production reporter refuses a forked child, a claimed
   location and unready storage (D3, split on Gemini 4 Neon's advice).
-- A core reports losses only it can see through a sink the confluence
+- A reporter reports losses only it can see through a sink the confluence
   gives it, so the confluence alone writes the host log.
-- `discarded_writer_stopped` (Q30) is returned by the core, so it comes
+- `discarded_writer_stopped` (Q30) is returned by the reporter, so it comes
   after the invalid and oversize checks.
 - D7: the client should not raise for a missing or unknown row field, but
   the row constructor should not be made lenient either. The type checker
@@ -100,7 +100,7 @@ the sketch where it lands.
 ## Reviews
 
 - Gemini 4 Neon (`agy`, read-only) advised on where the fork refusals
-  belong (D3) and on reusing a core.
+  belong (D3) and on reusing a reporter.
 - A fresh Claude Code subagent on Claude Opus 5.5 reviewed the sketch
   against the specification. Its findings were checked against the
   specification and fixed.

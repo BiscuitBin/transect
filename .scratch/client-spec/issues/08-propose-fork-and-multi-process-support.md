@@ -4,6 +4,8 @@
 
 **Note added on 2026-12-01 by ticket 20.** The maintainer has since decided that the hand-over is a push; its form is still open question 15, and a pull is no longer a leaning. Open question 17 has lost its condition and asks whether the one-process rule must hold per container. Open question 7 is removed: a run hands over to one collector, which alone confirms, and the rules do not model which collector that is. The text below is as it was written.
 
+**Note added on 2026-12-04 by ticket 26.** The specification now calls the core the reporter: "the production core" and "a fake core" below are the production reporter and a fake reporter, and the rules named for them are renamed to match. Open question 23 is otherwise unchanged.
+
 **What to build:** A host application that forks, or that runs more than one process against the same instance, can use the client in each process. This ticket delivers what a forked child and a second process may do as a proposal in the client specification, replacing "inert" and "refused". It adopts nothing and adds no code.
 
 What the specification proposes today:
