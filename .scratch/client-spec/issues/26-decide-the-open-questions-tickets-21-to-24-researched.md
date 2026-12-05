@@ -964,7 +964,7 @@ Dialog 6, one question: the whole of set d, put for confirmation before it was c
 
 #### Set e: names for core and confluence (ticket 24), 2026-12-04
 
-Before any name was put, the shortlist rule was shown on a page, "Name shortlist rule", a private artifact, https://claude.ai/artifact/VsknW1ehjiUDU3sjkxsYzh, with every cell of research 24's tables as read and what each test removed; its source is not tracked. The rule's questions are about how names are shown, not about the specification, so they had no previews. Three were multi-select: a ticked option stands, and the question said an unticked one does not.
+Before any name was put, the shortlist rule was shown on a page, "Name shortlist rule", a private artifact, https://claude.ai/artifact/VsknW1ehjiUDU3sjkxsYzh, with every cell of research 24's tables as read and what each test removed; its source is not tracked. The rule's questions are about how names are shown, not about the specification, so they had no previews. Three were multi-select, and a ticked option stands. Only question 42 said that an unticked one does not; questions 43 and 44 said only "Tick each that stands".
 
 Dialog 1, four questions.
 
@@ -981,7 +981,7 @@ Dialog 1, four questions.
     - **Answer:** "just figure it out. Try to do a good job. Ask Neon (`agy`) for help"
     - The options were "They pass", "They don't pass" and "Leave it open".
 
-Answer 44 ticked R5 alone, so R4 does not stand: test 3 also removes a name that only occurs in passing in this repository. Answers 43 and 45 left readings R1 to R3, and whether a name of a part below or one word of a compound passes, to the agent, with Neon's help. Neon (`agy`, `gemini-4-neon-high`, conversation `e35c9663-feee-46b2-ac77-d6dd40d12539`) was given research 24, the shortlist page and a neutral prompt, and asked for advice only. It ran in `agy`'s default mode, from a scratch directory outside the worktree, with writes denied in `--settings` and its permission prompts not skipped. The copies' hashes were unchanged afterwards. The run's check of `git status` differed only because the agent committed the hand-back while Neon ran. Neon advised:
+Answer 44 ticked R5 alone, and the agent took that to mean R4 does not stand, an inference put back to the maintainer as question 56 below: test 3 also removes a name that only occurs in passing in this repository. Answers 43 and 45 left readings R1 to R3, and whether a name of a part below or one word of a compound passes, to the agent, with Neon's help. Neon (`agy`, `gemini-4-neon-high`, conversation `e35c9663-feee-46b2-ac77-d6dd40d12539`) was given research 24, the shortlist page and a neutral prompt, and asked for advice only. It ran in `agy`'s default mode, from a scratch directory outside the worktree, with writes denied in `--settings` and its permission prompts not skipped. The copies' hashes were unchanged afterwards. The run's check of `git status` differed only because the agent committed the hand-back while Neon ran. Neon advised:
 
 - R1: keep a compound's head noun (provider in `MeterProvider`, registry in `MeterRegistry`, proxy in `DatabaseProxy`) and drop its modifiers (meter, sdk), as section C's introduction already drops qualifiers such as `Tracer` and "wrapped".
 - R2: apply test 1 to each named component, not to a whole row, since rows mix layers (A4, A5, A12, A13, A20, B5, B6).
@@ -1000,11 +1000,50 @@ The agent's decision, with Neon's advice:
 
 What each test removed, with these readings:
 
-- **Core, test 1.** Removed: logger (A1, A8), allocator (A6), sink (A7), drain (A8), metric reader (A11), binding (A16), core and facility (A17), appender (A20, A21), and, as modifiers or parts below, sdk and meter (A4, A11, A19), transport (A5, A12) and exporter at A4; provider fails at A11, A15, A16 and A20, and as the head of `TracerProvider` passes at A4 only. logger factory fails per component: A13's test forms are loggers, not factories. Passing: subscriber, dispatch, dispatcher, collector (A2); recorder, exporter (A3); provider (A4); hub, client (A5); reporter (A9); handler (A10); client (A12); logger, processor (A13); backend (A14); registry (A19).
+- **Core, test 1.** Removed: logger (A1, A8), allocator (A6), sink (A7), drain (A8), metric reader (A11), binding (A16), core and facility (A17), appender (A20, A21), and, as modifiers or parts below, sdk and meter (A4, A11, A19), transport (A5, A12) and exporter at A4; provider fails at A11, A15, A16 and A20, and as the head of `TracerProvider` passes at A4 only. logger factory fails per component: A13's test forms are loggers, not factories. Passing: subscriber, dispatch, dispatcher, collector (A2); recorder, exporter (A3); provider (A4); hub (A5); reporter (A9); handler (A10); client (A12); logger, processor (A13); backend (A14); registry (A19).
 - **Core, test 3.** Removed as terms here: collector, client, logger, handler, registry. Removed as only in passing: dispatch, exporter, provider, processor, backend. Standing: subscriber, dispatcher, recorder, hub and reporter.
 - **Confluence, test 1.** Passing: provider, as the head of `MeterProvider`, and meter, as the `Meter` (B5, B6); database, proxy (B10); database (B11); app (B13); blueprint (B15); registry (B16); router (B17). Removed: registry (B1 to B4, B9), metadata (B8), apps (B12), definitions (B14), provider and meter at B7, and meter at B16, a modifier of `MeterRegistry`.
 - **Confluence, test 3.** Removed as terms here: database, app, registry. Removed as only in passing: provider, proxy. Standing: meter, blueprint and router.
 - **Test 2** removed nothing.
+
+How every cell was read for test 1, with these readings. The shortlist page shows the agent's first reading, by whole rows, before answers 43 and 45; this ledger replaces it. "Below" is a part below what is installed; "modifier" is a word of a compound that is not its head.
+
+| Row | Name, and how it is read | Test 1 |
+| --- | --- | --- |
+| A1 | logger | Fails: part 2, "Fails: once per program" |
+| A2 | subscriber; dispatch and dispatcher, what `set_default` installs, with the test form inside it; collector, for `Collect` | All pass |
+| A3 | recorder; exporter, another name for the `Recorder` | Both pass |
+| A4 | provider, head of `TracerProvider`; meter, sdk, modifiers; exporter, below | provider passes, part 2 "Replaceable only" and part 3 one level below; the rest fail |
+| A5 | hub; client and transport, below | hub passes, part 3 one level below; client and transport fail here |
+| A6 | allocator | Fails: part 2 |
+| A7 | sink, client | Fail: part 1 only through the client, part 2 |
+| A8 | drain, logger | Fail: part 1 only through the logger, part 3 in part |
+| A9 | reporter | Passes, part 2 "Replaceable only" |
+| A10 | handler | Passes, part 2 "Replaceable; scoped in the test form" read as replaceable |
+| A11 | provider, sdk, exporter, metric reader, meter | Fail: part 2, "Fails: once per process" |
+| A12 | client; transport, below | client passes, part 3 at the transport; transport fails |
+| A13 | logger, the wrapped logger; logger factory; processor | logger and processor pass, part 2 "Replaceable; the test form is scoped" read as replaceable; logger factory fails, as the test forms named are loggers |
+| A14 | backend | Passes, part 2 "Replaced for the test run, and per test" read as replaceable |
+| A15 | provider | Fails: part 3, "In part" |
+| A16 | provider, binding | Fail: part 2, part 3 in part |
+| A17 | core, facility | Fail: part 1 only through the `Logger` |
+| A18 | handler | Fails: part 1 only through the `Logger`, part 3 in part |
+| A19 | registry, head of `MeterRegistry`; meter, modifier | registry passes, part 2 "Added and removed" read as replaceable; meter fails |
+| A20 | provider, appender | Fail: part 2 for the provider, part 2 not shown for the appender |
+| A21 | appender | Fails: parts 1 and 3 in part, part 2 not shown |
+| B1 to B4 | registry | Fail: part 3 (B1, B2), not shown (B3), parts 1 and 3 (B4) |
+| B5, B6 | provider, head of `MeterProvider`; meter, the `Meter` itself | Both pass; B5 within one SDK provider (a MAY) |
+| B7 | provider, meter | Fail: part 3 for the global |
+| B8 | metadata | Fails: part 3 |
+| B9 | registry | Fails: part 3 not shown |
+| B10 | database; proxy, head of `DatabaseProxy` | Both pass |
+| B11 | database | Passes |
+| B12 | apps | Fails: part 3 in order |
+| B13 | app | Passes |
+| B14 | definitions | Fails: parts 2 and 3 |
+| B15 | blueprint | Passes, part 3 in reverse |
+| B16 | registry, head of `MeterRegistry`; meter, modifier | registry passes; meter fails |
+| B17 | router, head of `APIRouter` | Passes, part 3 in reverse |
 
 The names research 24 gives, C1 to C36: logger, subscriber, dispatch, dispatcher, collector, recorder, exporter, provider, hub, client, transport, allocator, sink, drain, reporter, handler, backend, appender, binding, core, registry, meter, metadata, database, proxy, apps, app, definitions, blueprint, router, sdk, metric reader, logger factory, processor, facility and registerer. facility (zap's former word) and registerer (B2's `Registerer`) are in no row that passes test 1.
 
@@ -1150,3 +1189,13 @@ Answers 52 to 54 left the choice to the agent, with Neon's advice, and allowed e
 - **`.scratch/prototype-confluence/`:** renamed throughout, as answer 55 chose, in a commit of its own.
 
 Tickets 27 and 30 are in progress on other branches, and the maintainer noted they "need to be updated once they merge". The sweep and Neon found one stale line between them: ticket 30's list of related open questions names open question 10, which this ticket decided and removed.
+
+#### Set e, put again, 2026-12-04
+
+Before the adversarial review, the agent found that its reading of answer 44 rested on an inference, and put it back.
+
+56. **Set e, whether R4 stands, put as a correction.** "Set e, a correction. On the readings question you ticked only R5, and I took R4 as not standing. But that question said only "Tick each that stands", not that an unticked one does not (only the tests question said that), so this was my inference. R4 was: test 3 keeps a name that only occurs in passing in this repository. Without R4, these names were removed and never put to you. Core: dispatch (a GitHub Actions workflow dispatch here), exporter (OpenTelemetry SDK's), provider (an AI tool vendor whose files the repository carries), processor (the OpenTelemetry SDK's batch processor) and backend (only in build-backend). Confluence: provider, and proxy (rustup's proxy for cargo). You chose reporter from subscriber, dispatcher, recorder, hub and reporter, and kept confluence as final; both are carried."
+    - **Answer:** "ask me the original question again.  The way you framed it here is confusing. but first ask codex for advice."
+    - Option "R4 doesn't stand": "Your unticked box meant no. The shortlists, reporter and confluence stand as carried; the hand-back records this answer."
+    - Option "R4 stands": "The names above join the shortlists. Core's shortlist and last question are put again with them, and confluence's last question with provider and proxy; the rename is redone if you choose differently."
+    - Option "Leave it open": "R4 stays unanswered. By the ticket's rule no name should then have been put, so the rename and confluence's answer are reopened, and open question 18 returns until R4 is answered."
