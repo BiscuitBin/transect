@@ -1,6 +1,6 @@
 # 31: Research how an application and its components identify themselves
 
-**Status:** ready-for-agent
+**Status:** handed back on 2026-12-04: findings in the research file and the maintainer's answers recorded, recommending no identity scheme and resolving no open question
 
 **Blocked by:** None (can start immediately).
 
@@ -50,13 +50,13 @@ Related open questions, by number and gist, at the time of writing. Check each a
 3. Does each fit argument face the differences: coordination-free or low-coordination guidance, a declaration and an establish that may fail loudly and a write that never fails and never blocks, a run id that is new at every establish, a hand-over pushed to a collector the specification excludes, and ephemeral pods as a leaning?
 4. Does the file recommend or imply an identity scheme, a field for the hand-over, or an answer to open question 9, 10, 13, 15, 20 or 25?
 
-- [ ] What a producer states, uniqueness and coordination, a component inside an application, names that stay distinct downstream, where identity is stated, tying a run to a producer, and identity beside a tenant-like key are each covered, each comparable with every field under "Citing a comparable" in `CONTEXT.md`
-- [ ] At least one comparable that chose otherwise, one in which a producer does not identify itself among them, is recorded with its why
-- [ ] Each claim only a measurement could settle is listed as a follow-up, with what would be measured and on what data; none is measured here
-- [ ] The file says what the findings bear on for open questions 9, 10, 13, 15, 20 and 25, resolves none, and recommends no identity scheme
-- [ ] A "Hand-back" section appended to this ticket summarises the findings and points to the research file
-- [ ] The adversarial review ran at each key moment as `REVIEW.md` says, and the hand-back lists every finding with its verdict, its resolution and the reviewing model
-- [ ] No tracked file other than this ticket and its research file is changed, and no code is added
+- [x] What a producer states, uniqueness and coordination, a component inside an application, names that stay distinct downstream, where identity is stated, tying a run to a producer, and identity beside a tenant-like key are each covered, each comparable with every field under "Citing a comparable" in `CONTEXT.md`
+- [x] At least one comparable that chose otherwise, one in which a producer does not identify itself among them, is recorded with its why
+- [x] Each claim only a measurement could settle is listed as a follow-up, with what would be measured and on what data; none is measured here
+- [x] The file says what the findings bear on for open questions 9, 10, 13, 15, 20 and 25, resolves none, and recommends no identity scheme
+- [x] A "Hand-back" section appended to this ticket summarises the findings and points to the research file
+- [x] The adversarial review ran at each key moment as `REVIEW.md` says, and the hand-back lists every finding with its verdict, its resolution and the reviewing model
+- [x] No tracked file other than this ticket and its research file is changed, and no code is added
 
 ## Hand-back
 
