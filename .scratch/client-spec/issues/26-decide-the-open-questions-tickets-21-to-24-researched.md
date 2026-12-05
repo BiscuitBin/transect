@@ -1004,6 +1004,7 @@ What each test removed, with these readings:
 - **Core, test 3.** Removed as terms here: collector, client, logger, handler, registry. Removed as only in passing: dispatch, exporter, provider, processor, backend. Standing: subscriber, dispatcher, recorder, hub and reporter.
 - **Confluence, test 1.** Passing: provider, as the head of `MeterProvider`, and meter, as the `Meter` (B5, B6); database, proxy (B10); database (B11); app (B13); blueprint (B15); registry (B16); router (B17). Removed: registry (B1 to B4, B9), metadata (B8), apps (B12), definitions (B14), provider and meter at B7, and meter at B16, a modifier of `MeterRegistry`.
 - **Confluence, test 3.** Removed as terms here: database, app, registry. Removed as only in passing: provider, proxy. Standing: meter, blueprint and router.
+- **After answer 57.** R4 stands, so test 3 removes only the names already a term here. Core's shortlist gains dispatch, exporter, provider, processor and backend, and confluence's gains provider and proxy; they were put in answers 58 to 60.
 - **Test 2** removed nothing.
 
 How every cell was read for test 1, with these readings. The shortlist page shows the agent's first reading, by whole rows, before answers 43 and 45; this ledger replaces it. "Below" is a part below what is installed; "modifier" is a word of a compound that is not its head.
