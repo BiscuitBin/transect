@@ -95,13 +95,13 @@ Source: https://github.com/grafana/loki/issues/7356#issuecomment-2318247502
 
 > @diranged, yes. As funny as it sounds Loki has no index of all tenants. IIRC a tenant is just a prefix. So Loki would have to scan a whole bucket.
 
-**Constraints.** Shared multi-tenant HTTP ingestion clusters backed by object storage where each tenant's blocks or chunks live under its own top-level prefix, with no central relational tenant catalog.
+**Constraints.** Shared multi-tenant HTTP ingestion clusters backed by object storage where each tenant's blocks or chunks live under its own top-level prefix (stated for Loki's chunks, **Inferred** for Cortex and **Unverified** for Mimir; C9), with no central relational tenant catalog.
 
 **Costs and dissent.** Users repeatedly requested wildcard or prefix tenant queries (`grafana/loki#7356`, open with 23 comments; community PRs `#20690` closed and `#21230` open) because enumerating flat tenants with `|` requires updating datasource configurations whenever a tenant is added.
 
 **Producer identity.** Two separate mechanisms. Tenant ID is carried out-of-band in `X-Scope-OrgID`; the producing application, service or instance is carried in Prometheus metric labels or Loki stream labels (`job`, `instance`, `service_name`).
 
-**Whole design.** None of (a) multi-level key, (b) optional column materialization (the tenant is not stored as a series/stream label at write time; query federation adds `__tenant_id__` only on multi-tenant reads), and has only single-level (c) `<bucket>/<tenant>/...` storage prefixes.
+**Whole design.** Has neither (a) a multi-level key nor (b) optional column materialization (the tenant is not stored as a series/stream label at write time; query federation adds `__tenant_id__` only on multi-tenant reads); its only form of (c) is a single-level `<tenant>/` storage prefix, stated for Loki, **Inferred** for Cortex and **Unverified** for Mimir (C9).
 
 ---
 
@@ -375,7 +375,7 @@ In this section and in B9 and C9, a field an entry does not name was not examine
 
   KIP-37 remains `"Under Discussion"`, and `KAFKA-2630` (https://issues.apache.org/jira/browse/KAFKA-2630) is `Open` with no resolution. *No stated rationale found* for Kafka not adopting namespaces or nesting: looked in KIP-37, `KAFKA-2630`, `KAFKA-1575`, 13 messages of the `[DISCUSS] KIP-37` thread and the meeting notes above. **Unverified:** that multi-tenant Kafka clusters commonly rely on topic-name prefixes and prefix ACLs. *Constraints, costs, producer identity:* not examined. *Whole design:* as proposed, operator-created tiers in a topic's name (not set on a write) mapped to storage directories without `key=` names; not adopted.
 - **Cloud resource hierarchies (brief)** (read 2026-12-05 UTC): Google Cloud organizes resources as `Organization -> Folders (optional, nested) -> Projects -> Resources` (`cloud.google.com/resource-manager/docs/cloud-platform-resource-hierarchy`); Azure uses `Management groups (nested) -> Subscriptions -> Resource groups -> Resources` (`learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-setup-guide/organize-resources`); AWS Organizations uses `Root -> Organizational Units (nested) -> Accounts` (`docs.aws.amazon.com/organizations/latest/userguide/orgs_getting-started_concepts.html`). All three are control-plane ownership/policy hierarchies, not per-row data keys.
-- **Honeycomb (brief)** (read 2026-12-05 UTC; `docs.honeycomb.io/get-started/configure/environments/` redirects to the "Configure Honeycomb" landing page, and `docs.honeycomb.io/concepts/environments/` failed to fetch): organizes telemetry into `Team -> Environment -> Dataset`, where Environments "partition your data and organize your Honeycomb resources". **Unverified:** that an API key binds a client to an environment. **No stated rationale found** on those pages for why environments were introduced. (Sentry's client scopes are covered in B9.)
+- **Honeycomb (brief)** (read 2026-12-05 UTC; `docs.honeycomb.io/get-started/configure/environments/` redirects to the "Configure Honeycomb" landing page, and `docs.honeycomb.io/concepts/environments/` failed to fetch): names a team, environments and datasets (the containment order `Team -> Environment -> Dataset` is **Inferred**; the page read does not state it), where Environments "partition your data and organize your Honeycomb resources". **Unverified:** that an API key binds a client to an environment. **No stated rationale found** on those pages for why environments were introduced. (Sentry's client scopes are covered in B9.)
 
 ---
 
@@ -391,7 +391,7 @@ In this section and in B9 and C9, a field an entry does not name was not examine
 
    > COLUMN_REPEATED_IN_PARTITIONING_COLS(10035, "Column repeated in partitioning columns"),
 
-2. **Partition spec on a non-partitioned table, or missing/wrong spec on a partitioned table.** In `Table.validatePartColumnNames` (`Table.java`), if the table has no partition columns and any partition spec is given, Hive throws `ValidationFailureSemanticException`; if the table *is* partitioned and `shouldBeFull` holds with no spec, it throws; if the spec names a column that is not a partition column, it throws `ValidationFailureSemanticException` ("contains non-partition columns"; `ErrorMsg.NONEXISTPARTCOL` is defined but not thrown there); and in `BaseSemanticAnalyzer.java`, dynamic-partition inserts require every table partition column to appear in the spec, and in `strict` mode (default) require at least one static partition column:
+2. **Partition spec on a non-partitioned table, or missing/wrong spec on a partitioned table.** In `Table.validatePartColumnNames` (`Table.java`), if the table has no partition columns and any partition spec is given, Hive throws `ValidationFailureSemanticException`; if the table *is* partitioned and `shouldBeFull` holds with no spec, it throws; if the spec names a column that is not a partition column, it throws `ValidationFailureSemanticException` ("contains non-partition columns"; `ErrorMsg.NONEXISTPARTCOL` is defined but not thrown there); and in `BaseSemanticAnalyzer.java`, a dynamic-partition insert that gives a partition specification must name every table partition column in it and, in `strict` mode (default), at least one static partition column; when an insert into a partitioned table gives no specification, `TableSpec` generates one from the table's partition columns, all dynamic ("if user hasn't specified partition spec generate it from table's partition spec"; since Hive 3.0.0, `languagemanual-dml.md`), and the strict-mode check quoted below sits only in the branch where a specification is given:
 
    Source: https://github.com/apache/hive/blob/rel/release-4.2.1/ql/src/java/org/apache/hadoop/hive/ql/metadata/Table.java
 
@@ -433,7 +433,7 @@ Source: https://github.com/apache/hive-site/blob/3604c2eeb4ba505f2599e7741e5164a
 
 **Producer identity.** None built in.
 
-**Whole design.** Has ordered partition columns that appear as table columns on read and map directly to Hive-style paths (b and c), defined by table DDL rather than an in-process client handle override (not a).
+**Whole design.** Has ordered partition columns that appear as table columns on read and map directly to Hive-style paths (b and c), declared as table columns in DDL rather than a scope key set by a producer apart from the table's columns (not a).
 
 ---
 
@@ -461,7 +461,7 @@ Source: https://github.com/apache/spark/pull/16030
 
 On writes (`df.write.partitionBy(...)`), Spark's `InsertIntoHadoopFsRelationCommand` separates partition columns from data columns when writing files. Why `partitionBy()` is refused with `insertInto()` is a different question; research 02 quotes and links `apache/spark#13747` on it, and it was not fetched again here.
 
-**Inferred.** Allowing overlapping columns on read accommodates external datasets written by tools that kept partition columns inside their Parquet files, whereas rejecting duplicate column names on write prevents writing inconsistent schemas.
+**Inferred.** Allowing overlapping columns on read accommodates external datasets written by tools that kept partition columns inside their Parquet files. On write, `InsertIntoHadoopFsRelationCommand.run` (`v4.3.0`, read in survey B) checks the output column names for duplicates unless the file format allows them; why was not traced.
 
 **No stated rationale found.** For keeping the data schema's column position, beyond the fix above: none in `HadoopFsRelation.scala`, `sql-data-sources-parquet.md` or `apache/spark#16030`.
 
@@ -471,7 +471,7 @@ On writes (`df.write.partitionBy(...)`), Spark's `InsertIntoHadoopFsRelationComm
 
 **Producer identity.** None built in.
 
-**Whole design.** Storage reader/writer for (b) and (c); not an in-process telemetry client (not a).
+**Whole design.** Storage reader/writer for (b) and (c); partition levels are table columns, not a scope key set by a producer apart from them (not a).
 
 ---
 
@@ -508,7 +508,7 @@ Source: https://github.com/apache/arrow/blob/apache-arrow-26.0.1/cpp/src/arrow/d
 
 **Producer identity.** None built in.
 
-**Whole design.** File/dataset library covering (b) and (c), with both positional and named-key path modes; not an in-process telemetry client with handle-bound scope (not a).
+**Whole design.** File/dataset library covering (b) and (c), with both positional and named-key path modes; partition fields are fields of the dataset's schema, not a scope key set by a producer apart from them (not a).
 
 ---
 
@@ -537,13 +537,19 @@ Source: https://github.com/duckdb/duckdb/pull/12886
 
 > I don't think the Parquet writer is the correct place to fix this. Fixing this only in the Parquet writer means the issue will persist when writing partitioned CSV files or JSON files. Ideally this is fixed generically within the copy to function.
 
+In a review comment on the same pull request, `Mytherin` asked for partition columns to be left out of files by default, citing other systems without naming them, and the PR author then made that the default and added `WRITE_PARTITION_COLUMNS`:
+
+Source: https://github.com/duckdb/duckdb/pull/12886
+
+> I would invert this behavior and do this by default given that that's the behavior other systems have (i.e. change this option to `WRITE_PARTITION_COLUMNS` instead).
+
 On write costs, DuckDB's documentation warns:
 
 Source: https://github.com/duckdb/duckdb-web/blob/abe8ff78d5d4f9f26c48188f4ad0c62dec08b569/docs/2.0/data/partitioning/partitioned_writes.md
 
 > Note that it can be very expensive to write a larger number of partitions as many files will be created. The ideal partition count depends on how large your dataset is.
 
-**Inferred.** Making `WRITE_PARTITION_COLUMNS` default to `false` avoids both storage bloat (repeating constant partition values inside every row) and duplicate-column collisions when another reader parses the Hive path.
+**Inferred.** Leaving partition columns out of files by default also avoids repeating constant partition values inside every row.
 
 **No stated rationale found.** No prose documentation was found in `hive_partitioning.md` stating the precedence rule if a Parquet file *does* contain a column of the same name as a Hive directory key during a read with `hive_partitioning = true` (not traced further through `multi_file_column_mapper.cpp`).
 
@@ -553,7 +559,7 @@ Source: https://github.com/duckdb/duckdb-web/blob/abe8ff78d5d4f9f26c48188f4ad0c6
 
 **Producer identity.** None built in.
 
-**Whole design.** Covers (b) and (c) as a SQL engine; not an in-process telemetry client with handle-bound scope (not a).
+**Whole design.** Covers (b) and (c) as a SQL engine; `PARTITION_BY` names table columns, not a scope key set by a producer apart from them (not a).
 
 ---
 
@@ -773,7 +779,7 @@ These comparables directly address the client-side binding-and-override seam ("s
 
     > When sending an event to Sentry, the final data applied to the event is the result of merging the three scopes, applying data from each in turn. The global scope is applied first, followed by the isolation scope, and then the current scope.
 
-    *Producer identity:* DSN binds project/organisation; `environment` and `release` live on global scope; per-request tags live on isolation/current scopes.
+    *Producer identity:* `release` lives on the global scope, and per-request data on the isolation scope (`scopes/index.mdx`). **Unverified:** that the DSN binds a project and organisation, and that `environment` lives on the global scope; the page read does not say.
   - **Rust `tracing` spans** (`tokio-rs/tracing` commit `74fc079d`, `tracing/src/lib.rs`): spans form an explicit dynamic tree of entered contexts, each recording typed key-value fields; subscribers decide how to represent identical field names across nested parent/child spans.
   - **Micrometer** (`docs.micrometer.io/micrometer/reference/concepts/naming.html`): dot-separated meter names translated by `NamingConvention` per backend, with unordered tag key-value pairs; common tags are configured on the registry and merged with per-meter tags. *(DogStatsD's docs page returned only 238 bytes of shell HTML and was not examined; listed under "Candidates not examined".)*
 
@@ -819,7 +825,7 @@ Source: https://github.com/apache/hive-site/blob/3604c2eeb4ba505f2599e7741e5164a
 
 **Producer identity.** None built in.
 
-**Whole design.** Canonical reference for (b) and (c); no client-side handle binding/override (not a).
+**Whole design.** Canonical reference for (b) and (c); partition levels are table columns, not a scope key set by a producer apart from them (not a).
 
 ---
 
@@ -869,7 +875,7 @@ Source: https://github.com/apache/iceberg/blob/apache-iceberg-1.12.0/docs/docs/a
 
 **Producer identity.** None built in.
 
-**Whole design.** Partition values come from table columns through transforms and are tracked in metadata rather than read from paths (b); files are still written in the Hive storage layout by default (c, without paths as the source of truth); no client handle binding (not a).
+**Whole design.** Partition values are derived from table columns through transforms and tracked in metadata rather than read from paths, so no level is materialized into a column (not b); files are still written in the Hive storage layout by default (c, without paths as the source of truth); the source columns are table columns, not a scope key set by a producer apart from them (not a).
 
 ---
 
@@ -908,7 +914,7 @@ Source: https://github.com/duckdb/ducklake-web/blob/eaf9acc230c8779d23cee28bd678
 
 **Producer identity.** None built in.
 
-**Whole design.** Table format covering (b) and optional Hive-style (c) decoupled via SQL metadata; no client-side handle binding (not a).
+**Whole design.** Table format covering optional Hive-style (c), decoupled via SQL metadata; partition keys are table columns whose values are kept in the catalog, so no level is materialized into a column (not b) and there is no scope key set by a producer apart from them (not a).
 
 ---
 
@@ -985,7 +991,7 @@ Source: https://docs.aws.amazon.com/athena/latest/ug/partition-projection-settin
 
 ### C6. Fluentd (`fluent-plugin-s3`) and Fluent Bit (`s3` output)
 
-**What it does.** Read on 2026-12-04 and 2026-12-05 (UTC) at `fluent/fluent-plugin-s3` `v1.8.6` (`docs/output.md`), `fluent/fluentd-docs-gitbook` commit `97e8a167` (`configuration/buffer-section.md`, `quickstart/life-of-a-fluentd-event.md`), and `fluent/fluent-bit-docs` commit `32657ebf` (`pipeline/outputs/s3.md`). In both Fluentd and Fluent Bit, every event carries a **tag**—a dot-separated ordered string (such as `app.service.env`) set by the input source or producer. In Fluentd's S3 output, `path` and `s3_object_key_format` interpolate `${tag}`, time slices, and arbitrary record fields `${foo}` declared as `<buffer>` chunk keys (`<buffer tag,foo>`). In Fluent Bit's S3 output, `s3_key_format` directly indexes ordered segments of the tag (`$TAG[0]`, `$TAG[1]`, ...) split by `s3_key_format_tag_delimiters`.
+**What it does.** Read on 2026-12-04 and 2026-12-05 (UTC) at `fluent/fluent-plugin-s3` `v1.8.6` (`docs/output.md`), `fluent/fluentd-docs-gitbook` commit `97e8a167` (`configuration/buffer-section.md`, `configuration/inject-section.md`, `filter/record_transformer.md`, `quickstart/life-of-a-fluentd-event.md`), `fluent/fluent-logger-python` commit `8dc9a431` (`README.rst`), and `fluent/fluent-bit-docs` commit `32657ebf` (`pipeline/outputs/s3.md`). In both Fluentd and Fluent Bit, every event carries a **tag**—a dot-separated ordered string (such as `app.service.env`) set by the input source or producer. In Fluentd's S3 output, `path` and `s3_object_key_format` interpolate `${tag}`, time slices, and arbitrary record fields `${foo}` declared as `<buffer>` chunk keys (`<buffer tag,foo>`). In Fluent Bit's S3 output, `s3_key_format` directly indexes ordered segments of the tag (`$TAG[0]`, `$TAG[1]`, ...) split by `s3_key_format_tag_delimiters`.
 
 Source: https://github.com/fluent/fluent-plugin-s3/blob/v1.8.6/docs/output.md
 
@@ -1007,12 +1013,16 @@ Source: https://github.com/fluent/fluent-bit-docs/blob/32657ebf0fc37129c4d4f4046
 
 **Producer identity.** Combined into the dot-separated tag by convention (e.g., `app.component.env`), though record fields can carry separate producer/tenant metadata.
 
-**Whole design.** Fluentd holds a form of each of (a), (b) and (c), as "The maintainer's note" states them, through separately configured pieces. (a) An ordered, delimited `tag` is set at the source; a client library can bind a prefix and add a part on each write. (b) Filters optionally copy the tag, or one indexed part of it, into a named record field, and Fluent Bit's S3 output can write Parquet. (c) S3 keys are built from the tag, its indexed parts or record fields:
+**Whole design.** Fluentd holds a form of each of (a), (b) and (c), as "The maintainer's note" states them, through separately configured pieces. (a) An ordered, delimited `tag` is set at the source; a client library can bind a prefix and add a part on each write. (b) Filters optionally copy the tag, or one indexed part of it, into a named record field, and `fluent-plugin-s3` can write Parquet through an external `columnify` command. (c) S3 keys are built from the tag, record fields or (**Inferred**, below) the tag's indexed parts:
 
 Source: https://github.com/fluent/fluent-logger-python/blob/8dc9a4312e45548ef0c3726cc3c5395191112ddb/README.rst
 
 > For sending event, call `emit` method with your event. Following example will send the event to
 > fluentd, with tag 'app.follow' and the attributes 'from' and 'to'.
+
+> logger = sender.FluentSender('app', host='host', port=24224)
+
+> logger.emit('follow', {'from': 'userA', 'to': 'userB'})
 
 Source: https://github.com/fluent/fluentd-docs-gitbook/blob/97e8a167c63ce1205d83d3fcb7fb868c09a38fff/configuration/inject-section.md
 
@@ -1026,9 +1036,11 @@ Source: https://github.com/fluent/fluentd-docs-gitbook/blob/97e8a167c63ce1205d83
 
 > # ${tag[1]} will be replaced with 2nd part of tag ("map" of "log.map"), zero-origin index
 
-Source: https://github.com/fluent/fluent-bit-docs/blob/32657ebf0fc37129c4d4f40464e21c82cf3902fc/pipeline/outputs/s3.md
+Source: https://github.com/fluent/fluent-plugin-s3/blob/v1.8.6/docs/output.md
 
-> Setting `format` to `parquet` converts log records to Apache Parquet columnar format before uploading to S3.
+> parquet (Need columnify command)
+
+> This compressor uses an external [columnify](https://github.com/reproio/columnify) command.
 
 It differs from the note's idea in four ways:
 
@@ -1080,7 +1092,7 @@ Source: https://docs.aws.amazon.com/firehose/latest/dev/buffering.html
 
 **Producer identity.** Carried only if the producer puts it in a record field or Kafka topic name; separate from any built-in path envelope.
 
-**Whole design.** Has (c) ordered `key=value/` S3 paths derived from record fields (which are already columns/fields in the record), but lacks (a) an in-process client handle-bound scope path with optional materialization.
+**Whole design.** Has (c) ordered `key=value/` S3 paths derived from record fields (which are already columns/fields in the record), but lacks (a), a scope key set by a producer apart from the record's fields, and so (b), materializing that key's levels into fields.
 
 ---
 
@@ -1135,7 +1147,7 @@ Source: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v
 
 ### C9. Per-tenant block paths (Mimir, Cortex, Loki, Thanos) and brief storage comparables
 
-- **Cortex / Mimir / Loki per-tenant object-storage paths** (read 2026-12-04 and 2026-12-05 UTC at Cortex `v1.22.0` `docs/blocks-storage/compactor.md` and Loki `v3.7.11` `docs/sources/operations/storage/retention.md`). Each tenant's TSDB blocks or log chunks are stored under a top-level `<tenant>/` prefix in object storage. The compactor operates per tenant to merge blocks, maintain a per-tenant bucket index, and apply per-tenant retention and deletion policies:
+- **Cortex / Mimir / Loki per-tenant object-storage paths** (read 2026-12-04 and 2026-12-05 UTC at Cortex `v1.22.0` `docs/blocks-storage/compactor.md` and Loki `v3.7.11` `docs/sources/operations/storage/retention.md`). Loki stores each tenant's chunk objects under a `<tenant_id>/` prefix (`retention.md`, quoted below); for Cortex the same top-level `<tenant>/` layout is **Inferred** from the directory names its tenant-ID guide reserves (A1), and Mimir's storage paths were not read (**Unverified**). The compactor operates per tenant to merge blocks, maintain a per-tenant bucket index, and apply per-tenant retention and deletion policies:
 
   Source: https://github.com/cortexproject/cortex/blob/v1.22.0/docs/blocks-storage/compactor.md
 
@@ -1146,7 +1158,9 @@ Source: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v
 
   > Granular retention policies to apply retention at per tenant or per stream level are also supported by the Compactor.
 
-- **Thanos (chose otherwise: external labels, no tenant path by default)** (read 2026-12-04 and 2026-12-05 UTC at Thanos `v0.42.5`, `docs/operating/multi-tenancy.md`, `docs/components/receive.md` (https://github.com/thanos-io/thanos/blob/v0.42.5/docs/components/receive.md), `docs/proposals-done/201812-thanos-remote-receive.md`). Thanos separates tenant identification from storage paths by default: multi-tenancy is modelled with Prometheus **external labels** (`tenant_id` injected by Thanos Receive from the `THANOS-TENANT` header), and blocks share one bucket layout rather than partitioning paths by tenant:
+  > | `<tenant_id>/` (for example, `fake/` in single-tenant mode, or your org ID per tenant) | Chunk objects (the log data). | Yes. These are the only objects a lifecycle rule should target. |
+
+- **Thanos (chose otherwise: external labels, no tenant path by default)** (read 2026-12-04 and 2026-12-05 UTC at Thanos `v0.42.5`, `docs/operating/multi-tenancy.md`, `docs/components/receive.md` (https://github.com/thanos-io/thanos/blob/v0.42.5/docs/components/receive.md), `docs/proposals-done/201812-thanos-remote-receive.md`). Thanos separates tenant identification from storage paths by default: multi-tenancy is modelled with Prometheus **external labels** (`tenant_id` injected by Thanos Receive from the `THANOS-TENANT` header), and blocks share one bucket layout rather than partitioning paths by tenant (Thanos's `docs/storage.md` at `v0.42.5`, read in survey C and not yet cached for quoting, names each block's directory by its ULID and lists tenancy among the external labels kept in the block's `meta.json`):
 
   Source: https://github.com/thanos-io/thanos/blob/v0.42.5/docs/operating/multi-tenancy.md
 
@@ -1260,10 +1274,15 @@ Each term below is traced to a defining primary source, with its meaning there a
 
   > An entry's fully qualified name, known as its Distinguished Name (DN) [X.501], is the concatenation of its RDN and its immediate superior's DN.
 
-  *Comparison:* A DN is an ordered sequence of RDNs (`OU=Sales,O=ACME,C=US`) identifying a position in a tree, and each RDN is an unordered set of one or more attribute value assertions, so one level may carry several named pairs; comes specifically from X.500/LDAP directory trees. A DN names one entry's position in a directory tree: it shares an ordered sequence of named levels with an ordered key map, and differs in naming an entry rather than being a value attributed to a row.
-
+  > The following are examples of string representations of RDNs
+  > [RFC4514]:
+  > UID=12345
+  > OU=Engineering
+  > CN=Kurt Zeilenga+L=Redwood Shores
   > The last is an example of a multi-valued RDN; that is, an RDN
   > composed of multiple AVAs.
+
+  *Comparison:* A DN is an ordered sequence of RDNs (`OU=Sales,O=ACME,C=US`) identifying a position in a tree, and each RDN is an unordered set of one or more attribute value assertions, so one level may carry several named pairs; comes specifically from X.500/LDAP directory trees. A DN names one entry's position in a directory tree: it shares an ordered sequence of named levels with an ordered key map, and differs in naming an entry rather than being a value attributed to a row.
 
 - **Resource name / ARN** — Google AIP-122 (`aip-dev/google.aip.dev` commit `b78e92a9`, read 2026-12-04 UTC) and AWS IAM ARN reference (read 2026-12-04 UTC):
 
@@ -1315,7 +1334,7 @@ Each term below is traced to a defining primary source, with its meaning there a
 
   > `tag`: Specifies the origin where an event comes from.
 
-  *Comparison:* "Label", "dimension" and "attribute" denote unordered key-value pairs on a metric or event; "tag" means unordered key-value pairs in Graphite/Micrometer/Sentry, but in Fluentd means a dot-separated string that "Specifies the origin where an event comes from" and is used for routing.
+  *Comparison:* "Label", "dimension" and "attribute" denote unordered key-value pairs on a metric or event; "tag" means unordered key-value pairs in Graphite and Micrometer (and, **Unverified**, Sentry), but in Fluentd means a dot-separated string that "Specifies the origin where an event comes from" and is used for routing.
 
 - **Resource / instrumentation scope / baggage / context / group / subspace / directory / dataset / scope (Sentry)**, each with its defining source:
   - *Resource* (OpenTelemetry `specification/overview.md` and `specification/resource/sdk.md`, `v1.63.0`):
@@ -1379,7 +1398,7 @@ Across the comparables surveyed here, producer identity (which application, serv
    - **Elastic data streams (B5):** combines source/integration (`dataset`) and user scope (`namespace`) into one fixed three-part stream name `{type}-{dataset}-{namespace}`.
    - **Fluentd / Fluent Bit (C6):** by convention encodes both source/component and scope into one dot-separated `tag`, though record fields can keep them separate.
    - **Prometheus (B6) and Thanos (C9):** share one flat label map for target identity (`job`, `instance`) and external/tenant labels (`tenant_id`), requiring `honor_labels` / `exported_` conflict rules.
-   - **Go `log/slog` (B9), `structlog` (B9) and Sentry scopes (B9):** allow both application-wide/subsystem context and per-request context to merge into the same event output (with `slog`'s `WithGroup` qualifying keys to avoid collisions, and Sentry keeping project/org in the DSN separate from scope tags).
+   - **Go `log/slog` (B9), `structlog` (B9) and Sentry scopes (B9):** allow both application-wide/subsystem context and per-request context to merge into the same event output (with `slog`'s `WithGroup` qualifying keys to avoid collisions, and Sentry's DSN, **Unverified**, keeping project and organisation separate from scope tags).
 3. **Not modelled by the system:** storage formats and engines (Hive B1/C1, Spark B2, Arrow B3, DuckDB B4, Iceberg C2, DuckLake C3, Delta Lake C4, Athena/BigQuery C5, Cosmos DB A4, Firehose/Kafka Connect C7) have no built-in producer-identity concept separate from user columns.
 
 *(Ticket 31's research file will be read and compared after key moment 1, before hand-back, as planned.)*
@@ -1391,35 +1410,35 @@ Across the comparables surveyed here, producer identity (which application, serv
 - **Single flat opaque tenant (A1: Mimir, Loki, Cortex):** kept a single flat string (`X-Scope-OrgID`), rejecting `/`, and `.` and `..` "For security reasons" (Mimir); **Inferred** (A1): so that it maps safely to a single top-level object-storage prefix (`<bucket>/<tenant>/`). Cross-tenant queries were added later via query-side `|` federation (`cross-tenant-query-federation.md`), so that queries can span departments kept as separate tenants; no source checked says this was chosen over a write-time hierarchy.
 - **Flat cluster namespaces (A2: Kubernetes):** did not take up native nested namespaces: a request for them was closed as "effectively requesting restructuring the entire Kubernetes API" and "unlikely to make progress as an issue", with an invitation to propose a KEP (`kubernetes/kubernetes#84057`); the optional Hierarchical Namespace Controller noted that hierarchies are unidimensional while real policies are multidimensional, and was archived in 2025 for lack of maintainers and adopters (`kubernetes/org#5484`).
 - **Flat topics (A8: Apache Kafka):** topics stayed flat. KIP-37's multi-tiered namespaces, and the nesting to any depth proposed in its discussion, were never adopted, and no stated reason for not adopting them was found (A8).
-- **Unordered key-value sets instead of ordered paths (A8: Graphite 1.1+ tags, Prometheus labels; B7: OpenTelemetry Resource/Attributes/Baggage):** Graphite explicitly added unordered tags for "much more flexibility than the traditional hierarchical layout" (`tags.rst`).
+- **Unordered key-value sets instead of ordered paths (A8: Graphite 1.1+ tags, Prometheus labels; B7: OpenTelemetry Resource/Attributes/Baggage):** Graphite explicitly added unordered tags for "much more flexibility than the traditional hierarchical layout" (`tags.rst`). Prometheus's reason for unordered labels was not examined (A8); OpenTelemetry's resource SDK specification says only "There is no need to guarantee the order of the attributes" (Terms), with no reason given in the passage read.
 - **Removing a level from an ordered path (A3: Apache Pulsar PIP-10):** dropped `cluster` from `tenant/cluster/namespace/topic` because a topic name that included its cluster could not be converted from local to global, and because the path gave "the wrong impression of a hierarchy between a tenant and a cluster" where the relationship is many to many (PIP-10).
-- **Decoupling storage paths from partition metadata (C2: Iceberg, C3: DuckLake, C4: Delta Lake, A5: FoundationDB directory layer):** all four explicitly stop relying on physical directory paths or literal path prefixes as the source of truth—using manifests, SQL catalogs, transaction logs, or short allocated prefixes—so layouts can evolve, levels can be renamed/reordered, and small-file/cardinality problems can be mitigated (including Delta's liquid clustering and DuckLake's data inlining). Iceberg and DuckLake still write Hive-style paths by default (C2, C3).
-- **External labels instead of tenant paths (C9: Thanos):** identifies tenants via external labels rather than per-tenant directory prefixes by default. Its Receive proposal gives each tenant its own TSDB "To prevent data leaking at the database level", and says one bucket "may be enough separation" because each tenant's data are separate objects (C9).
+- **Decoupling storage paths from partition metadata (C2: Iceberg, C3: DuckLake, C4: Delta Lake, A5: FoundationDB directory layer):** each keeps the authoritative partition values or prefixes outside the literal path: manifests (Iceberg), a SQL catalog (DuckLake), a transaction log (Delta Lake) or a short allocated prefix (FoundationDB). Their stated reasons differ: Iceberg's partitioning "can be updated in an existing table because queries do not reference partition values directly" (C2); DuckLake uses "a standard SQL database for all metadata" to simplify lakehouses, and its partition layout may evolve without rewriting old files (C3); Delta's protocol keeps partition directories only "to follow existing conventions", replaces partitioning by overwriting the table, and redefines layout without rewriting data only through liquid clustering (C4); FoundationDB's indirection keeps keys short and makes renaming a directory fast (A5). Small files and cardinality are handled by separate features, not by the decoupling: Iceberg's `bucket` and `truncate` transforms and compaction, DuckLake's data inlining and file merging, and Delta's partitioning guidance and liquid clustering (C2–C4). Iceberg and DuckLake still write Hive-style paths by default (C2, C3).
+- **External labels instead of tenant paths (C9: Thanos):** identifies tenants via external labels rather than per-tenant directory prefixes by default. Its Receive proposal gives each tenant its own TSDB "To prevent data leaking at the database level", and says one bucket for all tenants, rather than a bucket per tenant, "may be enough separation" because each tenant's data are separate objects (C9); neither passage gives a reason for leaving the tenant out of block paths inside a shared bucket.
 
 ---
 
 ## Prior art for the design as a whole
 
-**No single system examined offers all three parts of the maintainer's idea as one feature.** Fluentd, with its client library and outputs (C6), holds a form of each part through separately configured pieces; the differences are recorded in C6 and below. The three parts:
+**No single system examined offers all three parts of the maintainer's idea as one feature.** Fluentd, with its Python client library and `fluent-plugin-s3` output (C6), holds a form of each part through separately configured pieces, one of them **Inferred** (indexed tag parts in S3 keys); the differences are recorded in C6 and below. The three parts:
 
 - **(a)** an ordered multi-level scope key (array path or ordered key-value map) set by a producer or client;
 - **(b)** optional materialization of those levels into fields or columns; and
 - **(c)** a downstream collector turning the ordered levels into Hive-style object-storage partition paths.
 
-Two properties of this specification are recorded beside each match below and are not part of this test: a key bound on a handle and overridable on a write, and typed table declarations.
+Two properties of this specification are not part of this test: a key bound on a handle and overridable on a write, and typed table declarations. Among the matches below, only Fluentd's client binds part of a key on a handle, and a write appends to it rather than overriding it (C6); the engines and table formats (B1–B4, C2, C3) declare typed tables, and Fluentd does not.
 
 **Where was looked:**
 
 - All 24+ comparables surveyed across Groups A, B and C above, including multi-tenant observability stores (Mimir, Loki, Cortex, Thanos, VictoriaMetrics), table formats and query engines (Hive, Spark, Arrow, DuckDB, Iceberg, DuckLake, Delta Lake, Athena, BigQuery, Hudi, Paimon), log/event pipelines to S3 (Fluentd, Fluent Bit, Amazon Data Firehose, Kafka Connect S3, Aiven S3, OpenTelemetry Collector `awss3exporter`, Vector `aws_s3`), client logging/telemetry SDKs (`structlog`, Go `log/slog`, CPython `logging`, OpenTelemetry, Prometheus, Sentry, Logback MDC, Rust `tracing`, Micrometer), and hierarchical key/namespace systems (Pulsar, Cosmos DB, FoundationDB, Kubernetes/HNC, OpenStack Keystone, Elastic data streams, Graphite, Kafka).
 - 26 GitHub issue/PR searches across Mimir, Loki, Cortex, Tempo and Kubernetes (`ai_tmp/client-spec-research/30/survey/A-search-log.md`), 4 GitHub PR/issue searches across OpenTelemetry Collector Contrib, Iceberg, DuckDB and CPython, and 13 web searches (`ai_tmp/client-spec-research/30/survey/C-search-log.md` and `ai_tmp/client-spec-research/30/search-log.md`), including targeted searches for ordered key paths / array paths mapped to Hive partitions from an observability/telemetry client library and for "bounded context" used as a runtime scope key.
 
-**Nearest partial matches (two of the three parts):**
+**Nearest partial matches (the parts each holds are named in its entry):**
 
-- **Fluentd / Fluent Bit (C6):** a producer-set, ordered, delimited `tag` whose parts can become S3 key parts (`$TAG[0]`, `${tag[1]}`) and, through Fluentd filters, optional named record fields. Its levels are positional and unnamed, and their names in fields or `key=value` segments come from collector configuration. A client appends to a bound prefix rather than overriding it, and the tag also identifies the event's origin. Beside this specification: no typed table declarations.
-- **Amazon Data Firehose dynamic partitioning & Kafka Connect `FieldPartitioner` (C7):** record fields -> ordered Hive-style `key=value/` S3 paths; levels are ordinary record fields rather than a separate client-bound scope key.
+- **Fluentd (C6):** a form of (a), (b) and (c) through separate pieces: a producer-set, ordered, delimited `tag` that becomes part of S3 keys (`${tag}`; indexed parts such as `${tag[1]}` are **Inferred** for `fluent-plugin-s3`, C6) and, through filters, optional named record fields. Fluent Bit, a separate agent, indexes tag parts in S3 keys directly (`$TAG[0]`). Its levels are positional and unnamed, and their names in fields or `key=value` segments come from collector configuration (**Inferred**, C6). A client appends to a bound prefix rather than overriding it, and the tag also identifies the event's origin. Beside this specification: no typed table declarations.
+- **Amazon Data Firehose dynamic partitioning & Kafka Connect `FieldPartitioner` (C7):** (c) only: record fields -> ordered Hive-style `key=value/` S3 paths; the levels are ordinary record fields rather than a separate scope key set by a producer, so neither (a) nor (b) as defined above.
 - **Elastic data streams (B5):** fixed three-part ordered name (`{type}-{dataset}-{namespace}`) mirrored into `constant_keyword` document fields and backing index names; fixed at three parts, not arbitrary-depth or Hive object-storage paths.
 - **DuckDB / Spark / Arrow / Hive (B1–B4):** ordered partition keys -> Hive-style paths and optional column materialization on read/write; storage/query engines rather than an in-process telemetry client.
-- **Iceberg / DuckLake (C2, C3):** partition values from table columns, kept in metadata, with Hive-style file paths written by default (b and c); table formats rather than an in-process telemetry client.
+- **Iceberg / DuckLake (C2, C3):** partition values derived from table columns and kept in metadata, with Hive-style file paths written by default (c, without paths as the source of truth); values come from columns rather than levels being materialized into columns, as in C7, so not (b) as defined above; table formats rather than an in-process telemetry client.
 
 ---
 
@@ -1431,7 +1450,7 @@ Two properties of this specification are recorded beside each match below and ar
   - **BigQuery `CUSTOM` Hive layout prose & Snowflake / BigQuery fixed-level rationales:** BigQuery's `hive-partitioned-queries-gcs` page was fetched, but its custom-layout body and Snowflake's three-level rationale were not quoted; BigQuery and Snowflake fixed levels remain brief/not examined for rationale.
   - **InfluxDB (v2 org/bucket, v3 database/table)** and **Snowplow / Segment** pipelines: not fetched; dropped for scope and time.
   - **Kafka KIP-37 mailing-list discussion (`lists.apache.org`):** 13 messages of the `[DISCUSS] KIP-37` thread, the 2015-10-20 KIP meeting mails and a 2016-01-08 status mail were read through the archive's API (the thread page serves only a 2 KB script shell). The remaining messages were not read.
-  - **Fields not examined for the brief entries:** in A8 (Unity Catalog, cloud resource hierarchies, Honeycomb, and the reason behind Prometheus's unordered labels and Iceberg's free namespace depth), B9 (Logback MDC, Sentry scopes, Rust `tracing`, Micrometer) and C9 (Mimir's storage paths, named but not read; Hudi; Amazon S3 prefixes): stated why, constraints, costs and producer identity, wherever the entry gives none.
+  - **Fields not examined for the brief entries:** every entry in A8, B9 and C9 was examined only for the fields it names; stated why, constraints, costs and dissent, producer identity and whole design were not examined wherever an entry gives none. Among them: Iceberg namespaces (constraints, and the reason behind its free namespace depth), Unity Catalog, Graphite and Prometheus (constraints, costs, whole design, and the reason behind Prometheus's unordered labels), the cloud resource hierarchies, Honeycomb, `structlog` (constraints), Logback MDC, Sentry scopes, Rust `tracing`, Micrometer, the Cortex and Loki storage paths (constraints, costs, producer identity, whole design), Mimir's storage paths (named but not read), Hudi, Paimon and Amazon S3 prefixes.
   - **OpenStack Nova/Cinder nested-quota post-mortems:** only `openstack/keystone-specs` Juno and Kilo specs were read.
   - **Arrow Dataset & DuckDB in-file-vs-Hive-path read collision:** C++ source files (`discovery.cc`, `scanner.cc`, `multi_file_reader.cpp`) were inspected without locating a concise prose statement of collision precedence; left unverified rather than guessed.
   - **Research 02's Spark `insertInto()` + `partitionBy()` rationale (`apache/spark#13747`):** cited as already recorded in research 02 and not fetched again here.
