@@ -704,3 +704,260 @@ Dialog 2, three questions, each depending on an answer in dialog 1.
       ```
 
     - The other option was "No note".
+
+#### Set d: one client handle from several threads or tasks (ticket 22), 2026-12-04
+
+Dialog 1, one question. Its previews showed open question 27 whole, with the two stale sentences untouched.
+
+28. **Open question 27, which candidate.** "Set d, open question 27: may one client handle be used from several threads or tasks at once? Today's interim (SharedHandle): yes. Research 22 weighs three candidates, every fit "informs". SHARED. Threads: comparables meant to be shared (metrics Counter, tracing Span, reqwest Client, sqlx Pool, log's global logger, CPython Logger, OpenTelemetry's API, Go context), with stated reasons such as one request span written from two threads, and concurrent safety as "table stakes" (C1). Async: Rust's tokio::spawn needs Send + 'static, so a handle reaches a spawned task only as an owned or shared value (A4); Python tasks share one thread (B6). Tenant: every thread or task writing through one handle writes under its tenant unless a write names its own. Outlives the block: such a write is discarded and counted, as today. Cost: how a handle's own state is kept safe bears on "never blocks" (only an atomic add is read as not waiting, and not on every target; locks can wait); a write on one thread can race a close on another, which the rules don't order. ONE AT A TIME. Comparables: sqlx's connection (&mut self, may pass between tasks), sqlite3 (refuses another thread at run time), tracing's and OpenTelemetry Rust's !Send guards, Trio; reasons: wrapper state and compatibility (sqlite3), a Mutex bottleneck (sqlx), a per-thread value restored on drop (guards). Async: tokio task-locals, asyncio's per-task context copy, Sentry's forked scopes. Cost: only Rust can enforce it with no run-time outcome; a Python run-time refusal that raises would contradict NeverFailsNeverBlocks as written; Python could only document it or use a check that can't raise, which no comparable surveyed does. SPLIT. Either client could be the one that refuses; OpenTelemetry's Technical Committee member suggested an optional non-safe API beside a safe default, a Rust-specific concern (C1), adopted by no one. No primary source states what Rust or Python users in general expect. How PyO3 lets a class be shared between Python threads "was not surveyed". No comparable justifies. Whether your choice counts as one behaviour, and what it leaves unsettled, come in later dialogs."
+    - **Answer:** "Leave it open". Its description: "Nothing is decided; the interim stays." Its preview:
+
+      ```text
+      open question "27. May one client handle be used from several
+      threads or tasks at once? Before deciding, search prior art, and
+      weigh what users of the Rust client and users of the Python
+      client would each expect. The research in
+      .scratch/client-spec/research/16-client-shape-and-failure-posture.md
+      informs this; it covers neither asyncio tasks nor that
+      comparison. Until decided, a handle may be used from several
+      threads or tasks at once."
+
+      (unchanged here; the two stale sentences are put in a later
+      dialog)
+      ```
+
+    - **Note:** "i'm leaning this way because of the context management functionality. So you set the tenant key, for instance, and then all rights therein are associated with that tenant. That gets pretty complicated unless you're, you know, the consumer is using very strict structured concurrency. And that's not something that we can assume. For Python, it would be worth it to look at Sentry a bit more deeply, as well as structlog.  For Rust, for the Rust client, the answer may be different. I'm not sure.  It's possible that different languages may behave differently here."
+    - The other options were "Shared", "One at a time" and "Split".
+
+No candidate was chosen, so the questions on whether it counts as one behaviour and on what it leaves unsettled were not put. The maintainer's note was taken as a request for more research and put back as such.
+
+Dialog 2, three questions.
+
+29. **Set d, a follow-up research ticket.** "Set d: your note on open question 27 says it would be worth looking more deeply at Sentry and at structlog for Python, that Rust's answer may differ, and that the languages may behave differently. The ticket's procedure for a request for more research is to write a follow-up research ticket on this branch and leave the question and its interim as they are. Research 22 already covered Sentry's SDK specification (C7: scopes forked per request, job or task; RFC 0122) but not the Python SDK's code, nor structlog. It did not survey how PyO3 lets a class be shared between Python threads. Is a research ticket what you want?"
+    - **Answer:** "Write the ticket". Its description: "A research ticket (findings only) on how Sentry's Python SDK and structlog carry context, such as a tenant, across threads and asyncio tasks, and why, with how Rust comparables differ and how PyO3 shares a class between threads. Open question 27 stays as it is." Its preview:
+
+      ```text
+      # 33: Research how context bound to a handle travels across threads and tasks
+
+      **Status:** ready-for-agent
+      **Blocked by:** None (can start immediately).
+      **External precondition:** Web research must be authorised.
+
+      What to build: findings on how Sentry's Python SDK (its code, not
+      only its specification) and structlog bind context such as a
+      tenant and carry it across threads and asyncio tasks, with their
+      stated why; how the Rust comparables research 22 read differ; and
+      how PyO3 lets a class be shared between Python threads, on the
+      default and free-threaded builds. It bears on open question 27
+      and recommends no answer. Your note on it is quoted in full.
+      ```
+
+    - The other option was "No ticket".
+30. **Set d, the maintainer's leaning in open question 27.** "Set d: should open question 27 record your note as your leaning, as open question 35 records one? Your words: "i'm leaning this way because of the context management functionality. So you set the tenant key, for instance, and then all rights therein are associated with that tenant. That gets pretty complicated unless you're, you know, the consumer is using very strict structured concurrency. And that's not something that we can assume. ... For Rust, for the Rust client, the answer may be different. I'm not sure. It's possible that different languages may behave differently here." I read "rights" as "writes": is that right? The previews show only the sentence added; open question 27 is shown whole before it is carried."
+    - **Answer:** "In your words". Its description: "A short paraphrase, marked as your leaning; "rights" read as "writes"." Its preview:
+
+      ```text
+      ... The maintainer's leaning: sharing a handle makes the context
+      it carries, such as its tenant, hard to reason about unless the
+      consumer uses strict structured concurrency, which cannot be
+      assumed; and the answer may differ between the Rust client and
+      the Python client. Until decided, a handle may be used from
+      several threads or tasks at once."
+      ```
+
+    - The other options were "Quoted verbatim" and "Hand-back only".
+31. **Set d, the two stale sentences.** "Set d: what becomes of open question 27's two stale sentences? It says "Before deciding, search prior art, and weigh what users of the Rust client and users of the Python client would each expect" and that research 16 "covers neither asyncio tasks nor that comparison". Research 22 has since searched prior art, covered asyncio tasks, and made the comparison, and found that no primary source states what Rust or Python users in general expect. This is your choice, as the premise of open question 17 was in ticket 20's question 12. The previews show only this sentence; the whole question is shown before it is carried."
+    - **Answer:** "Point to research 22". Its description: "Both stale sentences go; the question cites research 16 and 22 and says what 22 found about users' expectations." Its preview:
+
+      ```text
+      open question "27. May one client handle be used from several
+      threads or tasks at once? The research in
+      .scratch/client-spec/research/16-client-shape-and-failure-posture.md
+      and
+      .scratch/client-spec/research/22-a-client-handle-shared-between-threads-or-tasks.md
+      informs this; no primary source it found states what Rust or
+      Python users in general expect. ... Until decided, a handle may
+      be used from several threads or tasks at once."
+      ```
+
+    - The other option was "Keep them".
+
+The maintainer then asked, in a message: "Can we look at that question again, but can you provide more context? And /show-me what exactly are we talking about." `/show-me` is not a skill available in this session, so a page was made instead: "Sharing a client handle", a private artifact, https://claude.ai/artifact/PScyS5AsSKV89gJMrQP4EK. It shows one block's timeline with a thread, an async task and a task that outlives the block writing through one handle; ambient context beside the explicit handle the specification describes; each candidate; why Rust and Python differ; and the costs. It recommends none. Its source is not tracked.
+
+Dialog 3, two questions.
+
+32. **Open question 27, put again with more context.** "Open question 27, put again with more context, as you asked. The page https://claude.ai/artifact/PScyS5AsSKV89gJMrQP4EK shows one request's block with a thread, an async task and a task that outlives the block, all writing through one handle. It sets your note's concern beside what the specification says, and shows each candidate, why Rust and Python differ, and what each costs. The key point: as specified, the tenant is not ambient. It lives on the handle object and every write names its handle, so a thread or task writes under a tenant only if it was given that handle (research 22's reading of the rules). A task that outlives the block can't misattribute a row; its writes are discarded and counted. What sharing adds is one handle's open-or-closed status reached from several threads, and a write that races the close. Candidates, as before: SHARED (today's interim; costs: keeping that status safe without blocking, and the unordered race). ONE AT A TIME (Rust refuses at compile time; Python can only document it or use a check that can't raise). SPLIT (either client could be the one that refuses). Every fit "informs"; no comparable justifies; no source states what users in general expect; PyO3 wasn't surveyed. Each preview shows open question 27 as your answers 30 and 31 left it. If your answer here changes, answers 29 to 31 are put again."
+    - **Answer:** "One at a time". Its description: "Informs: sqlx, sqlite3, the !Send guards, Trio. Cost: only Rust enforces it; Python documents it or checks without raising; whether a handle may pass between threads stays open." Its preview:
+
+      ```text
+      open question "27. May one client handle be used from several
+      threads or tasks at once? The research in
+      .scratch/client-spec/research/16-client-shape-and-failure-posture.md
+      and
+      .scratch/client-spec/research/22-a-client-handle-shared-between-threads-or-tasks.md
+      informs this; no primary source it found states what Rust or
+      Python users in general expect. Settled: a handle is used by one
+      thread or task at a time. SharedHandle does not state it yet:
+      until decided, a handle may be used from several threads or
+      tasks at once."
+
+      (What it leaves open, and whether your leaning stays, is put
+      next.)
+      ```
+
+    - **Note:** "For python, if attempting to write to a closed client handle, it should raise, imo."
+    - The other options were "Shared", "Split" and "Leave it open".
+33. **Set d, whether the tenant is ambient.** "Is the tenant meant to be ambient? Your note describes a tenant set for everything inside a block. As specified, it lives on the handle and every write names its handle; nothing is inherited by threads or tasks. An ambient tenant, as in Sentry's scopes or structlog's contextvars, would let code inside the block write under it without being handed the handle. That is a different design, and the specification doesn't propose it. Research 22: asyncio copies context into a new task (B3); whether a new thread inherits it depends on the build and a flag (B4); Sentry moved to scopes forked per request, job or task so that async code is isolated (C7). No comparable justifies."
+    - **Answer:** "Explicit, as specified". Its description: "The tenant stays on the handle; nothing changes in the specification." Its preview:
+
+      ```text
+      (no change)
+      ```
+
+    - The other options were "Open question on ambient", "Into ticket 33" and "Leave it open".
+
+Answer 32 chose a candidate, so what it leaves unsettled was put next, in research 22's words, with the maintainer's note on a closed handle put as a question of its own, since it reaches beyond open question 27.
+
+Dialog 4, three questions.
+
+34. **Open question 27, whether a handle may pass between threads or tasks.** "Open question 27, one at a time: may a handle pass from one thread or task to another, so long as only one uses it at a time? Research 22: "whether it may pass from one to another is not settled by the candidate". sqlx's connection may: it takes &mut self, so one task at a time, and is Send, so it may move between tasks (A7, Inferred). sqlite3's may not: it refuses, at run time and by default, a connection used from a thread other than the one that created it (B5; reasons: older SQLite versions, then the wrapper object's own state and compatibility). tracing's and OpenTelemetry Rust's guards are !Send, because each restores a per-thread value when dropped (A2, A5), which the explicit handle doesn't do. Note: binding to one thread doesn't stop several tasks on that thread reaching the value (A4, C4, Inferred). No comparable justifies."
+    - **Answer:** "Stays where opened". Its description: "Informs: sqlite3 (B5), the !Send guards (A2, A5). Cost: a handle can't be handed to a worker thread at all; on one thread, several tasks may still reach it." Its preview:
+
+      ```text
+      open question "27. ... Settled: a handle is used only by the
+      thread or task that opened it. ..."
+
+      (The whole question is shown for confirmation before it is
+      carried.)
+      ```
+
+    - The other options were "May pass" and "Leave it open".
+35. **Open question 27, how the Python client holds the rule.** "Open question 27, one at a time, the Python client: how is the rule held? Research 22: in Python "the refusal could be documentation alone, or a run-time check that, to keep the promise, could not raise, such as a discard and a count like a write through a closed handle; no comparable surveyed does the latter". sqlite3 raises when a connection is used from another thread (B5). A raise contradicts NeverFailsNeverBlocks as written (opening, closing and writing never fail). Rust can refuse at compile time, with no run-time outcome; how the Rust client holds it stays open whatever you choose here. Your note on the next question, that a write through a closed handle should raise in Python, may bear on this too."
+    - **Answer:** "Documentation only". Its description: "Python documents the rule and checks nothing. Cost: a breach goes unseen, and what it does is undefined." Its preview:
+
+      ```text
+      open question "27. ... In the Python client the rule is stated
+      in documentation and not checked. ..."
+      ```
+
+    - The other options were "Check; discard and count", "Check that raises" and "Leave it open".
+36. **A write through a closed handle in Python.** "Your note: "For python, if attempting to write to a closed client handle, it should raise, imo." Today such a write, in both clients, is discarded and counted (DiscardWriteThroughClosedHandle, counter discarded_client_closed), and NeverFailsNeverBlocks says "Opening a handle, closing one and writing never fail and never block", a promise you confirmed. This is part of the failure posture you delegated (CONTEXT.md:92); a change here stays a proposal and leaves the register entry on how the client reports its own failures open. Research 22: Trio and asyncio.TaskGroup raise RuntimeError on a closed nursery or a finished group (C4, B6); OpenTelemetry's implementations SHOULD ignore calls on an ended span, no reason found (C1); a Rust closure scope can refuse a use after the block at compile time, which Python can't (C3, B2). A raise in Python only would differ from Rust, against one behaviour for both. No comparable justifies. This is outside open question 27, so no option changes it silently."
+    - **Answer:** "Settle: Python raises". Its description: "Settles the raise in Python as a decision the rules don't model yet; which exception, whether the write is still counted, and what Rust does stay open. NeverFailsNeverBlocks points to it." Its preview:
+
+      ```text
+      @guarantee NeverFailsNeverBlocks
+          -- Opening a handle, closing one and writing never fail and
+          -- never block, whatever the state of the confluence, the run,
+          -- the queue or the data writer. A write returns nothing. The
+          -- one exception is settled in open question 37.
+
+      open question "37. How does the Python client raise for a write
+      through a handle whose block has ended, is that write still
+      counted, and what does the Rust client do? Settled: in the Python
+      client such a write raises. The maintainer's view: 'For python,
+      if attempting to write to a closed client handle, it should
+      raise, imo.' The rules do not model the raise: until decided,
+      such a write is discarded and counted in both clients."
+      ```
+
+    - The other options were "Open question" and "Hand-back only".
+
+Dialog 5, four questions: whether the candidate counts as one behaviour, and answers 29 and 30 put again now that a candidate was chosen. Answer 31, on the stale sentences, stands.
+
+37. **Open question 27, one behaviour.** "Open question 27: does what you chose count as one behaviour for Rust and Python, under your standing guidance ("One behaviour for Rust and Python")? What you chose: a handle is used only by the thread or task that opened it; Python states that in documentation and doesn't check it; how Rust holds a caller to it is open (research 22: Rust can refuse at compile time, with no run-time outcome). Research 22: "'One at a time' can be stated the same in both, but only Rust can enforce it with no run-time outcome ... Whether either counts as one behaviour under the standing guidance is the maintainer's to say." Separately, your answer 36 settles that a write through a closed handle raises in Python, while Rust is open there."
+    - **Answer:** "One behaviour". Its description: "The rule is one; the clients differ only in how a caller is held to it." Its preview:
+
+      ```text
+      In open question 27, after its Settled part:
+
+      The maintainer counts this as one behaviour for both clients: they
+      differ only in how a caller is held to it.
+      ```
+
+    - The other options were "A stated difference" and "Leave it open".
+38. **Ticket 33, put again.** "Ticket 33 (answer 29) was planned when open question 27 was left open: research on how Sentry's Python SDK and structlog carry context across threads and tasks, how the Rust comparables differ, and how PyO3 shares a class between Python threads. You have now chosen a candidate and kept the tenant explicit. What becomes of ticket 33?"
+    - **Answer:** "Narrow it". Its description: "Research only what is still open: how the Rust client could hold a caller to one thread or task (Send/Sync, scopes), and how PyO3 exposes a class that must stay on one thread, on the default and free-threaded builds; plus how a Python write through a closed handle could raise (open question 37)." Its preview:
+
+      ```text
+      # 33: Research how each client could hold a handle to the thread
+      # or task that opened it
+
+      What to build: findings on how a Rust type can be kept to one
+      thread or task (Send, Sync, scopes) and why comparables chose
+      so; how PyO3 exposes a class that must stay on one thread, on the
+      default and free-threaded builds (its unsendable classes, if any);
+      and how comparables raise for use after close in Python. It bears
+      on open questions 27 and 37 and recommends no answer.
+      ```
+
+    - The other options were "Write it as planned" and "No ticket".
+39. **The leaning in open question 27, put again.** "Your leaning in open question 27 (answer 30) was recorded when you left it open: sharing a handle makes its context hard to reason about without strict structured concurrency, and the answer may differ between the clients. You have now decided the candidate. Does the leaning stay in open question 27?"
+    - **Answer:** "Drop it". Its description: "The decision replaces it; the leaning stays in the hand-back as answer 30." Its preview:
+
+      ```text
+      (no leaning sentence in open question 27)
+      ```
+
+    - The other option was "Keep it".
+40. **Where the decision on open question 27 is stated.** "Where is the decision stated? Your answer 32's preview kept SharedHandle as the interim ("SharedHandle does not state it yet: until decided, a handle may be used from several threads or tasks at once"). With answers 34 and 35, what is settled is now concrete enough to state in the guarantee itself, leaving only Rust's way open."
+    - **Answer:** "Restate the guarantee". Its description: "SharedHandle is replaced by a guarantee stating the settled rule; open question 27 keeps only how Rust holds it." Its preview:
+
+      ```text
+      @guarantee OneThreadOrTaskPerHandle
+          -- A handle is used only by the thread or task that opened it
+          -- (settled in open question 27). The Python client states this
+          -- in documentation and does not check it; how the Rust client
+          -- holds a caller to it is open question 27.
+
+      open question "27. How does the Rust client hold a caller to
+      using a handle only on the thread or task that opened it? ...
+      Until decided, the Rust client states it as the Python client
+      does."
+      ```
+
+    - The other option was "As answer 32 showed".
+
+Dialog 6, one question: the whole of set d, put for confirmation before it was carried.
+
+41. **Set d, confirmed before it was carried.** "Set d, confirm before it is carried. The preview shows every edit set d makes, composed from answers 31 and 32 and 34 to 40. The joining words are mine. Open question 37 is added, so the handbook's count of open questions (docs/how-to/work-with-the-specs.md) goes from 30 to 31 in the same commit. DiscardWriteThroughClosedHandle and the write rules are unchanged: the raise is settled but not modelled, as answer 36's preview said."
+    - **Answer:** "Carry as shown". Its description: "Carries the text in the preview." Its preview:
+
+      ```text
+      surface Writing:
+
+          @guarantee NeverFailsNeverBlocks
+              -- Opening a handle, closing one and writing never fail and
+              -- never block, whatever the state of the confluence, the run,
+              -- the queue or the data writer. A write returns nothing. The
+              -- one exception is settled in open question 37.
+
+          @guarantee OneThreadOrTaskPerHandle      (replaces SharedHandle)
+              -- A handle is used only by the thread or task that opened it
+              -- (settled in open question 27). The Python client states this
+              -- in documentation and does not check it; how the Rust client
+              -- holds a caller to it is open question 27.
+
+      open question "27. How does the Rust client hold a caller to using
+      a handle only on the thread or task that opened it? The research
+      in .scratch/client-spec/research/16-client-shape-and-failure-posture.md
+      and .scratch/client-spec/research/22-a-client-handle-shared-between-threads-or-tasks.md
+      informs this; no primary source it found states what Rust or
+      Python users in general expect. Settled: a handle is used only by
+      the thread or task that opened it, and the Python client states
+      this in documentation and does not check it. The maintainer counts
+      this as one behaviour for both clients: they differ only in how a
+      caller is held to it. Until decided, the Rust client states it as
+      the Python client does."
+
+      open question "37. How does the Python client raise for a write
+      through a handle whose block has ended, is that write still
+      counted, and what does the Rust client do? Settled: in the Python
+      client such a write raises. The maintainer's view: 'For python, if
+      attempting to write to a closed client handle, it should raise,
+      imo.' The rules do not model the raise: until decided, such a
+      write is discarded and counted in both clients."
+
+      work-with-the-specs.md: "The module carries 31 open questions"
+      ```
+
+    - The other option was "Not as shown".

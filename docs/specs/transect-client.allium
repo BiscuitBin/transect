@@ -1239,7 +1239,8 @@ surface Writing {
     @guarantee NeverFailsNeverBlocks
         -- Opening a handle, closing one and writing never fail and never
         -- block, whatever the state of the confluence, the run, the queue
-        -- or the data writer. A write returns nothing.
+        -- or the data writer. A write returns nothing. The one
+        -- exception is settled in open question 37.
 
     @guarantee EveryWriteIsCountedOnce
         -- A write that is not accepted is counted once, in the counter its
@@ -1259,9 +1260,11 @@ surface Writing {
         -- one is used again. A reading used again is neither counted nor
         -- logged. There is no ordering promise across processes.
 
-    @guarantee SharedHandle
-        -- Until open question 27 is decided, a handle may be used from
-        -- several threads or tasks at once.
+    @guarantee OneThreadOrTaskPerHandle
+        -- A handle is used only by the thread or task that opened it
+        -- (settled in open question 27). The Python client states this
+        -- in documentation and does not check it; how the Rust client
+        -- holds a caller to it is open question 27.
 
     @guidance
         -- A handle is a block: a `with` statement in Python, a guard or a
@@ -1513,7 +1516,7 @@ open question "23. In a forked child, may a fake core be established on an inher
 open question "24. Which counter counts a write that names a table declared against a different confluence from its handle's? Settled: it is discarded and counted on the handle's confluence. The rules do not model it: until decided, this module gives it no outcome."
 open question "25. Should a hand-over also carry the stored position? Without it a collector that is given last_position 9 and rows up to 6 cannot tell rows still waiting to be stored from rows lost, and a confirmation above the stored position is refused. Until decided, a hand-over carries only the run id and last_position once per run, as the maintainer confirmed."
 open question "26. Does the end of establish wait for the batch in hand; what bounds that wait when a store never returns; what becomes of a batch that is unfinished when the bound is reached, and how is it counted; and once the end of establish has returned at the bound, what becomes of the run, its data writer and its claim on the location? Settled: nothing waits for the queues; the wait for the batch in hand is bounded; and when the bound is reached the end of establish returns without waiting further for the data writer, even if that batch is unfinished, so the batch in hand is finished only within the bound. The maintainer still wants the ideals of structured concurrency followed in the general case, with this as the exception. Until decided, the rules model no bound: the batch in hand is finished, and the run ends only once the data writer has stopped."
-open question "27. May one client handle be used from several threads or tasks at once? Before deciding, search prior art, and weigh what users of the Rust client and users of the Python client would each expect. The research in .scratch/client-spec/research/16-client-shape-and-failure-posture.md informs this; it covers neither asyncio tasks nor that comparison. Until decided, a handle may be used from several threads or tasks at once."
+open question "27. How does the Rust client hold a caller to using a handle only on the thread or task that opened it? The research in .scratch/client-spec/research/16-client-shape-and-failure-posture.md and .scratch/client-spec/research/22-a-client-handle-shared-between-threads-or-tasks.md informs this; no primary source it found states what Rust or Python users in general expect. Settled: a handle is used only by the thread or task that opened it, and the Python client states this in documentation and does not check it. The maintainer counts this as one behaviour for both clients: they differ only in how a caller is held to it. Until decided, the Rust client states it as the Python client does."
 open question "28. Do the per-table counters belong to a run and start at zero with each establish, or do they accumulate across runs? The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, they belong to a run and start at zero with it."
 open question "29. Do the run-wide and per-table parts of the diagnostics snapshot describe the most recent run only, or does the snapshot also keep earlier runs, or sum across runs? The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, they describe the most recent run only."
 open question "30. Once the data writer has died, which counter counts a write that is discarded at once, and what becomes of the rows already queued? Settled: once the data writer has died, a write is discarded at once and counted, not queued. The rules do not model the discard: until decided, nothing more is stored, and rows are accepted until their queues fill."
@@ -1523,3 +1526,4 @@ open question "33. At what level is a dropped tenant logged? A dropped tenant is
 open question "34. May a host supply a core other than the production and fake cores, and if so what must such a core promise? Until decided, the production core and the fake core are the only cores."
 open question "35. May an establish name a location with a fake core, or name none with the production core? One establish event for both cores lets a host express both. The maintainer's leaning: a fake core should not receive a location, a production core should not be established without one, and both should be type or compiler errors. Until decided, a production establish that names no location fails loudly, and a location named with a fake core is not used and the establish is not refused for it."
 open question "36. Should a declaration refused while a run is in force fail loudly, as one refused at start-up does? The research in .scratch/client-spec/research/23-a-declaration-refused-during-a-run.md informs this: it found no stated reason that transfers for a loud refusal at that time, and none against one that transfers whole. Third-party libraries are expected to declare tables, so the reasons it set aside for resting on them may bear on this. Until decided, every refused declaration fails loudly, whenever it is made."
+open question "37. How does the Python client raise for a write through a handle whose block has ended, is that write still counted, and what does the Rust client do? Settled: in the Python client such a write raises. The maintainer's view: 'For python, if attempting to write to a closed client handle, it should raise, imo.' The rules do not model the raise: until decided, such a write is discarded and counted in both clients."
