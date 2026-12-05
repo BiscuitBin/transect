@@ -1,6 +1,6 @@
 # 27: Research a bundled DuckDB isolated from the host's
 
-**Status:** handed back on 2026-12-05 (UTC): findings in the research file, no engine, linking, or packaging choice recommended; not pushed
+**Status:** handed back on 2026-12-05 (UTC): findings in the research file, no engine, linking, or packaging choice recommended; pushed and opened as pull request #30 at the maintainer's request
 
 **Blocked by:** None (can start immediately).
 
@@ -164,4 +164,4 @@ Every blockquote was checked by machine (`check_quotes.py`) against the saved fi
   > All checks passed and the worktree is unchanged.
 
 - **At hand-back**, `just check` ends `All checks passed and the worktree is unchanged.` and `git status --short` is empty.
-- **Files changed on the branch (`bf6deef..HEAD`):** this ticket (`.scratch/client-spec/issues/27-research-a-bundled-duckdb-isolated-from-the-hosts.md`) and `.scratch/client-spec/research/27-a-bundled-duckdb-isolated-from-the-hosts.md`. No other tracked file is changed; nothing is pushed.
+- **Files changed on the branch (`bf6deef..HEAD`):** this ticket (`.scratch/client-spec/issues/27-research-a-bundled-duckdb-isolated-from-the-hosts.md`) and `.scratch/client-spec/research/27-a-bundled-duckdb-isolated-from-the-hosts.md`. No other tracked file is changed; pushed and opened as pull request #30 at the maintainer's request.
