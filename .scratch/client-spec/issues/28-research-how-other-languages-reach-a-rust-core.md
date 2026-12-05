@@ -155,7 +155,10 @@ Every blockquote (158 across 102 distinct links) was checked by machine characte
 
 - **`just check-docs`** passed after the initial draft and after every round of fixes (`9775e0a`, `c5abb18`, `77754b2`, `7c08527`, `c67563e`, `7e52fe1`).
 - **Quotations and phrases.** `check_quotes.py` at `7e52fe1`: `checked=158 exact=158 collapsed_only=0 failed=0 distinct_links=102 without_source_line=0`, with `--negative` reporting `NEGATIVE CONTROL PASSED (both failed as they should)`. `check_phrases.py`: `phrases=162 not_found=14` (13 internal headings of the research file and the `r-polars` issue #1152 title, all verified by hand).
-- **Change review (`review-change`) and final `just check`:** pending final commit.
+- **Change review (`review-change`)** (low reasoning effort on Codex `gpt-6-astra`, on `main...HEAD` at `9f5d465`): no findings; checked all seven `AGENTS.md` invariants, `docs/project/open-decisions.md`, `_transectpy.pyi`, scope (only the two ticket-28 files changed, no code added) and hand-back consistency.
+- **Final `just check`**, at `9f5d465` (with rustup's `~/.cargo/bin` ahead of `.pixi` on `PATH`; the commit that records these two lines changes only this bullet and the one above, and is then re-checked with `just check`):
+
+  > All checks passed and the worktree is unchanged.
 - **Changed files:** `git diff main...HEAD --stat` shows only this ticket and `research/28-how-other-languages-reach-a-rust-core.md`. No other tracked file is changed and no code is added.
 
 ### Acceptance
