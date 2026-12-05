@@ -1454,3 +1454,19 @@ No code, type, trait, dependency or decision record is added.
 - Each answer records the description and preview of the option chosen and only the names of the others, so neither reviewer could check what the options not chosen said.
 
 ### Gates
+
+At `0062972`, the commit that recorded round 2:
+
+```text
+$ just check-specs
+allium check: 1 specifications, no diagnostics and no findings.
+$ just analyse-specs
+allium analyse: 1 specifications, no diagnostics and no findings.
+$ just check-docs
+Validated 26 pages and 28 canonical topics.
+$ just check
+...
+All checks passed and the worktree is unchanged.
+```
+
+The commit that adds this section changes only this ticket.
