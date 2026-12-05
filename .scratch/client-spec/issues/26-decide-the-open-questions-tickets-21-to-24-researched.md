@@ -1139,3 +1139,14 @@ Dialog 1, four questions.
     - Option "Leave as a record": "Unchanged: it records the sketch as written."
     - Option "Note in its README": "One sentence under "Where its claims end"; the sketch keeps its words."
     - Option "Rename throughout": "core becomes reporter in every file, and scene_tests_with_fake_core.py becomes scene_tests_with_fake_reporter.py."
+
+Before the after-sets edits were made, `origin/main` was merged into this branch at the maintainer's request (answer 54), bringing tickets 28, 29 and 31's hand-backs and research files; none touched a file this ticket changes. Ticket 31 was then handed back, so its line 19 became a record and was not edited.
+
+Answers 52 to 54 left the choice to the agent, with Neon's advice, and allowed escalation. Neon (`agy`, `gemini-4-neon-high`, conversation `9f56b5da-141a-46a9-9167-bbc57f10e863`) ran as before, in default mode from a scratch directory, writes denied, prompts not skipped; the copies' hashes and `git status` were unchanged. It advised applying every option, with two corrections: the failure-posture note overstated open question 36, on which the maintainer recorded a question and took no view; and ticket 08 records later changes as dated notes at its head rather than by editing its text. It found ticket 30's line on open question 10 stale. The agent's choices:
+
+- **`CONTEXT.md`**, in a commit of its own: every option, with the failure-posture note in Neon's words: "Since 2026-12-04 (ticket 26), two parts are no longer left to that delegation: whether a declaration refused during a run should fail loudly is open question 36, and that a write through a closed handle raises in the Python client is settled (not yet modelled) in open question 37."
+- **`REVIEW.md`**, in a commit of its own: every option, as offered.
+- **Ticket 08:** a dated note at its head in place of the two edits offered, following the notes tickets 11 and 20 added there: "**Note added on 2026-12-04 by ticket 26.** The specification now calls the core the reporter: "the production core" and "a fake core" below are the production reporter and a fake reporter, and the rules named for them are renamed to match. Open question 23 is otherwise unchanged."
+- **`.scratch/prototype-confluence/`:** renamed throughout, as answer 55 chose, in a commit of its own.
+
+Tickets 27 and 30 are in progress on other branches, and the maintainer noted they "need to be updated once they merge". The sweep and Neon found one stale line between them: ticket 30's list of related open questions names open question 10, which this ticket decided and removed.
