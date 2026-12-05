@@ -1,6 +1,6 @@
 # 28: Research how other languages reach a Rust core
 
-**Status:** handed back on 2026-12-05
+**Status:** handed back on 2026-12-05: findings and analysis in the research file, no route or next language chosen; pushed and opened as pull request #26 at the maintainer's request
 
 **Blocked by:** None (can start immediately).
 
@@ -41,13 +41,13 @@ Related open questions: none, at the time of writing. No open question in the sp
 3. Does each fit argument face the differences: a library inside the host's process, a write that never fails and never blocks, one behaviour for Rust and Python, which the guidance does not extend to a third language, one version for every crate, and unsafe code forbidden in every crate?
 4. Does the file recommend or imply a route, a next language or an interface for the core or for the Rust client?
 
-- [ ] Each route, what comparable projects chose, what each route costs, what it asks of the core and the thin client that skips the core are each covered, each comparable with every field under "Citing a comparable" in `CONTEXT.md`
-- [ ] At least one comparable that chose otherwise, a client written again in each language among them, is recorded with its why, and so is each change of route that was found
-- [ ] Each claim only a measurement could settle is listed as a follow-up, with what would be measured and on what data; none is measured here
-- [ ] The file says what the findings bear on for decisions 0003 and 0006, reopens neither, and recommends no route and no next language
-- [ ] A "Hand-back" section appended to this ticket summarises the findings and points to the research file
-- [ ] The adversarial review ran at each key moment as `REVIEW.md` says, and the hand-back lists every finding with its verdict, its resolution and the reviewing model
-- [ ] No tracked file other than this ticket and its research file is changed, and no code is added
+- [x] Each route, what comparable projects chose, what each route costs, what it asks of the core and the thin client that skips the core are each covered, each comparable with every field under "Citing a comparable" in `CONTEXT.md`
+- [x] At least one comparable that chose otherwise, a client written again in each language among them, is recorded with its why, and so is each change of route that was found
+- [x] Each claim only a measurement could settle is listed as a follow-up, with what would be measured and on what data; none is measured here
+- [x] The file says what the findings bear on for decisions 0003 and 0006, reopens neither, and recommends no route and no next language
+- [x] A "Hand-back" section appended to this ticket summarises the findings and points to the research file
+- [x] The adversarial review ran at each key moment as `REVIEW.md` says, and the hand-back lists every finding with its verdict, its resolution and the reviewing model
+- [x] No tracked file other than this ticket and its research file is changed, and no code is added
 
 ## Hand-back
 
@@ -156,10 +156,10 @@ Every blockquote (158 across 102 distinct links) was checked by machine characte
 - **`just check-docs`** passed after the initial draft and after every round of fixes (`9775e0a`, `c5abb18`, `77754b2`, `7c08527`, `c67563e`, `7e52fe1`).
 - **Quotations and phrases.** `check_quotes.py` at `7e52fe1`: `checked=158 exact=158 collapsed_only=0 failed=0 distinct_links=102 without_source_line=0`, with `--negative` reporting `NEGATIVE CONTROL PASSED (both failed as they should)`. `check_phrases.py`: `phrases=162 not_found=14` (13 internal headings of the research file and the `r-polars` issue #1152 title, all verified by hand).
 - **Change review (`review-change`)** (low reasoning effort on Codex `gpt-6-astra`, on `main...HEAD` at `9f5d465`): no findings; checked all seven `AGENTS.md` invariants, `docs/project/open-decisions.md`, `_transectpy.pyi`, scope (only the two ticket-28 files changed, no code added) and hand-back consistency.
-- **Final `just check`**, at `9f5d465` (with rustup's `~/.cargo/bin` ahead of `.pixi` on `PATH`; the commit that records these two lines changes only this bullet and the one above, and is then re-checked with `just check`):
+- **Final `just check`**, at `ebec0f9` (with rustup's `~/.cargo/bin` ahead of `.pixi` on `PATH`; the commit that updates the ticket status, acceptance checkboxes and this note is then re-checked with `just check`):
 
   > All checks passed and the worktree is unchanged.
-- **Changed files:** `git diff main...HEAD --stat` shows only this ticket and `research/28-how-other-languages-reach-a-rust-core.md`. No other tracked file is changed and no code is added.
+- **Changed files:** `git diff main...HEAD --stat` shows only this ticket and `research/28-how-other-languages-reach-a-rust-core.md`. No other tracked file is changed and no code is added. At the maintainer's request the branch was pushed and opened as pull request #26.
 
 ### Acceptance
 
