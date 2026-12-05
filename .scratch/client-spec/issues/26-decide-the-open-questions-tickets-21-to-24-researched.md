@@ -461,3 +461,146 @@ Dialog 4, four questions.
       ```
 
     - The other option was "Leave it open".
+
+Dialog 5, four questions, 2026-12-04.
+
+16. **Open question 20, a key column named twice.** "Open question 20, keys: what becomes of a declaration that names one key column twice? You made the key a set, so in the specification a key cannot hold a column twice, but a declaration may still list one twice. Research 21 found the specification doesn't say. A column may not repeat in PostgreSQL (pg-7), DuckDB, Paimon (paimon-3), client_golang for label names (prom-7), ClickHouse unless switched off, and Iceberg, which holds a set. Not refused: client_python's label names (read, not run). No stated reason is quoted for either choice. No comparable justifies."
+    - **Answer:** "Refused". Its description: "Informs: PostgreSQL, DuckDB, Paimon, client_golang, ClickHouse; no stated reason. Cost: a further cause of refusal, for what may be a slip." Its preview:
+
+      ```text
+      open question "20. ... adds? Settled: [names and keys, as the
+      answers above leave them] ... A declaration is refused if its key
+      names a column it does not declare, or names one column twice.
+      The rules do not model these refusals: until decided, the only
+      declarations refused are one that omits the tenant scope and one
+      that conflicts with an earlier declaration."
+
+      (The whole text is shown for confirmation at the end of set a.)
+      ```
+
+    - The other options were "Taken once" and "Leave it open".
+17. **Open question 20, an optional key column.** "Open question 20, keys: may a key column be optional (absent from a row)? Research 21 found the specification doesn't say. Refused: Iceberg (reasons: to avoid null values in identifiers, ice-5; SQL's null semantics and 'the ambiguity', ice-11, ice-12), ClickHouse by default (the maintainer cites 'multiple potential complications', ch-6, and issues once Nullable was allowed in an index, ch-7). Made required: PostgreSQL (pg-5), DuckDB (duck-4), Paimon by default (paimon-6), SQLite's WITHOUT ROWID and STRICT tables. Allowed: SQLite's ordinary tables, where absent keys are distinct from each other (sqlite-8; reason: compatibility with existing files, sqlite-5, sqlite-6); Paimon by an option, where they are equal (paimon-7; reason: upstream systems produce null key parts, paimon-12); ClickHouse by a setting. BigQuery defines keys as not NULL and never checks. Each reason reaches this client only through what same_key does with an absent value, which the specification doesn't define (Inferred). No comparable justifies. If allowed, how same_key treats an absent value is put later."
+    - **Answer:** "Refused". Its description: "Informs: Iceberg (ice-5, ice-11, ice-12), ClickHouse (ch-6, ch-7). Cost: a further cause of refusal; the developer must mark key columns required." Its preview:
+
+      ```text
+      open question "20. ... adds? Settled: [names and keys, as the
+      answers above leave them] ... A declaration is refused if its key
+      holds an optional column. ..."
+
+      (The whole text is shown for confirmation at the end of set a.)
+      ```
+
+    - The other options were "Made required", "Allowed" and "Leave it open".
+18. **Open question 20, an empty key.** "Open question 20, keys: may a keyed state table's key be empty? Research 21 found the specification says the key "is empty for every other kind" and doesn't say whether a keyed state table's key may be empty; DeclareTable refuses no declaration for its key. Of the comparables read, only SQLite declares a kind of table apart from its key, and a WITHOUT ROWID table must have one (sqlite-13). In the others an empty key means a table without one (Iceberg, ClickHouse ch-2, Paimon's append table, PostgreSQL; the mapping is the researcher's). With an empty key, every row of a keyed state table would share one slot per tenant marking: one latest value per tenant (the agent's reading of same_key). No comparable justifies."
+    - **Answer:** "Refused". Its description: "Informs: SQLite's WITHOUT ROWID tables (sqlite-13). Cost: a further cause of refusal; a table of one latest value per tenant must key it on a constant column." Its preview:
+
+      ```text
+      open question "20. ... adds? Settled: [names and keys, as the
+      answers above leave them] ... A declaration of a keyed state
+      table with an empty key is refused. ..."
+
+      (The whole text is shown for confirmation at the end of set a.)
+      ```
+
+    - The other options were "Allowed: one slot" and "Leave it open".
+19. **Open question 20, collisions with the fields the client adds.** "Open question 20, collisions: what happens to a column whose name is that of a field the client adds? In the specification's hand-over, each row carries its table's namespace and name, its position, observed_time, attribution and tenant BESIDE row.values, not inside it (surface HandOver). Research 21: whether those fields and the columns meet in one set of names depends on the hand-over's form and on how the collector or a store lays them out. Not known: the hand-over's form (open question 15 settles only that it is pushed, and is not put here); what the collector does with a row. Comparables: refused (PostgreSQL's system columns pg-8, Paimon paimon-1, Delta's change feed delta-3, Prometheus's le, quantile and __ prom-9, prom-10, prom-2, BigQuery's prefixes, Elasticsearch's metadata fields es-1); the user's column hides the system's (SQLite and DuckDB rowid, ClickHouse virtual columns, Spark); one side renamed (Prometheus server prom-14, Spark spark-3, Delta row tracking delta-4, BigQuery); merged or left out (OpenTelemetry otel-9, otel-10; Hudi); not checked (Iceberg, by ids). Stated reasons: the system defines the name itself (pg-8, prom-9, prom-10, delta-3); a user's column made the system's unreachable (spark-3); a prefix keeps them apart (pg-15, ch-4). Each fits only if the fields and columns meet in one set of names (Inferred). No comparable justifies."
+    - **Answer:** "Refused". Its description: "Informs: PostgreSQL, Paimon, Delta, Prometheus, BigQuery, Elasticsearch (pg-8, prom-9, delta-3). Cost: a further cause of refusal for a name that may never meet the field it is named like; which names count follows the hand-over's form." Its preview:
+
+      ```text
+      open question "20. ... adds? Settled: [names and keys, as the
+      answers above leave them] ... A declaration is refused if a column
+      has the name of a field the client adds to each row it hands
+      over; which names those are follows the hand-over's form (open
+      question 15). ..."
+
+      (The whole text is shown for confirmation at the end of set a.)
+      ```
+
+    - The other options were "Not refused" and "Leave it open".
+
+Dialog 6, one question. Each preview showed open question 20 whole, as the answers so far compose it.
+
+20. **Open question 20, when the check runs.** "Open question 20, when the check runs. Your answers added causes of refusal: a name's characters, length and reserved words; two columns of one name; a key holding a column that isn't integer or text, an optional column, an undeclared column, a column named twice, or nothing for a keyed state table; and a column named like a field the client adds. Today's two refusals are checked when a table is declared. Research 21: at declaration in PostgreSQL (pg-10), DuckDB, Paimon (reason: fail at creation rather than at runtime, paimon-11), Iceberg's identifier rules (ice-7), Avro at parse (avro-13), Protocol Buffers at compile, client_python and OpenTelemetry Python at construction (otel-15), OpenTelemetry Go at construction, reported beside a working instrument (otel-14). Reported at registration: client_golang (prom-16). At first use: client_golang's le check, Iceberg's clash by case. Downstream: the Prometheus server, OpenTelemetry's exporters. Can be switched off: Avro (avro-10, avro-11: read data already written), ClickHouse, Delta, Protocol Buffers, and OpenTelemetry Rust's name check per build (reason: names users can't easily change whose back ends accept them, otel-31, otel-33, otel-32; opposed by a contributor, otel-34). Not switchable: PostgreSQL, DuckDB, Paimon, Iceberg. Whether a refusal is loud for a declaration made during a run is set c's, not this question's. No comparable justifies."
+    - **Answer:** "At declaration". Its description: "Informs: PostgreSQL, DuckDB, Paimon (paimon-11), Iceberg, Avro, Protocol Buffers, the OTel SDKs. Cost: none beyond the refusals themselves; a name the developer can't change has no way through." Its preview:
+
+      ```text
+      open question "20. What makes a declaration valid: which table,
+      namespace and column names are allowed, which columns may form a
+      keyed table's key and whether their order matters, and what
+      happens to a column name that collides with a field the client
+      adds? Settled: one rule says which characters a name may hold
+      and whether its case is folded, for table, namespace and column
+      names alike: a name may hold only ASCII letters, digits and
+      underscores, and any further detail of that grammar, and whether
+      case is folded, are open. The order of a key's columns does not
+      matter. A declaration is refused, when it is made, if a name in
+      it holds any other character, is longer than a limit, or is a
+      reserved word; if it lists two columns of one name; if its key
+      holds a column that is not integer or text, or an optional
+      column, names a column it does not declare, or names one column
+      twice; if it declares a keyed state table with an empty key; or
+      if a column has the name of a field the client adds to each row
+      it hands over. The limit and its unit, which words are reserved,
+      and which names the client's fields have, which follows the
+      hand-over's form (open question 15), are open. The rules do not
+      model these refusals: until decided, the only declarations
+      refused are one that omits the tenant scope and one that
+      conflicts with an earlier declaration."
+
+      (The joining words are mine; the next dialog asks you to
+      confirm the whole text, the comments it changes, and whether
+      the question's opening is narrowed.)
+      ```
+
+    - The other options were "At declaration, switchable" and "Leave it open".
+
+Dialog 7, one question: the whole of set a, put for confirmation before it was carried.
+
+21. **Set a, confirmed before it was carried.** "Set a, confirm before it is carried. The previews show every edit set a makes to docs/specs/transect-client.allium, whole. The joining words are mine. Three edits are the same in both options: the key becomes a set (your answer 14); one sentence is added to the comment above DeclareTable, pointing to open question 20's settled refusals; and open question 20's Settled text is composed from answers 1, 2, 4, 6, 7, 8 and 10 to 20. Case (answer 12) stays open, and so does what answer 3 didn't touch. The only difference between the options is open question 20's opening: kept as it is today, though the parts it asks about are now partly settled, or cut to "What makes a declaration valid?", leaving its 'are open' sentences to say what is still undecided. No question is removed, so the handbook's count of 30 stands. LoudFailure and the @guidance sentence are untouched; they are set c's."
+    - **Answer:** "Carry, opening narrowed". Its description: "Carries the same text, with open question 20 opening "What makes a declaration valid?"; its 'are open' sentences say what is undecided." Its preview:
+
+      ```text
+      value TableDefinition and rule DeclareTable: as in the first
+      option.
+
+      open question "20. What makes a declaration valid? Settled: one
+      rule says which characters a name may hold and whether its case
+      is folded, for table, namespace and column names alike: a name
+      may hold only ASCII letters, digits and underscores, and any
+      further detail of that grammar, and whether case is folded, are
+      open. The order of a key's columns does not matter. A
+      declaration is refused, when it is made, if a name in it holds
+      any other character, is longer than a limit, or is a reserved
+      word; if it lists two columns of one name; if its key holds a
+      column that is not integer or text, or an optional column, names
+      a column it does not declare, or names one column twice; if it
+      declares a keyed state table with an empty key; or if a column
+      has the name of a field the client adds to each row it hands
+      over. The limit and its unit, which words are reserved, and
+      which names the client's fields have, which follows the
+      hand-over's form (open question 15), are open. The rules do not
+      model these refusals: until decided, the only declarations
+      refused are one that omits the tenant scope and one that
+      conflicts with an earlier declaration."
+      ```
+
+    - The other options were "Carry, opening kept" and "Not as shown".
+
+The question's words "and so does what answer 3 didn't touch" were a slip: answer 3 was about `just install-tools` and bears on nothing in the specification. The preview of the option chosen names the first option's edits to `TableDefinition` and `DeclareTable`; their text is in the first option's preview:
+
+```text
+value TableDefinition, comment and field:
+-- What a declaration states, and what a hand-over repeats for
+-- each table. Columns are a set: two declarations that list the
+-- same columns in a different order are identical. The key is the
+-- set of key column names of a keyed state table, and is empty for
+-- every other kind: two declarations that list the same key
+-- columns in a different order are identical. The tenant scope is
+-- absent only in a declaration that omits it, which is refused.
+    key: Set<String>
+
+rule DeclareTable, comment, sentence added at its end:
+-- ... both fail loudly and change nothing. Open question 20
+-- settles further causes of refusal, which these rules do not
+-- model.
+```

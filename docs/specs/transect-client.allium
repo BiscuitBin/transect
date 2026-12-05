@@ -88,17 +88,18 @@ value ColumnDefinition {
 
 -- What a declaration states, and what a hand-over repeats for each table.
 -- Columns are a set: two declarations that list the same columns in a
--- different order are identical. The key is the list of key column names of
--- a keyed state table, and is empty for every other kind; it is compared as
--- written, order included, until open question 20 is decided. The tenant
--- scope is absent only in a declaration that omits it, which is refused.
+-- different order are identical. The key is the set of key column names of
+-- a keyed state table, and is empty for every other kind: two declarations
+-- that list the same key columns in a different order are identical. The
+-- tenant scope is absent only in a declaration that omits it, which is
+-- refused.
 value TableDefinition {
     namespace: String
     name: String
     kind: TableKind
     tenant_scope: TenantScope?
     columns: Set<ColumnDefinition>
-    key: List<String>
+    key: Set<String>
 }
 
 -- The values one write supplies, by column name. Only the names are modelled.
@@ -445,7 +446,9 @@ rule CreateConfluence {
 -- Within a confluence a table is known by its namespace and name (until
 -- open question 10 is decided). A declaration that omits the tenant scope
 -- matches neither rule here, and neither does one that repeats a namespace
--- and name with any difference: both fail loudly and change nothing.
+-- and name with any difference: both fail loudly and change nothing. Open
+-- question 20 settles further causes of refusal, which these rules do not
+-- model.
 rule DeclareTable {
     when: DeveloperDeclaresTable(developer, confluence, definition)
     requires: definition.tenant_scope != null
@@ -1501,7 +1504,7 @@ open question "15. In what form is the hand-over carried? Settled: the client pu
 open question "16. What are the default queue capacity and maximum row size, and how is a table given its own? Which values are valid, and what refuses one that is not: a negative capacity would break QueueDepthWithinCapacity. Settled: an identical redeclaration matches in everything, so once a declaration can carry its own capacity and maximum row size, those must match too; and a negative queue capacity or maximum row size is not a valid value. Until decided, both come from configuration with no default, every table takes the configured values, and neither is taken to be negative."
 open question "17. Must the one-process rule hold per container?"
 open question "18. What is core renamed to, and is there a better name than confluence? Settled: establish is final, and core is renamed. Confluence is a well-known product, and core already names the libtransect crate here. Until decided, this module uses confluence and core."
-open question "20. What makes a declaration valid: which table, namespace and column names are allowed, which columns may form a keyed table's key and whether their order matters, and what happens to a column name that collides with a field the client adds? Until decided, the only declarations refused are one that omits the tenant scope and one that conflicts with an earlier declaration."
+open question "20. What makes a declaration valid? Settled: one rule says which characters a name may hold and whether its case is folded, for table, namespace and column names alike: a name may hold only ASCII letters, digits and underscores, and any further detail of that grammar, and whether case is folded, are open. The order of a key's columns does not matter. A declaration is refused, when it is made, if a name in it holds any other character, is longer than a limit, or is a reserved word; if it lists two columns of one name; if its key holds a column that is not integer or text, or an optional column, names a column it does not declare, or names one column twice; if it declares a keyed state table with an empty key; or if a column has the name of a field the client adds to each row it hands over. The limit and its unit, which words are reserved, and which names the client's fields have, which follows the hand-over's form (open question 15), are open. The rules do not model these refusals: until decided, the only declarations refused are one that omits the tenant scope and one that conflicts with an earlier declaration."
 open question "21. How is a row's size measured against the maximum row size?"
 open question "22. When does a kind of failure for a table count as stopped, so that its total is logged before establish ends, and are unattributed rows and the confluence-wide discards logged? Until decided, a total is logged only when establish ends, and those two are counted and not logged."
 open question "23. In a forked child, may a fake core be established on an inherited confluence? Until decided, it is refused loudly like every other establish there."
