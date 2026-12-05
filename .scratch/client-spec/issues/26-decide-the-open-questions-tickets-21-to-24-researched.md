@@ -980,3 +980,127 @@ Dialog 1, four questions.
 45. **A name of a part below, or one word of a compound.** "Set e: does a name pass test 1 when it names a part below what is installed, or is one word of a compound? Research 24 says which object each part holds for where "a comparable's installed object and its backend are different things". Marked on the page: transport (a part below the client, A5, A12); exporter (the component itself at A3, a part below at A4); provider, sdk and meter (words of TracerProvider, SdkTracerProvider, MeterProvider, MeterRegistry) for core; provider, meter (also the Meter below the provider) and proxy (DatabaseProxy) for confluence. If they don't pass, core's survivors are subscriber, dispatch, dispatcher, recorder, exporter, hub, reporter, logger factory, processor and backend, and confluence's are blueprint and router. This is about how names are shown, not the specification."
     - **Answer:** "just figure it out. Try to do a good job. Ask Neon (`agy`) for help"
     - The options were "They pass", "They don't pass" and "Leave it open".
+
+Answer 44 ticked R5 alone, so R4 does not stand: test 3 also removes a name that only occurs in passing in this repository. Answers 43 and 45 left readings R1 to R3, and whether a name of a part below or one word of a compound passes, to the agent, with Neon's help. Neon (`agy`, `gemini-4-neon-high`, conversation `e35c9663-feee-46b2-ac77-d6dd40d12539`) was given research 24, the shortlist page and a neutral prompt, and asked for advice only. It ran in `agy`'s default mode, from a scratch directory outside the worktree, with writes denied in `--settings` and its permission prompts not skipped. The copies' hashes were unchanged afterwards. The run's check of `git status` differed only because the agent committed the hand-back while Neon ran. Neon advised:
+
+- R1: keep a compound's head noun (provider in `MeterProvider`, registry in `MeterRegistry`, proxy in `DatabaseProxy`) and drop its modifiers (meter, sdk), as section C's introduction already drops qualifiers such as `Tracer` and "wrapped".
+- R2: apply test 1 to each named component, not to a whole row, since rows mix layers (A4, A5, A12, A13, A20, B5, B6).
+- R3: let it stand, reading part 2 as "at least replaceable"; all four cells that fit no wording (A10, A13, A14, A19) hold.
+- A name of a part below what is installed fails (transport, exporter at A4, `Meter` below a provider); for a compound, the head noun passes and modifiers fail.
+
+It also found that the shortlist page left proxy out of its list of names that only occur in passing (C25: rustup's proxy for cargo).
+
+The agent's decision, with Neon's advice:
+
+- R1 as Neon advised: head nouns only.
+- R2 does not stand: test 1 is applied per named component.
+- R3 stands, and A10, A13, A14 and A19 hold part 2.
+- A name of a part below what is installed fails, except where the part below is only the test form, the shape research 24 says is "not a failure of the test". So hub passes (A5: the `Hub` is installed, with a test transport below), and dispatcher passes too, against Neon's list, by the same shape (A2: a `Dispatch` is what `set_default` installs, with test subscribers inside it). A modifier in a compound fails; a head noun passes.
+- For confluence, meter passes, against Neon's list: research 24's B6 names `Meter` and `get_meter` beside the provider, and a `Meter` is the object instruments are declared against, which holds all three parts on its own (B5, B6). Neon marked both dispatcher and meter as where it was unsure.
+
+What each test removed, with these readings:
+
+- **Core, test 1.** Removed: logger (A1, A8), allocator (A6), sink (A7), drain (A8), metric reader (A11), binding (A16), core and facility (A17), appender (A20, A21), and, as modifiers or parts below, sdk and meter (A4, A11, A19), transport (A5, A12) and exporter at A4; provider fails at A11, A15, A16 and A20, and as the head of `TracerProvider` passes at A4 only. logger factory fails per component: A13's test forms are loggers, not factories. Passing: subscriber, dispatch, dispatcher, collector (A2); recorder, exporter (A3); provider (A4); hub, client (A5); reporter (A9); handler (A10); client (A12); logger, processor (A13); backend (A14); registry (A19).
+- **Core, test 3.** Removed as terms here: collector, client, logger, handler, registry. Removed as only in passing: dispatch, exporter, provider, processor, backend. Standing: subscriber, dispatcher, recorder, hub and reporter.
+- **Confluence, test 1.** Passing: provider, as the head of `MeterProvider`, and meter, as the `Meter` (B5, B6); database, proxy (B10); database (B11); app (B13); blueprint (B15); registry (B16); router (B17). Removed: registry (B1 to B4, B9), metadata (B8), apps (B12), definitions (B14), provider and meter at B7, and meter at B16, a modifier of `MeterRegistry`.
+- **Confluence, test 3.** Removed as terms here: database, app, registry. Removed as only in passing: provider, proxy. Standing: meter, blueprint and router.
+- **Test 2** removed nothing.
+
+The names research 24 gives, C1 to C36: logger, subscriber, dispatch, dispatcher, collector, recorder, exporter, provider, hub, client, transport, allocator, sink, drain, reporter, handler, backend, appender, binding, core, registry, meter, metadata, database, proxy, apps, app, definitions, blueprint, router, sdk, metric reader, logger factory, processor, facility and registerer. facility (zap's former word) and registerer (B2's `Registerer`) are in no row that passes test 1.
+
+Dialog 2, three multi-select questions: the shortlist rounds. Each name's description is quoted after the answer.
+
+46. **Core's shortlist, round 1.** "Set e, core's shortlist, round 1 of 2 (names in research 24's table order). Core must be renamed (open question 18 settles it). Pick any number; the picks go to a last question that holds at most three. You may also name any other word. Formed by the rule as you and Neon settled it: all three tests, with readings recorded in the hand-back. No comparable justifies a name; research 24 ranks none."
+    - **Answer:** "recorder"
+    - "subscriber": "tracing's Subscriber (A2), installed for a closure or guard, tested with MockSubscriber. No reason for the word found. Not a std or Python name; no crate named subscriber; no product owns it; unused here."
+    - "dispatcher": "tracing's Dispatch, "dispatcher" (A2), what set_default installs, with test subscribers inside it. No reason found. Crate dispatcher 0.0.0 and PyPI dispatcher 1.0 exist; no product owns the bare word; unused here."
+    - "recorder": "metrics' Recorder (A3), with DebuggingRecorder for tests. The crate's docs explain "recording" (no named speaker). Crate and PyPI project of the name exist; unused here, though the spec says a fake core "records" writes."
+    - "None of these": "No name from this round."
+47. **Core's shortlist, round 2.** "Set e, core's shortlist, round 2 of 2. Pick any number, as in round 1; the picks join round 1's at the last question."
+    - **Answer:** "reporter, hub"
+    - "hub": "sentry's Hub (A5), run with Hub::run, a test transport below it. No reason found. Marks contain it: Docker Hub, Artifact Hub; no one owns the bare word. Crate hub and PyPI hub (Activeloop Deep Lake) exist; unused here."
+    - "reporter": "fastrace's Reporter (A9), replaceable, with TestReporter. No reason found; a rename from Collector is recorded. No crate named reporter; PyPI reporter 0.1.2 exists; unused here."
+    - "None of these": "No name from this round."
+48. **Confluence's shortlist.** "Set e, confluence's shortlist (one round). Confluence may be kept: you wrote "the name is accurate, and I like it, but I'm open to alternatives". What it already means elsewhere (research 16, N1): Atlassian's product and word mark; Confluent, Inc., a near name, now an IBM company; and the CALM theorem's "confluence", an operation whose outputs don't depend on the order and batching of its inputs. Pick any number of the names below; the last question holds at most two beside the two ways of keeping confluence (kept and final, or kept and still open), and is put even if you pick none."
+    - **Answer:** "router, also keep Confluence in the running."
+    - "meter": "OpenTelemetry's Meter (B5, B6), the object instruments are declared against, from a global provider, bound to real instruments later. No reason for the word found. Crate meter and PyPI meter exist; unused here."
+    - "blueprint": "Flask's Blueprint (B15), which holds part 3 in reverse: it is registered on an app. Reason found in Flask's docs. Palantir's Blueprint UI toolkit and Unreal's Blueprint Visual Scripting share the name; unused here."
+    - "router": "FastAPI's APIRouter (B17), part 3 in reverse: included in an app. No reason found; an analogy only. Crate router (Iron) and PyPI router exist; unused here."
+    - "None of these": "No name; the last question still offers the two ways of keeping confluence."
+
+Core's picks numbered three, so they fit its last question with no repeat. Confluence's note "also keep Confluence in the running" is met by its last question, which holds router beside the two ways of keeping it. No word was chosen for both.
+
+Dialog 3, two questions: the last questions.
+
+49. **Core's last question.** "Set e, core's last question: what is core renamed to? Your picks: recorder, hub and reporter. Open question 18 settles that core is renamed; establish is final. A new name replaces core everywhere it means this component: in the specification (64 uses of the word, and CoreKind, EstablishProductionCore, EstablishFakeCore, AcceptRowOnFakeCore, FakeCoreRecordsWrite, FakeCoreRecords, Run.core and the core parameter of HostEstablishes; open questions 23, 34 and 35 included), and in the glossary. Core meaning the libtransect crate is not touched. None of the three is used in the specification today. Each preview shows open question 18 and the Vocabulary sentence as they would read, with confluence as it stands today. The whole of set e is shown for confirmation before it is carried. No comparable justifies a name."
+    - **Answer:** "reporter". Its description: "fastrace's Reporter (A9), replaceable, with TestReporter. No reason found; a rename from Collector is recorded. No crate named reporter; a PyPI project exists." Its preview:
+
+      ```text
+      open question "18. Is there a better name than confluence?
+      Settled: establish is final, and what was called the core is
+      named the reporter. Confluence is a well-known product. Until
+      decided, this module uses confluence."
+
+      Vocabulary:
+      --   confluence: the object, created at global scope, that tables
+      --   are declared against. reporter: what establish gives a
+      --   confluence for its duration, the production reporter or a fake
+      --   reporter. run: one establish.
+      ...
+      --   The name confluence is provisional, and establish and reporter
+      --   are final (open question 18).
+      ```
+
+    - The other options were "recorder", "hub" and "Leave it open".
+50. **Confluence's last question.** "Set e, confluence's last question. You picked router and asked to keep confluence in the running. Router: FastAPI's APIRouter (B17), which holds part 3 of the kind test in reverse (it is included in an app); no reason found, an analogy only. Confluence: Atlassian's product and word mark, Confluent Inc. a near name, and the CALM theorem's "confluent" operations (research 16, N1). A new name replaces confluence everywhere (133 uses of the word, and Confluence, Confluences, CreateConfluence, DeveloperCreatesConfluence, ForkCopiesConfluence, InheritedConfluenceCarriesState, InheritedConfluencesStayInert, OneRunInForcePerConfluence, and the confluence fields of Table, ClientHandle and Run; open questions 22, 23 and 24 included), in the glossary, and in ticket 32. Each preview shows open question 18 and the Vocabulary sentence with core as it stands today. No comparable justifies a name."
+    - **Answer:** "Kept and final". Its description: "Confluence stays, and is no longer provisional; the glossary drops its mark." Its preview:
+
+      ```text
+      open question "18. What is core renamed to? Settled: establish
+      and confluence are final, and core is renamed. Core already names
+      the libtransect crate here. Until decided, this module uses core."
+
+      Vocabulary:
+      --   ... The name core is provisional, and establish and
+      --   confluence are final (open question 18).
+      ```
+
+    - The other options were "router" and "Kept, still open".
+
+Dialog 4, one question: the whole of set e, put for confirmation before it was carried.
+
+51. **Set e, confirmed before it was carried.** "Set e, confirm before it is carried. Answers 49 and 50 together answer open question 18 whole (core is the reporter; confluence and establish are final), so it is removed and the count of open questions goes from 31 to 30. Every use of "core" in the specification means this component (I checked all of them), so all are renamed. The handbook's other uses of "core" mean the libtransect crate and are untouched. One fact research 24's clash test didn't see, because it checked the noun "reporter" only: the specification already uses "report" for other things. The data writer "reports itself as failing"; a FailureEpisode's status is counting or reported, ended by ReportEpisodesAtEnd; and TwoChannels says "The client reports on itself through this snapshot". None of these would be renamed. The joining words are mine."
+    - **Answer:** "Carry as shown". Its description: "Carries every edit in the preview, in one commit." Its preview:
+
+      ```text
+      docs/specs/transect-client.allium
+      - open question 18: removed.
+      - Vocabulary: "reporter: what establish gives a confluence for its
+        duration, the production reporter or a fake reporter." and "The
+        names confluence, establish and reporter are final."
+      - core -> reporter wherever it is the component (Scope, Includes,
+        comments, open questions 23, 34, 35): "the production reporter",
+        "a fake reporter", "other than the production and fake reporters".
+      - CoreKind -> ReporterKind; Run.core -> Run.reporter; the core
+        parameter of HostEstablishes -> reporter; EstablishProductionCore
+        -> EstablishProductionReporter; EstablishFakeCore ->
+        EstablishFakeReporter; AcceptRowOnFakeCore ->
+        AcceptRowOnFakeReporter; FakeCoreRecordsWrite ->
+        FakeReporterRecordsWrite; FakeCoreRecords -> FakeReporterRecords.
+
+      docs/project/glossary.md
+      - The sentence "Of the two marked provisional, core is to be
+        renamed and confluence may be." is removed.
+      - | Confluence | The object, created at global scope, that tables
+        are declared against. |
+      - | Establish | The block that gives a confluence a reporter for its
+        duration. |
+      - | Reporter | What establish supplies: the production reporter, or
+        a fake reporter in tests. |
+
+      docs/how-to/work-with-the-specs.md: "carries 30 open questions"
+
+      Ticket 32: "with the fake core" -> "with the fake reporter".
+      ```
+
+    - The other options were "Put the name again" and "Not as shown".
