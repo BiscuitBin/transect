@@ -87,6 +87,9 @@ A research file opens with the ticket it belongs to, the dates the sources were 
 - **Storage engine.** DuckDB was named once as a possibility: "There can be only one writer process, Especially if we go with DuckDB." The local databases' on-disk format is undecided and is not yet an entry on any register.
 - **What is transmitted.** "TBD on if the collector actually receives the files as they are represented on the disk or if there's some intermediary format. Transmission and local storage are different concerns. It may or may not end up being the same, but we'd like to keep our options open, probably."
 - **Namespaces.** "Currently, name only. Leave an open question to explore further along the proposed dimension as well as others." The proposed dimension was atomic publishing per namespace, which happens downstream.
+- **Who declares tables.** On 2026-12-04 the maintainer answered
+  (ticket 26) that third-party libraries, as well as the host
+  application's own code, are expected to declare tables.
 - **A keyed value's time.** Record a "last_seen" timestamp instead of a lifetime; the name "can be called somethings else, maybe something more standard". Time-to-live belongs to the final data store. "Tombstones, in practice are too complex to get correct."
 
 ## Where a choice was delegated
