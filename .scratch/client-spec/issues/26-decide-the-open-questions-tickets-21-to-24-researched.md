@@ -1331,3 +1331,56 @@ Dialog 1, four questions: the corrected evidence for open question 20, and two w
     - The other options were "Leave the comments" and "Leave it open".
 
 Carried. Answers 62 and 64 keep what the specification says. Answer 63 changes open question 20's clause on a key to "if its key holds a float or json column, or an optional column, names a column it does not declare, or names one column twice", as its preview shows. Answer 65 adds the three pointers to open question 37 as its preview shows, with the comment over Writing re-wrapped. No rule changed.
+
+Dialog 2, three questions: the Python check, logger factory and confluence.
+
+66. **Open question 27, the Python check, put again** "Q66. Open question 27, does the Python client check the rule? (Put again because the evidence is now corrected.) The rule you settled: a handle is used only by the thread or task that opened it. You chose 'Documentation only', and its cost was given as "what it does is undefined". That wasn't from the research: research 22 says only that in Python "the refusal could be documentation alone, or a run-time check that, to keep the promise, could not raise, such as a discard and a count like a write through a closed handle; no comparable surveyed does the latter", and that how PyO3 lets a class be shared between Python threads "was not surveyed". What a PyO3 class does when it's used from a second thread is what ticket 33 will research; it may turn out to be defined, for example a refusal or internal locking. Since then you've settled (answer 36) that a write through a closed handle raises in Python. No comparable justifies any option. How does the Python client hold a caller to the rule?"
+    - **Answer:** "Documentation only". Its description: "As carried. Python documents the rule and checks nothing. Cost: a breach goes unseen; what it then does isn't known until ticket 33 reports." Its preview:
+
+      ```text
+      open question "27. How does the Rust client hold a caller to
+      using a handle only on the thread or task that opened it? ...
+      Settled: a handle is used only by the thread or task that
+      opened it, and the Python client states this in
+      documentation and does not check it. ..."
+
+      @guarantee OneThreadOrTaskPerHandle
+          -- ... The Python client states this in documentation
+          -- and does not check it; how the Rust client holds a
+          -- caller to it is open question 27.
+
+      (no change)
+      ```
+
+    - The other options were "Check; discard and count", "Check that raises" and "Leave it open".
+67. **Set e, logger factory** "Q67. Set e, core's shortlist: logger factory. In question 45 I told you logger factory would survive either way. Then the reading you left to me (test 1 applies to each named component, not to a whole row) removed it, because research 24's A13 names capture_logs, ReturnLogger and CapturingLogger as the test forms, and those are loggers and a processor chain, not a factory. It was never put to you. The row: structlog, "wrapped logger, logger factory, processors" / Holds / Replaceable; the test form is scoped / Holds. structlog's configure takes a logger_factory: "you configure a *factory* using the `logger_factory` keyword". No reason for the word was found. There's no crate named logger-factory or logger_factory and no PyPI project named logger-factory (logger_factory wasn't fetched). Not in Rust's std or Python's. SLF4J's entry point is the class org.slf4j.LoggerFactory. It isn't a term in this repository. Does logger factory join core's shortlist?"
+    - **Answer:** "Stays removed". Its description: "No change; core's last question holds reporter and processor." Its preview:
+
+      ```text
+      (no specification change; core's last question, next,
+      holds reporter, processor and "Leave it open")
+      ```
+
+    - The other options were "Joins the shortlist" and "Leave it open".
+68. **Confluence's last question, put again** "Q68. Set e, confluence's last question, put again with the facts the first asking left out. Confluence (research 16's N1): Atlassian's product and word mark; Confluent, Inc., a near name, now an IBM company; the CALM theorem's 'confluent' operations; crate confluence 0.4.1, "Access and modify Atlassian Confluence pages from Rust" (11,061 downloads, last updated 2019), and 14 crates with 'confluence' in their name, each about Atlassian Confluence; PyPI project confluence 0.1, "A Python API to Confluence", and 134 PyPI project names containing 'confluence'; PyPI confluent 0.3.2, unrelated to Confluent, Inc. Router: FastAPI's APIRouter (B17), included in an app rather than declared against; no reason found, an analogy only; crate router 0.6.0, "A router for the Iron framework" (1.1M downloads, last updated 2017), and PyPI router 0.1, a URL routing library (2010). A new name replaces confluence everywhere: 108 lines of the specification, the identifiers Confluence, CreateConfluence, DeveloperCreatesConfluence, ForkCopiesConfluence, InheritedConfluenceCarriesState, InheritedConfluencesStayInert and OneRunInForcePerConfluence, and the glossary. You chose 'Kept and final' and the specification carries it. No comparable justifies a name. What is the name?"
+    - **Answer:** "Kept and final". Its description: "As carried. Cost: the clashes above stand; none removes the name." Its preview:
+
+      ```text
+      --   confluence: the object, created at global scope, that
+      --   tables are declared against. reporter: what establish
+      --   gives a confluence for its duration, ...
+      --   ... The names confluence, establish and reporter are
+      --   final.
+
+      (no change; open question 18 stays removed)
+      ```
+
+    - The other options were "router" and "Leave it open".
+
+Dialog 3, one question: core's last question, put again with "Leave it open".
+
+69. **Core's last question, put again.** "Q69. Set e, core's last question, put again: what is core renamed to? (Question 61 left out 'Leave it open' and processor's crate and PyPI facts.) Reporter is carried today. reporter: fastrace's Reporter (A9), replaceable only, with TestReporter as its test form (hidden from the docs); no reason for the word found, though fastrace's rename from Collector is recorded. No crate named reporter; PyPI reporter 0.1.2, "Flexible text extraction from HTML in Python" (2012). Not in Rust's std or Python's. The specification already uses 'report' for other things (the data writer "reports itself as failing", a FailureEpisode's reported status). processor: structlog's processors (A13), the functions of its configured pipeline; no reason found. Crate processor 0.1.1 (4,251 downloads, 2023) and PyPI processor 0.10.0, "A microframework to build source -> filter -> action workflows" (2016). Python has platform.processor(). The specification already says 'processors' once, in OnsetThenTotal's basis (OpenTelemetry Rust's batch processors), and CONTEXT.md names the OpenTelemetry SDK's batch processor; Astra flagged possible confusion with OpenTelemetry's processor, a part inside its pipeline. You picked recorder and hub earlier, but answer 49 chose reporter over them. Logger factory stays removed (answer 67). No comparable justifies a name."
+    - **Answer:** no option chosen. The maintainer's note, quoted in full as written: "Reporter is final. So is confluence.  Stop asking me about them."
+    - The options were "reporter", "processor" and "Leave it open".
+
+Carried. Answers 66 to 69 keep what the specification says: the Python client documents the rule and does not check it, logger factory stays off the shortlist, and confluence and reporter are final as carried in answers 49 and 50. The maintainer asked not to be asked about the two names again, and no later question puts them.
