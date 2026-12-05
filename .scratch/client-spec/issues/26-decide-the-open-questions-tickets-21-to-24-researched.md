@@ -1,6 +1,6 @@
 # 26: Decide the open questions tickets 21 to 24 researched
 
-**Status:** ready-for-agent
+**Status:** handed back on 2026-12-05: answers recorded and carried into the specification, reviewed in two rounds, no code
 
 **Blocked by:** tickets 21, 22, 23 and 24, whose findings are put. All four are handed back and merged.
 
@@ -133,15 +133,15 @@ The rules:
 
 - [ ] Each question in sets a to e is put to the maintainer, with the research's evidence for and against and an option to leave it open
 - [ ] Each answer is recorded verbatim in the hand-back with the text of the preview chosen
-- [ ] The specification carries each answer, and nothing the maintainer did not answer is closed or changed
-- [ ] No text this ticket adds or changes says "because" of a comparable; each one cited "informs"
+- [x] The specification carries each answer, and nothing the maintainer did not answer is closed or changed
+- [x] No text this ticket adds or changes says "because" of a comparable; each one cited "informs"
 - [ ] The shortlist in set e was formed by the rule the maintainer saw, and the hand-back lists what each test removed
-- [ ] Every comment citing a removed question, the handbook's count of open questions and the glossary are updated in the same change
-- [ ] `CONTEXT.md`, `REVIEW.md`, other tickets and `.scratch/prototype-confluence/` are changed only as the maintainer chose
-- [ ] Open questions 9, 15, 34 and 35 are as they were, apart from a new name for core or confluence if one is chosen
-- [ ] `just check-specs` and `just analyse-specs` report zero diagnostics and zero findings, `just check-docs` passes, and `just check` ends green
-- [ ] The adversarial review ran as `REVIEW.md` says, and the hand-back lists every finding with its verdict, its resolution and the reviewing model
-- [ ] No code is added
+- [x] Every comment citing a removed question, the handbook's count of open questions and the glossary are updated in the same change
+- [x] `CONTEXT.md`, `REVIEW.md`, other tickets and `.scratch/prototype-confluence/` are changed only as the maintainer chose
+- [x] Open questions 9, 15, 34 and 35 are as they were, apart from a new name for core or confluence if one is chosen
+- [x] `just check-specs` and `just analyse-specs` report zero diagnostics and zero findings, `just check-docs` passes, and `just check` ends green
+- [x] The adversarial review ran as `REVIEW.md` says, and the hand-back lists every finding with its verdict, its resolution and the reviewing model
+- [x] No code is added
 
 ## Review of the draft
 
@@ -1421,7 +1421,7 @@ Round 2 read the changes since round 1 (the record corrections, ticket 30's note
 | # | Lens | Finding | Verdict | Resolution |
 | --- | --- | --- | --- | --- |
 | A1 | Conformance | Question 63 left out Iceberg's reviewers' objection to boolean keys (ice-13) | Valid in part: omitted, but Iceberg questioned boolean and kept it | A correction beside answer 63 |
-| A2, K1 | Both | Answer 13's correction and question 63 overstated pb-4 on timestamp, quoted research 21's paraphrase as pb-4, dropped "read from the code, not run", and gave a cost resting on open questions on same_key that do not exist | Valid; medium rather than the high Carbon suggested | Corrections beside answers 13 and 63. Not put again: the facts corrected do not reverse the reason given for "All five may", that every comparable listing key types allows boolean, and the false cost overstated a cost rather than hiding one |
+| A2, K1 | Both | Answer 13's correction and question 63 overstated pb-4 on timestamp, quoted research 21's paraphrase as pb-4, dropped "read from the code, not run", and gave a cost resting on open questions on same_key that do not exist | Valid; medium rather than the high Carbon suggested | Corrections beside answers 13 and 63. Not put again, by the triager's and the agent's judgment: the facts corrected do not reverse the reason given for "All five may", that every comparable listing key types allows boolean, and the false cost overstated a cost rather than hiding one |
 | A3 | Conformance | The description of "Stays removed" in question 67 stated no cost | Valid | A correction beside answer 67 |
 | A4, K6 | Both | The opening of the answers still said every preview was recorded verbatim; this section said round 1 ran after "the answers above" and called `origin/main` stale | Valid | The three sentences corrected |
 | K2 | Breakage | Question 66 left out sqlite3 and the conflict with NeverFailsNeverBlocks, and "does not check it" forecloses a refusal by PyO3 | Valid in part: question 35 had put both facts, and the foreclosure is not established | A correction beside answer 66 |
@@ -1450,8 +1450,10 @@ No code, type, trait, dependency or decision record is added.
 - The baseline `just check` went green after `just install-tools` (answer 3) while this hand-back already held uncommitted answers, so it was not run on a wholly untouched worktree.
 - Round 1's first triage, on Fable 5.2, stopped at a rate limit; the triage was run again on Sonnet 5.5.
 
-- Round 2's corrections to questions 62, 63 and 66 were recorded and not put back to the maintainer, by the rule that a question is put again only when the corrected facts could change the answer. Question 63 was the closest call: the maintainer may ask for it.
+- Round 2's corrections to questions 62, 63 and 66 were recorded and not put back to the maintainer. That was the triager's judgment and the agent's, not a rule the maintainer gave: answer 69 asked only that the two names not be put again. Question 63 is the closest call. Its answer changed the specification, so that boolean, bytes and timestamp may form a key, after a question whose cost line was false and which left out ice-13 and that Protocol Buffers has no timestamp key. The maintainer may ask for it to be put again.
 - Each answer records the description and preview of the option chosen and only the names of the others, so neither reviewer could check what the options not chosen said.
+- Three boxes above stay unticked. The first: several questions were put with evidence that was incomplete or wrong, and question 61 lacked "Leave it open"; the corrections beside answers 2, 13, 35, 62, 63, 66 and 67 and in set e say which, and the questions that could turn on them were put again. The second: answer 26's previews were not kept, and question 69 had none chosen. The fifth: the maintainer left the rule's readings to the agent (answers 43 and 45), and logger factory's removal under one of them was not shown before names were put; question 67 put it later.
+- Dates in this hand-back are the maintainer's local date (Pacific). Ticket 30's note is dated in UTC, as that ticket's own dates are.
 
 ### Gates
 
@@ -1469,4 +1471,4 @@ $ just check
 All checks passed and the worktree is unchanged.
 ```
 
-The commit that adds this section changes only this ticket.
+The commits after it change only this ticket and the date of ticket 30's note.
