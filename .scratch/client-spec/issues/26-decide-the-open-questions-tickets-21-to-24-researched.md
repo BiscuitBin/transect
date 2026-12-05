@@ -1199,3 +1199,47 @@ Before the adversarial review, the agent found that its reading of answer 44 res
     - Option "R4 doesn't stand": "Your unticked box meant no. The shortlists, reporter and confluence stand as carried; the hand-back records this answer."
     - Option "R4 stands": "The names above join the shortlists. Core's shortlist and last question are put again with them, and confluence's last question with provider and proxy; the rename is redone if you choose differently."
     - Option "Leave it open": "R4 stays unanswered. By the ticket's rule no name should then have been put, so the rename and confluence's answer are reopened, and open question 18 returns until R4 is answered."
+
+As asked, Astra (Codex, `gpt-6-astra`, read-only, session `01a244e5-136c-7b50-997c-85e8778ff638`) was given research 24's "Other meanings", the glossary and a neutral prompt, and asked for advice. A first run waited on standard input for 82 minutes and was stopped; the second ran with it closed. Astra advised that R4 should stand, since a clash test should exclude names that already denote another concept here, not every word found in the repository; it judged the clash risk negligible or small for dispatch, provider, backend and proxy, and modest for exporter and processor, which readers comparing with OpenTelemetry might mistake for that system's parts. The question was then put again, plainly.
+
+57. **Set e, names only mentioned in passing.** "Set e, the earlier readings question, put again more plainly. The shortlist's third test removes a name that already MEANS something in this repository (collector, client, core, binding, app, definitions, database, registry, logger, handler). Some other candidate names only APPEAR here in passing, meaning something unrelated: dispatch (a GitHub Actions "workflow dispatch"), exporter (OpenTelemetry's, in research notes), provider (an AI tool vendor whose instruction files the repository carries), processor (OpenTelemetry's batch processor, once), backend (only inside "build-backend") and proxy (rustup's proxy for cargo). Should names like these stay on the shortlist? Earlier you ticked only the other reading (R5, several picks per question), which stands either way. Astra's advice (Codex, gpt-6-astra, asked neutrally): keep them. The test should exclude names that already mean something here, not every word mentioned in passing. It sees little or no clash risk for dispatch, provider, backend and proxy, and some for exporter and processor, which readers comparing with OpenTelemetry could mistake for that system's parts."
+    - **Answer:** "Keep them". Its description: "They join the shortlists: core gains dispatch, exporter, provider, processor and backend; confluence gains provider and proxy. Core's last question (reporter is carried today) and confluence's (kept and final today) are put again with them; nothing changes unless you choose differently."
+    - The other options were "Remove them" and "Leave it open".
+
+Dialog 2, three multi-select questions: shortlist rounds for the names answer 57 added. Each name's description is quoted after the answer.
+
+58. **Core's added names, round 1.** "Set e, core's shortlist, added names, round 1 of 2 (research 24's table order). These join because you kept names that only appear here in passing. Pick any number; your picks go to core's last question beside reporter, which is carried today. That question holds at most three, so if you pick more than two here and in round 2, the picks are narrowed first. No comparable justifies a name."
+    - **Answer:** none. The result returned no answer for this question, and the agent took it as no pick, which the next question said.
+    - "dispatch": "tracing's Dispatch (A2), what set_default installs. No reason for the word found. Here: a GitHub Actions workflow dispatch, in the release how-to. Crate dispatch (Apple's Grand Central Dispatch wrapper, 48M downloads); Netflix's Dispatch tool."
+    - "exporter": "metrics' Recorder, "also called exporters" (A3). No reason found. Here: once, OpenTelemetry's exporter, in CONTEXT.md; Astra flags possible confusion with OpenTelemetry's exporter, a part below its provider."
+    - "provider": "OpenTelemetry Rust's TracerProvider (A4), replaceable. Reason found: OpenTelemetry chose "Provider" over "Registry" and "Factory" (OTEP 76; spec PRs 422, 449). Here: an AI tool vendor whose instruction files the repository carries."
+    - "None of these": "No name from this round."
+59. **Core's added names, round 2.** "Set e, core's shortlist, added names, round 2 of 2. Pick any number, as in round 1."
+    - **Answer:** "processor, Or reporter."
+    - "processor": "structlog's processors (A13), the configured pipeline. No reason found. Here: once, OpenTelemetry's batch processor, in CONTEXT.md; Astra flags possible confusion with it. Python's platform.processor() exists."
+    - "backend": "Django's email backend (A14), replaced for the test run and per test, with the locmem backend. No reason found. Here: only inside build-backend (maturin). Python's readline.backend exists."
+    - "None of these": "No name from this round."
+60. **Confluence's added names.** "Set e, confluence's shortlist, added names (research 24's table order). You kept confluence as final, having picked router as the alternative. Pick any; your picks go to confluence's last question beside router and the two ways of keeping confluence. That question holds at most two names, so if router and two picks don't fit, they are narrowed first. If you pick none, confluence stays final and nothing is put again."
+    - **Answer:** "None of these, We are sticking with Confluence.  "
+    - "provider": "OpenTelemetry's MeterProvider (B5, B6), global, from which meters are obtained. Reason found: "Provider" over "Registry" and "Factory" (A11). Here: an AI tool vendor whose files the repository carries. Also offered for core."
+    - "proxy": "Peewee's DatabaseProxy (B10): declared against, later initialised with a real database. No reason found. Here: rustup's proxy for cargo. Python's weakref.proxy exists."
+    - "None of these": "Confluence stays final."
+
+Dialog 3, one question: core's last question, put again.
+
+61. **Core's last question, put again.** "Set e, core's last question, put again. Round 1 (dispatch, exporter, provider) came back with no answer, so I've taken it as no pick; name one under Other if you meant to. In round 2 you wrote "processor, Or reporter." Confluence stays final, as you said. Reporter is carried today. If processor is chosen, every "reporter" (48 uses, and ReporterKind, EstablishProductionReporter and the other identifiers) becomes processor, as do the glossary, CONTEXT.md's line on scenario 3, ticket 08's note, ticket 32 and the prototype. Facts for each: "processor" already appears once in the specification, in OnsetThenTotal's basis ("OpenTelemetry Rust's rule for a full queue in its batch processors"), and Astra flags possible confusion with OpenTelemetry's processor, a part inside its pipeline. "Report" already appears in the specification for other things (the data writer "reports itself as failing", FailureEpisode's "reported" status, TwoChannels' "reports on itself"). Neither word is otherwise a term here. Open question 18 stays removed either way."
+    - **Answer:** "reporter". Its description: "Keeps what is carried. fastrace's Reporter (A9); no reason for the word found." Its preview:
+
+      ```text
+      Vocabulary (unchanged):
+      --   confluence: the object, created at global scope, that tables are
+      --   declared against. reporter: what establish gives a confluence for its
+      --   duration, the production reporter or a fake reporter. run: one establish.
+      ...
+      --   table, within one tenant marking. The names confluence, establish and
+      --   reporter are final.
+      ```
+
+    - The other option was "processor".
+
+The specification was not changed by answers 57 to 61: reporter and confluence stand as carried in answers 49 and 50.
