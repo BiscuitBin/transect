@@ -1,18 +1,18 @@
 # Research: how other languages reach a Rust core
 
 - **Ticket:** `issues/28-research-how-other-languages-reach-a-rust-core.md`. It bears on decision 0003 (three crates, one direction), decision 0006 (one version) and decision 0004 (the lint policy) under `docs/decisions/`, and on the paragraph of `rough_ideas.md` that begins "Not yet discussed". It names no open question, because none is about a third host language, and it invents none.
-- **Sources read:** on 2026-12-04 (UTC), from 07:19 to 07:44 for the survey and from 08:06 to 08:07 for two author spot-check files (`temporalio/sdk-java` build files at `v1.41.1`), which was 2026-12-03 in the maintainer's local time (UTC−8). The sections below give the UTC date.
+- **Sources read:** on 2026-12-04 (UTC), from 07:19 to 07:44 for the survey and from 08:06 to 08:07 for two author spot-check files (`temporalio/sdk-java` build files at `v1.41.1`), and on 2026-12-05 (UTC) at 01:42 for sources added by the first review's fixes (2026-12-03 and 2026-12-04 in the maintainer's local time, UTC−8). The sections below give the UTC date.
 - **Web research:** authorised by the maintainer on 2026-12-03 for this ticket, for the agent working it, for its research subagents, for its reviewers on Codex and on `agy`, and for the subagents that triage the review's findings. All of it was read-only: nothing was posted, filed or sent.
-- **State of this file:** the findings, up to "Leads not examined", are drafted for the first adversarial review. No fit verdict, follow-up list or bearing on repository decisions is written yet. Nothing here recommends a route, names a next language, proposes an interface, edits a specification or adds code.
+- **State of this file:** the findings, up to "Leads not examined", have been revised after the first adversarial review (round 1) and are ready for round 2. No fit verdict, follow-up list or bearing on repository decisions is written yet. Nothing here recommends a route, names a next language, proposes an interface, edits a specification or adds code.
 
 ## How the sources were checked
 
-- **Survey.** Three research subagents, each on Claude Opus 5.5, each surveyed one group: binding crates and C ABIs (A), bindings generators and WebAssembly (B), and clients written again, thin clients, drift and changes of route (C). Each was given leads to test as claims rather than facts, and fetched every source read-only through one shared script (`curl` or `gh api`), saving each text and recording its URL, pin and UTC fetch time in a manifest (`07:19` to `07:44` UTC on 2026-12-04). The author added two manifest-recorded spot-check files for `temporalio/sdk-java` at `v1.41.1` (`08:06` to `08:07` UTC).
+- **Survey.** Three research subagents, each on Claude Opus 5.5, each surveyed one group: binding crates and C ABIs (A), bindings generators and WebAssembly (B), and clients written again, thin clients, drift and changes of route (C). Each was given leads to test as claims rather than facts, and fetched every source read-only through one shared script (`curl` or `gh api`), saving each text and recording its URL, pin and UTC fetch time in a manifest (`07:19` to `07:44` UTC on 2026-12-04). The author added two manifest-recorded spot-check files for `temporalio/sdk-java` at `v1.41.1` (`08:06` to `08:07` UTC on 2026-12-04), and refetched every new or updated source that the first review's fixes depend on into a manifest of its own (`01:42` UTC on 2026-12-05).
 - **Pins.** Each release version was looked up on 2026-12-04 from its registry (crates.io, PyPI, npm, RubyGems, go.dev, the Rust stable channel) and verified against GitHub tags or releases. Unversioned repositories and documentation trees were pinned to the default-branch head SHA read that day. Issue and pull request threads are cited by comment id where one comment is meant; web pages and blog posts without a version are marked unversioned with their own dates.
 - **Where a quotation was checked.** Source and documentation files were checked against the raw file at their pin; issue, pull request, review-comment and commit text against the GitHub API `body` field (with CRLF read as LF); HTML pages against their tag-stripped text.
 - **Condensing.** The three survey reports (28 sections, 497 blockquotes, 249 distinct cited links) were condensed into sections A, B and C below, keeping every section id and moving every kept quotation character for character with its `Source:` line.
 - **Refused host.** `blog.mozilla.org` returned HTTP 403 to the fetch script. Two further attempts on that host by the group C subagent were refused by the session's permission system before running; the host was not fetched again. Two quotations in B6 come from a Wayback Machine copy of a 2020-10-21 post (`web.archive.org`, snapshot `20260412162524`), kept and labelled as an archive copy with the maintainer's approval on 2026-12-04. Bugzilla's REST endpoint also refused automated queries and was not retried.
-- **Machine check.** Every blockquote that follows a `Source:` line was checked by machine as a substring of the saved text of the exact URL that line cites, through the manifests (134 blockquotes from 92 distinct links; every one matched character for character). A negative control, with one word altered in one quotation and the link swapped on another, failed both as it should. Phrases quoted inside prose were checked by a second script against the saved sources and cited repository files, with every unmatched phrase checked by hand.
+- **Machine check.** Every blockquote that follows a `Source:` line was checked by machine as a substring of the saved text of the exact URL that line cites, through the manifests (146 blockquotes from 99 distinct links; every one matched character for character). A negative control, with one word altered in one quotation and the link swapped on another, failed both as it should. Phrases quoted inside prose were checked by a second script against the saved sources and cited repository files, with every unmatched phrase checked by hand.
 - **Speakers and absence.** Every stated why names its speaker and their role from a project record where one exists (`authors`, `CODEOWNERS`, `MAINTAINERS.md`, blog byline), or from GitHub's `author_association` field as it reads on 2026-12-04. Commenters' reasons are labelled as such and are not presented as the project's stated why. Where no stated rationale was found, the section says where was looked. Nothing is copied from earlier research files (16, 19 or 22).
 
 ## The question
@@ -87,12 +87,12 @@ Each route shown in the surveyed sources, with the same columns for every route,
 
 | Route | How the host reaches the logic | Where boundary machinery lives | Languages shown in sources | Packaging unit per host language | Where `unsafe` and panics sit | Sections |
 | --- | --- | --- | --- | --- | --- | --- |
-| Binding crate per language | Language-specific Rust binding crate calls the host runtime's native extension API (CPython C API, Node-API, JNI, Ruby C API, R C API) | In a per-language Rust binding crate (or, where orphan rules bite, newtypes in that crate wrapping core types) | Python (PyO3), Node.js (napi-rs, neon), JVM (jni-rs), Ruby (magnus), R (savvy, earlier extendr), Elixir (Rustler, manifest only) | Native extension per target in each language's registry (wheels, npm platform packages, Maven/JAR, gems) | `unsafe` inside the binding crate and/or emitted by its proc-macros (PyO3, jni-rs); panic catch varies by tool (PyO3 catches into `PanicException`, jni-rs catches in `with_env`, napi-rs `catch_unwind` is opt-in) | A1, A2, A3, A7, A8, A9, A10, A11, C8, C9 |
-| C ABI called through each language's FFI | Rust exports `extern "C"` symbols (often with a cbindgen header); each host calls them via cgo, purego, Java FFM, ctypes/cffi, P/Invoke or Ruby FFI | In a Rust FFI crate writing `extern "C"` functions and `#[repr(C)]` or opaque types, plus per-language host wrappers | Go (cgo, purego), JVM (FFM/JEP 454), .NET, Ruby, Python (older Glean cffi), C/C++, PHP, Swift | Shared or static native library per target (bundled in gem, NuGet, Go module, release asset, or compiled from submodule) plus host wrapper | `unsafe` written by the crate author (`#[unsafe(no_mangle)]` in edition 2024; raw pointers); uncaught panic at `extern "C"` aborts under `panic=unwind` since Rust 1.81.0, so the crate must wrap panics explicitly | A3, A4, A5, A6, A8, A9, A10, A11, B6 (earlier), C4, C5 (earlier), C6, C8, C9 |
+| Binding crate per language | Language-specific Rust binding crate calls the host runtime's native extension API (CPython C API, Node-API, JNI, Ruby C API, R C API) | In a per-language Rust binding crate (or, where orphan rules bite, newtypes in that crate wrapping core types). Dependency path from binding to logic as recorded: directly on the core (Temporal A9, OpenDAL A8), or the core itself carries the machinery (Glean B6, `matrix-sdk` B8); the others are Unverified | Python (PyO3), Node.js (napi-rs, neon), JVM (jni-rs), Ruby (magnus), R (savvy, earlier extendr), Elixir (Rustler, manifest only) | Native extension per target in each language's registry (wheels, npm platform packages, Maven/JAR, gems) | `unsafe` inside the binding crate and/or emitted by its proc-macros (PyO3, jni-rs); panic catch varies by tool (PyO3 catches into `PanicException`, jni-rs catches in `with_env`, napi-rs `catch_unwind` is opt-in) | A1, A2, A3, A7, A8, A9, A10, A11, C8, C9 |
+| C ABI called through each language's FFI | Rust exports `extern "C"` symbols (often with a cbindgen header); each host calls them via cgo, purego, Java FFM, ctypes/cffi, P/Invoke or Ruby FFI | In a Rust FFI crate writing `extern "C"` functions and `#[repr(C)]` or opaque types, plus per-language host wrappers | Go (cgo, purego), JVM (FFM/JEP 454), .NET, Ruby, Python (older Glean cffi), C/C++, PHP, Swift | Shared or static native library per target (bundled in gem, NuGet, Go module, release asset, or compiled from submodule) plus host wrapper | `unsafe` written by the crate author (`#[unsafe(no_mangle)]` in edition 2024; raw pointers); uncaught panic at `extern "C"` aborts under `panic=unwind` since Rust 1.81.0; adopters differ in whether and where they catch panics (A10, A11, C8) | A3, A4, A5, A6, A8, A9, A10, A11, B6 (earlier), C4, C5 (earlier), C6, C8, C9 |
 | Bindings generator from one description | One interface description (UDL, proc-macros, bridge modules) drives generated Rust FFI scaffolding and generated host-language wrappers | In a separate FFI/bridge crate, or in the core crate itself (Glean, `matrix-sdk` behind a `uniffi` feature); UniFFI requires mirrored definitions for remote types | Kotlin, Swift, Python, Ruby, C, C++, Dart, JS/TS (over Wasm), .NET, plus third-party UniFFI backends | Generator emits source bindings, not packages; adopters build per-target native libraries and per-language packages (AAR, XCFramework, wheels, npm, pub.dev) | Generated Rust scaffolding compiles inside the adopter's crate and may use `unsafe` (UniFFI, Diplomat); UniFFI catches panics with `catch_unwind` (unless `panic=abort`); Diplomat panic behaviour is Unverified; `forbid(unsafe_code)` compatibility is Unverified for both | B1, B2, B5, B6, B7, B8 (also A11's in-house proc-macro bridge) |
 | Core compiled to WebAssembly | Rust core compiles to `.wasm` and runs inside the host's JS engine or an embedded Wasm runtime (Wasmtime, `jco`), via `wasm-bindgen`, WIT/`wit-bindgen`, or UniFFI/Diplomat JS backends | `#[wasm_bindgen]` attributes, a separate WIT file with generated `Guest` trait, or UniFFI/Diplomat bridge modules | JavaScript/TypeScript (browsers, Node.js, Deno, edge); Component Model hosts in Rust, JS, Python, Ruby (WASI preview) | One `.wasm` module/component plus generated JS glue or a host runtime per language (npm package, host Wasmtime binding) | `wasm-bindgen` panics abort by default (catching requires nightly `-Zbuild-std`); Component Model `unsafe` and panic rules Unverified; `wasm32-unknown-unknown` has no `std::fs`/`std::net`, while Component Model uses host-granted WASI handles | B2, B3, B4, B7, B8, C7, C8 |
 | Local sidecar or daemon process | Host client talks over IPC to a separate compiled process running the core | Separate executable binary plus thin host IPC client (seen only in Prisma's former `binary` engine before v3.x; `libdatadog`/`dd-trace-php` name sidecar crates/features, unread) | TypeScript (Prisma v1–v2); PHP (`dd-trace-php` feature unread) | Prebuilt executable binary per target OS/libc/OpenSSL beside the host package | Process boundary separates `unsafe` and panics from the host process (Inferred from separate process); dedicated daemon/sidecar comparables were not examined | C7 (earlier), A10 (Unverified), Leads not examined |
-| Thin client written again in each language | Each language implements the client natively against a published format, wire protocol or written specification, with no Rust core | No native boundary; full client logic lives in each language's own codebase | TypeScript/JS, Go, Java, Kotlin, Python, Ruby, PHP, .NET, C++, Swift, Dart, Rust, Erlang, Julia (across surveyed projects) | Pure host-language package in each language's registry, with no native binaries | No Rust FFI boundary, so no FFI `unsafe` or cross-boundary panic; errors follow each host language's native rules | A9 (Go, Java), C1, C2, C3, C4 (native), C5 (C#, Node.js), C6 (native), C7 (execution), C8 (Go, Node.js) |
+| Thin client written again in each language | Each language implements the client natively against a published format, wire protocol or written specification, with no Rust core | No native boundary; full client logic lives in each language's own codebase | TypeScript/JS, Go, Java, Kotlin, Python, Ruby, PHP, .NET, C++, Swift, Dart, Rust, Erlang, Julia (across surveyed projects) | Host-language package; checked as free of native binaries only for `@grpc/grpc-js`, Glean.js, `kafkajs` and `franz-go` (C1, C4, C5) | No Rust FFI boundary, so no FFI `unsafe` or cross-boundary panic; errors follow each host language's native rules | A9 (Go, Java), C1, C2, C3, C4 (native), C5 (C#, Node.js), C6 (mixed), C7 (execution), C8 (Go, Node.js) |
 
 ## A. A binding crate per language, and a C ABI
 
@@ -161,7 +161,7 @@ Source: https://github.com/pyo3/pyo3/pull/4574
 
 > It probably does not cover every emitted `unsafe`, but we can probably extend it in the future is other cases pop up.
 
-4. *Packaging and distribution.* Platform wheels built by maturin or setuptools-rust. The `abi3` limited API reduces wheel counts at a cost, and free-threaded CPython needs `abi3t`:
+4. *Packaging and distribution.* Platform wheels built by maturin or setuptools-rust. The `abi3` limited API reduces wheel counts at a cost, and free-threaded CPython cannot load `abi3` wheels: it loads `abi3t` wheels (Python 3.15 and later) or version-specific wheels such as `cp314t`:
 
 Source: https://github.com/pyo3/pyo3/blob/v0.30.1/guide/src/building-and-distribution.md
 
@@ -171,7 +171,21 @@ Source: https://github.com/pyo3/pyo3/blob/v0.30.1/guide/src/building-and-distrib
 
 > The free-threaded build of CPython cannot load `abi3` wheels but both builds can load `abi3t` wheels.
 
-5. *Threads and async.* A `#[pyclass]` must be `Send` and `Sync` ("Python objects may be created and destroyed by different Python threads; therefore `#[pyclass]` objects must be `Send`", `guide/src/class.md`). Free-threaded CPython has been supported since 0.23, and calling the C API requires an attached thread:
+Source: https://github.com/pyo3/pyo3/blob/v0.30.1/guide/src/building-and-distribution.md
+
+> You can build an `abi3` wheel for your minimum supported Python version, a `cp314t` version-specific wheel using a free-threaded Python 3.14 interpreter, and an `abi3t` wheel using a Python 3.15 interpreter.
+
+5. *Threads and async.* By default, a `#[pyclass]` must be `Send` and `Sync` ("Python objects may be created and destroyed by different Python threads; therefore `#[pyclass]` objects must be `Send`", `guide/src/class.md`). The guide documents an opt-out with stated costs:
+
+Source: https://github.com/pyo3/pyo3/blob/v0.30.1/guide/src/class/thread-safety.md
+
+> In special cases where it is known that your Python application is never going to use threads (this is rare!), these thread-safety requirements can be opted-out with [`#[pyclass(unsendable)]`](../class.md#customizing-the-class), at the cost of making concurrent access to the Rust data be runtime errors.
+
+Source: https://github.com/pyo3/pyo3/blob/v0.30.1/guide/pyclass-parameters.md
+
+> By using `unsendable`, your class will panic when accessed by another thread.
+
+   Free-threaded CPython has been supported since 0.23, and calling the C API requires an attached thread:
 
 Source: https://github.com/pyo3/pyo3/blob/v0.30.1/guide/src/free-threading.md
 
@@ -184,7 +198,12 @@ Source: https://github.com/pyo3/pyo3/blob/v0.30.1/guide/src/async-await.md
 > There is currently no simple way to detach from the interpreter when awaiting a future, *but solutions are currently in development*.
 
 6. *Versioning.* PyO3 (0.30.1) and maturin (1.16.0) release independently; the adopter sets its own crate and wheel versions.
-7. *What it asks of the exposed interface.* No lifetime parameters, no generic parameters, `Send + Sync` (above); a foreign error type needs a newtype because of the orphan rule (`guide/src/function/error-handling.md`).
+7. *What it asks of the exposed interface.* No lifetime parameters, no generic parameters, and `Send + Sync` by default, with an `unsendable` opt-out the guide calls rare and costly (above). For a foreign error type, the guide gives two strategies: a newtype or explicit conversion with `map_err`:
+
+Source: https://github.com/pyo3/pyo3/blob/v0.30.1/guide/src/function/error-handling.md
+
+> - Use Rust's Result combinators such as `map_err` to write code freely to convert `OtherError` into whatever is needed.
+>   This requires boilerplate at every usage however gives unlimited flexibility.
 
 **Costs and dissent.** The `#![forbid(unsafe_code)]` regression fixed in 0.22.4 (above). The `gil_used` default was also reversed after 0.27 (`guide/src/free-threading.md`).
 
@@ -430,7 +449,21 @@ Source: https://doc.rust-lang.org/1.100.1/rustc/lints/listing/allowed-by-default
 > potentially unsound constructs like no_mangle, export_name,
 > and link_section.
 
-   That documentation shows only bare `#[no_mangle]` and does not mention `extern "C" fn` definitions or `#[unsafe(no_mangle)]`. On panics, under `panic=unwind`, an uncaught panic reaching a non-unwinding ABI (`"C"`, `"stdcall"`) aborts the process (stabilised in Rust 1.81.0; `"C-unwind"` stabilised in 1.71.0, `RELEASES.md`):
+   That documentation shows only bare `#[no_mangle]` and does not mention `extern "C" fn` definitions or `#[unsafe(no_mangle)]`. RFC 3325, which A6 already cites, states the rule:
+
+Source: https://github.com/rust-lang/rfcs/blob/3413cff9191dbc3d0f3853d2dca633a48aa26fc9/text/3325-unsafe-attributes.md
+
+> The `deny(unsafe_code)` lint denies the use of unsafe attributes both inside and
+> outside of `unsafe(...)` blocks.
+
+   At the pinned toolchain, `rustc_attr_parsing/src/safety.rs` (`1.99.1`) emits the `unsafe_code` lint for every attribute the compiler treats as unsafe, written as `unsafe(...)` or not:
+
+Source: https://github.com/rust-lang/rust/blob/1.99.1/compiler/rustc_attr_parsing/src/safety.rs
+
+>         // Emit `unsafe_code` lint
+>         if let AttributeSafety::Unsafe { note, .. } = expected_safety {
+
+   On panics, under `panic=unwind`, an uncaught panic reaching a non-unwinding ABI (`"C"`, `"stdcall"`) aborts the process (stabilised in Rust 1.81.0; `"C-unwind"` stabilised in 1.71.0, `RELEASES.md`):
 
 Source: https://github.com/rust-lang/rfcs/blob/3413cff9191dbc3d0f3853d2dca633a48aa26fc9/text/2945-c-unwind-abi.md
 
@@ -447,7 +480,7 @@ Source: https://doc.rust-lang.org/1.100.1/reference/items/functions.html
 
 **Costs and dissent.** Native unwinding into Rust through `extern "C"` remains undefined behaviour (RFC 2945), and whether destructors run before the abort is unspecified (above).
 
-**Unverified.** Whether a crate under `#![forbid(unsafe_code)]` can define an exported `extern "C"` function: no source read states it directly.
+**Unverified.** Three cases differ. (1) A hand-written `#[unsafe(no_mangle)]` or `#[unsafe(export_name)]` is rejected under `forbid(unsafe_code)`: stated by RFC 3325 and seen in the 1.99.1 compiler source. (2) A safe `extern "C" fn` with no export attribute is not reported by `UnsafeCode::check_fn` at 1.99.1 (`compiler/rustc_lint/src/builtin.rs`), which matches only `unsafe` function headers: a reading of compiler source, not a stated rule. (3) Export attributes emitted by a proc-macro: Unverified. The repository's `#[pymodule]` compiles under the ban, and why was not established.
 
 ### A7. Polars (Python `py-2.2.0`; Rust `rs-0.55.2`; nodejs-polars `v0.26.2`; r-polars `v2.1.0`)
 
@@ -479,13 +512,18 @@ Source: https://github.com/pola-rs/r-polars/issues/1126#issuecomment-2169123306
 
 > This is not possible with extendr, which cannot have multiple impl blocks (extendr/extendr#538).
 
-Source: https://github.com/pola-rs/r-polars/pull/1152
+Source: https://github.com/pola-rs/r-polars/issues/1152
 
 > r-polars is a clone of [py-polars](https://github.com/pola-rs/polars/tree/main/py-polars),
 > but the package structure is currently quite different.
 > Therefore, it was difficult to keep up with frequent updates.
 
-**Inferred.** That the `extendr`-to-`savvy` move and the 1.0.0 rewrite in `NEWS.md` are one change: PR #1152 was closed without merge and the shipping commit was not traced, though `v0.22.4` uses `extendr` and `v2.1.0` uses `savvy`.
+Source: https://github.com/pola-rs/r-polars/issues/1152
+
+> About 1 and 2, I expect that switching from extendr to [savvy](https://github.com/yutannihilation/savvy)
+> will improve the situation.
+
+**Inferred.** That the shipped 1.0.0 is the rewrite planned in issue #1152: `NEWS.md` does not name the issue. The tag endpoints are verified: `v0.22.4` uses `extendr-api`, and `v1.0.0`, the next tag, uses `savvy` 0.8 (`src/rust/Cargo.toml`). Issue #1152 (a rewrite "based on savvy and rlang") was closed as completed on 2025-07-12, nine days before the 1.0.0 release.
 
 **No stated rationale found.** For splitting Python into `polars` plus `polars-runtime-*` wheels, or keeping Node.js and R in separate repositories: `py-polars` README/`pyproject.toml` at `py-2.2.0` and `r-polars/NEWS.md` were read, and a GitHub PR search returned nothing.
 
@@ -635,13 +673,18 @@ Source: https://github.com/DataDog/libdatadog/blob/v51.0.1/docs/RFCs/0001-delive
 
 **No stated rationale found.** For writing shared components in Rust behind a C ABI rather than natively per tracer: README, both build RFCs and `CONTRIBUTING.md` were read; Datadog's blog was not searched.
 
-**Constraints.** Route/languages: Ruby (C ABI gem), Python (PyO3 + one `-ffi` crate), PHP (submodule compiling `-ffi` crates). Packaging: Ruby scripts repackage the GitHub Release dynamic library into the `libdatadog` gem (RFC 0001). Versioning: `libdatadog` releases independently (workspace `51.0.0` at tag `v51.0.1`, `libdd-profiling-ffi` `1.0.0`), consumers pin different lines (Ruby 48, Python 46, PHP submodule), and release branches keep breaking changes off consumer lines (`CONTRIBUTING.md`). Interface and panics: `libdatadog` enforces panic-wrapping rules on every exported FFI entry point (recognising edition 2024 `#[unsafe(...)]` forms) and denies `clippy::panic` outside tests in `libdd-common-ffi`:
+**Constraints.** Route/languages: Ruby (C ABI gem), Python (PyO3 + one `-ffi` crate), PHP (submodule compiling `-ffi` crates). Packaging: Ruby scripts repackage the GitHub Release dynamic library into the `libdatadog` gem (RFC 0001). Versioning: `libdatadog` releases independently (workspace `51.0.0` at tag `v51.0.1`, `libdd-profiling-ffi` `1.0.0`), consumers pin different lines (Ruby 48, Python 46, PHP submodule), and release branches keep breaking changes off consumer lines (`CONTRIBUTING.md`). Interface and panics: `libdatadog`'s contributor guide requires new exported FFI entry points to wrap panics or carry a justified `allow(ffi-panic-boundary)` comment (recognising edition 2024 `#[unsafe(...)]` forms); the rules warn and do not fail CI, while `libdd-common-ffi` denies `clippy::panic` outside tests:
 
 Source: https://github.com/DataDog/libdatadog/blob/v51.0.1/CONTRIBUTING.md
 
 > New exported FFI entry points (`pub` or `#[no_mangle]` / `#[export_name]`, including the `#[unsafe(...)]` forms, with `extern "C"`, bare `extern`, or `extern "system"`) must wrap panics (`wrap_with_ffi_result!`, `catch_panic!`,
 > `std::panic::catch_unwind`, …) or carry `// allow(ffi-panic-boundary): <justification>` on a line
 > directly above the function.
+
+Source: https://github.com/DataDog/libdatadog/blob/v51.0.1/CONTRIBUTING.md
+
+> Both FFI panic rules are
+> warnings for now, so current hits are reported and do not fail the job.
 
 Source: https://github.com/DataDog/libdatadog/blob/v51.0.1/libdd-common-ffi/src/utils.rs
 
@@ -856,12 +899,18 @@ Source: https://github.com/wasm-bindgen/wasm-bindgen/blob/0.2.130/guide/src/refe
 > `std::fs` and `std::net` will simply return errors.
 
    Clock behaviour is not stated in the pages read.
-6. *Versioning.* Pre-1.0 (`0.2.x`); whether CLI and crate versions must match was not confirmed from a fetched page.
+6. *Versioning.* Pre-1.0 (`0.2.x`); the CLI refuses a Wasm file whose bindgen schema version differs from its own:
+
+Source: https://github.com/wasm-bindgen/wasm-bindgen/blob/0.2.130/crates/cli-support/src/wit/mod.rs
+
+> Currently the bindgen format is unstable enough that these two schema versions
+> must exactly match.
+
 7. *What it asks of the interface.* Not stated as a single rule in the pages read.
 
 **Costs and dissent.** Nightly toolchain required for unwinding and threads (above). UniFFI ADR-0000 (B1) rejected this route in 2020 as JavaScript-only and lacking mature mobile Wasm runtimes.
 
-**Unverified.** CLI/crate version lockstep; where `unsafe` sits.
+**Unverified.** Whether package-version equality, as opposed to schema equality, is required; where `unsafe` sits.
 
 ### B4. The WebAssembly Component Model, WIT and `wit-bindgen` (component-model `68b630b`, `wit-bindgen` v0.64.0, WASI `463701e`)
 
@@ -924,6 +973,13 @@ Source: https://github.com/mozilla/application-services/blob/v163.0/docs/design/
 
 > This lead to duplicate logic across platforms. This was problematic since any modification to the sync or FxA client business logic
 
+The same document states the limit of that move:
+
+Source: https://github.com/mozilla/application-services/blob/v163.0/docs/design/components-strategy.md
+
+> However, it's unlikely that we would migrate everything to use the Rust components since some implementations
+> may not be prioritized, this is especially true for desktop which already has stable implementations.
+
 For moving from hand-written FFI to UniFFI, see UniFFI ADR-0000 (B1), written by this team.
 
 **Inferred.** None.
@@ -932,7 +988,7 @@ For moving from hand-written FFI to UniFFI, see UniFFI ADR-0000 (B1), written by
 
 **Constraints.** Questions 2, 3 and 5: see B1, plus ADR-0010 (accepted 2026-10-14; deciders Jonathan Almeida, Ben Dean-Kawamura, Segun Famisa, Isabella Hugel, Carson Ramsden), which moves async bridging from host applications into Rust via UniFFI async because sync/blocking Rust calls caused "a steady source of issues on the iOS" and "JavaScript can't natively schedule work in a background thread". Packaging: all components compile into one native `.so` ("megazord") to ship one copy of the Rust stdlib (`docs/design/megazords.md`); Android ships per-component Kotlin AARs depending on one megazord AAR, while iOS ships multiple source-based Swift Packages with pre-compiled Rust XCFrameworks via `rust-components-swift` (ADR-0003, 2021-07-22). Versioning: one repository version (`163.0` in `version.txt`, aligned with Firefox's release train); ADR-0006 (2022-12-19, status still "proposed" in-file) dropped semver. Interface: see B1.
 
-**Costs and dissent.** `megazords.md` notes "a handful of rough edges"; ADR-0010 notes blocking-vs-async ambiguity added work for application teams. Changes of route: per-app reimplementations -> hand-written Rust FFI -> UniFFI; Carthage -> Swift packages (ADR-0003); host async bridges -> Rust UniFFI async (ADR-0010).
+**Costs and dissent.** `megazords.md` notes "a handful of rough edges"; ADR-0010 notes blocking-vs-async ambiguity added work for application teams. Full migration is stated as unlikely, especially for desktop, which already has stable implementations. Changes of route: per-app reimplementations -> hand-written Rust FFI -> UniFFI; Carthage -> Swift packages (ADR-0003); host async bridges -> Rust UniFFI async (ADR-0010).
 
 **Unverified.** Exact migration dates per component; whether ADR-0006's "proposed" status reflects an unupdated file header.
 
@@ -982,7 +1038,7 @@ Source: https://github.com/mozilla/glean/pull/2056
 
 **No stated rationale found.** Bugzilla tracking bugs (e.g. bug 1746180) could not be read (REST API refused); `docs/dev/` at `v71.2.0` has no ADR directory.
 
-**Constraints.** Questions 2, 3, 5, 7: see B1, plus project facts: `glean-core` itself holds the UDL, includes scaffolding, and hand-writes one `extern "C"` function (`glean_enable_logging`, wrapped in `catch_unwind`). Recording calls enqueue onto a bounded global dispatcher (100 tasks, separate thread; `ARCHITECTURE.md` caveats some details as desired rather than implemented), and misuse is recorded as error metrics rather than raised (`error-reporting.md`); dispatcher worker panics return an error (`dispatcher/mod.rs`). Packaging: Android Kotlin AAR + `glean-native` AAR; Python `py3-none` platform wheels built by maturin (one per platform, not per Python version; PyPI `71.2.0`); Swift XCFramework. Versioning: one version (`71.2.0`) stamped across `glean-core`, `glean` (RLB), `pyproject.toml`, `.buildconfig.yml` and Gradle by `bin/prepare-release.sh` (`glean-bundle` stays unpublished at a fixed version; "We generally support only the latest released version of Glean.", `cut-a-new-release.md`). Interface: foreign SDKs still wrap `glean_*` functions to present the public API (`ARCHITECTURE.md`).
+**Constraints.** Questions 2, 3, 5, 7: see B1, plus project facts: `glean-core` itself holds the UDL, includes scaffolding, and hand-writes one `extern "C"` function (`glean_enable_logging`, wrapped in `catch_unwind`). Recording calls enqueue onto a global dispatcher served by a separate thread (`glean-core/ARCHITECTURE.md`, which caveats some details as desired rather than implemented). Before initialisation, tasks go to a pre-init buffer of `GLOBAL_DISPATCHER_LIMIT` = 1,000,000 (`dispatcher/global.rs`), and overflow returns `QueueFull`. After initialisation they go to an unbounded queue (`dispatcher/mod.rs`, test `normal_queue_is_unbounded`). The pre-init limit rose from 100 to 1000 in `v44.1.1` and became 10^6 by default in `v60.5.0` (`CHANGELOG.md`). Misuse is recorded as error metrics rather than raised (`error-reporting.md`); a worker panic surfaces as `DispatchError::WorkerPanic` only when the thread is joined at `shutdown()` or `kill()` (`dispatcher/global.rs`), while `launch`, the recording entry point, returns no result. Packaging: Android Kotlin AAR + `glean-native` AAR; Python `py3-none` platform wheels built by maturin (one per platform, not per Python version; PyPI `71.2.0`); Swift XCFramework. Versioning: one version (`71.2.0`) stamped across `glean-core`, `glean` (RLB), `pyproject.toml`, `.buildconfig.yml` and Gradle by `bin/prepare-release.sh` (`glean-bundle` stays unpublished at a fixed version; "We generally support only the latest released version of Glean.", `cut-a-new-release.md`). Interface: foreign SDKs still wrap `glean_*` functions to present the public API (`ARCHITECTURE.md`).
 
 **Costs and dissent.** PR #2056's author noted the migration took 7 months and produced a PR "near impossible to review by any single person really." C# bindings stopped receiving updates at v32.2.0 and generated C# metrics were dropped at v44.0.0 (`CHANGELOG.md`). At v67.4.0 Glean added an experimental `glean-sym` Rust API layered over its UniFFI C FFI (`CHANGELOG.md`).
 
@@ -1048,7 +1104,7 @@ Source: https://github.com/matrix-org/matrix-rust-sdk/pull/6764
 
 Projects with clients written natively per language, projects mixing a compiled core with native clients, and projects that changed route in either direction. Every source was read on 2026-12-04 (UTC).
 
-Pins looked up on 2026-12-04: `mozilla/glean.js` `5.1.0` (npm `latest` reads `5.0.10`); `mozilla/glean` `v71.2.0`; `open-telemetry/opentelemetry-specification` `v1.63.0`; `open-telemetry/community` PR #3744 head `4328c95` (unmerged, fork `codeboten/community`); `prometheus/docs` `9124693`, `prometheus/compliance` `6ae8d35`, `prometheus/client_js` `3474a96`; `librdkafka` `v2.16.0`, `confluent-kafka-python` `v2.16.2`, `-go` `v2.16.1`, `-dotnet` `v2.16.0`, `-javascript` `v1.11.1`, `franz-go` `8112c51`, `IBM/sarama` `v1.62.0`, `kafkajs` `v2.2.4` (last push 2024-08-02); `grpc/grpc` `v1.86.0`, `@grpc/grpc-js@1.14.7`, `grpc@1.24.x` head `39680a5`, `grpc-dotnet` `v2.85.0`, `grpc.io` `88ec59e`, npm `grpc` `1.24.11`; `apache/arrow` `apache-arrow-26.0.1`, `arrow-site` `3676bf1`; `prisma/orm` (formerly `prisma/prisma`) `7.10.1`, `prisma-engines` `d1b3f37`; `Unleash/yggdrasil` `v0.22.0`, `yggdrasil-bindings` `494f7dc` (newest tag `yggdrasilffi-v0.20.9`), `client-specification` `v6.2.1`, SDKs Ruby `v6.7.0`, Java `v12.3.3`, .NET `6.2.4`, Python `v7.0.1` (PyPI `yggdrasil-engine` `3.0.1`), Node `v6.12.2`, Go `v6.5.1`; `statsig-server-core` `0.24.4`. Unversioned blog posts and docs pages are marked unversioned with their dates.
+Pins looked up on 2026-12-04: `mozilla/glean.js` `5.1.0` (npm `latest` reads `5.0.10`); `mozilla/glean` `v71.2.0`; `open-telemetry/opentelemetry-specification` `v1.63.0`; `open-telemetry/community` PR #3744 head `4328c95` (unmerged, fork `codeboten/community`); `prometheus/docs` `9124693`, `prometheus/compliance` `6ae8d35`, `prometheus/client_js` `3474a96`; `librdkafka` `v2.16.0`, `confluent-kafka-python` `v2.16.2`, `-go` `v2.16.1`, `-dotnet` `v2.16.0`, `-javascript` `v1.11.1`, `franz-go` `8112c51`, `IBM/sarama` `v1.62.0`, `kafkajs` `v2.2.4` (last push 2024-08-02); `grpc/grpc` `v1.86.0`, `@grpc/grpc-js@1.14.7`, `grpc@1.24.x` head `39680a5`, `grpc-dotnet` `v2.85.0`, `grpc.io` `88ec59e`, npm `grpc` `1.24.11`; `apache/arrow` `apache-arrow-26.0.1`, `arrow-site` `3676bf1`; `prisma/orm` (formerly `prisma/prisma`) `7.10.1`, `prisma-engines` `d1b3f37` (npm `prisma` `latest` reads `8.0.0-rc.40`, a release candidate, while `@prisma/client` and GitHub read `7.10.1`; whether v8 changes the route is Unverified); `Unleash/yggdrasil` `v0.22.0`, `yggdrasil-bindings` `494f7dc` (newest tag `yggdrasilffi-v0.20.9`), `client-specification` `v6.2.1`, SDKs Ruby `v6.7.0`, Java `v12.3.3`, .NET `6.2.4`, Python `v7.0.1` (PyPI `yggdrasil-engine` `3.0.1`), Node `v6.12.2`, Go `v6.5.1`; `statsig-server-core` `0.24.4`. Unversioned blog posts and docs pages are marked unversioned with their dates.
 
 ### C1. Glean.js (`mozilla/glean.js` 5.1.0)
 
@@ -1244,7 +1300,11 @@ Source: https://github.com/apache/arrow-site/blob/3676bf1c00ab01eda5d5240101c30d
 > version/patch releases instead as it will detach the version number from the
 > Arrow C++ and other implementations in the monorepo.
 
-**Inferred.** That Java, Go, JS, C#, Rust, Julia, Swift and nanoarrow are native rather than C++ bindings is Inferred from `status.rst` naming only Python, R, Ruby and C/GLib as following C++ (Go and Rust posts explicitly call those two format implementations).
+**Inferred.** That Java, Go, JS, C#, Rust, Julia, Swift and nanoarrow are native rather than C++ bindings is Inferred from `status.rst` naming only Python, R, Ruby and C/GLib as following C++ (Go and Rust posts explicitly call those two format implementations). The same table marks Java's ORC and Dataset support as "Through JNI bindings" to C++, so at least those Java features are not native:
+
+Source: https://github.com/apache/arrow/blob/apache-arrow-26.0.1/docs/source/status.rst
+
+> * \(2) Through JNI bindings to Arrow C++ Datasets. (Provided by ``org.apache.arrow:arrow-dataset``)
 
 **No stated rationale found.** For why some languages bind C++ and others are written natively: `status.rst`, `implementations.rst`, `Integration.rst`, `Versioning.rst`, `CDataInterface.rst` and the Go/Rust `arrow-site` posts were checked.
 
@@ -1258,9 +1318,15 @@ Source: https://github.com/apache/arrow-site/blob/3676bf1c00ab01eda5d5240101c30d
 
 A TypeScript ORM whose Rust query engine moved from a sidecar binary, to a Node-API library, to a Rust WebAssembly query compiler with TypeScript execution. Read 2026-12-04.
 
-**What it does.** Route history from Prisma v6 engine docs (unversioned) and `7.10.1` manifests: until Prisma 3.x the only engine was `binary` (a Rust sidecar executable); through v6 the default was `library` (an in-process Rust Node-API library); in v7 (`7.10.1`) Prisma is "Rust binary-free by default" — query execution moved to TypeScript while the query compiler remains Rust (`query-compiler/query-compiler-wasm` in `prisma-engines` `d1b3f37`), shipped as WebAssembly inside `@prisma/client`.
+**What it does.** Route history from Prisma v6 engine docs (unversioned) and `7.10.1` manifests: until Prisma 3.x the only engine was `binary` (a Rust sidecar executable); through v6 the default was `library` (an in-process Rust Node-API library), with `binary` still selectable as a sidecar; in v7 (`7.10.1`) Prisma is "Rust binary-free by default" — query execution moved to TypeScript while the query compiler remains Rust (`query-compiler/query-compiler-wasm` in `prisma-engines` `d1b3f37`), shipped as WebAssembly inside `@prisma/client`.
 
-**The stated why.** Jon Harrell (Prisma blog, 2025-01-30, unversioned, later edited) explains why Rust was chosen first ("we wanted to build ORMs for as many languages as possible—TypeScript, Go, Python, Scala, Rust, and others") and why Prisma left native Rust binaries:
+**The stated why.** For moving from the sidecar `binary` engine to the Node-API `library` engine (Prisma v6 engine docs, unversioned):
+
+Source: https://docs.prisma.io/docs/orm/v6/more/internals/engines
+
+> The Node-API library approach is recommended since it reduces the communication overhead between Prisma Client and the query engine.
+
+Jon Harrell (Prisma blog, 2025-01-30, unversioned, later edited) explains why Rust was chosen first ("we wanted to build ORMs for as many languages as possible—TypeScript, Go, Python, Scala, Rust, and others") and why Prisma left native Rust binaries:
 
 Source: https://www.prisma.io/blog/from-rust-to-typescript-a-new-chapter-for-prisma-orm.md
 
@@ -1380,7 +1446,7 @@ Cross-cutting summary of costs stated in sections A, B and C, grouped by the fiv
 
 ### Keeping one behaviour across languages
 
-- **Binding crate per language.** Sharing the Rust core keeps domain logic in one codebase (Temporal A9, Statsig C9), but each host language still maintains a hand-written Rust binding crate and ergonomic wrapper. Polars' R maintainer rewrote `r-polars` from `extendr` to `savvy` because divergent Rust-side structure made it hard to keep up with `py-polars` (A7), and Statsig's author noted that not all supported languages have existing Rust FFIs (C9).
+- **Binding crate per language.** Sharing the Rust core keeps domain logic in one codebase (Temporal A9, Statsig C9), but each host language still maintains a hand-written Rust binding crate and ergonomic wrapper. For `r-polars`, A7 records two reasons from collaborator `eitsupi`: the R package's structure differed from `py-polars`, which made frequent updates hard to follow, and `extendr` needed custom `Result` code and allowed no multiple `impl` blocks, which `savvy` was expected to improve; Statsig's author noted that not all supported languages have existing Rust FFIs (C9).
 - **C ABI.** Keeps protocol or domain logic in one compiled library (`librdkafka` C4, `libdatadog` A10, `yggdrasil` C8), but each language still writes and maintains its own FFI wrapper. Glean's maintainers stated that under their earlier hand-written `glean-ffi` + per-language bindings, changing a metric type meant touching every binding and duplicating user-visible APIs, and some bindings still held state (B6). Diplomat's design doc states that hand-written wrappers over a `cbindgen` header can go out of sync with the C API and cause segfaults or link errors (B2). JEP 454 states a parallel burden for JNI's multiple artifacts across toolchains (A3).
 - **Bindings generator from one description.** Reduces duplicated wrapper code (UniFFI B1, Glean B6, Diplomat B2), at the stated cost of "lowest-common-denominator" APIs (UniFFI ADR-0000, B1) and serialized structured-data crossings (UniFFI B1). Adopters still write thin language-side layers or custom shims where needed: Glean's foreign SDKs still wrap `glean_*` functions (B6), and migrating Glean took 7 months (B6). Third-party backends receive minimal upstream maintenance in Diplomat (B2) and are community-maintained in UniFFI (B1).
 - **Core compiled to WebAssembly.** Keeps core logic in Rust (Prisma's query compiler C7, Unleash's beta JS engine C8, ICU4X JS B7, `matrix-rust-sdk` JS B8), while `wasm-bindgen` targets JavaScript only (B1, B3) and the Component Model / WIT remains in WASI Developer Preview with no surveyed host-language client adopter (B4).
@@ -1389,25 +1455,26 @@ Cross-cutting summary of costs stated in sections A, B and C, grouped by the fiv
 
 ### Packaging and distribution per language and per target
 
-- **Binding crate per language.** Requires per-OS/CPU/libc native builds in each language's registry. PyO3 builds platform wheels via maturin or setuptools-rust; `abi3` trims per-Python-version wheels at the cost of restricted C API functionality, and free-threaded CPython requires `abi3t` rather than `abi3` (A1; Polars uses both `abi3-py311` and `abi3t-py315`, A7). `napi-rs` publishes one optional npm package per target plus a root package, which is non-atomic on immutable npm registries (A2). Statsig noted persistent issues with language-specific package managers (C9).
+- **Binding crate per language.** Requires per-OS/CPU/libc native builds in each language's registry. PyO3 builds platform wheels via maturin or setuptools-rust; `abi3` trims per-Python-version wheels at the cost of restricted C API functionality, and free-threaded CPython cannot load `abi3` wheels, so it needs `abi3t` or a version-specific wheel such as `cp314t` (A1; Polars uses both `abi3-py311` and `abi3t-py315`, A7). `napi-rs` publishes one optional npm package per target plus a root package, which is non-atomic on immutable npm registries (A2). Statsig noted persistent issues with language-specific package managers (C9).
 - **C ABI.** Every consumer must still obtain and load a per-target native library. Confluent bundles prebuilt `librdkafka` binaries into Go (requiring `CGO_ENABLED` not `0`), ships `librdkafka.redist` on NuGet, ships prebuilt Node binaries (dropped after Node/OS EOL), and omits Kerberos/GSSAPI from prebuilt Linux wheels (C4). OpenDAL's Go binding avoids cgo via `purego`, but distributing native binaries for Go remains an open redesign under ASF source-release rules (A8, issue #9508). `yggdrasil-bindings` publishes a 9-target GitHub Release first that each language's publish step downloads (C8). `libdatadog` avoids duplicated Rust runtimes by bundling features into one static or feature-selected shared library, noting cross-team artifact delivery friction (A10). Commenters on Temporal Go and Java cited poor native compilation and shared-library distribution stories in Go and Java (A9). gRPC C#'s author cited multi-platform packaging and build complexity as a reason for leaving the C core (C5).
 - **Bindings generator from one description.** UniFFI explicitly provides no packaging solution (B1). Adopters build substantial per-platform pipelines themselves: `application-services` compiles all components into one "megazord" `.so`/AAR and separate Swift XCFramework packages (B5); Glean builds Android AARs, Swift XCFrameworks and `py3-none` Python wheels via maturin in UniFFI mode (B6); `matrix-rust-sdk` maintains separate Kotlin and Swift distribution repositories vendoring prebuilt binaries (B8).
 - **Core compiled to WebAssembly.** Avoids per-OS/libc native binaries for JavaScript targets (Prisma C7 replaced per-OS/OpenSSL binaries with a Wasm asset inside `@prisma/client`; `wasm-bindgen` emits one `.wasm` + JS glue per output target, B3). For non-JS hosts, the Component Model requires embedding a Wasm host runtime (`wasmtime-py`, `wasmtime-rb`, etc., B4), whose overhead Unleash's author judged too substantial in 2024 (C8).
-- **Local sidecar or daemon process.** Prisma's former `binary` sidecar still needed a binary per OS and OpenSSL version and hit serverless/edge compatibility limits (C7).
+- **Local sidecar or daemon process.** Prisma's docs recommend the Node-API library over the sidecar because it reduces communication overhead (C7). Prisma's 2025 reasons for leaving native Rust (a binary per OS and OpenSSL version, edge incompatibility) apply to its Rust engine as a whole, not to the sidecar alone.
 - **Thin client written again in each language.** Ships pure host-language packages with no native binary matrix (Glean.js C1, `@grpc/grpc-js` C5, `kafkajs`/`franz-go` C4, Prometheus C3).
 
 ### Threading and async
 
-- **Binding crate per language.** Each runtime imposes its own rules: PyO3 requires `#[pyclass]` types to be `Send + Sync`, requires an attached OS thread for CPython C API calls (including under free-threaded builds), and notes there is currently no simple way to detach while awaiting an `async fn` (A1). `napi-rs` requires `ThreadsafeFunction` to call JS from worker threads and runs `async fn` on a managed Tokio runtime unless replaced via its SPI (A2). `jni` requires worker threads calling the JVM to attach (`attach_current_thread`, A3). Temporal leaves concurrency primitives to each language SDK (A9).
+- **Binding crate per language.** Each runtime imposes its own rules: PyO3 requires `#[pyclass]` types to be `Send + Sync` by default (an `unsendable` opt-out turns cross-thread access into a panic), requires an attached OS thread for CPython C API calls (including under free-threaded builds), and notes there is currently no simple way to detach while awaiting an `async fn` (A1). `napi-rs` requires `ThreadsafeFunction` to call JS from worker threads and runs `async fn` on a managed Tokio runtime unless replaced via its SPI (A2). `jni` requires worker threads calling the JVM to attach (`attach_current_thread`, A3). Temporal leaves concurrency primitives to each language SDK (A9).
 - **C ABI.** cgo transitions goroutines through `entersyscall`/`exitsyscall` (blocking on return until `$GOMAXPROCS` allows Go execution; Go 1.26 cut baseline cgo overhead ~30%, A4). Java FFM confined arenas are single-threaded (A3). Confluent Python drives delivery callbacks from `poll()`/`flush()` or an event loop (C4).
-- **Bindings generator from one description.** UniFFI requires `Send + Sync` objects behind `Arc` (after ADR-0004 removed hidden mutexes) and lets the foreign executor drive Rust futures without built-in cancellation (B1). Blocking sync calls over UniFFI caused steady iOS issues in `application-services`, leading ADR-0010 to move async bridges into Rust (B5); `matrix-rust-sdk` carries a cross-platform async runtime shim and uses `wasm-unstable-single-threaded` on Wasm (B8). Glean queues recording work onto a bounded 100-task Rust dispatcher thread (B6). Diplomat leaves thread safety to each backend and notes an open aliasing/thread-safety hazard in `safety.md` (B2).
+- **Bindings generator from one description.** UniFFI requires `Send + Sync` objects behind `Arc` (after ADR-0004 removed hidden mutexes) and lets the foreign executor drive Rust futures without built-in cancellation (B1). Blocking sync calls over UniFFI caused steady iOS issues in `application-services`, leading ADR-0010 to move async bridges into Rust (B5); `matrix-rust-sdk` carries a cross-platform async runtime shim and uses `wasm-unstable-single-threaded` on Wasm (B8). Glean queues recording work onto a Rust dispatcher thread, bounded (10^6) only before initialisation and unbounded after (B6). Diplomat leaves thread safety to each backend and notes an open aliasing/thread-safety hazard in `safety.md` (B2).
 - **Core compiled to WebAssembly.** `wasm-bindgen` runs futures on the single-threaded JS microtask queue; threaded Wasm requires nightly Rust and `-Zbuild-std` (B3). Component Model components default to single-threaded exports, with cooperative threads planned for later WASI Developer Preview releases (B4).
+- **Local sidecar or daemon process.** Not examined; Unverified.
 - **Thin client written again in each language.** Uses the host runtime's native concurrency model directly (e.g., Glean.js synchronous on websites / queued async in web extensions, C1; OpenTelemetry's 2026 Python proposal specifically cites Python GIL contention in the pure-Python SDK as a reason to test a native C++/Rust SDK, C2).
 
 ### Errors, panics, and where a route meets `unsafe_code`
 
 - **Binding crate per language.** `unsafe` lives inside the binding crate and/or is emitted by its proc-macros. PyO3 wraps trampolines in `catch_unwind` -> `PanicException` (derived from `BaseException`), emits `unsafe` into the user's crate, and keeps a `#![forbid(unsafe_code)]` compile-pass test that PR #4574 notes may not cover every emitted `unsafe` (A1). `napi-rs` does NOT catch panics by default — an uncaught panic in a synchronous callback can terminate the process unless `#[napi(catch_unwind)]` is added — and `forbid(unsafe_code)` behaviour is Unverified (A2). `jni`'s example writes `#[unsafe(no_mangle)]` in user code, and `with_env` catches panics unless disabled (A3). `magnus` contains extensive internal `unsafe` while aiming to keep user code safe (A, Leads not examined).
-- **C ABI.** The exporting crate itself writes `extern "C"` and `#[unsafe(no_mangle)]` / `#[unsafe(export_name)]` under Rust edition 2024 (A6). The `unsafe_code` lint documentation names `no_mangle`, `export_name` and `link_section`, though it shows only bare `#[no_mangle]` and does not state whether `forbid(unsafe_code)` rejects `extern "C" fn` or `#[unsafe(no_mangle)]` (A6). Since Rust 1.81.0, an uncaught panic reaching `extern "C"` under `panic=unwind` aborts the process (with destructor execution unspecified), and unwinding from foreign code into Rust remains UB (A6). Adopters therefore wrap every FFI entry point in `catch_unwind` and lint against panics (`libdatadog` `CONTRIBUTING.md` and `deny(clippy::panic)`, A10; `yggdrasilffi`, C8; `libsignal` unwind-safety rule, A11).
+- **C ABI.** The exporting crate itself writes `extern "C"` and `#[unsafe(no_mangle)]` / `#[unsafe(export_name)]` under Rust edition 2024 (A6). The `unsafe_code` lint documentation names `no_mangle`, `export_name` and `link_section`, and RFC 3325 states that the lint denies unsafe attributes whether or not they are written `unsafe(...)`. A safe `extern "C" fn` without an export attribute is not reported at 1.99.1 (a reading of compiler source), and macro-emitted attributes are Unverified (A6). Since Rust 1.81.0, an uncaught panic reaching `extern "C"` under `panic=unwind` aborts the process (with destructor execution unspecified), and unwinding from foreign code into Rust remains UB (A6). Adopters state their own policies: `libdatadog` asks new entry points to wrap panics or justify an exemption, as a warning (A10); `libsignal` catches panics and reports them as recoverable errors (A11); `yggdrasilffi` has a `catch_unwind` helper, coverage of every export unchecked (C8).
 - **Bindings generator from one description.** Both UniFFI and Diplomat generate `extern "C"` Rust code compiled inside the adopter's crate (B1, B2). UniFFI's design principles state generated Rust may use `unsafe`, and PR #2447 updated templates to `#[unsafe(no_mangle)]` for edition 2024; whether UniFFI or Diplomat scaffolding compiles under `unsafe_code = "forbid"` is Unverified (B1, B2). UniFFI catches panics with `catch_unwind` unless `panic=abort` (B1); Diplomat's boundary panic behaviour is Unverified, while ICU4X denies `clippy::panic` in `icu_capi` (B2, B7).
 - **Core compiled to WebAssembly.** `wasm-bindgen` panics abort by default and leak resources; catching them requires nightly Rust and `-Zbuild-std` (B3). Component Model panic and `unsafe` behaviour is Unverified (B4).
 - **Local sidecar or daemon process.** Process isolation keeps Rust `unsafe` and panics out of the host process (**Inferred** from separate-process execution, C7).
@@ -1415,24 +1482,25 @@ Cross-cutting summary of costs stated in sections A, B and C, grouped by the fiv
 
 ### Versioning and release rhythm
 
-- **One shared version across core and bindings** is practised by Glean (`71.2.0` stamped across core, Rust API, wheel and Android, B6), `libsignal` (one `0.109.0` workspace and npm version, A11), `application-services` (`163.0` Firefox train, non-semver, B5) and Statsig's Rust workspace (`0.24.4`, C9).
+- **One shared version, by unit verified:** Glean — `71.2.0` across `glean-core`, `glean`, `pyproject.toml` and Gradle, with the unpublished `glean-bundle` at a fixed version (B6); `libsignal` — workspace and npm `0.109.0` (A11); `application-services` — one repository version `163.0` (B5); Statsig — Rust workspace members only (`0.24.4`), with foreign packages Unverified (C9).
 - **Decoupled versions per binding** are practised by OpenDAL (stated reason: "allows bindings to follow their own release cycles and compatibility requirements", A8), Polars (Rust `0.55.x`, Python `2.2.0`, Node `0.26.2`, R `2.1.0`, A7), Temporal (independent SDKs pinning `sdk-rust` by submodule commit, A9), `libdatadog` (independent release branches; consumers pin lines 46, 48 or submodule, A10), `matrix-rust-sdk` (Kotlin and Swift release on date-like tags from branch/SHA, B8), `yggdrasil-bindings` (stated reason: "intentionally cleaved to allow the binding versions to evolve without needing a binary version increment", C8), Prisma (client `7.10.1` pins engines `8.1.0-1`, C7) and Confluent Kafka JS (mapping table to `librdkafka`, C4).
 - **Format-vs-library decoupling** is practised by Apache Arrow (separate Format Version and Library Version; Go detached its repo specifically to decouple major releases from Arrow C++, C6), OpenTelemetry (uncoupled SDK versions naming the spec version, C2), Prometheus (independent repos, C3) and gRPC (independent repos; `Grpc.Core` frozen at `2.46.x`, C5).
-- **Generator version coupling:** UniFFI notes breaking changes are costly because every crate in an application must agree on one UniFFI version (B1).
+- **Generator and tool version coupling:** UniFFI notes breaking changes are costly because every crate in an application must agree on one UniFFI version (B1). `wasm-bindgen`'s CLI requires an exact schema-version match with the crate (B3).
 
 ## What each route asks of the core, as each tool states it
 
-Each requirement below is reported as the tool or route states it. None is a proposal for this client's core or Rust client interface.
+Each requirement below is reported as the tool or route states it. None is a proposal for this client's core or Rust client interface. Each requirement applies to the crate that carries the export machinery. These sections record no adopter whose binding reaches the core through a separate Rust-client crate; that was not searched for.
 
-- **PyO3 (A1).** Types exposed via `#[pyclass]` must have no lifetime parameters, no generic parameters, and be `Send + Sync`. Because of Rust's orphan rule, `#[pyclass]` and foreign error trait implementations must sit in the defining crate, or a separate binding crate must wrap foreign types in newtypes and forward methods.
+- **PyO3 (A1).** Types exposed via `#[pyclass]` must have no lifetime or generic parameters, and are `Send + Sync` by default (`unsendable` opts out, at the stated costs). `#[pyclass]` sits in the defining crate, or a binding crate wraps foreign types in newtypes (maintainer comment, issue #5719). For foreign errors the guide offers a newtype or `map_err` conversion at each use.
 - **napi-rs (A2).** Errors cross the boundary as `Result`; synchronous callbacks require opt-in `#[napi(catch_unwind)]` if panics must not terminate the process; calling JS from worker threads uses `ThreadsafeFunction`; `async fn` runs on napi-rs's Tokio runtime unless a custom `unsafe impl` SPI is supplied.
 - **jni-rs and Java FFM (A3).** `jni` expects functions matching JNI signatures (`extern "system"`, checked by `native_method!`), with worker threads explicitly attaching to the JVM. Java FFM (JEP 454) asks only for a C ABI.
-- **C ABI, `cbindgen`, cgo and `purego` (A4, A5, A6, A8, A10).** Exported functions need non-Rust ABIs (`extern "C"`) and globally unique unmangled symbol names (`#[unsafe(no_mangle)]` / `#[unsafe(export_name)]` in edition 2024). `cbindgen` cannot export generic functions or wide pointers (`&dyn Trait`, `&[T]` — slices decompose into pointer + length) and emits full definitions only for guaranteed-layout types (`#[repr(C)]`), forward-declaring opaque types. Every entry point must prevent unwinding across `extern "C"` (abort since Rust 1.81.0). `purego` cannot pass or return structs by value on several architectures, which led OpenDAL PR #8513 to rewrite C APIs to scalar/output-pointer signatures.
+- **C ABI, `cbindgen`, cgo and `purego` (A4, A5, A6, A8, A10).** Exported functions need non-Rust ABIs (`extern "C"`) and globally unique unmangled symbol names (`#[unsafe(no_mangle)]` / `#[unsafe(export_name)]` in edition 2024). `cbindgen` cannot export generic functions or wide pointers (`&dyn Trait`, `&[T]` — slices decompose into pointer + length) and emits full definitions only for guaranteed-layout types (`#[repr(C)]`), forward-declaring opaque types. A panic that reaches an `extern "C"` boundary under `panic=unwind` aborts the process (Rust 1.81.0; A6); whether to catch it first is each adopter's policy. `purego` cannot pass or return structs by value on several architectures, which led OpenDAL PR #8513 to rewrite C APIs to scalar/output-pointer signatures.
 - **UniFFI (B1, B6, B8).** Requires an interface description in UDL or proc-macros. Exposed objects must be `Send + Sync` behind `Arc`; functions cannot return borrowed data; exposed errors must be an `enum` implementing `std::error::Error`; foreign executors drive futures without built-in cancellation. Types from a crate without UniFFI ("remote types") require mirrored type definitions due to the orphan rule; Glean (B6) and `matrix-rust-sdk` (B8) instead place UDL or `#[cfg_attr(feature = "uniffi", derive(...))]` inside the core/SDK crate itself.
 - **Diplomat (B2, B7).** Requires tagged `#[diplomat::bridge]` modules (can sit in a separate bridge crate such as `icu_capi`), unidirectional calls into Rust, only "allowed types" as exposed fields with other types opaque behind pointers, and `Box<T>` only as return values, never parameters.
 - **Custom proc-macro bridge (`libsignal`, A11).** Every bridged type must implement per-language conversion traits and be registered in per-language macros; `async` bridged functions take an async runtime argument; all bridged code must be unwind-safe.
 - **WebAssembly: `wasm-bindgen` and Component Model / WIT (B3, B4).** `wasm-bindgen` annotates exported items with `#[wasm_bindgen]`; on `wasm32-unknown-unknown`, `std::fs` and `std::net` return errors, futures run single-threaded on the JS microtask queue, and unwinding or threads require nightly `-Zbuild-std`. The Component Model requires every import and export to be declared in WIT, defaults to single-threaded exports, and passes OS resources (files, storage connections) only as host-granted unforgeable handles.
-- **Thin client written again in each language (C1 to C6, C8).** Asks nothing of a Rust core interface, because it does not link the core; instead it requires a published, stable contract — a wire protocol, exposition format, on-disk format, or written behavioural specification — plus conformance or interoperability tests.
+- **Local sidecar or daemon process.** Not examined; Unverified.
+- **Thin client written again in each language (C1 to C6, C8).** Links no Rust core, so asks nothing of its interface. Each surveyed project that chose it wrote against something written down: a wire protocol (gRPC C5), exposition formats (Prometheus C3), a format specification (Arrow C6), a behavioural specification (OpenTelemetry C2, Unleash C8) or a shared schema and parser (Glean.js C1). Most police it with conformance or interoperability tests. No source states this as a requirement of the route. For what this repository has to write against, see "What that leaves a thin client to write against".
 
 ## A thin client that skips the core
 
@@ -1454,7 +1522,8 @@ What the surveyed projects state about writing clients natively in each language
   - *Note on OpenTelemetry (C2):* A statement of "inconsistencies and incomplete implementations" in issue #3483 comes from a `CONTRIBUTOR` (`mmanciop`), not a project finding.
 - **What the projects did about it.** Two patterns appear in the sources:
   1. *Conformance machinery around separate implementations:* written RFC 2119 specifications and compliance matrices (OpenTelemetry C2, Prometheus C3), prototyping API changes in three languages (OpenTelemetry C2), shared code-generation/schema checks (`glean_parser` + JSON schema in Glean.js C1), programmatic compliance suites (`prometheus/compliance` C3, Unleash `client-specification` C8), and pairwise cross-language CI integration tests (Arrow Archery C6, gRPC interop tests C5).
-  2. *Replacing native implementations with a shared Rust core:* Mozilla `application-services` (B5), `libsignal` (A11), Unleash for Ruby/.NET/Java/Python (C8), and Statsig for its Server Core SDKs (C9), plus OpenTelemetry's open 2026 proposal for Python GIL contention (C2).
+  2. *Replacing native implementations with a shared Rust core:* Mozilla `application-services` (B5; on mobile, while its strategy document states desktop keeps stable native implementations), `libsignal` (A11), Unleash for Ruby/.NET/Java/Python (C8), and Statsig for its Server Core SDKs (C9).
+  - *Not a response to drift:* OpenTelemetry's open, unmerged 2026 proposal to test a Python wrapper over its C++ or Rust SDK states performance aims (memory, GIL contention) and that replacing existing SDKs is a non-goal (C2).
 
 ## Comparables that chose otherwise, changes of route, leads that did not hold, and leads not examined
 
@@ -1464,18 +1533,18 @@ Relative to binding one shared Rust core:
 
 - **Clients written again in each language, with a stated why:** gRPC C# (`grpc-dotnet`, leaving the C core; C5), and Prisma moving query execution from a native Rust engine to TypeScript while keeping the query compiler in Rust/Wasm (C7).
 - **Multi-language clients written again in each language, with stated aims and no stated rationale specifically rejecting a shared core:** OpenTelemetry SDKs (C2; also records members' stated costs of a shared native layer in the 2026 proposal) and Prometheus client libraries (C3). Unleash (C8) began on this route with a stated aim ("follow specific platform and language conventions") before moving four SDKs onto Rust while Node and Go stay native.
-- **Clients written again in each language, with no stated rationale found (or commenters' reasons only):** Glean.js (C1), gRPC Node.js (C5), Kafka native clients (`franz-go`, `sarama`, `kafkajs`, C4), Apache Arrow's native language implementations (C6), and Temporal's Go and Java SDKs (commenters' reasons only, A9).
+- **Clients written again in each language, with no stated rationale found (or commenters' reasons only):** Glean.js (C1), gRPC Node.js (C5), Kafka native clients (`franz-go`, `sarama`, `kafkajs`, C4), Apache Arrow's separate language implementations (C6; Java's ORC and Dataset features bind C++ via JNI), and Temporal's Go and Java SDKs (commenters' reasons only, A9).
 
 Within projects that DO share a Rust core, comparables also diverged on the route to reach it: Polars uses per-language binding crates everywhere (A7); OpenDAL mixes binding crates (Python/Node/Java) with a C ABI (`opendal-c` + `purego` for Go, A8); Temporal mixes binding crates (Python/TypeScript/Ruby) with a C bridge (.NET, A9); `libdatadog` serves Ruby via a C ABI gem, Python via PyO3 + one `-ffi` crate, and PHP by compiling `-ffi` crates from a submodule (A10); `libsignal` uses custom proc-macros emitting JNI, C ABI and `neon` from one definition (A11); `application-services`, Glean and `matrix-rust-sdk` use UniFFI (B5, B6, B8); ICU4X uses Diplomat (B7); Unleash mixes a C ABI (Ruby/.NET/Java), PyO3 (Python) and Wasm (JS beta, C8); Statsig mixes workspace binding crates (PyO3, napi-rs, Rustler) with a C ABI/JNI crate (C9).
 
 ### Changes of route found
 
 - **Mozilla `application-services` (B5, B1):** per-application sync/FxA implementations -> shared Rust components with hand-written FFI -> UniFFI (ADR-0000, 2020); iOS Carthage -> Swift packages (ADR-0003, 2021); host async bridges -> Rust UniFFI async (ADR-0010, 2026).
-- **Glean (B6):** hand-written `glean-ffi` (`ffi-support` + `cbindgen`, Python via `cffi`, read at `v44.2.0`) -> UniFFI for Kotlin, Swift and Python with task dispatcher moved into Rust (`v50.0.0`, 2022-05-20); C# bindings stopped updating (`v32.2.0`) and dropped (`v44.0.0`); Python build moved to maturin (`v54.0.0`).
+- **Glean (B6):** hand-written `glean-ffi` (`ffi-support` + `cbindgen`, Python via `cffi`, read at `v44.2.0`) -> UniFFI for Kotlin, Swift and Python with task dispatcher moved into Rust (`v50.0.0`, 2022-05-20); the last C# bindings changes came in `v32.2.0`, and generating a C#-specific metrics API was dropped in `v44.0.0`; Python build moved to maturin (`v54.0.0`).
 - **ICU4X (B7):** hand-written C API -> Diplomat (PR #900, merged 2021-08-02).
 - **UniFFI (B1):** generated hidden mutex for non-`Send + Sync` objects -> requiring `Send + Sync` (ADR-0004, 2021-04-19).
 - **`matrix-rust-sdk` (B8):** added JS/WebAssembly generation through UniFFI (PR #5242, merged 2025-06-19) beside separate `wasm-bindgen` crypto bindings.
-- **`r-polars` (A7):** changed R binding crate from `extendr` (`v0.22.4`) to `savvy` (`v2.1.0`, shipped as R Polars 1.0.0).
+- **`r-polars` (A7):** changed R binding crate from `extendr` at `v0.22.4` -> `savvy` at `v1.0.0` (the next tag, released 2025-07-21; still `savvy` at `v2.1.0`).
 - **OpenDAL Go binding (A8):** cgo-free `purego` + `libffi` over `opendal-c` (proposed 2024, shipped in `v0.59.5`) -> `purego` directly without `libffi` on `main` (PR #8513, merged 2026-11-12, breaking the C ABI); Go binary distribution redesign open (issue #9508, 2026-12-02).
 - **Temporal (A9):** earlier SDKs written natively per language -> newer SDKs (Python, TypeScript, .NET, Ruby) share Rust core (`sdk-rust`); 2021 blog planned to port Go onto the core, which had not happened by `v1.52.0` (2026 commenter notes no current plans).
 - **`libsignal` (A11):** Rust core with generated bridges replaced the earlier Java libraries `libsignal-protocol-java` and `libsignal-metadata-java`.
@@ -1484,7 +1553,7 @@ Within projects that DO share a Rust core, comparables also diverged on the rout
 - **Prisma (C7):** Rust sidecar `binary` (until v3.x) -> in-process Rust Node-API `library` (default through v6) -> TypeScript execution with Rust query compiler compiled to WebAssembly (default in v7); multi-language ORM plan dropped.
 - **gRPC C# (C5):** `Grpc.Core` over the C core -> pure-C# `grpc-dotnet` (GA Sept 2019; `Grpc.Core` maintenance announced 2021-05-01, frozen at `2.46.x`).
 - **gRPC Node.js (C5):** `grpc` C++ add-on over the C core -> pure-TypeScript `@grpc/grpc-js` (1.0 announced 2020-04-20; add-on deprecated April 2021).
-- *Recorded for completeness (not route changes):* Apache Arrow moved Go and Rust to separate repositories and version numbers (C6); Glean.js deprecated its web-extension and Node.js platforms (C1); OpenTelemetry has an open, unmerged 2026 proposal for a C++/Rust SDK under Python (C2).
+- *Recorded for completeness (not route changes):* Apache Arrow moved Go and Rust to separate repositories and version numbers (C6); Glean.js deprecated its web-extension and Node.js platforms (C1); Glean added an experimental `glean-sym` Rust API over its UniFFI C FFI (`v67.4.0`, B6); OpenTelemetry has an open, unmerged 2026 proposal for a C++/Rust SDK under Python (C2).
 
 ### Leads that did not hold
 
@@ -1493,7 +1562,7 @@ Within projects that DO share a Rust core, comparables also diverged on the rout
 - **OpenDAL Go on `purego` + `libffi` (A8):** true at `v0.59.5`, stale on `main` where `libffi` is gone (PR #8513).
 - **Go docs calling cgo "costly" and shipping static libraries (A4, A8):** Go's docs read state the cross-compile default and Go 1.26's ~30% call overhead cut, not "costly"; OpenDAL loads a shared library at run time.
 - **`napi-rs` catching panics by default (A2):** false; `#[napi(catch_unwind)]` is opt-in.
-- **Rust `unsafe_code` lint docs settling `#[unsafe(no_mangle)]` and `extern "C" fn` (A6):** the docs show only bare `#[no_mangle]` and do not state either.
+- **Rust `unsafe_code` lint docs settling `#[unsafe(no_mangle)]` and `extern "C" fn` (A6):** the lint listing does not settle either; RFC 3325 and the 1.99.1 compiler source settle the attribute case. The plain `extern "C" fn` case rests on reading source, and the macro case stays Unverified.
 - **PyO3 guide stating `#[pyclass]` defining-crate rule (A1):** held only via a maintainer's issue comment citing the orphan rule; the guide states the orphan rule only for foreign error types.
 - **`matrix-rust-sdk` keeping UniFFI annotations only in the FFI crate (B8):** partly false; `matrix-sdk` itself carries a `uniffi` feature, `setup_scaffolding!()`, and `uniffi::Record` derives. Its own docs also disagree on `wasm-bindgen` vs UniFFI for crypto.
 - **ICU4X npm/Dart publication (B7):** `ffi/README.md` says not published, while `ffi/capi/README.md` links npm/pub.dev and both registries serve `2.4.0` (manifests in tree read `2.3.2`).
@@ -1508,4 +1577,4 @@ Within projects that DO share a Rust core, comparables also diverged on the rout
 - **Local daemon / sidecar comparables** (DogStatsD / Datadog Agent, OpenTelemetry Collector, Dapr): not examined for budget; Prisma's former `binary` engine (C7) is the only sidecar case recorded, and `libdatadog`'s sidecar crates (A10) were not read.
 - **Refused hosts:** `blog.mozilla.org` returned HTTP 403 (blocking the two 2020 Glean.js posts and `twig-leveraging-rust`, with two retries refused before running; one 2020-10-21 post in B6 was read from a Wayback copy with maintainer approval); Mozilla Bugzilla REST returned a refusal message and was not retried.
 - **Optional tools and adopters skipped for budget:** `neon` (manifest mentions only), `magnus` (README `unsafe` statement only: "Magnus itself contains a large amount of code marked with the `unsafe` keyword", while "users of Magnus should be able to do most things without needing to use `unsafe`", `0.9.4`), `cxx`, `Interoptopus`, Automerge, Delta kernel, DuckDB, Bitwarden, Sentry, protobuf `upb`, PyIceberg.
-- **Unread within surveyed projects:** Go blog/wiki; Signal and Datadog blogs; Datadog .NET/Java/Node/Go tracers; Temporal SDK packaging; Apache Kafka Java client docs; `opentelemetry-php-distro`; Statsig .NET/Go/C++ bindings; `matrix-rust-sdk-crypto-wasm` and `-nodejs`; `wasmtime-py`, `jco`, `wasmtime-rb` docs; `fnordig.de` 2022 talk PDF; OpenDAL Discussion #8512; `r-polars` PR #1152 review comments (API failure).
+- **Unread within surveyed projects:** Go blog/wiki; Signal and Datadog blogs; Datadog .NET/Java/Node/Go tracers; Temporal SDK packaging; Apache Kafka Java client docs; `opentelemetry-php-distro`; Statsig .NET/Go/C++ bindings; `matrix-rust-sdk-crypto-wasm` and `-nodejs`; `wasmtime-py`, `jco`, `wasmtime-rb` docs; `fnordig.de` 2022 talk PDF; OpenDAL Discussion #8512; `r-polars` issue #1152 comments (35; not read).
