@@ -1384,3 +1384,27 @@ Dialog 3, one question: core's last question, put again with "Leave it open".
     - The options were "reporter", "processor" and "Leave it open".
 
 Carried. Answers 66 to 69 keep what the specification says: the Python client documents the rule and does not check it, logger factory stays off the shortlist, and confluence and reporter are final as carried in answers 49 and 50. The maintainer asked not to be asked about the two names again, and no later question puts them.
+
+### The adversarial review
+
+The review followed `.scratch/client-spec/REVIEW.md` with the conformance and breakage lenses, one reviewer per lens, at one key moment: before hand-back, after the answers above were recorded. The author is Claude Code running Opus 5.5 (`claude-opus-5-5`). Codex running Astra (`gpt-6-astra`, read-only) took the conformance lens, since that lens checks each carried text against the answer and preview recorded for it, and Codex reads the tracked files in place and quotes them by line. `agy` running Carbon (`gemini-4-carbon-high`) took the breakage lens, reading the specification before and after the branch as a whole, for interims and promises the carried text breaks. Carbon was used rather than Neon because Neon had advised on set e's readings and on the questions put after it, and a reviewer should not be checking its own advice. The `agy` reviewer ran from a copy of the files outside the worktree, in default mode, with writes denied in its settings; afterwards the copies' hashes, `git status` and `HEAD` were checked and unchanged. Each round was triaged by a separate Claude Code subagent, neither author nor reviewer.
+
+#### Round 1, at `76686e3`
+
+Conformance: Astra, Codex session `01a2450f-5da7-7f91-8624-ea4b07e257b4`. Breakage: Carbon, `agy` conversation `0afb19a0-4c57-4cd7-a5c7-92d55512f6aa`. Triage: a Claude Code subagent running Sonnet 5.5 (`claude-sonnet-5-5`); the first triage subagent, on Fable 5.2, stopped at a rate limit, and the triage was run again on Sonnet. The reviewers read a diff against a stale `origin/main`, on which tickets 27 and 30 had since merged; the triage judged each claim against the files.
+
+| # | Lens | Finding | Verdict | Resolution |
+| --- | --- | --- | --- | --- |
+| C1, B4 | Both | The diff removes tickets 27 and 30 and their research, and the update the maintainer asked for once they merged is not made | Invalid as to the removal, an artefact of the stale base; valid in part as to the update | `origin/main` merged in `642105b`; a dated note added to ticket 30; ticket 27 cites nothing this ticket changed; the hand-back's line on the two tickets corrected |
+| C2 | Conformance | Question 2 gave the evidence for a key column that repeats as the evidence for two columns of one name | Valid | A correction beside answer 2; put again as question 62, answered "Refused (as carried)" |
+| C3, B7 (second part) | Both | Answer 26's chosen previews are not recorded | Valid | A note beside answer 26 says so and quotes the texts carried |
+| C4 | Conformance | Question 61 did not hold "Leave it open" | Valid | A note after answer 61; put again as question 69, which the maintainer answered with a note: reporter and confluence are final |
+| B1 | Breakage | `key: Set<String>` enacts "Taken once" and contradicts the "Until decided" of open question 20 | Invalid: the set and the refusal were each chosen with their text in the preview (answers 14 and 16) | The optional comment the triage offered is not applied: it restates answers 16 and 20 in a place no answer named |
+| B2 | Breakage | Open question 20's refusals leave empty names and a leading digit unrefused | Invalid: "any further detail of that grammar" is open in the same sentence | None |
+| B3 | Breakage | Open question 37 reopens what was settled, contradicts one behaviour for both clients, and leaves comments unmarked | Valid in part: three comments did not point to open question 37 | Put as question 65, answered "Add the pointers", and carried |
+| B5 | Breakage | Question 13 misattributed Protocol Buffers' map keys; questions 1, 6 and 7 forced one rule on all names | Valid in part: question 13 only | A correction beside answer 13; put again as question 63, answered "All five may", and carried |
+| B6 | Breakage | Answer 35's cost was not from the research; question 34 omitted `tokio::spawn`'s `Send` bound; the interim was changed | Valid in part: the cost "what it does is undefined" | A correction beside answer 35; put again as question 66, answered "Documentation only" |
+| B7 (first part) | Breakage | Open question 36 states research 23's finding more broadly than research 23 does | Valid in part | Put as question 64, answered "Keep as approved" |
+| B8 | Breakage | Set e: the shortlist rule was altered without putting it back, logger factory was dropped, crate and PyPI facts were left out, and question 58's empty answer was not put again | Valid in part: logger factory, the crate and PyPI facts, and question 46's "as you and Neon settled it" | Notes in set e; logger factory put as question 67, answered "Stays removed"; confluence put again as question 68, answered "Kept and final" |
+
+The triage also offered a question on whether reporter and processor were the right finalists for core (its M6). It was not put: question 69 put both with "Leave it open", and recorder and hub had lost to reporter in answer 49.
