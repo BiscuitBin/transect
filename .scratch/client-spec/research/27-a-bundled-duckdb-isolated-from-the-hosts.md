@@ -4,7 +4,7 @@
 - **Sources read:** on 2026-12-04 and 2026-12-05 (UTC), from the survey manifests (2026-12-03 and 2026-12-04 in the researcher's local time, UTC-8). Every date below is UTC.
 - **Web research:** authorised by the maintainer on 2026-12-03 for this ticket, for the agent working it, for its survey subagents, and for its reviewers. All web access was read-only (`curl` with generic user agent `research-client/1.0`, and `gh api` GET): nothing was posted, filed, or sent, and no name, email address, or project name was included in any request.
 - **Network recipes:** the maintainer allowed `just sync`, `just install-allium`, and `just install-tools` if the baseline gate needed them. On the fresh worktree, all three ran (`just sync` for the missing pixi environment providing `bg-project-check`, `just install-allium` for the pinned Allium checker, and `just install-tools` for `cargo-fuzz`), after which `just check` ended `All checks passed and the worktree is unchanged.`
-- **State of this file:** draft for first adversarial review (findings only). Fit per comparable, which of the note's two wishes each meaning of "single statically linked binary" serves, and bearings on open question 6, open question 15, "Free-threaded wheels", and any hypothetical storage-engine question are intentionally omitted until after the first review.
+- **State of this file:** complete draft for second adversarial review (before hand-back): includes findings (revised after Key Moment 1, Rounds 1 and 2), Fit on every comparable, wish-mapping for the four meanings of "single statically linked binary", bearings on open questions 6 and 15, "Free-threaded wheels", and any hypothetical storage-engine question, and follow-ups 1–19.
 
 ## How the sources were checked
 
@@ -609,7 +609,7 @@ Actual clean and cached build times, peak RAM, and compiled binary/wheel sizes o
 
 ## 6. Comparables
 
-Every comparable below includes What it does, The stated why (with speaker and role, or "No stated rationale found" with where was looked), The constraints behind the choice, and Costs and dissent. Fit is omitted until after the first adversarial review. Comparables that chose otherwise (sharing the host's copy, accepting the conflict, or refusing duplicates at runtime) are grouped in Section 6.4.
+Every comparable below includes What it does, The stated why (with speaker and role, or "No stated rationale found" with where was looked), The constraints behind the choice, Costs and dissent, and Fit (applying `CONTEXT.md`'s rule: a comparable justifies only with an author-stated reason that fits this client with no `Inferred` step; otherwise it informs). Comparables that chose otherwise (sharing the host's copy, accepting the conflict, or refusing duplicates at runtime) are grouped in Section 6.4.
 
 ### 6.1 Python packages isolating or separating bundled native libraries
 
@@ -627,6 +627,7 @@ Source: https://github.com/MacPython/openblas-libs/pull/125
 
 - **The constraints behind the choice (`Stated`):** NumPy and SciPy ship self-contained wheels (bundling `gfortran` support libraries) across `manylinux`, `musllinux`, macOS, and Windows that must coexist with user environments loading MKL, Accelerate, BLIS, FlexiBLAS, or another wheel's OpenBLAS. OpenBLAS's build system natively supports `SYMBOLPREFIX`/`SYMBOLSUFFIX`.
 - **Costs and dissent (`Stated`):** `rgommers` initially opposed symbol prefixing (`#87#issuecomment-1683504819`: `"changing the actual symbol names in the shared library would be difficult to deal with"`). Both `rgommers` and `mattip` documented that PyPI's static metadata model blocked shipping `scipy-openblas` as a shared runtime wheel dependency (`numpy#24857`), and `rgommers` called putting non-Python libraries in PyPI wheels `"a last resort"`. `scipy-openblas64` alone is 7.39 MiB on `manylinux` x86_64.
+- **Fit (`Informs`):** Informs, does not justify (DuckDB is a leaning, not a decision, and applying this pattern to DuckDB rests on `Inferred` steps). OpenBLAS's stated reason (`SYMBOLPREFIX=scipy_` preventing global-namespace clashes across wheels on `manylinux`, `musllinux`, and macOS) parallels Wish 2 for a Python host that has imported `duckdb`. However, OpenBLAS is a C/Fortran library with native `SYMBOLPREFIX` build support and no on-disk database locking; DuckDB `v2.0.1` is a C++17 library with no build-time symbol-prefix or namespace-renaming option; and `scipy-openblas` serves Python wheels rather than a dual Python `abi3` + Rust `rlib` client library subject to Cargo `links` unification.
 
 #### C2. APSW (`rogerbinns/apsw` `3.54.1.0`)
 
@@ -651,6 +652,7 @@ Source: https://raw.githubusercontent.com/rogerbinns/apsw/3.54.1.0/doc/install.r
 
 - **The constraints behind the choice (`Stated`):** APSW mirrors every SQLite release directly and relies on upstream SQLite shipping a single-file C amalgamation (`sqlite3.c`) with configurable `SQLITE_API` storage-class macros.
 - **Costs and dissent (`Stated`):** Symbol privacy does not isolate OS-level file locking: `doc/pysqlite.rst` warns that on non-Windows platforms it is `"not safe"` to open the **same** database file in two SQLite libraries in one process (citing SQLite `howtocorrupt.html`, C10). A parallel concern was raised on `h5py/h5py#2184` by maintainers Thomas Kluyver (`takluyver`, `MEMBER`) and Thomas Caswell (`tacaswell`, `MEMBER`) regarding `delvewheel` DLL mangling: isolating two copies of a file-backed engine may turn import-time errors into `"rare and subtle run-time file-corruption errors"` if both access the same file. APSW also had to rename internal symbols when SQLite's amalgamation added conflicting names (`doc/changes.rst`).
+- **Fit (`Informs`):** Informs, does not justify (DuckDB is a leaning, not a decision, and transfer rests on `Inferred` steps). Binns's stated reason (private static embedding so host/OS SQLite is unaffected) directly parallels Wish 2 for `transectpy`'s Python wheel across Linux and macOS. However, APSW relies on SQLite's single-file C amalgamation (`#include "sqlite3.c"` with `SQLITE_API static`), whereas DuckDB 2.0 removed its amalgamation and is a multi-object C++17 codebase with no single-TU `static` embedding; APSW has no Rust library host (`rlib`) facing Cargo `links` or single-binary static linking; and APSW's POSIX lock warning applies when two copies open the *same* database file, whereas this client's local databases are private to the client unless a host opens them (**Follow-up 9**).
 
 #### C3. `cryptography` (`pyca/cryptography` `51.0.1`)
 
@@ -672,6 +674,7 @@ Source: https://github.com/pyca/cryptography/issues/3804#issuecomment-317559589
 
 - **The constraints behind the choice (`Stated`):** Must ship modern OpenSSL 3.x on older LTS distros whose system OpenSSL is already loaded by CPython's `ssl` module or host servers like `uwsgi`.
 - **Costs and dissent (`Stated`):** `njsmith` noted static linking was a per-project build hack rather than a general `manylinux` solution (`#3804#issuecomment-317547399`); distro/source dynamic builds still hit cross-library OpenSSL error-stack pollution (`InternalError`, `docs/faq.rst`); and macOS 15's `ld_prime` required adding `-Wl,-headerpad_max_install_names` (`src/rust/build.rs`).
+- **Fit (`Informs`):** Informs, does not justify (DuckDB is a leaning, not a decision, and transfer rests on `Inferred` steps). `cryptography` is the closest wheel-packaging match to `transectpy`: a Rust/PyO3 `cp311-abi3` extension shipping across `manylinux`, `musllinux`, and macOS (with separate `cp314t` and `cp315-abi3.abi3t` builds), and its stated why (`#3804`: `auditwheel`-renamed shared libraries still get preempted by global-scope host symbols, motivating static linking into one `cdylib`) directly bears on Meaning 1 vs Meaning 2 for Python hosts. Key differences: OpenSSL is C (no C++ `libstdc++` grafting on `musllinux`, no `STB_GNU_UNIQUE` template statics, no GNU-toolchain C++ RTTI/exception matching, no `N_WEAK_DEF` C++ vtables); OpenSSL is not a stateful database engine with loadable extensions or `~/.duckdb/` writes; and `cryptography` is not also a Rust library crate (`transect`) linked into a Rust host that may depend on the same `-sys` crate.
 
 #### C4. `grpcio` (`grpc/grpc` `v1.86.0`)
 
@@ -693,6 +696,7 @@ Source: https://github.com/grpc/grpc/commit/ac34a69d867b54ec98026e2cbdcc82f07ba4
 
 - **The constraints behind the choice (`Stated`):** Self-contained C++ networking wheel with no downstream C extensions linking against `cygrpc.so`'s symbols, so exporting only `PyInit_cygrpc` breaks no external ABI consumer.
 - **Costs and dissent (`Stated`):** Demonstrates that `-fvisibility=hidden` does not cover prebuilt `.a` archives without a linker export allowlist on both ELF and Mach-O. No opposing comments were found on `#42325` or `#42434`.
+- **Fit (`Informs`):** Informs, does not justify (DuckDB is a leaning, not a decision, and transfer rests on `Inferred` steps). `mehrdada`'s stated why (`ac34a69d86`: compiler `-fvisibility=hidden` failed to hide symbols from prebuilt static archives, requiring a linker export allowlist on both ELF and Mach-O) directly parallels `rustc` `cdylib`'s `--version-script` and `-exported_symbols_list` for a C++ library whose `.a` archive is built with default visibility, and `transectpy` shares `grpcio`'s absence of downstream C/C++ ABI consumers. However, `grpcio` has no Rust library host (`rlib`), embeds a networking stack rather than a database engine with loadable extensions and file locks, and a linker export list alone does not establish `STB_GNU_UNIQUE` or GNU-toolchain C++ RTTI/exception behavior across two DuckDB copies (**Follow-ups 2, 5**).
 
 #### C5. `lxml` (`lxml-6.2.1`) and `python-xmlsec` (`1.3.18`)
 
@@ -721,6 +725,7 @@ Source: https://raw.githubusercontent.com/lxml/lxml/lxml-6.2.1/doc/build.txt
 
 - **The constraints behind the choice (`Stated`):** `lxml` exposes a C API passing internal `libxml2` pointers to third-party extensions while also bundling `libxml2` statically in wheels.
 - **Costs and dissent (`Stated`):** Both projects warn users not to mix wheel-built `lxml` with source-built `xmlsec` (and warn of uWSGI preloading system `libxml2`, `https://raw.githubusercontent.com/xmlsec/python-xmlsec/1.3.18/README.md`). In `https://github.com/xmlsec/python-xmlsec/issues/356`, `mxamin` (`COLLABORATOR`) and `lxml` maintainer Stefan Behnel (`scoder`, `CONTRIBUTOR`, `https://github.com/xmlsec/python-xmlsec/issues/356#issuecomment-3060831910`) discussed replacing raw pointer sharing with serialized Canonical XML (`bytes`).
+- **Fit (`Informs`):** Informs, does not justify (DuckDB is a leaning, not a decision, and transfer rests on `Inferred` steps). `lxml`'s stated why illustrates macOS system-library shadowing for dynamic installs, and `python-xmlsec`'s failure mode illustrates why raw native pointers cannot cross two copies of a library. Key differences: Transect's local databases are private to the client, so `transectpy` would not pass raw DuckDB pointers to a Python host's `duckdb` module; `libxml2` is C rather than C++17; and neither project covers `musllinux` C++ runtime grafting or a Rust library crate host.
 
 #### C6. `pyarrow` and the Arrow C Data Interface (`apache-arrow-26.0.1`)
 
@@ -747,6 +752,8 @@ Source: https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/docs/
 
 Source: https://github.com/apache/arrow/issues/40088#issuecomment-3195460679
 > We need to find an alternative symbol visibility configuration mechanism on macOS.
+
+- **Fit (`Informs`):** Informs, does not justify (DuckDB is a leaning, not a decision, and transfer rests on `Inferred` steps). Three aspects bear on this client: `symbols.map` (`local: *;`) plus `arrow#40088` show the consequence of hiding static C++ dependencies on Linux while omitting an export allowlist on macOS (compare `rustc` `cdylib`'s `-exported_symbols_list`, **Follow-up 5**); `pyarrow`'s 52–56 MiB `manylinux`/`musllinux` wheels illustrate large bundled C++ wheel scale across Linux targets; and the Arrow C Data Interface's stated reason shows an ABI-stable boundary where independent in-process runtimes avoid sharing one C++ library. Key differences: `pyarrow` intentionally exports `arrow::*` as a shared C++ platform (unlike Transect's private client internals), does not ship `abi3` wheels for a 3.11 floor, and has no Rust library crate host subject to Cargo `links`.
 
 ### 6.2 Rust `-sys` crates and SQLite's two-copy documentation
 
@@ -775,6 +782,7 @@ Source: https://raw.githubusercontent.com/transact-rs/sqlx/v0.9.1/sqlx-sqlite/sr
 
 - **The constraints behind the choice (`Stated`):** Cargo's `links = "sqlite3"` allows at most one `libsqlite3-sys` in one dependency graph, and Cargo features are additive.
 - **Costs and dissent (`Stated`, read 2026-12-05 UTC):** Three failures appear in upstream threads: (1) Cargo `links` conflicts whenever `sqlx`'s upper bound lags `rusqlite` (`https://github.com/transact-rs/sqlx/pull/4525`); (2) refusal to backport relaxed ranges to older `sqlx` minors (`https://github.com/transact-rs/sqlx/issues/4241#issuecomment-4511243416`, `abonander`, `COLLABORATOR`) and blocked security updates (`https://github.com/transact-rs/sqlx/issues/4516`), plus feature collisions between `sqlcipher` and `sqlite` (`https://github.com/rusqlite/rusqlite/issues/1605#issuecomment-2521171273`, `gwenn`, `COLLABORATOR`); (3) runtime ELF symbol interposition between an executable's `sqlite3_open_v2` and a separate `.so` compiling another SQLite version (`https://github.com/rusqlite/rusqlite/issues/1329`, still open).
+- **Fit (`Informs`):** Informs, does not justify (DuckDB is a leaning, not a decision; no stated rationale was found for omitting `-fvisibility=hidden`; and transfer rests on `Inferred` steps). Directly mirrors the **Rust host** audience (`transect` -> `libtransect`): Cargo's `links` rule and additive features force one `-sys` crate per Cargo graph, which is why `rusqlite` advises generic libraries against enabling `bundled` by default and `sqlx` widened its range to unify rather than carry a second copy. Key differences: SQLite is C with a long-stable ABI and widespread system packages (unlike DuckDB 2.0's C++17 ABI and rare system packages), and neither `rusqlite` nor `sqlx` ships a Python `abi3` wheel across decision 0007's six targets.
 
 #### C8. `zstd-sys` (`zstd-sys-2.2.0` / `2.2.0+zstd.1.6.0`)
 
@@ -795,6 +803,7 @@ Source: https://raw.githubusercontent.com/gyscos/zstd-rs/zstd-sys-2.2.0/zstd-saf
 
 - **The constraints behind the choice (`Stated` and `Inferred`):** `zstd` is a widely linked stateless compression library; its authors state that hiding lets a binary link this crate and another copy of libzstd (quoted above); a stateless library would have no OS-level file-lock state to split between copies (`Inferred`). How far hiding reaches within one link unit is not established here (Section 2.2, **Follow-up 6(d)**), and `zstd-rs#363` records a static-plus-DSO link that it broke.
 - **Costs and dissent (`Stated`, read 2026-12-05 UTC):** Hiding symbols broke final linking on ELF when a platform DSO (`libbe.so` on Haiku, `https://github.com/gyscos/zstd-rs/issues/363`) dynamically referenced `ZSTD_compressStream` (`hidden symbol ... is referenced by DSO`), forcing `gyscos` (`OWNER`, `https://github.com/gyscos/zstd-rs/issues/363#issuecomment-5545490819`) to add `ZSTD_SYS_NO_HIDE_SYMBOLS=1` and note in `Readme.md` that the issue is not specific to Haiku.
+- **Fit (`Informs`):** Informs, does not justify (DuckDB is a leaning, not a decision, and transfer rests on `Inferred` steps). `gyscos`'s stated reason and `zstd-rs#363` directly bear on what `-fvisibility=hidden` in a Rust `-sys` crate can and cannot do: it does not bypass Cargo's `links` rule, does not resolve intra-link collisions between two static copies inside one ELF `bin` (Section 2.2), and can break final linking when a host `bin` also links a DSO referencing the same symbol (**Follow-up 11**). Key differences: `zstd` is a small, stateless C library with explicit visibility macros (`ZSTD*_VISIBLE`) and no file locking, loadable extensions, or C++ runtime; and `zstd-sys` does not ship Python `abi3` wheels across six targets.
 
 #### C9. `libgit2-sys` (`libgit2-sys-0.18.8+1.9.7`)
 
@@ -818,6 +827,7 @@ Source: https://raw.githubusercontent.com/rust-lang/git2-rs/libgit2-sys-0.18.8+1
 
 - **The constraints behind the choice (`Stated`):** `libgit2` breaks ABI across minor versions, so the `pkg-config` probe requires an exact minor match (`1.9.7..1.10.0`).
 - **Costs and dissent (`Stated`):** Transitive native crates (`libz-sys`, optional `openssl-sys`, `libssh2-sys`) require disabling default features on `libz-sys` to permit downstream `zlib-ng-compat`.
+- **Fit (`Informs`):** Informs, does not justify (DuckDB is a leaning, not a decision; no stated rationale was found for `-fvisibility=hidden` or system-first fallback; and transfer rests on `Inferred` steps). `build.rs`'s stated reason for `LIBGIT2_NO_VENDOR` directly illustrates how Cargo's additive features let a library crate force vendoring onto a Rust host unless overridden, while `links = "git2"` still allows only one copy per Cargo graph. Key differences: `libgit2` is a C library commonly available via `pkg-config` (unlike DuckDB `v2.0.1`), and `libgit2-sys` has no Python `abi3` wheel across six targets.
 
 #### C10. SQLite ("How To Corrupt An SQLite Database File" and amalgamation macros, `Version 3.54.1`, docs unpinnable, read 2026-12-04 UTC; `tool/mksqlite3c.tcl` at `version-3.54.1`)
 
@@ -834,6 +844,7 @@ Source: https://www.sqlite.org/howtocorrupt.html (line breaks collapsed)
 - **The stated why (`Stated`):** `amalgamation.html` states the amalgamation exists for single-file deployment and 5–10% compiler optimization, not for running two SQLite copies in one process; Section 2.3 recommends linking only one copy per application.
 - **The constraints behind the choice (`Stated`):** Unix `fcntl` advisory locks are per-process, not per-file-descriptor; SQLite 3.51.0 added partial WAL-mode defenses while noting `"they are not a cure-all"`.
 - **Costs and dissent (`Stated`):** Section 2.3 records production database corruption on Linux and macOS for a commercial vendor linking two SQLite copies; `amalgamation.html` notes larger binary size from inlining and 32,768-line debugger limits.
+- **Fit (`Informs`):** Informs, does not justify (DuckDB is a leaning, not a decision, and applying SQLite's POSIX lock analysis to DuckDB's `LocalFileSystem` and `DBInstanceCache` is `Inferred`). Section 2.3 identifies a non-symbol hazard shared by POSIX `fcntl`-locking embedded databases on Linux and macOS regardless of symbol hiding. Key differences: DuckDB uses `DBInstanceCache`/`DatabaseFilePathManager` rather than SQLite's open-file list (**Follow-up 9**), and Transect's local databases are private to the client, so the hazard arises only if a host also opens a database file at the client's path (or vice versa). SQLite's single-file C amalgamation also has no equivalent in DuckDB 2.0.
 
 ### 6.3 Packages embedding DuckDB inside another host's process
 
@@ -855,6 +866,7 @@ Source: https://github.com/duckdb/pg_duckdb/pull/618
   In `https://github.com/duckdb/pg_duckdb/issues/554#issuecomment-2612590425`, `JelteF` (`COLLABORATOR`) noted `pg_duckdb` built a slightly customized DuckDB for HTTP caching. For `pg_analytics`, **no stated rationale found** in `https://raw.githubusercontent.com/paradedb/pg_analytics/v0.3.7/README.md` or `Cargo.toml`.
 - **The constraints behind the choice (`Stated` and `Inferred`):** Loaded via `dlopen` into a PostgreSQL backend process. **Inferred:** because `Makefile` passes `-DCXX_EXTRA=-fvisibility=default`, even `ReleaseStatic` builds DuckDB with default visibility, leaving open ELF interposition if another DuckDB extension is loaded in the same backend (**Follow-up 15**).
 - **Costs and dissent (`Stated`):** In `https://github.com/duckdb/pg_duckdb/issues/554#issuecomment-2675254260`, user `theory` (`NONE`) hit `undefined symbol` errors co-installing `pg_duckdb` and `duckdb_fdw`, and remarked on the code-duplication cost of static linking across multiple extensions. Loading `postgres_scanner` inside `pg_duckdb` also triggered ELF symbol interposition with Postgres backend symbols (`https://github.com/duckdb/pg_duckdb/issues/1044`, fixed in C14).
+- **Fit (`Informs`):** Informs, does not justify (DuckDB is a leaning, not a decision; `pg_analytics` has no stated rationale; and transfer rests on `Inferred` steps). `pg_duckdb` is a direct DuckDB `v2.0.1` embedding inside a host process where another extension may carry another DuckDB version; `pg_duckdb#618`'s stated why parallels Wish 2's Python-host scenario (avoiding shared `libduckdb.so` version races), while `Makefile`'s `-DCXX_EXTRA=-fvisibility=default` highlights the visibility gap in static DuckDB builds (**Follow-up 15**). Key differences: PostgreSQL loads extensions into a C server backend without CPython `abi3` wheels, `musllinux` policies, or Cargo `links` unification for a Rust host (`pg_analytics` is archived and targeted Postgres only).
 
 #### C12. `duckdb-go` and `duckdb-go-bindings` (`v2.20001.0` / `v0.20001.0`)
 
@@ -872,6 +884,7 @@ Source: https://github.com/duckdb/duckdb-go-bindings/pull/116
 
 - **The constraints behind the choice (`Stated`):** Go `cgo` builds expect `go build` without a C++ DuckDB compilation step.
 - **Costs and dissent (`Stated`):** `go mod vendor` copies all five platform modules (~729 MiB) even with `-tags=duckdb_use_lib`, triggering GitHub push rejections (`https://github.com/duckdb/duckdb-go/issues/223#issuecomment-6384962616`); users in `https://github.com/duckdb/duckdb-go-bindings/issues/72` (`samjewell`, `NONE`) reported a high glibc floor (~2.35) and no musl/Alpine prebuilt Go module (note: while `samjewell` wrote upstream DuckDB published no musl release libs, DuckDB `v2.0.1` now publishes `duckdb-{shared,static}-libs-linux-{amd64,arm64}-musl.tar.gz`, though `duckdb-go` still ships no musl module).
+- **Fit (`Informs`):** Informs, does not justify (DuckDB is a leaning, not a decision; no stated rationale was found addressing two copies in one process; and transfer rests on `Inferred` steps). Directly documents DuckDB `v2.0.1` static-archive size (126–130 MiB on Linux/Windows), glibc floor sensitivity, absence of musl prebuilt modules, and the explicit limit that static DuckDB on Linux still dynamically links glibc (Section 7 Meaning 3). Key differences: Go `cgo` has no Cargo `links` unification, no Python `abi3` wheel matrix, and does not ship for `musllinux`.
 
 #### C13. R's `duckdb` package (`duckdb/duckdb-r` `v2.0.1`)
 
@@ -897,6 +910,8 @@ Source: https://github.com/duckdb/duckdb-r/issues/2389#issuecomment-4936828079
 Source: https://github.com/duckdb/duckdb-r/issues/2541
 > ld.lld: error: too many exported symbols (got 68813, max 65535)
 
+- **Fit (`Informs`):** Informs, does not justify (DuckDB is a leaning, not a decision; no stated rationale was found on dual-DuckDB coexistence; and transfer rests on `Inferred` steps). Directly documents three practical consequences of embedding DuckDB `v2.0.1` from source inside a language extension: multi-minute compilation of ~1,700 C++ files, the scale of default-visibility symbol exports (68,813 symbols on Windows arm64), and relocating extensions out of `~/.duckdb/extensions` (`#2389`, directly paralleling Section 2.1's external-writes question). Key differences: CRAN distributes source packages for R rather than `abi3` binary wheels across six targets (including `musllinux`), and R has no Rust library host subject to Cargo `links`.
+
 #### C14. DuckDB's scanner extensions (`duckdb-postgres`, `duckdb-sqlite`, `duckdb-mysql`)
 
 - **What each does (`Stated`, read 2026-12-05 UTC):** `duckdb-postgres` (`https://raw.githubusercontent.com/duckdb/duckdb-postgres/d991bb15ae96ca17a8df9d54fdb12d514f18fa97/CMakeLists.txt`) compiles `libpq` with `-DFRONTEND=1` and links with `-Wl,-Bsymbolic` on non-Windows, non-Apple (ELF) targets. `duckdb-sqlite` (`https://raw.githubusercontent.com/duckdb/duckdb-sqlite/c22d3938a5dc4c22c44310b699143aa6960be67c/CMakeLists.txt` and `https://raw.githubusercontent.com/duckdb/duckdb-sqlite/c22d3938a5dc4c22c44310b699143aa6960be67c/src/sqlite/CMakeLists.txt`, compiling vendored `sqlite3.c`) and `duckdb-mysql` (`https://raw.githubusercontent.com/duckdb/duckdb-mysql/4402bde1b1e08ce51a5297a80713e3bb76f6c8c4/CMakeLists.txt`, linking `libmariadb`) set no `-Wl,-Bsymbolic`, visibility flag, or symbol renaming in their own saved `CMakeLists.txt` lines; their top-level files call DuckDB's `build_loadable_extension`. **Inferred:** if built with the `v2.0.1` helper as a `CPP` extension with `EXTENSION_STATIC_BUILD=1`, they inherit `CXX_VISIBILITY_PRESET hidden` with `-Wl,-exported_symbol` (macOS), or with `--exclude-libs,ALL` or a version script (GNU/Clang); what the released binaries export is **Follow-up 16**.
@@ -918,6 +933,7 @@ Source: https://raw.githubusercontent.com/duckdb/duckdb-postgres/d991bb15ae96ca1
   For `duckdb-sqlite` and `duckdb-mysql`, **no stated rationale found** in their saved `CMakeLists.txt` files for not setting `-Wl,-Bsymbolic`.
 - **The constraints behind the choice (`Stated` and `Inferred`):** Loadable extensions run inside arbitrary host processes (including Postgres backends), where ELF global-scope symbols preempt identically named symbols inside loaded DSOs unless bound locally. Whether `duckdb-sqlite` interacts with Python's `sqlite3` is **Follow-up 16**.
 - **Costs and dissent (`Stated`):** Before PR `#402`, attaching Postgres/DuckLake from inside `pg_duckdb` failed in production (`https://github.com/duckdb/pg_duckdb/issues/1044`: `libpq is incorrectly linked to backend functions`).
+- **Fit (`Informs`):** Informs, does not justify (DuckDB is a leaning, not a decision; `duckdb-sqlite`/`duckdb-mysql` state no rationale for omitting `-Wl,-Bsymbolic`; and transfer rests on `Inferred` steps). `duckdb-postgres`'s stated why (`#402` / `pg_duckdb#1044`) gives a production instance of ELF global-before-local interposition breaking a DuckDB-adjacent DSO loaded into a host process that exports matching symbol names — the exact ELF lookup rule analyzed in Section 2.1. Key differences: `-Wl,-Bsymbolic` is ELF-only (omitted on macOS), scanner extensions are loaded by DuckDB rather than shipped as `abi3` wheels across six targets or linked into a Rust host binary, and released `duckdb-sqlite`/`duckdb-mysql` exports remain unmeasured (**Follow-up 16**).
 
 #### C15. PyO3 extensions depending on `duckdb` / `libduckdb-sys` (crates.io census & saved manifests)
 
@@ -935,6 +951,7 @@ Source: https://raw.githubusercontent.com/chunkhound/chunkhound/0e821401687258dc
 - **The stated why (`Stated`):** **No stated rationale found** in any of the four saved `Cargo.toml` manifests (`pathway`, `https://raw.githubusercontent.com/cofin/vertebra/d79dfbe659d24a5fa370b509846a3cb2a81696b4/src/rs/vertebra-duckdb/Cargo.toml`, `https://raw.githubusercontent.com/stac-utils/rustac-py/15c0a3aa74d0d18ed51d6b79a73b6c75f7322c7b/Cargo.toml`, `chunkhound`) or crates.io reverse-dependency JSONs regarding coexistence with a host Python process's `duckdb` package (issue trackers not audited — **Follow-up 17**).
 - **The constraints behind the choice (`Stated`):** `chunkhound`'s manifest illustrates Cargo's `links` constraint: receiving `DEP_DUCKDB_INCLUDE` requires a direct `libduckdb-sys` dependency pinned to the same version as `duckdb`.
 - **Costs and dissent (`Stated`):** `chunkhound` pins `=1.10504.0` to avoid a macOS CI compaction bug in `1.10505.0`; no dual-DuckDB conflict is recorded in the saved manifests.
+- **Fit (`Informs`):** Informs, does not justify (**no stated rationale found** in any saved manifest on coexistence with a Python host's `duckdb` package, and DuckDB is a leaning). Shows that PyO3 `abi3` extensions using `duckdb` exist in the wild and diverge between Cargo `bundled`, opt-in `duckdb-bundled`, and dynamic `DUCKDB_DOWNLOAD_LIB=1` with self-relative RPATH, and illustrates `libduckdb-sys`'s `links` version-pinning constraint (`chunkhound`). Key differences: none of the saved manifests addresses dual-DuckDB host coexistence, `musllinux`, or a dual Python+Rust library audience (**Follow-up 17**).
 
 ---
 
@@ -960,6 +977,7 @@ Source: https://raw.githubusercontent.com/python/cpython/v3.15.2/Doc/using/confi
 - **The stated why:** **No stated rationale found** in `Doc/library/sqlite3.rst`, `Doc/using/configure.rst`, or `Mac/BuildScript/README.rst` at `v3.15.2`. **Inferred:** as a language runtime packaged by OS distributions, CPython defers shared C libraries to the host OS where system packages exist, while bundling them in standalone installers where OS copies lag.
 - **The constraints behind the choice (`Stated` and `Inferred`):** Shipped inside every CPython build across OS distros and standalone installers.
 - **Costs and dissent (`Stated`, via C2):** APSW (`https://raw.githubusercontent.com/rogerbinns/apsw/3.54.1.0/doc/install.rst`) notes OS-packaged SQLite may trail SQLite and APSW releases by a year or more; meanwhile, another extension privately bundling SQLite (C2) still faces SQLite's POSIX lock hazard if both open the same database file (C10).
+- **Fit (`Informs`):** Informs, does not justify (**no stated rationale found** in the saved CPython `v3.15.2` docs, and DuckDB is a leaning). Shows the system-shared alternative where an ABI-stable OS library exists across platforms, contrasted with python.org's macOS installer bundling SQLite when OS copies lag. Key differences: `libduckdb` is not a standard OS library across decision 0007's six targets, DuckDB broke default storage forward compatibility at v2.0, and CPython is a host interpreter rather than an in-process Rust+Python client library.
 
 #### O2. `psycopg2-binary` (`2.9.13`) and `psycopg` 3 (`3.3.9`) — *accepts bundled-library conflict in binary wheels; advises host-linked builds for production*
 
@@ -980,6 +998,7 @@ Source: https://github.com/psycopg/psycopg2/issues/674#issuecomment-371100012
 
 - **The constraints behind the choice (`Stated`):** `libpq` pulls in `libssl`/`libcrypto` (also loaded by Python's `ssl` module), and bundling TLS libraries in wheels decouples them from OS security updates (`https://raw.githubusercontent.com/psycopg/psycopg/3.3.9/docs/basic/install.rst`).
 - **Costs and dissent (`Stated`):** Splitting packages created dependency-graph friction when libraries depended on `psycopg2-binary` (`https://github.com/psycopg/psycopg2/issues/674#issuecomment-371254647`, Varrazzo: `"uncharted waters"`); Psycopg 3 requires libraries to depend on bare `psycopg` and defer backend selection to the application.
+- **Fit (`Informs`):** Informs, does not justify (DuckDB is a leaning, not a decision, and transfer rests on `Inferred` steps). Varrazzo's stated why (`psycopg2#674`) documents both the failure mode of dynamically bundling a library that conflicts with the Python host (`libssl` vs Python's `ssl`) and the ecosystem friction of shipping a bundled wheel as a library dependency (which led Psycopg 3 to split library dependency from application backend choice). Key differences: `libssl` is loaded by CPython's own standard library in most Python processes (whereas `duckdb` is loaded only when the host installs and imports it); Psycopg bundles `libpq`/`libssl` dynamically rather than via a Rust `cdylib` export allowlist; and Psycopg has no Rust library crate host.
 
 #### O3. `threadpoolctl` (`3.8.0`), `scikit-learn` (`1.9.1`), and LLVM/Intel OpenMP (`llvmorg-23.1.7`) — *refuses duplicate runtimes at runtime or mitigates them dynamically*
 
@@ -1004,6 +1023,7 @@ Source: https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-23.1.7/openm
 
 - **The constraints behind the choice (`Stated`):** OpenMP and OpenBLAS manage process-wide CPU thread pools across independently packaged wheels built with GCC, Clang, and ICC.
 - **Costs and dissent (`Stated`):** Even calling `threadpoolctl` can crash under `libomp` + `libiomp` (`multiple_openmp.md`), and uncoordinated thread pools cause CPU oversubscription (`scikit-learn` `parallelism.rst`).
+- **Fit (`Informs`):** Informs, does not justify (DuckDB is a leaning, not a decision, and transfer rests on `Inferred` steps). Directly parallels the non-symbol, process-level resource side of two copies in one process: uncoordinated thread pools oversubscribing CPU cores (compare DuckDB's per-instance `threads`, `async_threads`, and 80% `memory_limit` defaults, **Follow-up 8**), plus `threadpoolctl`'s record of `libomp`/`libiomp` symbol-name crashes across wheels. Key differences: DuckDB does not abort with a fatal duplicate-runtime guard like LLVM OpenMP, its per-instance pools are configurable at runtime, and these comparables have no Rust `rlib` host audience or `abi3` six-target wheel policy for a database engine.
 
 #### O4. `mpi4py` (`4.1.2`) — *shares the host's MPI via ABI-agnostic wheels*
 
@@ -1021,6 +1041,7 @@ Source: https://github.com/mpi4py/mpi4py/issues/28#issuecomment-791573984
 
 - **The constraints behind the choice (`Stated`):** MPI is a process-wide and cross-process coordination runtime tied to external launchers and hardware fabrics.
 - **Costs and dissent (`Stated`):** Users may need `LD_LIBRARY_PATH`, `module load`, or manual symlinks on Ubuntu <=22.04 (`libmpich.so.12` vs `libmpi.so.12`); the mpi4py project's MPICH and Open MPI wheels carry a warning that they "may lack support for features like GPU awareness (CUDA/ROCm) and C++/Fortran bindings" and that external MPI installations are recommended in production, while the same file calls Intel's MPI wheels "production-grade" (`INSTALL.rst`). No `musllinux` wheels are published.
+- **Fit (`Informs`):** Informs, does not justify (DuckDB is a leaning, not a decision, and transfer rests on `Inferred` steps). Maintainers' stated reasons (`#28`: in-process C/C++ components must share one MPI library, plus cluster fabric/launcher coupling) clarify when sharing the host's native library is forced by cross-component interoperability. Key differences: Transect's local databases are private to the client and require no in-process C/C++ DuckDB object sharing with the host; `mpi4py` ships `cp310-abi3` wheels with zero `musllinux` support and has no Rust library crate host.
 
 #### O5. `libz-sys` and `libz-ng-sys` (`1.1.34`; manifests `1.1.33`) — *links system `libz` dynamically by default; prefixed separate crate for coexistence*
 
@@ -1039,6 +1060,7 @@ Source: https://raw.githubusercontent.com/rust-lang/libz-sys/1.1.34/README-zng.m
 - **The stated why (`Stated`):** `README.md` states stock `zlib` is default to allow sharing the system library, warns that `zlib-ng` compat mode conflicts if stock `zlib` is dynamically pulled in, and `README-zng.md` states the `zng_` prefix lets `zlib` and `zlib-ng` coexist in one program. No stated rationale was found in `README.md`, `Cargo.toml`, or `build.rs` for `-fvisibility=hidden`.
 - **The constraints behind the choice (`Stated`):** `libz` has a long-stable ABI present on almost every Unix host; `libz-ng-sys` is possible only because upstream `zlib-ng` supports a prefixed C ABI and a distinct `links` name.
 - **Costs and dissent (`Stated`):** Maintainer `Byron` (`MEMBER`, `https://github.com/rust-lang/libz-sys/pull/275`) noted complexity and debate over `build.rs` override semantics under Cargo's additive feature model.
+- **Fit (`Informs`):** Informs, does not justify (DuckDB is a leaning, not a decision; no stated rationale was found for `-fvisibility=hidden`; and transfer rests on `Inferred` steps). Illustrates the two Rust-ecosystem patterns under Cargo's `links` rule: sharing one system library by default (`libz-sys`, `links = "z"`) versus coexisting inside a single Rust binary via a separate `-sys` crate (`libz-ng-sys`, `links = "z-ng"`) backed by an upstream symbol prefix (`zng_`). Key differences: DuckDB `v2.0.1` has neither a ubiquitous system library across the six targets nor an upstream prefixed C/C++ ABI analogous to `zng_`; and `libz-sys` has no Python `abi3` wheel audience.
 
 #### O6. `openssl-sys` and `openssl-src` (`openssl-v0.10.82` / `0.9.118`; `400.0.3+4.0.4`) — *links system OpenSSL dynamically by default; refuses silent vendoring*
 
@@ -1056,6 +1078,7 @@ Source: https://github.com/rust-openssl/rust-openssl/pull/1835#issuecomment-1460
 
 - **The constraints behind the choice (`Stated`):** Large, security-sensitive library with multiple ABI-divergent major versions and forks; vendoring requires Perl, `make`, and a C compiler. (Note `deny.toml` in this repository bans `openssl-sys`.)
 - **Costs and dissent (`Stated`, read 2026-12-05 UTC):** Vendored OpenSSL crashed alongside BoringSSL on iOS (`https://github.com/rust-openssl/rust-openssl/issues/2198#issuecomment-1978663404`, `sfackler`: `"You'd minimally need to stop using the vendored feature"`) and pinned users onto OpenSSL 3.6.3 missing 3.6.4/3.6.5 security fixes (`https://github.com/rust-openssl/rust-openssl/issues/2714`).
+- **Fit (`Informs`):** Informs, does not justify (DuckDB is a leaning, not a decision, and transfer rests on `Inferred` steps). `sfackler`'s stated why (`#1835`: refusing silent vendoring so hosts explicitly choose where a native library comes from), the iOS BoringSSL crash (`#2198`), and security-fix lag in pinned vendored copies (`#2714`) directly inform the Rust-host trade-off between silent bundling and host control. Key differences: `openssl-sys` is banned by this repository's `deny.toml`, OpenSSL is a security-critical C library installed on most OS hosts, and `openssl-sys` does not ship Python `abi3` wheels across six targets.
 
 #### O7. `pg_mooncake` (`Mooncake-Labs/pg_mooncake` `v0.3`) — *shares `pg_duckdb`'s DuckDB instance*
 
@@ -1077,12 +1100,13 @@ Source: https://github.com/duckdb/pg_duckdb/pull/893#issuecomment-3204792310
   **No stated rationale found** for `pg_mooncake` sharing `pg_duckdb`'s DuckDB rather than embedding another (checked: the `v0.3` `README.md` and `Makefile`, the PR `#893` body and issue comment, and its two review comments). **Inferred:** subextensions using these hooks run on `pg_duckdb`'s DuckDB and need not embed their own for that purpose.
 - **The constraints behind the choice (`Stated`):** Runs inside a PostgreSQL server that already hosts `pg_duckdb`.
 - **Costs and dissent (`Stated`):** Tight version coupling: `pg_mooncake` `v0.3` had to ship a forked `pg_duckdb` submodule (`v1.0.0-mooncake.1`, pinning DuckDB `v1.4.1`) and warn users not to use a separately installed `pg_duckdb` (`README.md`).
+- **Fit (`Informs`):** Informs, does not justify (**no stated rationale found** for sharing `pg_duckdb`'s DuckDB rather than embedding another, and DuckDB is a leaning). Shows a concrete consequence of sharing a host component's DuckDB instance: tight version coupling (`pg_mooncake` `v0.3` had to fork `pg_duckdb` on DuckDB `v1.4.1` and forbid separately installed `pg_duckdb`). Key differences: `pg_mooncake` is a PostgreSQL subextension hooking into `pg_duckdb`'s query/storage engine, whereas Transect is an in-process Rust+Python library whose host may not load DuckDB at all, does not share DuckDB objects with the host, and ships `abi3` wheels across six targets.
 
 ---
 
 ## 7. Meanings of "single statically linked binary"
 
-Because decision 0003 ships two different kinds of artifacts — a Python wheel (`transectpy`, built from a Rust `cdylib` shared library loaded by CPython) and Rust library crates (`transect`, `libtransect`, linked into a Rust host binary) — the phrase "a single statically linked binary" in the maintainer's note maps to at least four distinct technical artifacts (labelled item by item below, drawing on Groups A, C, D, and F; which of the note's two wishes each meaning serves will be assessed alongside Fit after the first review):
+Because decision 0003 ships two different kinds of artifacts — a Python wheel (`transectpy`, built from a Rust `cdylib` shared library loaded by CPython) and Rust library crates (`transect`, `libtransect`, linked into a Rust host binary) — the phrase "a single statically linked binary" in the maintainer's note maps to at least four distinct technical artifacts (labelled item by item below, drawing on Groups A, C, D, and F), each serving the note's two wishes (Wish 1: packaging as a single statically linked binary; Wish 2: version independence from a Python or Rust host) differently:
 
 1. **A Python extension module (`.so` on Linux, `.dylib`/`.so` on macOS) with DuckDB statically linked inside it (`crate-type = ["cdylib"]` + `libduckdb.a`).**
    - **Stated:** A Python native extension cannot be an OS-static executable: CPython loads it via `dlopen` (`Python/dynload_shlib.c`). PEP 656 also puts statically linked interpreters outside the `musllinux` tags:
@@ -1092,13 +1116,73 @@ Source: https://raw.githubusercontent.com/python/peps/11c90dd248b4d144a8ded297c4
 
      It is "a single binary" in the sense of **one dynamic shared object per wheel** (no separate `libduckdb.so` or `libduckdb.dylib` beside it), just as `duckdb`'s own `_duckdb`, `cryptography`, `grpcio`, and `apsw` link their C/C++ libraries statically into one extension `.so`/`.dylib`.
    - **Inferred (Follow-ups 1, 7):** Static linking of DuckDB into the module would not by itself remove dynamic dependencies on platform and C++ runtime libraries. Under `libduckdb-sys` `bundled` with `cc-rs` defaults (neither `CXXSTDLIB` nor `CXXSTDLIB_STATIC` set), the build would be expected to link the platform C library and `libstdc++` (on macOS, or with a Clang that uses `libc++`, `libc++`). `auditwheel-6.8.2`'s `musllinux` policy leaves `libstdc++.so.6` and `libgcc_s.so.1` off `lib_whitelist`, so a `musllinux` wheel needing them dynamically would be expected to carry grafted copies. The exact `DT_NEEDED` entries, Mach-O load commands, and repaired-wheel contents are not established here.
+   - **Wishes served (`Inferred`):** *Wish 1:* partially serves it for the Python distribution — one extension DSO per wheel with no separate `libduckdb` file, though still a `dlopen`-loaded shared object dynamically linking platform/C++ runtimes (and potentially grafted `libstdc++`/`libgcc_s` on `musllinux`, **Follow-up 7**) and inapplicable to the Rust crate audience. *Wish 2:* applies to the Python host audience only; linking `libduckdb.a` into a `rustc` `cdylib` places its symbols under `rustc`'s `--version-script` (`local: *;`) / `-exported_symbols_list` rather than shipping a separate unhidden `libduckdb` shared library, and avoids Cargo unification with `_duckdb`, while leaving glibc `STB_GNU_UNIQUE`, GNU-toolchain C++ RTTI/exception matching, `RTLD_GLOBAL` promotion, macOS `N_WEAK_DEF`, process-wide resources, POSIX file locks, and `~/.duckdb/` writes to **Follow-ups 1–5, 7–10, 18**.
 2. **A Python wheel carrying a separate bundled shared `libduckdb` (`download-lib` + `auditwheel`/`delocate` repair).**
    - **Inferred (Follow-up 1):** Not a single binary: in this variant, `auditwheel`/`maturin` repair would be expected to graft a hash-suffixed `libduckdb-<hash>.so` (and on `musllinux`, `libstdc++`/`libgcc_s` if needed dynamically), and `delocate` to copy `libduckdb.dylib` into `.dylibs/` with a `/DLC/` `install_name_id`. The `rustc` `cdylib` export script (`--version-script` / `-exported_symbols_list`) applies only to `_transectpy.so`, not to the separate `libduckdb` shared library.
+   - **Wishes served (`Inferred`):** *Wish 1:* does not serve it — the wheel carries a separate dynamic `libduckdb` beside `_transectpy` (and `download-lib` at `v1.20001.0` does not cover `musllinux`, where support landed post-pin in PR #968 requiring `-crt-static`). *Wish 2:* targets the Python host audience only, and leaves `libduckdb`'s exported C and C++ symbols outside `rustc`'s `cdylib` export allowlist, exposing the grafted library to ELF global-before-local interposition (compare C3 `cryptography#3804`), Linux `STB_GNU_UNIQUE` / GNU-toolchain RTTI rules, and macOS `N_WEAK_DEF` coalescing (**Follow-ups 1–5, 8–10, 18**). Does not apply to a Rust host binary.
 3. **A Rust library crate (`rlib`) statically linking `libduckdb.a` into a Rust host executable (`bin`).**
    - **Stated:** `transect` and `libtransect` are library crates, not executables. **Inferred (Follow-up 6):** Static linking of `libduckdb.a` occurs when the Rust host links its final `bin`: on glibc Linux and macOS, that executable would be expected still to link dynamically against `libc`/`libSystem` and `libstdc++`/`libc++` (for Go binaries on Linux, `duckdb-go`'s `README.md` states: `"On Linux, this does not make the executable fully static: it still depends on system libraries, including glibc"`). Within one Cargo graph, Cargo's SemVer unification and, between packages that both declare it, `links = "duckdb"` apply before the linker runs (Section 2.2).
+   - **Wishes served (`Inferred`):** *Wish 1:* partially serves it for a Rust host binary that has no separate DuckDB dependency — `libduckdb.a` links into the host's single executable rather than shipping a separate `libduckdb` shared library, though glibc Linux and macOS executables still dynamically depend on system C and C++ libraries (**Follow-up 6(b)**); inapplicable to Python wheels. *Wish 2:* **directly obstructed** for a Rust host whose own dependencies include DuckDB, because Cargo unifies SemVer-compatible `libduckdb-sys` versions (or fails on incompatible bounds), rejects two SemVer-incompatible packages both declaring `links = "duckdb"`, and unifies additive Cargo features (`bundled` vs `download-lib` / `bundled-cmake` / `loadable-extension`) across the graph; even bypassing `links = "duckdb"` places two unprefixed copies into one static link unit where ELF hidden visibility does not affect intra-link resolution (Section 2.2, **Follow-ups 6(c)–(d), 11**).
 4. **A fully OS-static Rust executable (`+crt-static` on musl Linux).**
    - **Stated:** `x86_64-unknown-linux-musl` links the C runtime statically by default (`rust-lang/reference` `8ae7bb4e`, `src/linkage.md`); musl's static `dlopen` is a stub returning `"Dynamic loading not supported"` (`musl-v1.2.6`, `src/ldso/dlopen.c`).
    - **Inferred (Follow-up 6):** This meaning applies to a standalone musl Rust executable, not to a Python wheel, and such an executable could not load a DuckDB loadable extension through `dlopen`. The `aarch64-unknown-linux-musl` default, and whether a `+crt-static` `bin` linking `libduckdb.a` and `stdc++` builds with no `DT_NEEDED`, are not established here.
+   - **Wishes served (`Inferred`):** *Wish 1:* closest literal match to "a single statically linked binary" if `stdc++` also resolves statically with no `DT_NEEDED` (**Follow-up 6(b)**), but applies only to a standalone musl Linux Rust executable — not to `transectpy` Python wheels, not to glibc Linux, and not to macOS. *Wish 2:* subject to the same Cargo graph and single-link-unit constraints as Meaning 3 for a Rust host (**Follow-up 6**), inapplicable to a Python host, and prevents `dlopen`-based DuckDB loadable extensions from loading at runtime.
+
+---
+
+## 8. What the findings bear on
+
+Checked at `bf6deef`: no open question in `docs/specs/transect-client.allium` and no entry on `docs/project/open-decisions.md` names a storage engine, DuckDB, or how an engine is linked. This file invents no open question, resolves none, and recommends no storage engine, no way of linking, and no packaging choice. Below is what these findings bear on for the three nearest existing entries — and what they would bear on if the maintainer chose to raise a storage-engine or linking question.
+
+### 8.1 Open question 6 (`docs/specs/transect-client.allium`, line 1495)
+
+Source: `docs/specs/transect-client.allium`
+> open question "6. What does establish do with local databases a previous run left in the same location?"
+
+Neither open question 6 nor the specification names DuckDB or an on-disk format. **If DuckDB were used**, these findings bear on four aspects of reopening or handling files left by a previous run at the same location:
+
+- **Newer client opening an older run's database file:** DuckDB promises storage backward compatibility back to v0.9.x (`VERSION_NUMBER_LOWER = 64`), and DuckDB 2.0.0 preserves an existing file's storage version on open and write rather than silently upgrading it (Sections 3.1, 3.2).
+- **Older client opening a newer run's database file (downgrade or mixed-version runs):** Forward compatibility is best-effort only and broke by default at DuckDB 2.0 (`DEFAULT_STORAGE_VERSION_INFO = 69`, unreadable by pre-2.0 DuckDB unless `STORAGE_VERSION` / `storage_compatibility_version` was set explicitly, throwing `IOException` — Sections 3.1, 3.2).
+- **Uncheckpointed `.wal` files left by a crashed previous run:** DuckDB's WAL carries its own format version (`1`, `2`, `3`), and no statement was found in `docs/2.0/internals/storage.md` on whether one DuckDB version replays another version's uncheckpointed WAL (**Follow-up 19**).
+- **Files outside the database file and POSIX locking:** Beyond `<db>.wal` and `<db>.tmp/`, default DuckDB settings can also read or write `~/.duckdb/` (Section 2.1, **Follow-up 18**); and if a second DuckDB copy in the same process opened a database file at the same path, POSIX `fcntl(F_SETLK)` locks are per-process (**Follow-up 9**).
+
+This file resolves nothing for open question 6.
+
+### 8.2 Open question 15 (`docs/specs/transect-client.allium`, line 1500)
+
+Source: `docs/specs/transect-client.allium`
+> open question "15. In what form is the hand-over carried? Settled: the client pushes it to the collector."
+
+Push to the collector is settled (2026-12-01); the form in which the hand-over is carried is undecided, and `CONTEXT.md` notes it is undecided whether a collector receives database files as stored on disk or an intermediary format. **If DuckDB were used**, these findings bear on the choice between raw on-disk files and an intermediary format:
+
+- **If raw `.duckdb` files were pushed:** Because DuckDB forward compatibility is best-effort only and broke by default at v2.0 (storage version `69` unreadable by pre-2.0 readers — Sections 3.1, 3.2), pushing raw `.duckdb` files couples the collector's DuckDB version to the newest pushing client unless clients explicitly pin an older `STORAGE_VERSION` / `storage_compatibility_version` (available since v1.2.0) or upgrade the collector first. Any uncheckpointed `.wal` state would also need checkpointing or explicit handling (**Follow-up 19**).
+- **If an engine-independent intermediary format were pushed** (such as an export or wire format): DuckDB's storage-version compatibility limits do not constrain client-to-collector version skew (`docs/2.0/internals/storage.md` documents `EXPORT DATABASE` / `IMPORT DATABASE` as DuckDB's own cross-version mechanism when storage versions are incompatible).
+
+This file resolves nothing for open question 15.
+
+### 8.3 Entry "Free-threaded wheels" (`docs/project/open-decisions.md`, lines 34–36)
+
+Source: `docs/project/open-decisions.md`
+> - **Free-threaded wheels.** Whether the release workflow also builds `cp314t` wheels for
+>   free-threaded Python, which the stable ABI does not cover. Blocks: nothing; the abi3
+>   wheels serve every supported CPython.
+
+These findings bear on three points relevant to this entry (without editing `docs/project/open-decisions.md`):
+
+- **Stable ABI status from CPython 3.15:** The entry's statement `"which the stable ABI does not cover"` remains true of `cp311-abi3` (`abi3` covers GIL-enabled CPython only, and free-threaded CPython 3.14 and 3.15+ reject `abi3` extensions) and of CPython 3.14 (`cp314-cp314t` requires version-specific wheels). However, PEP 803 (`abi3t`, `Status: Final` 2026-03-30) introduces a separate stable ABI for free-threaded CPython starting in 3.15 (`abi3.abi3t`), supported by PyO3 `v0.30.1` (`abi3t-py315`) and `maturin` `v1.16.0` (Section 4.3).
+- **Wheel-matrix and size multiplier (if DuckDB were bundled):** Because `maturin` builds at most one stable-ABI family per invocation, shipping GIL-enabled 3.11+ (`cp311-abi3`), free-threaded 3.14 (`cp314-cp314t`), and 3.15+ (`cp315-abi3.abi3t`) multiplies the wheel build matrix across targets (**Follow-up 12**), multiplying artifact storage and C++ compile time if a large native library were bundled into each wheel (Section 5, **Follow-up 13**).
+- **Host `duckdb` on free-threaded CPython (if DuckDB were used):** At `duckdb` `2.0.1`, upstream documents that free-threaded CPython is not supported and publishes zero free-threaded wheels on PyPI (Section 4.3).
+
+This file resolves nothing for the "Free-threaded wheels" entry.
+
+### 8.4 If a storage-engine or linking question were raised
+
+No open question in `docs/specs/transect-client.allium` and no entry on `docs/project/open-decisions.md` names a storage engine, DuckDB, or how an engine is linked; raising one belongs to the maintainer. **If such a question were raised and DuckDB were evaluated**, these findings would bear on:
+
+- **Two distinct host audiences (decision 0003):** What a Python wheel (`cdylib`) can hide via linker export allowlists differs fundamentally from what a Rust library crate (`rlib`) faces inside a Rust host's single Cargo dependency graph (`SemVer` unification, `links = "duckdb"`, additive feature unification) and single static link unit (Sections 2.1, 2.2, 7).
+- **Six-target and dependency-policy obligations (decisions 0005 and 0007):** C++17 cross-compilation and C++ runtime linkage (`manylinux_2_28` `GLIBCXX_3.4.24` ceiling; `musllinux` excluding `libstdc++.so.6`/`libgcc_s.so.1` from `lib_whitelist`), DuckDB 2.0's deprecation of `osx_amd64` (scheduled for removal in DuckDB 2.1), DuckDB's documented lower musl performance, and `libduckdb-sys` `download-lib` network/musl/offline-`--locked` interactions (Sections 1, 4, 5).
+- **Non-symbol boundaries in one process:** Independent per-instance resource defaults (80% RAM, CPU/async threads), `malloc_trim(0)` and `DUCKDB_JE_MALLOC_CONF` on 64-bit glibc Linux, per-process POSIX `fcntl(F_SETLK)` file locking, and `~/.duckdb/` external writes (`extensions`, `stored_secrets`, `extension_repositories`) (Section 2.1).
+- **Empirical gates before any commitment:** Every question that only a build, binary inspection, or runtime test can settle — including `.dynsym` / `STB_GNU_UNIQUE` / GNU-toolchain RTTI on glibc, musl `libstdc++` grafting and two-copy co-loading, macOS `N_WEAK_DEF` elimination, Cargo/linker behavior on Rust hosts, actual wheel sizes, and CI build times — is listed in **Follow-ups 1–19**.
 
 ---
 
