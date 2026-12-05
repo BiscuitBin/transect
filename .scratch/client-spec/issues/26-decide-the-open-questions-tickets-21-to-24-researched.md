@@ -235,6 +235,7 @@ Dialog 1, three questions. The character set and case were left for a later dial
      ```
 
    - The other options were "Not refused" and "Leave it open".
+   - **Correction (adversarial review, round 1):** the list of comparables that refuse was taken from research 21's bullet on a key column that repeats (PostgreSQL pg-7, Paimon paimon-3, ClickHouse's repeated key expression, Iceberg's identifier fields), which is a different check. Research 21's evidence for two columns of one name is PostgreSQL (`heap.c`), DuckDB (Inferred, for names differing only in case), Iceberg (`IndexByName.java`), SQLite, Avro, BigQuery, Delta and client_golang's label names (prom-7), against OpenTelemetry's repeated attribute key, which is not refused (otel-8), and client_python's label names (read, not run). The question was put again as question 62.
 3. **Not a specification question: `just install-tools`.** "Not a specification question. The baseline `just check` on the untouched worktree, after the authorised `just sync` and `just install-allium`, stops at fuzz-build: "error: no such command: `fuzz`". cargo-fuzz 0.13.2 is pinned in tools.txt and installed only by `just install-tools`, a network recipe the plan did not authorise. It also installs cargo-hack, cargo-release, rustqual (may compile from source) and the Python 3.11.18 floor interpreter into the gitignored .tools/. The hand-back needs `just check` green. May I run `just install-tools`?"
    - **Answer:** "Run it now".
    - The other option was "Not now".
@@ -425,6 +426,7 @@ Dialog 4, four questions.
       ```
 
     - The other options were "All five may" and "Leave it open".
+    - **Correction (adversarial review, round 1):** research 21 reports that Protocol Buffers' map keys allow boolean and refuse only bytes and floating point (pb-4), so "Integer and text only" has no comparable that refuses boolean or timestamp, and "Informs: Protocol Buffers' map keys (pb-4)" fits only the refusal of bytes. The question was put again as question 63.
 14. **Open question 20, the order of a key's columns.** "Open question 20, keys: does the order of a key's columns matter to whether two declarations' keys are the same? Today a key is a list, "compared as written, order included, until open question 20 is decided" (the comment above TableDefinition), so a key of (a, b) and one of (b, a) make two declarations differ, and the second is refused as a conflict. Whether two rows share a slot compares their values column by column through same_key, which order does not change (the agent's reading). Research 21: a set, order not kept, in Iceberg's identifier fields and the label or attribute sets of Prometheus (prom-8) and OpenTelemetry (otel-5). A list whose order sets the sort order on disk or an index's use in ClickHouse (ch-9), PostgreSQL (for the index, not uniqueness, Inferred) and Paimon (not confirmed). No source read gives order a role in whether two keys are the same (Inferred). No comparable justifies."
     - **Answer:** "Order does not matter". Its description: "Informs: Iceberg, Prometheus (prom-8), OpenTelemetry (otel-5). Cost: the key becomes a set in the specification (a type change in a value, not code); order can't later carry meaning without a change." Its preview:
 
@@ -685,6 +687,7 @@ Dialog 2, three questions, each depending on an answer in dialog 1.
     - The other options were "A named default" and "Leave it open".
 26. **Set c, where the answer on who declares is recorded.** "Set c: where is your answer that third-party libraries will declare tables recorded? The specification is a proposal, so recording it there decides nothing outside it: the register is unchanged. Today the comment over surface Declaring reads "The developer, at global scope." CONTEXT.md holds leanings and context for the tickets; a ticket edits it only as you choose, in a commit of its own."
     - **Answer:** "Both". Its description: "In the specification's comment and in CONTEXT.md, as in the two previews before this one."
+    - The two previews this description points to were those of the question's first two options, "Specification" and "CONTEXT.md". The agent's record of this question did not keep them, against the rule that each answer is recorded with the text of the preview chosen. What the answer left is: in `docs/specs/transect-client.allium`, the comment above `surface Declaring`, "The developer, at global scope. Third-party libraries, as well as the host application's own code, are expected to declare tables."; and in `.scratch/client-spec/CONTEXT.md`, under "Leanings, not decisions", "**Who declares tables.** On 2026-12-04 the maintainer answered (ticket 26) that third-party libraries, as well as the host application's own code, are expected to declare tables." These are the texts carried, not the previews.
     - **Note:** "I'd also like you to create a ticket to consider what this would look like internally, how we model it, as well as what the interface would look like (e.g. sketch out a prototype of what this would look like in practice). /to-tickets"
     - The other options were "Specification", "CONTEXT.md" and "Hand-back only".
 27. **Set c, a note in open question 36.** "Set c: should open question 36 note that libraries will declare tables? Research 23 set aside several quiet comparables' reasons because they rest on libraries the developer doesn't control (its L2: OpenTelemetry B1.9, B1.28, B1.43; Micrometer B3.9, B3.10, B3.14). Your answer makes that premise hold here. Whether those reasons then fit is a fit judgement no one has made: research 23 didn't weigh them under this premise, so the note would say they may bear, not that they do."
@@ -841,6 +844,7 @@ Dialog 4, three questions.
       ```
 
     - The other options were "Check; discard and count", "Check that raises" and "Leave it open".
+    - **Correction (adversarial review, round 1):** the cost "what it does is undefined" is not from research 22, which says only that the refusal "could be documentation alone" and that how PyO3 lets a class be shared between Python threads "was not surveyed". What a PyO3 class does when used from a second thread is what ticket 33 researches. The question was put again as question 66.
 36. **A write through a closed handle in Python.** "Your note: "For python, if attempting to write to a closed client handle, it should raise, imo." Today such a write, in both clients, is discarded and counted (DiscardWriteThroughClosedHandle, counter discarded_client_closed), and NeverFailsNeverBlocks says "Opening a handle, closing one and writing never fail and never block", a promise you confirmed. This is part of the failure posture you delegated (CONTEXT.md:92); a change here stays a proposal and leaves the register entry on how the client reports its own failures open. Research 22: Trio and asyncio.TaskGroup raise RuntimeError on a closed nursery or a finished group (C4, B6); OpenTelemetry's implementations SHOULD ignore calls on an ended span, no reason found (C1); a Rust closure scope can refuse a use after the block at compile time, which Python can't (C3, B2). A raise in Python only would differ from Rust, against one behaviour for both. No comparable justifies. This is outside open question 27, so no option changes it silently."
     - **Answer:** "Settle: Python raises". Its description: "Settles the raise in Python as a decision the rules don't model yet; which exception, whether the write is still counted, and what Rust does stay open. NeverFailsNeverBlocks points to it." Its preview:
 
@@ -1006,6 +1010,7 @@ What each test removed, with these readings:
 - **Confluence, test 3.** Removed as terms here: database, app, registry. Removed as only in passing: provider, proxy. Standing: meter, blueprint and router.
 - **After answer 57.** R4 stands, so test 3 removes only the names already a term here. Core's shortlist gains dispatch, exporter, provider, processor and backend, and confluence's gains provider and proxy; they were put in answers 58 to 60.
 - **Test 2** removed nothing.
+- **Logger factory.** Question 45 told the maintainer that logger factory survived whether or not names of a part below or one word of a compound passed test 1. The reading "test 1 is applied per named component" (R2) then removed it, because research 24's A13 names `capture_logs`, `ReturnLogger` and `CapturingLogger` as the test forms, which are loggers and a processor chain, not a factory. The row's cells read "Holds / Replaceable; the test form is scoped / Holds". The name was never put until question 67, found by the adversarial review.
 
 How every cell was read for test 1, with these readings. The shortlist page shows the agent's first reading, by whole rows, before answers 43 and 45; this ledger replaces it. "Below" is a part below what is installed; "modifier" is a word of a compound that is not its head.
 
@@ -1068,7 +1073,7 @@ Dialog 2, three multi-select questions: the shortlist rounds. Each name's descri
     - "router": "FastAPI's APIRouter (B17), part 3 in reverse: included in an app. No reason found; an analogy only. Crate router (Iron) and PyPI router exist; unused here."
     - "None of these": "No name; the last question still offers the two ways of keeping confluence."
 
-Core's picks numbered three, so they fit its last question with no repeat. Confluence's note "also keep Confluence in the running" is met by its last question, which holds router beside the two ways of keeping it. No word was chosen for both.
+Question 46 said the rule was "as you and Neon settled it". That is not what happened: the maintainer left readings R1 to R3 and the question of a part below or a word of a compound to the agent (answers 43 and 45); Neon advised, and the agent decided (above). Core's picks numbered three, so they fit its last question with no repeat. Confluence's note "also keep Confluence in the running" is met by its last question, which holds router beside the two ways of keeping it. No word was chosen for both.
 
 Dialog 3, two questions: the last questions.
 
@@ -1189,7 +1194,7 @@ Answers 52 to 54 left the choice to the agent, with Neon's advice, and allowed e
 - **Ticket 08:** a dated note at its head in place of the two edits offered, following the notes tickets 11 and 20 added there: "**Note added on 2026-12-04 by ticket 26.** The specification now calls the core the reporter: "the production core" and "a fake core" below are the production reporter and a fake reporter, and the rules named for them are renamed to match. Open question 23 is otherwise unchanged."
 - **`.scratch/prototype-confluence/`:** renamed throughout, as answer 55 chose, in a commit of its own.
 
-Tickets 27 and 30 are in progress on other branches, and the maintainer noted they "need to be updated once they merge". The sweep and Neon found one stale line between them: ticket 30's list of related open questions names open question 10, which this ticket decided and removed.
+Tickets 27 and 30 were in progress on other branches, and the maintainer noted they "need to be updated once they merge". They merged into `origin/main`, and this branch took them in commit `642105b`. Ticket 27 and its research file cite nothing this ticket changed. Ticket 30 gained a dated note at its head, since its research file cites open question 10, which this ticket decided and removed, open question 20, which it largely settled, and the identifiers `AcceptRowOnFakeCore` and `surface FakeCoreRecords`, now renamed. The research file is unchanged.
 
 #### Set e, put again, 2026-12-04
 
@@ -1226,6 +1231,8 @@ Dialog 2, three multi-select questions: shortlist rounds for the names answer 57
     - "proxy": "Peewee's DatabaseProxy (B10): declared against, later initialised with a real database. No reason found. Here: rustup's proxy for cargo. Python's weakref.proxy exists."
     - "None of these": "Confluence stays final."
 
+The descriptions above left out crate and PyPI facts the ticket requires ("the description states it"), found by the adversarial review. Research 24 records, for blueprint, a crate and a PyPI project; for dispatch, a PyPI project; and for exporter, provider, backend, proxy and processor, a crate and a PyPI project of each name. Question 50 left out what research 16's N1 records for confluence: crate `confluence` 0.4.1, an Atlassian API client for Rust; 14 crates and 134 PyPI project names containing "confluence"; PyPI project `confluence` 0.1, "A Python API to Confluence"; and PyPI `confluent` 0.3.2, unrelated to Confluent, Inc. None of these removes a name. Confluence's last question and core's were put again with them, as questions 68 and 69.
+
 Dialog 3, one question: core's last question, put again.
 
 61. **Core's last question, put again.** "Set e, core's last question, put again. Round 1 (dispatch, exporter, provider) came back with no answer, so I've taken it as no pick; name one under Other if you meant to. In round 2 you wrote "processor, Or reporter." Confluence stays final, as you said. Reporter is carried today. If processor is chosen, every "reporter" (48 uses, and ReporterKind, EstablishProductionReporter and the other identifiers) becomes processor, as do the glossary, CONTEXT.md's line on scenario 3, ticket 08's note, ticket 32 and the prototype. Facts for each: "processor" already appears once in the specification, in OnsetThenTotal's basis ("OpenTelemetry Rust's rule for a full queue in its batch processors"), and Astra flags possible confusion with OpenTelemetry's processor, a part inside its pipeline. "Report" already appears in the specification for other things (the data writer "reports itself as failing", FailureEpisode's "reported" status, TwoChannels' "reports on itself"). Neither word is otherwise a term here. Open question 18 stays removed either way."
@@ -1244,3 +1251,83 @@ Dialog 3, one question: core's last question, put again.
     - The other option was "processor".
 
 The specification was not changed by answers 57 to 61: reporter and confluence stand as carried in answers 49 and 50.
+
+The adversarial review found that question 61 did not hold "Leave it open", which the ticket's rule for core's last question requires, and did not state processor's crate and PyPI project. Recorder and hub, picked in answers 46 and 47, were not among its options because answer 49 had chosen reporter over them, and questions 58 to 60 said new picks would go beside reporter. It was put again as question 69.
+
+#### After the adversarial review, round 1, 2026-12-04
+
+The first round of review (below) found that four questions had been put with evidence or facts that were wrong or missing, and that two approved texts could be read more narrowly or pointed better. Each was put again or put for the first time. The record corrections beside answers 2, 13 and 35, and in set e, say which.
+
+Dialog 1, four questions: the corrected evidence for open question 20, and two wordings.
+
+62. **Open question 20, two columns of one name, put again** "Q62. Open question 20, two columns of one name (put again because the evidence is now corrected). When this was first asked, the comparables listed as refusing it were really research 21's list for a key column that repeats, which is a different check. For a declaration that lists two columns of one name, research 21 reports these refuse it: PostgreSQL (heap.c, "column name ... specified more than once"), DuckDB (read from the code, not run, for names differing only in case), Iceberg ("multiple fields for name"), SQLite, Avro, BigQuery, Delta (case duplicates) and client_golang's label names (prom-7). These don't refuse it: OpenTelemetry's repeated attribute key, where the later value overwrites the earlier (otel-8), and client_python's label names (read, not run). No stated reason is quoted for either side, and it isn't known what the collector or the final store accepts. You chose 'Refused' before, and the specification carries that. No comparable justifies any option. Which should open question 20 say?"
+    - **Answer:** "Refused (as carried)". Its description: "No change. Informs: PostgreSQL, DuckDB (Inferred), Iceberg, SQLite, Avro, BigQuery, Delta, client_golang (prom-7); no reason found. Cost: one more cause of refusal, which the rules don't model yet." Its preview:
+
+      ```text
+      open question "20. ... A declaration is refused, when it is
+      made, if a name in it holds any other character, is longer
+      than a limit, or is a reserved word; if it lists two columns
+      of one name; if its key holds a column that is not integer or
+      text, ... The limit and its unit, which words are reserved,
+      and which names the client's fields have, which follows the
+      hand-over's form (open question 15), are open. ..."
+
+      (no change)
+      ```
+
+    - The other options were "Not refused" and "Leave it open".
+63. **Open question 20, key types, put again** "Q63. Open question 20, key types (put again because the evidence is now corrected): which of boolean, integer, text, bytes and timestamp may form a key? You've already refused float and json. Research 21: boolean is allowed by every comparable that lists key types, including Protocol Buffers' map keys ("any integral or string type, including bool", pb-4). Bytes is allowed by Iceberg, BigQuery and PostgreSQL, and (Inferred) by Paimon, DuckDB and OpenTelemetry's attribute values; only Protocol Buffers' map keys refuse it, and no reason was found. Timestamp is allowed by Iceberg, PostgreSQL and BigQuery, and (Inferred) by Paimon and DuckDB; OpenTelemetry's attribute values have no timestamp type. No comparable refuses integer or text. When this was first asked, 'Integer and text only' was described as informed by Protocol Buffers, but protobuf refuses only bytes among these, so no comparable refuses boolean or timestamp. No comparable justifies any option. Which should open question 20 say?"
+    - **Answer:** "All five may". Its description: "Informs: Iceberg, BigQuery, PostgreSQL, and Paimon, DuckDB, OpenTelemetry (Inferred). Cost: none beyond the open questions on each type's same_key." Its preview:
+
+      ```text
+      open question "20. ... if it lists two columns of one name;
+      if its key holds a float or json column, or an optional
+      column, names a column it does not declare, or names one
+      column twice; if it declares a keyed state table with an
+      empty key; ..."
+
+      (the clause on two columns of one name follows Q62)
+      ```
+
+    - The other options were "Bytes refused", "Integer and text only" and "Leave it open".
+64. **Open question 36, wording** "Q64. Open question 36, wording. The approved sentence says research 23 "found no stated reason that transfers for a loud refusal at that time, and none against one that transfers whole". Research 23 actually says it of a declaration made while a run is in force that is not part of the host's start-up (its L4 notes that such a declaration may still be part of start-up), and it says it separately by cause: nothing that transfers for a conflicting redeclaration, and nothing at all for an omitted tenant scope. It also says the reasons against a loud refusal "do not transfer whole either". Neither option changes what's decided; the @guidance sentence is the same under both. Which wording should open question 36 carry?"
+    - **Answer:** "Keep as approved". Its description: "No change. Cost: the sentence is broader than research 23's finding." Its preview:
+
+      ```text
+      open question "36. Should a declaration refused while a run
+      is in force fail loudly, as one refused at start-up does?
+      The research in .scratch/client-spec/research/23-a-
+      declaration-refused-during-a-run.md informs this: it found
+      no stated reason that transfers for a loud refusal at that
+      time, and none against one that transfers whole. Third-party
+      libraries are expected to declare tables, ..."
+
+      (no change)
+      ```
+
+    - The other options were "Correct it" and "Leave it open".
+65. **Open question 37, pointers** "Q65. Open question 37, pointers. You settled that in Python a write through a handle whose block has ended raises. Three comments still say otherwise without pointing to 37: the comment over ClientHandle ("a write through a handle whose block has ended is discarded and counted"), the comment over Writing ("None fails, none blocks and none returns anything to the caller") and the guarantee EveryWriteIsCountedOnce ("A write that is not accepted is counted once"). NeverFailsNeverBlocks already says "The one exception is settled in open question 37." Should the same pointer go in those three? This changes no rule."
+    - **Answer:** "Add the pointers". Its description: "The three comments point to open question 37. Cost: three comments get longer." Its preview:
+
+      ```text
+      -- ... It works only inside its block: a write through a
+      -- handle whose block has ended is discarded and counted;
+      -- open question 37 settles that the Python client raises
+      -- for it.
+      entity ClientHandle {
+
+      -- ... Each is counted once. None fails, none blocks and none
+      -- returns anything to the caller, except that, for a write
+      -- through a handle whose block has ended, open question 37
+      -- settles that the Python client raises. ...
+
+      @guarantee EveryWriteIsCountedOnce
+          -- ... until open question 24 is decided, this module
+          -- gives it no outcome and does not count it. Whether the
+          -- write through a closed handle that the Python client
+          -- raises for is still counted is open question 37.
+      ```
+
+    - The other options were "Leave the comments" and "Leave it open".
+
+Carried. Answers 62 and 64 keep what the specification says. Answer 63 changes open question 20's clause on a key to "if its key holds a float or json column, or an optional column, names a column it does not declare, or names one column twice", as its preview shows. Answer 65 adds the three pointers to open question 37 as its preview shows, with the comment over Writing re-wrapped. No rule changed.

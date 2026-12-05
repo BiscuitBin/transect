@@ -211,7 +211,8 @@ entity Table {
 -- What get_client gives application code for one unit of work: a request, a
 -- job or a task. It scopes a tenant binding and holds no rows. Many are
 -- open at once. It works only inside its block: a write through a handle
--- whose block has ended is discarded and counted.
+-- whose block has ended is discarded and counted; open question 37 settles
+-- that the Python client raises for it.
 entity ClientHandle {
     confluence: Confluence
     tenant: String?                 -- an opaque identifier (open question 2)
@@ -602,9 +603,11 @@ rule CloseClientHandle {
 -- block has ended; no run is in force; the run is
 -- closing; the row does not fit; the row is too large; the queue is full;
 -- accepted. Each is counted once. None fails, none blocks and none returns
--- anything to the caller. A write that names a tenant for a tenant-free
--- table is accepted like any other write to it: the row stores no tenant,
--- and the write is also counted as tenant_dropped and logged.
+-- anything to the caller, except that, for a write through a handle whose
+-- block has ended, open question 37 settles that the Python client raises.
+-- A write that names a tenant for a tenant-free table is accepted like any
+-- other write to it: the row stores no tenant, and the write is also
+-- counted as tenant_dropped and logged.
 
 rule DiscardWriteThroughClosedHandle {
     when: ApplicationWrites(app, handle, table, values, tenant?)
@@ -1250,7 +1253,8 @@ surface Writing {
         -- Settled there: it is discarded and counted on the handle's
         -- confluence. The rules here do not model it: until open question
         -- 24 is decided, this module gives it no outcome and does not
-        -- count it.
+        -- count it. Whether the write through a closed handle that the
+        -- Python client raises for is still counted is open question 37.
 
     @guarantee ClockNeverMovesBackwards
         -- The client's clock is the wall clock in UTC, in microseconds
@@ -1508,7 +1512,7 @@ open question "13. Should a declaration carry a version or a definition hash?"
 open question "15. In what form is the hand-over carried? Settled: the client pushes it to the collector."
 open question "16. What are the default queue capacity and maximum row size, and how is a table given its own? Which values are valid, and what refuses one that is not: a negative capacity would break QueueDepthWithinCapacity. Settled: an identical redeclaration matches in everything, so once a declaration can carry its own capacity and maximum row size, those must match too; and a negative queue capacity or maximum row size is not a valid value. Until decided, both come from configuration with no default, every table takes the configured values, and neither is taken to be negative."
 open question "17. Must the one-process rule hold per container?"
-open question "20. What makes a declaration valid? Settled: one rule says which characters a name may hold and whether its case is folded, for table, namespace and column names alike: a name may hold only ASCII letters, digits and underscores, and any further detail of that grammar, and whether case is folded, are open. The order of a key's columns does not matter. A declaration is refused, when it is made, if a name in it holds any other character, is longer than a limit, or is a reserved word; if it lists two columns of one name; if its key holds a column that is not integer or text, or an optional column, names a column it does not declare, or names one column twice; if it declares a keyed state table with an empty key; or if a column has the name of a field the client adds to each row it hands over. The limit and its unit, which words are reserved, and which names the client's fields have, which follows the hand-over's form (open question 15), are open. The rules do not model these refusals: until decided, the only declarations refused are one that omits the tenant scope and one that conflicts with an earlier declaration."
+open question "20. What makes a declaration valid? Settled: one rule says which characters a name may hold and whether its case is folded, for table, namespace and column names alike: a name may hold only ASCII letters, digits and underscores, and any further detail of that grammar, and whether case is folded, are open. The order of a key's columns does not matter. A declaration is refused, when it is made, if a name in it holds any other character, is longer than a limit, or is a reserved word; if it lists two columns of one name; if its key holds a float or json column, or an optional column, names a column it does not declare, or names one column twice; if it declares a keyed state table with an empty key; or if a column has the name of a field the client adds to each row it hands over. The limit and its unit, which words are reserved, and which names the client's fields have, which follows the hand-over's form (open question 15), are open. The rules do not model these refusals: until decided, the only declarations refused are one that omits the tenant scope and one that conflicts with an earlier declaration."
 open question "21. How is a row's size measured against the maximum row size?"
 open question "22. When does a kind of failure for a table count as stopped, so that its total is logged before establish ends, and are unattributed rows and the confluence-wide discards logged? Until decided, a total is logged only when establish ends, and those two are counted and not logged."
 open question "23. In a forked child, may a fake reporter be established on an inherited confluence? Until decided, it is refused loudly like every other establish there."
