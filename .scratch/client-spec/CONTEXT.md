@@ -77,6 +77,8 @@ One file per ticket that may cite another system, under `research/` beside this 
 | 29 | `research/29-columnar-compression-of-time-series-tables.md` |
 | 30 | `research/30-an-ordered-key-path-in-place-of-a-single-tenant.md` |
 | 31 | `research/31-how-an-application-and-its-components-identify-themselves.md` |
+| 32 | `research/32-how-third-party-libraries-declare-tables.md` |
+| 33 | `research/33-how-each-client-could-hold-a-handle-to-its-thread-or-task.md` |
 
 A research file opens with the ticket it belongs to, the dates the sources were read and who authorised the web research. It then gives one section per comparable with the fields above, a section for the comparables that chose otherwise, and last what the findings bear on in the specification. That last section reports. It decides nothing.
 
@@ -86,7 +88,7 @@ A research file opens with the ticket it belongs to, the dates the sources were 
 - **Collection.** It leaned towards a pull. On 2026-12-01 the maintainer decided a push (ticket 20); the form is open question 15.
 - **Storage engine.** DuckDB was named once as a possibility: "There can be only one writer process, Especially if we go with DuckDB." The local databases' on-disk format is undecided and is not yet an entry on any register.
 - **What is transmitted.** "TBD on if the collector actually receives the files as they are represented on the disk or if there's some intermediary format. Transmission and local storage are different concerns. It may or may not end up being the same, but we'd like to keep our options open, probably."
-- **Namespaces.** "Currently, name only. Leave an open question to explore further along the proposed dimension as well as others." The proposed dimension was atomic publishing per namespace, which happens downstream.
+- **Namespaces.** "Currently, name only. Leave an open question to explore further along the proposed dimension as well as others." The proposed dimension was atomic publishing per namespace, which happens downstream. On 2026-12-04 the maintainer decided (ticket 26) that every table belongs to exactly one namespace, which its declaration names, with no default; what a namespace promises beyond a name is still open question 9.
 - **Who declares tables.** On 2026-12-04 the maintainer answered
   (ticket 26) that third-party libraries, as well as the host
   application's own code, are expected to declare tables.
@@ -94,7 +96,7 @@ A research file opens with the ticket it belongs to, the dates the sources were 
 
 ## Where a choice was delegated
 
-The maintainer did not pick the failure posture. Asked which calls may fail loudly, they answered: "Whatever option is most idiomatic while also within those boundaries, what's considered idiomatic, normal, and acceptable, whatever will allow for the most, the best developer experience and the best operator experience." The posture in the specification (declaring a table and establish may fail loudly; opening a client handle and every write never fail and never block) was chosen by the agent as the usual posture of observability libraries, and the maintainer approved the plan that stated it. No survey was run to show that it is usual. Ticket 16 researches it.
+The maintainer did not pick the failure posture. Asked which calls may fail loudly, they answered: "Whatever option is most idiomatic while also within those boundaries, what's considered idiomatic, normal, and acceptable, whatever will allow for the most, the best developer experience and the best operator experience." The posture in the specification (declaring a table and establish may fail loudly; opening a client handle and every write never fail and never block) was chosen by the agent as the usual posture of observability libraries, and the maintainer approved the plan that stated it. No survey was run to show that it is usual. Ticket 16 researches it. Since 2026-12-04 (ticket 26), two parts are no longer left to that delegation: whether a declaration refused during a run should fail loudly is open question 36, and that a write through a closed handle raises in the Python client is settled (not yet modelled) in open question 37.
 
 ## Deliberately without a proposal ticket
 
@@ -228,7 +230,7 @@ Rule names are the specification's at the time of writing.
 3. **No establish, and a fork.**
    - With no establish, each write hits `DiscardWriteWithoutRun`: `discarded.not_established` goes up, no row exists, no tenant is attributed.
    - When an established parent forks, `ForkCopiesConfluence` gives the child its own copy with the declarations and open handles, and no run.
-   - The child's writes are counted on its own copy. Its `HostEstablishes` with the production core fails the `is_inherited` and `fork_child` guards: loud, no run.
+   - The child's writes are counted on its own copy. Its `HostEstablishes` with the production reporter fails the `is_inherited` and `fork_child` guards: loud, no run.
 
 ## What was not verified when the specification landed
 
