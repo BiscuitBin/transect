@@ -159,4 +159,5 @@ Three groups starting from (and not repeating) research 22, with every comparabl
 - **Quotation check** on final `research/33-how-each-client-could-hold-a-handle-to-its-thread-or-task.md`: `Checked 235 blockquotes from 153 distinct URLs: 0 failures.` Both negative controls (one-word mutation and URL swap) failed with exit code 1 (`1 failures`) as expected.
 - **Files changed on this branch:** this ticket and `research/33-how-each-client-could-hold-a-handle-to-its-thread-or-task.md`. No other tracked file is modified, no code is added, and `docs/specs/transect-client.allium` is untouched.
 - **Scratch (gitignored, not committed)** under `ai_tmp/`: fetched primary sources, manifest, assembly/patch/quote-check scripts (`ai_tmp/ticket-33-sources/`), and every adversarial review, triage report, and draft hash (`ai_tmp/client-spec-review/33/`).
-- **Final `just check`** (recorded in the next commit after running the gate on the committed branch).
+- **Final `just check`** at `07e88a1` (and re-run on this hand-back commit): exited 0 with last line:
+  `All checks passed and the worktree is unchanged.`
