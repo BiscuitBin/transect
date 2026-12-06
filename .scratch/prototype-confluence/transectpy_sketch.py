@@ -61,16 +61,16 @@ Q20  [departs] A keyed table's key columns must be required, may not be
 Q21  [guess]   Row size is the encoded size in bytes of the values the row
                supplies, in the client's own encoding (not
                ``sys.getsizeof``). The confluence measures it, the same way
-               for every core.
+               for every reporter.
 Q23  [follows] Any establish on an inherited confluence is refused, by
-               ``establish`` raising InheritedConfluence for every core
+               ``establish`` raising InheritedConfluence for every reporter
                (D3). If Q23 allows a fake there, only that check changes.
 Q24  [fills]   A row whose table belongs to another confluence is
                ``discarded_foreign_table``, counted on the handle's
                confluence. The outcome and counter are this sketch's own.
 Q26  [fills]   The wait for the batch in hand is bounded at a fixed 5 s,
-               passed to ``Core.close`` as its deadline. At the bound the
-               production core reports the batch ``lost_shutdown`` through
+               passed to ``Reporter.close`` as its deadline. At the bound the
+               production reporter reports the batch ``lost_shutdown`` through
                ``report_loss`` (the confluence counts it), the writer thread
                is abandoned (daemon) and the claim on the location is
                released only when the process exits: until then a later run
@@ -83,7 +83,7 @@ Q30  [fills]   Once the data writer has died, a write is
                ``discarded_writer_stopped``, a per-table counter of this
                sketch's own; rows already queued stay queued and are counted
                ``lost_shutdown`` at the end of establish. The outcome is
-               returned by ``Core.offer`` (D6), so it now comes after the
+               returned by ``Reporter.offer`` (D6), so it now comes after the
                invalid and oversize checks, not before them.
 Q32  [guess]   No ``NullHandler`` on the ``"transectpy"`` logger: with no
                logging configured, Python's last-resort handler prints the
@@ -98,22 +98,22 @@ interim position on an open question. Each is marked ``# DIVERGES (D<n>)``
 where it lands, so the specification can be updated to match, or the sketch
 put back, once the shape is agreed. The reason for D1 to D6 is one: the
 confluence, its handles, ``write`` and diagnostics should not know which
-core they are working with, and nothing that uses them should come to
+reporter they are working with, and nothing that uses them should come to
 depend on ``Production`` or ``Fake``. D7 has a reason of its own: rows are
 typed classes.
 
 The maintainer's verdict (2026-12-01). At first D1, D2, D4, D5 and D6 were
 marked to be carried into the specification, and D3, first sketched as
-"each core holds all its own refusals", was given the split below on review
+"each reporter holds all its own refusals", was given the split below on review
 (Gemini 4 Neon) without a ruling on the specification. Later the same day,
 after advice from Astra on Codex, the maintainer decided what the
 specification takes, and ticket 25 under ``.scratch/client-spec/issues/``
 carries it:
 
-- D1 in a changed form: one establish event that takes the core.
+- D1 in a changed form: one establish event that takes the reporter.
   ``Run.location`` stays in the specification.
-- D2 not carried: ``CoreKind`` stays closed, and whether a host may supply
-  a core of its own becomes an open question there.
+- D2 not carried: ``ReporterKind`` stays closed, and whether a host may supply
+  a reporter of its own becomes an open question there.
 - D3 as one guard: the production establish rule also requires a
   confluence that is not inherited. The specification names no refusal
   reason and no order between refusals.
@@ -124,23 +124,23 @@ So the entries below describe where this sketch departs from the
 specification as it stood when the sketch was written. They are not a list
 of changes the specification will take.
 
-D1  One ``establish(core)``. A single ``HostEstablishes(host, confluence,
-    core)`` replaces the spec's ``HostEstablishesProduction`` and
+D1  One ``establish(reporter)``. A single ``HostEstablishes(host, confluence,
+    reporter)`` replaces the spec's ``HostEstablishesProduction`` and
     ``HostEstablishesFake`` (surface Establishing). It binds the same
-    ``Run`` for every core, which carries no location: in the spec
+    ``Run`` for every reporter, which carries no location: in the spec
     ``Run.location`` is set for a production run; here it lives on
     ``Production``.
-D2  The core is an open protocol, ``Core``. In the spec ``CoreKind`` is the
-    closed enum ``production | fake`` and its rules branch on ``run.core``.
-    The two built-in cores are the only supported implementations for now.
-D3  The production core holds its own refusals (ForkedChild,
+D2  The reporter is an open protocol, ``Reporter``. In the spec ``ReporterKind`` is the
+    closed enum ``production | fake`` and its rules branch on ``run.reporter``.
+    The two built-in reporters are the only supported implementations for now.
+D3  The production reporter holds its own refusals (ForkedChild,
     LocationClaimed, StorageNotReady): the spec writes them into
-    EstablishProductionCore. ``establish`` keeps AlreadyEstablished and
-    InheritedConfluence for every core, so the invariant
-    InheritedConfluencesStayInert does not depend on any core honouring it
+    EstablishProductionReporter. ``establish`` keeps AlreadyEstablished and
+    InheritedConfluence for every reporter, so the invariant
+    InheritedConfluencesStayInert does not depend on any reporter honouring it
     (the protocol is open, D2); in the spec the inherited-confluence check
-    is written into EstablishFakeCore only. Precedence: AlreadyEstablished,
-    InheritedConfluence, then the core's own. So a production establish on
+    is written into EstablishFakeReporter only. Precedence: AlreadyEstablished,
+    InheritedConfluence, then the reporter's own. So a production establish on
     an inherited confluence raises InheritedConfluence, where the spec's
     rules would point to ForkedChild; the surface Establishing fixes no
     order between them.
@@ -148,19 +148,19 @@ D4  The fake's records live on the ``Fake`` object (``Fake.writes``), not
     on ``run.recorded_writes``, and only its latest run's are kept: each
     ``Fake.start`` clears them, as ``latest_run`` and RunDiagnostics keep
     only the latest run (Q29). The spec keeps every fake run's records.
-    Both cores may serve one run after another, so neither needs a refusal
+    Both reporters may serve one run after another, so neither needs a refusal
     the spec does not have. One run at a time is a precondition the
     caller keeps: a ``Fake`` given to two overlapping runs is unguarded,
     where in the spec each run's records are its own.
-D5  Diagnostics fields only one core has come from the core
-    (``Core.diagnostics``). In the spec, RunDiagnostics lists
-    ``data_writer.status`` and ``local_database_size`` "when run.core =
+D5  Diagnostics fields only one reporter has come from the reporter
+    (``Reporter.diagnostics``). In the spec, RunDiagnostics lists
+    ``data_writer.status`` and ``local_database_size`` "when run.reporter =
     production"; here they, the positions, ``oldest_queued_age``,
     ``last_store_at`` and the storage counters (``stored``, ``purged``,
-    ``queued_now``) are whatever the core reports.
-D6  Production-only outcomes are returned by the core (``Core.offer``). In
-    the spec, ``requires: run.core = production`` sits in
-    RefuseRowWhenQueueFull and AcceptRow, and AcceptRowOnFakeCore is a rule
+    ``queued_now``) are whatever the reporter reports.
+D6  Production-only outcomes are returned by the reporter (``Reporter.offer``). In
+    the spec, ``requires: run.reporter = production`` sits in
+    RefuseRowWhenQueueFull and AcceptRow, and AcceptRowOnFakeReporter is a rule
     of its own.
 D7  A missing or unknown field raises ``TypeError`` in the row's
     constructor, before ``write`` runs, where RefuseInvalidRow gives such a
@@ -203,10 +203,10 @@ __all__ = [
     "Client",
     "Config",
     "Confluence",
-    "Core",
-    "CoreDiagnostics",
-    "CoreReport",
-    "CoreTableDiagnostics",
+    "Reporter",
+    "ReporterDiagnostics",
+    "ReporterReport",
+    "ReporterTableDiagnostics",
     "DecidedWrite",
     "DeclarationError",
     "Diagnostics",
@@ -231,7 +231,7 @@ __all__ = [
 
 Row = TypeVar("Row")
 
-# The json column type. Any JSON-serialisable value; the core encodes it.
+# The json column type. Any JSON-serialisable value; the reporter encodes it.
 Json: TypeAlias = dict[str, "Json"] | list["Json"] | str | int | float | bool | None
 
 # STRAWMAN (Q20): annotation -> column type. Nothing is converted at write
@@ -285,7 +285,7 @@ class EstablishError(Exception):
 class AlreadyEstablished(EstablishError):
     """Nested inside an open establish (``requires: not confluence.has_run``).
 
-    Raised by ``establish`` itself, for every core, before the core is
+    Raised by ``establish`` itself, for every reporter, before the reporter is
     called; checked first. One establish after another is fine; each is a
     new run.
     """
@@ -293,22 +293,22 @@ class AlreadyEstablished(EstablishError):
 
 class ForkedChild(EstablishError):
     """``Production.start`` in a forked child, at any location
-    (EstablishProductionCore; invariant NoProductionRunInAForkedChild).
+    (EstablishProductionReporter; invariant NoProductionRunInAForkedChild).
 
-    DIVERGES (D3): raised by the production core, from ``RunContext``, not
+    DIVERGES (D3): raised by the production reporter, from ``RunContext``, not
     by establish.
     """
 
 
 class InheritedConfluence(EstablishError):
-    """An establish, with any core, on a confluence inherited across a fork
+    """An establish, with any reporter, on a confluence inherited across a fork
     (invariant InheritedConfluencesStayInert; STRAWMAN (Q23) follows the
     spec's "refused").
 
     DIVERGES (D3): raised by ``establish`` itself, after AlreadyEstablished
-    and before the core is called, for every core. In the spec it is a
-    requires of EstablishFakeCore; a production establish there meets
-    ForkedChild in EstablishProductionCore instead.
+    and before the reporter is called, for every reporter. In the spec it is a
+    requires of EstablishFakeReporter; a production establish there meets
+    ForkedChild in EstablishProductionReporter instead.
     """
 
 
@@ -343,7 +343,7 @@ class Config:
     """
 
     queue_capacity: int = 10_000
-    # STRAWMAN (Q21): bytes of the row's encoded values, as the core writes them.
+    # STRAWMAN (Q21): bytes of the row's encoded values, as the reporter writes them.
     max_row_size: int = 64 * 1024
 
     @classmethod
@@ -404,9 +404,9 @@ class Client:
         Exactly one outcome applies, checked in this order (the spec's
         matching order for writes), and each is counted once
         (EveryWriteIsCountedOnce). The confluence decides steps 1 to 5 the
-        same way for every core, and tells the core about each decision it
-        makes while a run is in force (``Core.observe``). Only a write that
-        passes step 5 reaches the core (``Core.offer``), which returns the
+        same way for every reporter, and tells the reporter about each decision it
+        makes while a run is in force (``Reporter.observe``). Only a write that
+        passes step 5 reaches the reporter (``Reporter.offer``), which returns the
         outcome from there on: the Q30 discard, step 6 or step 7
         (DIVERGES (D6)):
 
@@ -415,7 +415,7 @@ class Client:
         2. No run is in force: never established, a refused establish, an
            ended one, or a forked child's copy -> counted in
            ``discarded_not_established`` (confluence-wide;
-           DiscardWriteWithoutRun). There is no run, so no core is told and
+           DiscardWriteWithoutRun). There is no run, so no reporter is told and
            there is no WriteOutcome for it.
         3. Establish is ending -> ``discarded_closing`` (confluence-wide).
         -  STRAWMAN (Q24): the row's table was declared against another
@@ -426,23 +426,23 @@ class Client:
            the row's constructor, before write) ->
            ``rejected_invalid``. The row is refused whole (RefuseInvalidRow).
         5. Larger than the table's max_row_size -> ``rejected_oversize``.
-        -  STRAWMAN (Q30): the core's data writer has died ->
-           ``discarded_writer_stopped`` (per table). Returned by the core,
+        -  STRAWMAN (Q30): the reporter's data writer has died ->
+           ``discarded_writer_stopped`` (per table). Returned by the reporter,
            so it now follows steps 4 and 5.
         6. The table's queue is full -> ``rejected_queue_full``. Other tables
            are unaffected: each has a queue of its own
-           (RefuseRowWhenQueueFull). Whether a core has a queue bound is the
-           core's affair; the built-in fake has none.
-        7. Otherwise ``accepted``: the core takes it at once. The production
-           core gives it the next position and stamps it with the client's
-           clock (AcceptRow); the fake records it (AcceptRowOnFakeCore).
+           (RefuseRowWhenQueueFull). Whether a reporter has a queue bound is the
+           reporter's affair; the built-in fake has none.
+        7. Otherwise ``accepted``: the reporter takes it at once. The production
+           reporter gives it the next position and stamps it with the client's
+           clock (AcceptRow); the fake records it (AcceptRowOnFakeReporter).
            Application code does not supply a row's time; an event time is a
            declared column.
 
-        Tenancy is resolved before the core sees the write, and counted only
-        once the core has returned ``accepted``: the spec's queue-full rule
+        Tenancy is resolved before the reporter sees the write, and counted only
+        once the reporter has returned ``accepted``: the spec's queue-full rule
         counts no ``unattributed`` or ``tenant_dropped``, so neither does a
-        refusal from the core. Tenancy of an accepted row (AcceptRow, enum
+        refusal from the reporter. Tenancy of an accepted row (AcceptRow, enum
         Attribution):
 
         * tenant-scoped table, a tenant bound -> ``attributed`` to it;
@@ -466,22 +466,22 @@ class Client:
 
 
 class Run:
-    """One establish: what ``with confluence.establish(core) as run`` binds.
+    """One establish: what ``with confluence.establish(reporter) as run`` binds.
 
-    The same type for every core (DIVERGES (D1)). It carries only the run id;
-    the location, if there is one, lives on the core (``Production``).
+    The same type for every reporter (DIVERGES (D1)). It carries only the run id;
+    the location, if there is one, lives on the reporter (``Production``).
 
     The block is the run (Establishing @guidance: establish is a ``with``
     statement, meant to be the top-level block of the process). For the
-    length of the block the core passed to establish does the core's work:
-    the production core owns the one data writer thread and the local
+    length of the block the reporter passed to establish does the reporter's work:
+    the production reporter owns the one data writer thread and the local
     databases (Storing.OneDataWriter); the fake records.
 
     Leaving the block (BeginClosing):
 
     * writes stop being accepted (later ones are ``discarded_closing``, then
       ``discarded_not_established`` once the run has ended);
-    * the confluence calls ``core.close(5.0)``. The production core discards
+    * the confluence calls ``reporter.close(5.0)``. The production reporter discards
       everything still queued at once and reports it ``lost_shutdown``
       through ``report_loss``, so the confluence logs the onset as closing
       begins (DiscardQueuedRow, LogOnset); nothing waits for the queues
@@ -489,7 +489,7 @@ class Run:
     * the batch in hand is finished within a bound. STRAWMAN (Q26): 5 s,
       fixed, passed as the deadline. At the bound the batch is reported
       ``lost_shutdown`` too, and the block exits anyway;
-    * once ``close`` returns, the confluence keeps its CoreReport's final
+    * once ``close`` returns, the confluence keeps its ReporterReport's final
       snapshot and logs each open failure episode with its total
       (LogTotal).
 
@@ -504,14 +504,14 @@ class Run:
 
 
 # --------------------------------------------------------------------------
-# Cores. ``establish`` takes one and does not ask which it is.
-# DIVERGES (D1, D2): the spec has two establish events and a closed CoreKind.
+# Reporters. ``establish`` takes one and does not ask which it is.
+# DIVERGES (D1, D2): the spec has two establish events and a closed ReporterKind.
 # --------------------------------------------------------------------------
 
 
 @dataclass(frozen=True, slots=True)
 class LossReport:
-    """Rows a core lost that only the core could see, reported as they are
+    """Rows a reporter lost that only the reporter could see, reported as they are
     lost through ``RunContext.report_loss``.
 
     ``kind`` is ``"store_failed"`` (TableCounters.lost_store_failed) or
@@ -530,18 +530,18 @@ class LossReport:
 
 @dataclass(frozen=True, slots=True)
 class RunContext:
-    """What the confluence tells a core when a run starts (``Core.start``)."""
+    """What the confluence tells a reporter when a run starts (``Reporter.start``)."""
 
     run_id: str                 # a UUIDv7, chosen by the confluence
     fork_child: bool            # this process is a forked child (process.fork_child)
-    # The core calls this, from any of its threads, for each loss only it
-    # sees. It never raises or blocks the core: the confluence counts the
+    # The reporter calls this, from any of its threads, for each loss only it
+    # sees. It never raises or blocks the reporter: the confluence counts the
     # loss at once and logs the onset of its episode (OnsetThenTotal), so the
     # host log stays the confluence's alone. How the log record reaches the
-    # host's handlers without blocking or raising in the core's thread is
+    # host's handlers without blocking or raising in the reporter's thread is
     # logging, outside this sketch's scope, and unresolved here. The sink is
     # live from ``start`` until ``close`` returns; a call after that is
-    # ignored and changes nothing about the ended run. A core that loses
+    # ignored and changes nothing about the ended run. A reporter that loses
     # nothing, as the fake, never calls it.
     report_loss: Callable[[LossReport], None]
 
@@ -549,10 +549,10 @@ class RunContext:
 @dataclass(frozen=True, slots=True)
 class ResolvedWrite:
     """A write the confluence has found valid, within size and resolved for
-    tenancy: what ``Core.offer`` receives.
+    tenancy: what ``Reporter.offer`` receives.
 
     ``attribution`` and ``tenant`` are what the write will be stored or
-    recorded with if the core accepts it (AcceptRow). ``tenant_dropped`` is
+    recorded with if the reporter accepts it (AcceptRow). ``tenant_dropped`` is
     True when the write named a tenant for a tenant-free table.
     """
 
@@ -565,13 +565,13 @@ class ResolvedWrite:
 
 @dataclass(frozen=True, slots=True)
 class DecidedWrite:
-    """A write the confluence decided before any core saw it, while a run was
-    in force: what ``Core.observe`` receives (the spec's WriteDecided).
+    """A write the confluence decided before any reporter saw it, while a run was
+    in force: what ``Reporter.observe`` receives (the spec's WriteDecided).
 
     ``outcome`` is one of ``discarded_client_closed``, ``discarded_closing``,
     STRAWMAN (Q24) ``discarded_foreign_table``, ``rejected_invalid`` or
     ``rejected_oversize``. A write with no run in force is never observed:
-    there is no core to tell.
+    there is no reporter to tell.
     """
 
     table: Table[Any]
@@ -580,26 +580,26 @@ class DecidedWrite:
 
 
 @dataclass(frozen=True, slots=True)
-class CoreReport:
-    """What ``Core.close`` returns: the core's last snapshot. Its losses
-    are not here: the core reported each through ``RunContext.report_loss``
+class ReporterReport:
+    """What ``Reporter.close`` returns: the reporter's last snapshot. Its losses
+    are not here: the reporter reported each through ``RunContext.report_loss``
     before ``close`` returned.
 
-    ``final`` is the core's diagnostics once the batch in hand has been
+    ``final`` is the reporter's diagnostics once the batch in hand has been
     stored or given up. The confluence keeps it as the ended run's
-    diagnostics (RunDiagnostics is kept after the run ends), so a core is
+    diagnostics (RunDiagnostics is kept after the run ends), so a reporter is
     never asked for diagnostics after ``close`` and a ``Production`` value
     can serve the next run.
     """
 
-    final: CoreDiagnostics
+    final: ReporterDiagnostics
 
 
 @dataclass(frozen=True, slots=True)
-class CoreTableDiagnostics:
-    """One table's counters that only the core knows (part of
-    CoreDiagnostics; DIVERGES (D5)). Neither ``lost_store_failed`` nor
-    ``lost_shutdown`` is here: the core reports each such loss through
+class ReporterTableDiagnostics:
+    """One table's counters that only the reporter knows (part of
+    ReporterDiagnostics; DIVERGES (D5)). Neither ``lost_store_failed`` nor
+    ``lost_shutdown`` is here: the reporter reports each such loss through
     ``RunContext.report_loss`` and the confluence counts it."""
 
     stored: int
@@ -608,13 +608,13 @@ class CoreTableDiagnostics:
 
 
 @dataclass(frozen=True, slots=True)
-class CoreDiagnostics:
-    """What ``Core.diagnostics`` returns; merged into RunDiagnostics.
+class ReporterDiagnostics:
+    """What ``Reporter.diagnostics`` returns; merged into RunDiagnostics.
 
     DIVERGES (D5): in the spec these are fields of the run and its data
-    writer, some listed "when run.core = production". Here they are whatever
-    the core reports. The positions are here too, because a position is
-    given only to a row the core accepts (AcceptRow), which only ``offer``
+    writer, some listed "when run.reporter = production". Here they are whatever
+    the reporter reports. The positions are here too, because a position is
+    given only to a row the reporter accepts (AcceptRow), which only ``offer``
     knows. The fake reports zero positions, no stores, no writer status and
     no database size.
     """
@@ -624,29 +624,29 @@ class CoreDiagnostics:
     confirmed_position: int
     oldest_queued_age: float | None          # seconds; None with nothing queued
     last_store_at: datetime | None
-    data_writer_status: str | None           # running | failing | stopped; None if the core has no writer
-    local_database_size: int | None          # bytes; None if the core has no databases
-    tables: dict[tuple[str, str], CoreTableDiagnostics]   # by (namespace, name)
+    data_writer_status: str | None           # running | failing | stopped; None if the reporter has no writer
+    local_database_size: int | None          # bytes; None if the reporter has no databases
+    tables: dict[tuple[str, str], ReporterTableDiagnostics]   # by (namespace, name)
 
 
-class Core(Protocol):
+class Reporter(Protocol):
     """What ``Confluence.establish`` calls. DIVERGES (D2): an open protocol,
-    where the spec has the closed enum ``CoreKind { production | fake }``.
+    where the spec has the closed enum ``ReporterKind { production | fake }``.
 
     ``Production`` and ``Fake`` are its only supported implementations for
     now. The protocol is public so that nothing depending on the confluence
     has to name either of them, not as an invitation to write a third.
 
-    A core may serve one run after another, one run at a time. Serving a
-    run at a time is the caller's precondition, not something the core
-    checks: giving a core that is still in a run to a second establish is
+    A reporter may serve one run after another, one run at a time. Serving a
+    run at a time is the caller's precondition, not something the reporter
+    checks: giving a reporter that is still in a run to a second establish is
     a misuse whose effects are undefined (for ``Production`` the location
     claim refuses it anyway; for ``Fake`` see DIVERGES (D4)).
 
-    For each run the confluence calls the core in this order: ``start``
+    For each run the confluence calls the reporter in this order: ``start``
     once, then ``offer``, ``observe`` and ``diagnostics`` any number of
     times, from any thread or asyncio task (STRAWMAN (Q27)), then ``close``
-    once. The confluence, not the core, makes that order hold:
+    once. The confluence, not the reporter, makes that order hold:
 
     * a write's admission (``Client.write`` steps 1 to 3) and its ``offer``
       are one step against the start of closing: once closing has begun no
@@ -658,7 +658,7 @@ class Core(Protocol):
       runs, for writes made while establish is ending; one still in flight
       when ``close`` returns is dropped, and the write it describes is
       counted by the confluence all the same;
-    * nothing is called after ``close`` returns: its CoreReport carries the
+    * nothing is called after ``close`` returns: its ReporterReport carries the
       final snapshot, and the next run's ``start`` comes after it.
 
     A refused ``start`` gets no ``close``, and leaves nothing running and no
@@ -668,10 +668,10 @@ class Core(Protocol):
     exception leaving the establish block propagates unmasked once closing
     is done.
 
-    The confluence owns the host log. A core reports a loss only it can see
+    The confluence owns the host log. A reporter reports a loss only it can see
     (``lost_store_failed``, ``lost_shutdown``) as it happens, through
     ``RunContext.report_loss``, during ``close`` too, and the confluence
-    counts it and logs the onset (OnsetThenTotal). A core never logs to
+    counts it and logs the onset (OnsetThenTotal). A reporter never logs to
     ``"transectpy"`` itself.
     """
 
@@ -680,8 +680,8 @@ class Core(Protocol):
 
         Called only once ``establish`` has found no run in force and the
         confluence not inherited, so neither ``AlreadyEstablished`` nor
-        ``InheritedConfluence`` comes from here. A refusal leaves the core
-        as it was (DIVERGES (D3): a core holds the refusals that are its
+        ``InheritedConfluence`` comes from here. A refusal leaves the reporter
+        as it was (DIVERGES (D3): a reporter holds the refusals that are its
         own).
         """
         ...
@@ -694,11 +694,11 @@ class Core(Protocol):
         ...
 
     def observe(self, write: DecidedWrite) -> None:
-        """Be told of a write the confluence decided before the core saw it.
+        """Be told of a write the confluence decided before the reporter saw it.
         Never raises, never blocks."""
         ...
 
-    def close(self, deadline: float) -> CoreReport:
+    def close(self, deadline: float) -> ReporterReport:
         """End the run, waiting at most ``deadline`` seconds for work in hand
         (STRAWMAN (Q26): the confluence passes 5.0), and return the final
         snapshot. Every loss, the queues discarded at once included, is
@@ -712,16 +712,16 @@ class Core(Protocol):
         over is not settled here."""
         ...
 
-    def diagnostics(self) -> CoreDiagnostics:
-        """A frozen snapshot of what only the core knows (DIVERGES (D5)).
+    def diagnostics(self) -> ReporterDiagnostics:
+        """A frozen snapshot of what only the reporter knows (DIVERGES (D5)).
         Never raises, never blocks."""
         ...
 
 
 @dataclass(frozen=True, slots=True)
 class Production:
-    """The production core at ``location``: a data writer thread, local
-    databases, a bounded queue per table (EstablishProductionCore,
+    """The production reporter at ``location``: a data writer thread, local
+    databases, a bounded queue per table (EstablishProductionReporter,
     StartDataWriter).
 
     A frozen value. It may be passed to one establish after another; each
@@ -733,7 +733,7 @@ class Production:
     run at the same location in this process is refused LocationClaimed.
 
     ``start`` raises, creating no run (DIVERGES (D3)), the first of these
-    that applies, in the order EstablishProductionCore lists its requires:
+    that applies, in the order EstablishProductionReporter lists its requires:
 
     * ForkedChild, in a forked child, at any location;
     * LocationClaimed, when a live process holds ``location``;
@@ -752,13 +752,13 @@ class Production:
     def start(self, ctx: RunContext) -> None: ...
     def offer(self, write: ResolvedWrite) -> WriteOutcome: ...
     def observe(self, write: DecidedWrite) -> None: ...
-    def close(self, deadline: float) -> CoreReport: ...
-    def diagnostics(self) -> CoreDiagnostics: ...
+    def close(self, deadline: float) -> ReporterReport: ...
+    def diagnostics(self) -> ReporterDiagnostics: ...
 
 
 class Fake:
-    """The fake core: records every write of its latest run for a test to
-    read (EstablishFakeCore, FakeCoreRecords).
+    """The fake reporter: records every write of its latest run for a test to
+    read (EstablishFakeReporter, FakeReporterRecords).
 
     The confluence applies the same declaration, row and tenant rules as for
     production, max_row_size included, before the fake sees a write. No
@@ -778,8 +778,8 @@ class Fake:
     forked child created for itself may be given one.
 
     ``offer`` records the write as accepted and returns ``accepted``
-    (AcceptRowOnFakeCore). ``observe`` records the write with its outcome
-    (FakeCoreRecordsWrite).
+    (AcceptRowOnFakeReporter). ``observe`` records the write with its outcome
+    (FakeReporterRecordsWrite).
     """
 
     def __init__(self) -> None: ...
@@ -790,15 +790,15 @@ class Fake:
         order, with its outcome, including writes discarded because their
         handle had closed or establish was ending, and STRAWMAN (Q24)
         foreign-table writes. A write made with no run in force is not here:
-        no core was told of it. Still readable after the block ends, until
+        no reporter was told of it. Still readable after the block ends, until
         the next ``start`` clears it (DIVERGES (D4))."""
         ...
 
     def start(self, ctx: RunContext) -> None: ...
     def offer(self, write: ResolvedWrite) -> WriteOutcome: ...
     def observe(self, write: DecidedWrite) -> None: ...
-    def close(self, deadline: float) -> CoreReport: ...
-    def diagnostics(self) -> CoreDiagnostics: ...
+    def close(self, deadline: float) -> ReporterReport: ...
+    def diagnostics(self) -> ReporterDiagnostics: ...
 
 
 class WriteOutcome(enum.StrEnum):
@@ -807,7 +807,7 @@ class WriteOutcome(enum.StrEnum):
     ACCEPTED = "accepted"
     REJECTED_INVALID = "rejected_invalid"
     REJECTED_OVERSIZE = "rejected_oversize"
-    # DIVERGES (D6): returned by the core's offer; the built-in fake never does.
+    # DIVERGES (D6): returned by the reporter's offer; the built-in fake never does.
     REJECTED_QUEUE_FULL = "rejected_queue_full"
     DISCARDED_CLOSING = "discarded_closing"
     DISCARDED_CLIENT_CLOSED = "discarded_client_closed"
@@ -826,7 +826,7 @@ class Attribution(enum.StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class RecordedWrite:
-    """One write a fake core recorded (entity RecordedWrite), read from
+    """One write a fake reporter recorded (entity RecordedWrite), read from
     ``Fake.writes`` (DIVERGES (D4): not from ``run.recorded_writes``).
 
     ``attribution`` and ``tenant`` are what an *accepted* write resolved to,
@@ -857,10 +857,10 @@ class TableDiagnostics:
 
     The confluence counts ``accepted``, ``unattributed``, ``tenant_dropped``,
     the rejections and ``discarded_writer_stopped``, the same way for every
-    core, from its own checks and from what ``offer`` returns; and
-    ``lost_store_failed`` and ``lost_shutdown`` from what the core reports
+    reporter, from its own checks and from what ``offer`` returns; and
+    ``lost_store_failed`` and ``lost_shutdown`` from what the reporter reports
     through ``RunContext.report_loss``. ``stored``, ``purged`` and
-    ``queued_now`` come from the core's CoreTableDiagnostics (DIVERGES
+    ``queued_now`` come from the reporter's ReporterTableDiagnostics (DIVERGES
     (D5)); the fake reports zero for each and loses nothing.
     """
 
@@ -887,21 +887,21 @@ class RunDiagnostics:
 
     STRAWMAN (Q29), following "until decided": the latest run only.
 
-    The same type for every core. ``id`` is the confluence's; every other
-    run-level field is copied from the core's CoreDiagnostics, from
-    ``Core.diagnostics`` while the run is in force and from the CoreReport's
+    The same type for every reporter. ``id`` is the confluence's; every other
+    run-level field is copied from the reporter's ReporterDiagnostics, from
+    ``Reporter.diagnostics`` while the run is in force and from the ReporterReport's
     ``final`` once it has ended (DIVERGES (D5)). The per-table counters are
     merged in ``tables``.
     """
 
     id: str
-    last_position: int                       # from the core (D5)
-    stored_position: int                     # from the core (D5)
-    confirmed_position: int                  # from the core (D5)
-    oldest_queued_age: float | None          # from the core (D5); seconds; None with nothing queued
-    last_store_at: datetime | None           # from the core (D5)
-    data_writer_status: str | None           # from the core (D5); None if it has no writer, as the fake
-    local_database_size: int | None          # from the core (D5); None if it has no databases, as the fake
+    last_position: int                       # from the reporter (D5)
+    stored_position: int                     # from the reporter (D5)
+    confirmed_position: int                  # from the reporter (D5)
+    oldest_queued_age: float | None          # from the reporter (D5); seconds; None with nothing queued
+    last_store_at: datetime | None           # from the reporter (D5)
+    data_writer_status: str | None           # from the reporter (D5); None if it has no writer, as the fake
+    local_database_size: int | None          # from the reporter (D5); None if it has no databases, as the fake
     tables: tuple[TableDiagnostics, ...]
 
 
@@ -937,7 +937,7 @@ class Confluence:
     Forking (ForkCopiesConfluence): a forked child's copy carries the
     declarations and open handles, and no run. It is inert: every write is
     ``discarded_not_established``, and establish on it raises
-    InheritedConfluence, whatever the core (DIVERGES (D3)). A confluence the
+    InheritedConfluence, whatever the reporter (DIVERGES (D3)). A confluence the
     child creates for itself may run a ``Fake``; ``Production`` refuses it
     with ForkedChild.
 
@@ -1017,11 +1017,11 @@ class Confluence:
 
     # -- Establishing ------------------------------------------------------
 
-    # DIVERGES (D1): one establish for every core, the spec's
+    # DIVERGES (D1): one establish for every reporter, the spec's
     # HostEstablishesProduction and HostEstablishesFake made one.
     @contextmanager
-    def establish(self, core: Core) -> Iterator[Run]:
-        """Run ``core`` for the length of the block: ``Production(location)``
+    def establish(self, reporter: Reporter) -> Iterator[Run]:
+        """Run ``reporter`` for the length of the block: ``Production(location)``
         in a deployment, ``Fake()`` in a test. Establish does not ask which
         it was given, and binds the same ``Run`` for both (DIVERGES (D1,
         D2)).
@@ -1031,13 +1031,13 @@ class Confluence:
         * AlreadyEstablished, nested inside an open establish, checked
           here first;
         * InheritedConfluence, on a confluence inherited across a fork,
-          checked here next, for every core (DIVERGES (D3));
-        * whatever EstablishError ``core.start`` raises: see ``Production``
+          checked here next, for every reporter (DIVERGES (D3));
+        * whatever EstablishError ``reporter.start`` raises: see ``Production``
           and ``Fake`` for theirs.
 
-        The confluence decides what it can for every core (``Client.write``
+        The confluence decides what it can for every reporter (``Client.write``
         steps 1 to 5), keeps the counters and failure episodes and writes
-        the host log; the core does the rest. See ``Run`` for what leaving
+        the host log; the reporter does the rest. See ``Run`` for what leaving
         the block does.
         """
         ...
@@ -1062,7 +1062,7 @@ class Confluence:
 
     def diagnostics(self) -> Diagnostics:
         """A frozen snapshot of the counters (surfaces Diagnostics and
-        RunDiagnostics), with the core's own snapshot merged in
+        RunDiagnostics), with the reporter's own snapshot merged in
         (DIVERGES (D5)). Never raises, never blocks."""
         ...
 

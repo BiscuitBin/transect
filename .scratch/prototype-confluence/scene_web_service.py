@@ -66,7 +66,7 @@ async def lifespan(app: FastAPI):
     # one-writer rule in one of two ways:
     # * workers forked from a parent that already imported this module (a
     #   preloaded app) hold an inherited confluence: establish raises
-    #   InheritedConfluence, for any core (DIVERGES D3);
+    #   InheritedConfluence, for any reporter (DIVERGES D3);
     # * workers forked from a parent that never created a confluence (no
     #   preload) are not forked children in the spec's sense (HostProcess:
     #   forked from a process "in which a confluence existed"). Each imports
@@ -74,7 +74,7 @@ async def lifespan(app: FastAPI):
     #   LocationClaimed on a shared location.
     # LocationClaimed comes from Production.start, not establish (D3).
     # One writer process per location is the rule (Q17 asks about containers).
-    # DIVERGES (D1): the one establish, given the production core.
+    # DIVERGES (D1): the one establish, given the production reporter.
     with confluence.establish(Production(settings.transect_dir)):
         with confluence.get_client() as c:
             # Accepted, untenanted: build_info is tenant-free.
