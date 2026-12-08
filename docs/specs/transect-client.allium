@@ -29,12 +29,13 @@
 --
 -- Includes
 --   Declaring and redeclaring a table; time series and keyed state tables;
---   tenant binding and tenant marking; establish with the production reporter
---   and with a fake reporter, the one-writer-per-location claim and the refusal
---   in a forked child; client handles; every outcome of a write; the bounded
---   per-table queue; the data writer, its batches and its failures; purging;
---   the end of establish; the diagnostics snapshot and the host log records;
---   what a hand-over carries and how it is confirmed.
+--   tenant levels, tenant binding and tenant marking; establish with the
+--   production reporter and with a fake reporter, the one-writer-per-location
+--   claim and the refusal in a forked child; client handles; every outcome of
+--   a write; the bounded shared queue and fair eviction; the data writer, its
+--   batches and its failures; purging; the end of establish; the diagnostics
+--   snapshot and the host log records; what a hand-over carries and how it is
+--   confirmed.
 --
 -- Excludes
 --   The collector's internals, publishing, projection and object storage.
@@ -50,25 +51,73 @@
 --   duration, the production reporter or a fake reporter. run: one establish.
 --   client handle: what application code holds for one unit of work, the
 --   object get_client gives it. "The client" alone is the whole library.
+--   tenant levels: the named, ordered levels a tenant-scoped table declares;
+--   an attributed row stores their values in the table's declared order.
 --   position: a row's place in its run, from a counter that only increases.
 --   stored position: the highest position at or below which nothing is
 --   still waiting to be stored. confirmed position: the highest position a
 --   collector has said it safely received. slot: one key of a keyed state
---   table, within one tenant marking. The names confluence, establish and
+--   table, within one tenant marking (equal resolved tenant path, or
+--   unattributed, or untenanted). The names confluence, establish and
 --   reporter are final.
 --   docs/project/glossary.md is the glossary.
 --
--- Black box functions (pure): fits(definition, values) says whether a row
--- supplies every required column, no unknown column and a value of each
--- column's type, with nothing converted. size_of(values) is a row's size
--- (open question 21). same_key(definition, a, b) says whether two rows of a
--- keyed table carry the same key. settled_through(waiting, last) is the
--- highest position below every waiting row's, or `last` when none wait.
--- storage_ready(location) says whether the location can hold a run's local
--- databases. uuid_v7(time) is a new UUIDv7. oldest_observed_time(rows) is
--- the earliest observed time among rows, absent when there are none.
--- size_on_disk(location) is the size of the local databases there.
--- max(a, b) is the larger of two integers.
+-- Black box functions (pure):
+--   fits(definition, values) says whether a row supplies every required
+--   column, no unknown column, and a value in each column's type domain, with
+--   nothing converted:
+--     boolean: true or false (not a number);
+--     integer: a signed 64-bit integer from -2^63 to 2^63 - 1 (not a boolean
+--       or float);
+--     float: a finite 64-bit floating-point number (neither NaN nor infinite;
+--       Derived: -0.0 fits and is kept as given; not an integer or boolean);
+--     text: valid UTF-8 text (Unicode scalar values, so no surrogate code
+--       points, paired or not; not bytes);
+--     bytes: an immutable byte sequence (not text);
+--     timestamp: a date and time with a time zone, stored as the instant it
+--       names, in microseconds since the Unix epoch in UTC (its zone and
+--       offset are not kept; a naive time, a date without time, or a number
+--       does not fit). Derived: the count is a signed 64-bit integer, negative
+--       before 1970, and the instant is the local time less the UTC offset
+--       its zone gives for it, including a local time that a clock change
+--       skips or repeats. A time finer than a microsecond is open question
+--       39;
+--     json: an acyclic JSON value (boolean, signed 64-bit integer, finite
+--       64-bit float, valid-UTF-8 string, array of JSON values, object with
+--       valid-UTF-8 string keys and JSON values, or JSON null inside an array
+--       or object) with at most 128 levels of nesting. Derived: a scalar or
+--       null has depth 0, an empty array or object has depth 1, and any other
+--       array or object has a depth one more than its deepest member's, so
+--       depth <= 128 fits. Derived: only a value that contains itself is
+--       cyclic. One that appears in several places is not, and it counts
+--       towards the row's size at each of them.
+--   An absent value or a top-level null value means the column is omitted
+--   (fits an optional column, does not fit a required one).
+--   size_of(definition, values, bound) is the encoded size of the row the
+--   write would store, in the encoding tickets 39 and 40 choose (open question
+--   21). Derived: it includes the tenant levels the row would store, and no
+--   level that is dropped or ignored. The result matters only up to the
+--   maximum row size, so measuring may stop once that is passed, and fits
+--   need check a shared json value only once: neither may hang on one
+--   (NeverFailsNeverBlocks).
+--   same_key(definition, a, b) says whether two rows of a keyed table carry
+--   the same key.
+--   resolve_tenant(levels, bound) extracts the value of each level name in
+--   levels from bound, returning a List<TenantLevel> in the exact order of
+--   levels (exact text, case not folded, nothing trimmed); called only when
+--   every level in levels is present in bound as valid non-empty text.
+--   row_to_evict(queued_rows) is the oldest queued row of a fullest table,
+--   one with the largest queued_now. Derived: oldest means the lowest
+--   position, since positions strictly increase on acceptance; and when
+--   several tables tie for the largest queued_now, which of them loses its
+--   oldest row is not specified.
+--   settled_through(waiting, last) is the highest position below every waiting
+--   row's, or `last` when none wait.
+--   storage_ready(location) says whether the location can hold a run's local
+--   databases. uuid_v7(time) is a new UUIDv7. oldest_observed_time(rows) is
+--   the earliest observed time among rows, absent when there are none.
+--   size_on_disk(location) is the size of the local databases there.
+--   max(a, b) is the larger of two integers.
 --
 -- Every `now` in this module is the client's clock
 -- (ClockNeverMovesBackwards): a row's stamp, the queue's age,
@@ -92,14 +141,49 @@ value ColumnDefinition {
 -- a keyed state table, and is empty for every other kind: two declarations
 -- that list the same key columns in a different order are identical. The
 -- tenant scope is absent only in a declaration that omits it, which is
--- refused.
+-- refused. tenant_levels is the ordered list of level names a tenant-scoped
+-- table declares, and is empty for a tenant-free table: order matters, so
+-- two declarations with the same level names in a different order conflict.
 value TableDefinition {
     namespace: String
     name: String
     kind: TableKind
     tenant_scope: TenantScope?
+    tenant_levels: List<String>
     columns: Set<ColumnDefinition>
     key: Set<String>
+}
+
+-- One level of a stored tenant path on an attributed row, in its table's
+-- declared order. Every value is valid non-empty UTF-8 text, compared
+-- exactly (case not folded, nothing trimmed).
+value TenantLevel {
+    name: String
+    value: String
+}
+
+-- One level entry in a tenant path supplied when opening a handle or making
+-- a write. kind is valid_text for valid non-empty UTF-8 text, empty_text for
+-- "" or no value, such as Python's None (both count as missing), and
+-- non_text for any other value, such as a number (Derived: also a string
+-- that is not valid UTF-8 text, such as one holding a surrogate code point).
+value SuppliedLevel {
+    name: String
+    kind: LevelValueKind
+    value: String?
+}
+
+-- A tenant path supplied when opening a handle or making a write: an ordered
+-- map (such as a Python dict, whose keys are unique) or, in a host language
+-- without one, a list of (level name, value) pairs. No two entries have the
+-- same name: what a list that repeats one means is open question 38, and
+-- until decided no rule here covers it. Derived: valid_shape is false if the
+-- caller supplied something that is not such a mapping or pair list, or
+-- supplied a level name that is not valid UTF-8 text, such as a number or a
+-- string holding a surrogate code point, whatever that level's value.
+value SuppliedTenant {
+    valid_shape: Boolean
+    entries: List<SuppliedLevel>
 }
 
 -- The values one write supplies, by column name. Only the names are modelled.
@@ -117,21 +201,29 @@ value RowValues {
 enum ColumnType { boolean | integer | float | text | bytes | timestamp | json }
 
 -- A time series table appends rows. A keyed state table holds the latest
--- value per key, with no delete and no tombstones; each stored value records
--- when it was last written, and time-to-live belongs to the final data
--- store, not to the client. A snapshot state table
--- is replaced by a completed capture and unchanged by an incomplete one;
--- how a capture is made is open questions 4 and 5, and this module gives a
--- snapshot state table no way to be written.
+-- value per key: application code cannot remove a keyed state entry, only
+-- replace it (no explicit deletes and no tombstones); each stored value
+-- records when it was last written, and time-to-live belongs to the final
+-- data store, not to the client. A snapshot state table is replaced by a
+-- completed capture and unchanged by an incomplete one; how a capture is
+-- made is open questions 4 and 5, and until decided, declaring a snapshot
+-- state table is refused loudly and this module gives it no way to be
+-- written.
 enum TableKind { time_series | keyed_state | snapshot_state }
 
 enum TenantScope { tenant_scoped | tenant_free }
 
+enum LevelValueKind { valid_text | empty_text | non_text }
+
+enum HostLanguage { python | rust }
+
 enum ReporterKind { production | fake }
 
--- How a row is marked for tenancy. attributed: it carries the tenant that
--- was bound. unattributed: its table is tenant-scoped and no tenant was
--- bound. untenanted: its table is tenant-free.
+-- How a row is marked for tenancy. attributed: it carries every level its
+-- table declared, in the table's declared order. unattributed: its table is
+-- tenant-scoped and no path was bound, the path was empty, or at least one
+-- declared level was missing (or empty); no levels are stored. untenanted:
+-- its table is tenant-free.
 enum Attribution { attributed | unattributed | untenanted }
 
 -- What became of one write. A fake reporter records one of these per write.
@@ -142,11 +234,23 @@ enum WriteOutcome {
     | rejected_queue_full
     | discarded_closing
     | discarded_client_closed
+    | discarded_foreign_table
+    | discarded_writer_stopped
 }
 
--- The kinds of lost data the host is warned about, per table, and a tenant
--- a write named for a tenant-free table, which was not stored.
-enum FailureKind { queue_full | oversize | invalid | store_failed | shutdown | tenant_dropped }
+-- The kinds of lost data the host is warned about, per table, and an extra
+-- tenant level an accepted write named that its table does not declare.
+-- Derived: evicted is logged at WARNING like every other loss kind.
+enum FailureKind {
+    queue_full
+    | oversize
+    | invalid
+    | store_failed
+    | shutdown
+    | evicted
+    | writer_stopped
+    | tenant_dropped
+}
 
 ------------------------------------------------------------
 -- Entities and Variants
@@ -160,6 +264,7 @@ entity HostProcess {
     -- (that is what makes a process a forked child here). Fixed
     -- for the life of the process.
     fork_child: Boolean
+    language: HostLanguage
 }
 
 -- A collector: the party a run's stored rows are handed to. Its internals
@@ -168,7 +273,8 @@ entity Collector {
 }
 
 -- The object tables are declared against. A declared table lasts as long as
--- its confluence; nothing removes one.
+-- its confluence; nothing removes one. Its queue_capacity and max_row_size
+-- come from configuration when it is created; declarations carry neither.
 entity Confluence {
     process: HostProcess
     -- Set on the copy a forked child inherits: the confluence it was copied
@@ -176,19 +282,19 @@ entity Confluence {
     origin: Confluence?
     -- The most recent run, kept after it ends so its counters can be read.
     latest_run: Run?
+    queue_capacity: Integer         -- total queued rows across all tables of one data writer
+    max_row_size: Integer           -- a row exactly this size is accepted
     -- Writes discarded before they reach a table, since the confluence was
     -- created.
     discarded_not_established: Integer
     discarded_closing: Integer
     discarded_client_closed: Integer
+    discarded_foreign_table: Integer
 
     tables: Table with confluence = this
     handles: ClientHandle with confluence = this
 
     open_handles: handles where status = open
-    -- The tables application code can write to: every kind but snapshot
-    -- state.
-    row_tables: tables where definition.kind != snapshot_state
 
     has_run: latest_run != null and latest_run.status != ended
     is_established: latest_run != null and latest_run.status = established
@@ -196,26 +302,54 @@ entity Confluence {
     is_inherited: origin != null
 }
 
--- A declared table. Its capacity and maximum row size come from
--- configuration when it is first declared (open question 16).
+-- A declared table. Limits come from its confluence's configuration only;
+-- a declaration carries neither queue capacity nor maximum row size.
 entity Table {
     confluence: Confluence
     definition: TableDefinition
-    capacity: Integer               -- rows its queue may hold
-    max_row_size: Integer           -- a row exactly this size is accepted
 
     is_keyed: definition.kind = keyed_state
     is_tenant_scoped: definition.tenant_scope = tenant_scoped
+
+    -- True when the bound path has a value the table would use that is not
+    -- valid text (or has an invalid shape on a tenant-scoped table; Derived).
+    tenant_is_invalid(bound):
+        is_tenant_scoped
+        and bound != null
+        and (
+            not bound.valid_shape
+            or bound.entries.any(e => e.name in definition.tenant_levels and e.kind = non_text)
+        )
+
+    -- True when the table is tenant-scoped and the bound path supplies valid
+    -- non-empty text for every level the table declared.
+    tenant_is_complete(bound):
+        is_tenant_scoped
+        and bound != null
+        and bound.valid_shape
+        and definition.tenant_levels.all(level => bound.entries.any(e => e.name = level and e.kind = valid_text))
+
+    -- True when the write itself named an extra level not declared by this
+    -- table (Derived: an extra level whose value is "" or no value, such as
+    -- Python's None, counts as missing and does not trigger tenant_dropped,
+    -- and an invalid shape named on a write to a tenant-free table is dropped
+    -- and counted).
+    write_drops_tenant(write_tenant):
+        write_tenant != null
+        and (
+            not write_tenant.valid_shape
+            or write_tenant.entries.any(e => e.name not in definition.tenant_levels and e.kind != empty_text)
+        )
 }
 
 -- What get_client gives application code for one unit of work: a request, a
--- job or a task. It scopes a tenant binding and holds no rows. Many are
+-- job or a task. It scopes a tenant path binding and holds no rows. Many are
 -- open at once. It works only inside its block: a write through a handle
--- whose block has ended is discarded and counted; open question 37 settles
--- that the Python client raises for it.
+-- whose block has ended is discarded and counted, and in Python then raises
+-- ClientClosedError (what Rust does is open question 37).
 entity ClientHandle {
     confluence: Confluence
-    tenant: String?                 -- an opaque identifier (open question 2)
+    tenant: SuppliedTenant?         -- the tenant path bound on this handle, if any
     status: open | closed
 
     transitions status {
@@ -257,6 +391,9 @@ entity Run {
     offered_rows: rows where status = stored and position <= run.stored_position and position > run.confirmed_position
     open_episodes: episodes where status = counting
 
+    queued_now: queued_rows.count
+    has_room: queued_rows.count < confluence.queue_capacity
+
     -- At or below this position every row is stored, or lost and
     -- counted; nothing there is still queued or in hand. A hand-over offers
     -- nothing above it, which is what keeps a row stored later from having a
@@ -267,11 +404,12 @@ entity Run {
 
     -- The claim on a location. A dead process's claim holds nothing.
     holds_claim: reporter = production and status != ended and confluence.process.alive
+    writer_is_stopped: data_writer != null and data_writer.status = stopped
     -- Until open question 26 is decided, a production run ends only once
     -- its data writer has stopped. That question settles that the wait at
     -- the end of establish is bounded, and leaves the bound open; no bound
     -- is modelled here. A fake run has no data writer to wait for.
-    writer_has_stopped: reporter = fake or (data_writer != null and data_writer.status = stopped)
+    writer_has_stopped: reporter = fake or writer_is_stopped
     ready_to_end: status = closing and waiting_rows.count = 0 and writer_has_stopped
     is_latest: confluence.latest_run = this
 }
@@ -291,20 +429,22 @@ entity DataWriter {
     }
 }
 
--- One table's queue and counters within one run (until open question 28 is
--- decided, the counters are per run, and start at zero with it).
+-- One table's queued rows and counters within one run (until open question 28
+-- is decided, the counters are per run, and start at zero with it).
 entity TableCounters {
     run: Run
     table: Table
     accepted: Integer
     stored: Integer
     unattributed: Integer
-    tenant_dropped: Integer         -- accepted writes that named a tenant for this tenant-free table
+    tenant_dropped: Integer         -- accepted writes that named an extra tenant level not declared by this table
     rejected_queue_full: Integer
     rejected_oversize: Integer
     rejected_invalid: Integer
+    discarded_writer_stopped: Integer
     lost_store_failed: Integer
     lost_shutdown: Integer
+    lost_evicted: Integer
     purged: Integer
 
     rows: Row with counters = this
@@ -314,11 +454,13 @@ entity TableCounters {
     purged_rows: rows where status = purged
     store_failed_rows: rows where status = lost_store_failed
     shutdown_rows: rows where status = lost_shutdown
+    evicted_rows: rows where status = lost_evicted
     unattributed_rows: rows where attribution = unattributed
     tenant_dropped_rows: rows where tenant_dropped = true
 
     queued_now: queued_rows.count
-    has_room: queued_now < table.capacity
+    -- True when no other table in this run currently holds more queued rows.
+    is_fullest: run.counters.all(other => other.queued_now <= queued_now)
 }
 
 -- One accepted row of a production run, from acceptance to its end. This is
@@ -326,36 +468,38 @@ entity TableCounters {
 -- client keeps: the client keeps the row while it is queued, in hand or
 -- stored, and after that only the counters.
 --
--- queued: in its table's queue, in the memory of the process that wrote it.
+-- queued: in the run's shared queue, in the memory of the process that wrote it.
 -- in_hand: taken by the data writer in the batch it is storing.
 -- stored: in the run's local databases.
 -- replaced: a keyed value that a newer value for its slot took the place of.
 -- purged: removed from the local databases after a collector confirmed it.
--- lost_store_failed, lost_shutdown: lost, and counted once.
+-- lost_store_failed, lost_shutdown, lost_evicted: lost, and counted once.
 entity Row {
     run: Run
     counters: TableCounters
     position: Integer
     observed_time: Timestamp        -- the client's clock when the row was accepted; for a keyed value, when its latest write was accepted
     attribution: Attribution
-    tenant: String?
-    tenant_dropped: Boolean         -- the write named a tenant and none was stored; not handed over
+    tenant: List<TenantLevel>       -- resolved levels in the table's declared order; empty unless attributed
+    tenant_dropped: Boolean         -- the write named an extra tenant level not declared by this table; not handed over
     values: RowValues
-    status: queued | in_hand | stored | replaced | purged | lost_store_failed | lost_shutdown
+    status: queued | in_hand | stored | replaced | purged | lost_store_failed | lost_shutdown | lost_evicted
 
     transitions status {
         queued -> in_hand
         queued -> lost_shutdown
+        queued -> lost_store_failed
+        queued -> lost_evicted
         in_hand -> stored
         in_hand -> replaced
         in_hand -> lost_store_failed
         stored -> replaced
         stored -> purged
-        terminal: replaced, purged, lost_store_failed, lost_shutdown
+        terminal: replaced, purged, lost_store_failed, lost_shutdown, lost_evicted
     }
 
-    -- A tenant-scoped keyed table holds the latest value per tenant
-    -- and key, and its unattributed rows form a group of their own.
+    -- A tenant-scoped keyed table holds the latest value per equal resolved
+    -- tenant path and key, and its unattributed rows form a group of their own.
     shares_slot_with(other):
         counters = other.counters
         and attribution = other.attribution
@@ -377,21 +521,23 @@ entity Row {
 
 -- What a fake reporter keeps for one write made while it is in force. The
 -- attribution and tenant are those the write resolved to when it was
--- accepted, and absent otherwise. tenant_dropped says an accepted
--- write named a tenant for a tenant-free table, so a test can assert that
--- none did; it is false for every write not accepted.
+-- accepted, and absent or empty otherwise. tenant_dropped says an accepted
+-- write named an extra tenant level not declared by its table, so a test can
+-- assert that none did; it is false for every write not accepted. Every write
+-- modelled here names a Table; a Python call that passes something else is
+-- not modelled.
 entity RecordedWrite {
     run: Run
     table: Table
     values: RowValues
     outcome: WriteOutcome
     attribution: Attribution?
-    tenant: String?
+    tenant: List<TenantLevel>
     tenant_dropped: Boolean
 }
 
--- One kind of lost data, or of dropped tenants, for one table within one
--- run: opened by the first occurrence, and reported with its total when
+-- One kind of lost data, or of dropped tenant levels, for one table within
+-- one run: opened by the first occurrence, and reported with its total when
 -- establish ends (open question 22 asks what else ends one).
 entity FailureEpisode {
     run: Run
@@ -418,15 +564,18 @@ entity LogRecord {
 -- Config
 ------------------------------------------------------------
 
--- Neither has a default yet (open question 16), so a deployment must supply
--- both. A negative value of either is not valid; what refuses one, and
--- when, is part of open question 16. The local database location is not
+-- queue_capacity defaults to 10,000 rows, shared across all tables of one
+-- data writer. max_row_size has no default until open question 21 settles
+-- the encoding and unit (open question 16). Both come from configuration
+-- only; a declaration carries neither. A queue_capacity that is below 1 or
+-- not an integer is refused loudly (Derived: so is such a max_row_size), so no
+-- confluence is created with one. The local database location is not
 -- configuration here.
 -- An establish with the production reporter names it, so that two establishes
 -- can name different ones.
 config {
-    queue_capacity: Integer         -- rows one table's queue may hold
-    max_row_size: Integer           -- in the unit open question 21 settles
+    queue_capacity: Integer = 10_000    -- total queued rows across all tables of one data writer
+    max_row_size: Integer               -- in the unit open question 21 settles
 }
 
 ------------------------------------------------------------
@@ -435,35 +584,50 @@ config {
 
 -- Declaring -------------------------------------------------
 
+-- A queue_capacity below 1 is refused loudly (Derived: so is a max_row_size
+-- below 1). The Integer type stands for the refusal of anything else.
 rule CreateConfluence {
-    when: DeveloperCreatesConfluence(developer)
+    when: DeveloperCreatesConfluence(developer, queue_capacity?, max_row_size?)
+    let capacity = queue_capacity ?? config.queue_capacity
+    let max_size = max_row_size ?? config.max_row_size
+    requires: capacity >= 1
+    requires: max_size >= 1
     ensures: Confluence.created(
         process: developer, origin: null, latest_run: null,
-        discarded_not_established: 0, discarded_closing: 0, discarded_client_closed: 0
+        queue_capacity: capacity, max_row_size: max_size,
+        discarded_not_established: 0, discarded_closing: 0,
+        discarded_client_closed: 0, discarded_foreign_table: 0
     )
 }
 
 -- A table may be declared at any time, with or without a run in force.
 -- Every table belongs to exactly one namespace, which its declaration
 -- names, and within a confluence a table is known by its namespace and
--- name. A declaration that omits the tenant scope matches neither rule
--- here, and neither does one that repeats a namespace and name with any
--- difference: both fail loudly and change nothing. Open question 20
--- settles further causes of refusal, which these rules do not model.
+-- name. A tenant-scoped table declares its level names in order (at least
+-- one); a tenant-free table declares none (Derived). A declaration is
+-- refused loudly if it declares a snapshot state table (until open
+-- questions 4 and 5 are decided), omits the tenant scope, declares levels
+-- on a tenant-free table, declares no levels on a tenant-scoped table,
+-- names an empty or repeated level, gives a level the name of one of its
+-- columns, or repeats a namespace and name with any difference. Open
+-- question 20 settles further causes of refusal, which these rules do not
+-- model.
 rule DeclareTable {
     when: DeveloperDeclaresTable(developer, confluence, definition)
+    requires: definition.kind != snapshot_state
     requires: definition.tenant_scope != null
+    requires: definition.tenant_scope = tenant_free implies definition.tenant_levels.count = 0
+    requires: definition.tenant_scope = tenant_scoped implies definition.tenant_levels.count > 0
+    requires: definition.tenant_levels.all(level => level != "")
+    requires: definition.tenant_levels.unique.count = definition.tenant_levels.count
+    requires: not definition.tenant_levels.any(level => definition.columns.any(col => col.name = level))
     requires: not confluence.tables.any(t => t.definition.namespace = definition.namespace and t.definition.name = definition.name)
-    ensures: Table.created(
-        confluence: confluence, definition: definition,
-        capacity: config.queue_capacity, max_row_size: config.max_row_size
-    )
+    ensures: Table.created(confluence: confluence, definition: definition)
 }
 
--- Identical means every part of the declaration: the maintainer's answer was
--- "everything", queue capacity and maximum row size included. Today a
--- declaration carries neither, so only the definition can differ (open
--- question 16). The developer is given the table that already exists.
+-- Identical means every part of the declaration, including the same tenant
+-- level names in the same order. A declaration carries no queue capacity or
+-- maximum row size. The developer is given the table that already exists.
 rule RedeclareIdenticalTable {
     when: DeveloperDeclaresTable(developer, confluence, definition)
     requires: confluence.tables.any(t => t.definition = definition)
@@ -478,7 +642,8 @@ rule OpenCountersForLateTable {
         run: table.confluence.latest_run, table: table,
         accepted: 0, stored: 0, unattributed: 0, tenant_dropped: 0,
         rejected_queue_full: 0, rejected_oversize: 0, rejected_invalid: 0,
-        lost_store_failed: 0, lost_shutdown: 0, purged: 0
+        discarded_writer_stopped: 0, lost_store_failed: 0, lost_shutdown: 0,
+        lost_evicted: 0, purged: 0
     )
 }
 
@@ -546,7 +711,8 @@ rule AttachRun {
                 run: run, table: table,
                 accepted: 0, stored: 0, unattributed: 0, tenant_dropped: 0,
                 rejected_queue_full: 0, rejected_oversize: 0, rejected_invalid: 0,
-                lost_store_failed: 0, lost_shutdown: 0, purged: 0
+                discarded_writer_stopped: 0, lost_store_failed: 0, lost_shutdown: 0,
+                lost_evicted: 0, purged: 0
             )
 }
 
@@ -566,7 +732,9 @@ rule ForkCopiesConfluence {
     requires: child.fork_child
     ensures: Confluence.created(
         process: child, origin: confluence, latest_run: null,
-        discarded_not_established: 0, discarded_closing: 0, discarded_client_closed: 0
+        queue_capacity: confluence.queue_capacity, max_row_size: confluence.max_row_size,
+        discarded_not_established: 0, discarded_closing: 0,
+        discarded_client_closed: 0, discarded_foreign_table: 0
     )
 }
 
@@ -575,10 +743,7 @@ rule InheritedConfluenceCarriesState {
     requires: copy.origin != null
     ensures:
         for table in copy.origin.tables:
-            Table.created(
-                confluence: copy, definition: table.definition,
-                capacity: table.capacity, max_row_size: table.max_row_size
-            )
+            Table.created(confluence: copy, definition: table.definition)
         for handle in copy.origin.open_handles:
             ClientHandle.created(confluence: copy, tenant: handle.tenant, status: open)
 }
@@ -600,19 +765,47 @@ rule CloseClientHandle {
 -- Writing ---------------------------------------------------
 
 -- A write matches exactly one rule below, in this order: the handle's
--- block has ended; no run is in force; the run is
--- closing; the row does not fit; the row is too large; the queue is full;
--- accepted. Each is counted once. None fails, none blocks and none returns
--- anything to the caller, except that, for a write through a handle whose
--- block has ended, open question 37 settles that the Python client raises.
--- A write that names a tenant for a tenant-free table is accepted like any
--- other write to it: the row stores no tenant, and the write is also
--- counted as tenant_dropped and logged.
+-- block has ended; no run is in force; the run is closing; the table
+-- belongs to another confluence; the row does not fit or a tenant level
+-- the table would use is not valid text; the row is too large; the data
+-- writer has died; the shared queue is full and this table is the fullest
+-- or tied for fullest; accepted (evicting the oldest queued row of a
+-- fullest other table when the shared queue is full). Each write is
+-- counted once. None fails, none blocks and none returns anything to the
+-- caller, except that in the Python client a write through a handle whose
+-- block has ended is counted in discarded_client_closed and then raises
+-- ClientClosedError, a subclass of RuntimeError (what Rust does is open
+-- question 37).
+--
+-- A write that names an extra tenant level not declared by its table is
+-- accepted like any other write to it: only the table's declared levels are
+-- stored (in the table's declared order), and the write is also counted as
+-- tenant_dropped and logged. An extra level from the handle alone is
+-- ignored and not counted. Derived: multiple extra levels on one accepted
+-- write increment tenant_dropped once, and an extra level whose value is ""
+-- or no value, such as Python's None, counts as missing and does not trigger
+-- tenant_dropped.
 
-rule DiscardWriteThroughClosedHandle {
+-- Derived: the Python client raises whether or not a run is in force.
+rule DiscardWriteThroughClosedHandleInPython {
     when: ApplicationWrites(app, handle, table, values, tenant?)
     let confluence = handle.confluence
     requires: handle.status = closed
+    requires: confluence.process.language = python
+    ensures:
+        confluence.discarded_client_closed = confluence.discarded_client_closed + 1
+        if confluence.has_run:
+            WriteDecided(run: confluence.latest_run, table: table, values: values, outcome: discarded_client_closed)
+        ClientClosedErrorRaised(app: app, handle: handle)
+}
+
+-- Until open question 37 is decided, a Rust host discards and counts the
+-- write without raising.
+rule DiscardWriteThroughClosedHandleInRust {
+    when: ApplicationWrites(app, handle, table, values, tenant?)
+    let confluence = handle.confluence
+    requires: handle.status = closed
+    requires: confluence.process.language = rust
     ensures:
         confluence.discarded_client_closed = confluence.discarded_client_closed + 1
         if confluence.has_run:
@@ -639,14 +832,33 @@ rule DiscardWriteWhileClosing {
         WriteDecided(run: confluence.latest_run, table: table, values: values, outcome: discarded_closing)
 }
 
--- A missing required column, an unknown column or a value of the wrong
--- type: the row is refused whole and nothing is converted.
+-- The table was declared against another confluence: the write is discarded
+-- and counted on its handle's confluence, not logged (like the other
+-- confluence-wide discards; open question 22).
+rule DiscardWriteToForeignTable {
+    when: ApplicationWrites(app, handle, table, values, tenant?)
+    let confluence = handle.confluence
+    requires: handle.status = open
+    requires: confluence.is_established
+    requires: table.confluence != confluence
+    ensures:
+        confluence.discarded_foreign_table = confluence.discarded_foreign_table + 1
+        WriteDecided(run: confluence.latest_run, table: table, values: values, outcome: discarded_foreign_table)
+}
+
+-- A missing required column, an unknown column, a value of the wrong type,
+-- or a non-text tenant value the table would use (or an invalid tenant
+-- shape on a tenant-scoped table; Derived): the row is refused whole and
+-- nothing is converted.
 rule RefuseInvalidRow {
     when: ApplicationWrites(app, handle, table, values, tenant?)
-    let run = handle.confluence.latest_run
+    let confluence = handle.confluence
+    let run = confluence.latest_run
+    let bound = tenant ?? handle.tenant
     requires: handle.status = open
-    requires: handle.confluence.is_established
-    requires: not fits(table.definition, values)
+    requires: confluence.is_established
+    requires: table.confluence = confluence
+    requires: not fits(table.definition, values) or table.tenant_is_invalid(bound)
     let counters = TableCounters{run, table}
     ensures:
         counters.rejected_invalid = counters.rejected_invalid + 1
@@ -656,11 +868,15 @@ rule RefuseInvalidRow {
 
 rule RefuseOversizeRow {
     when: ApplicationWrites(app, handle, table, values, tenant?)
-    let run = handle.confluence.latest_run
+    let confluence = handle.confluence
+    let run = confluence.latest_run
+    let bound = tenant ?? handle.tenant
     requires: handle.status = open
-    requires: handle.confluence.is_established
+    requires: confluence.is_established
+    requires: table.confluence = confluence
     requires: fits(table.definition, values)
-    requires: size_of(values) > table.max_row_size
+    requires: not table.tenant_is_invalid(bound)
+    requires: size_of(table.definition, values, bound) > confluence.max_row_size
     let counters = TableCounters{run, table}
     ensures:
         counters.rejected_oversize = counters.rejected_oversize + 1
@@ -668,58 +884,159 @@ rule RefuseOversizeRow {
         WriteDecided(run: run, table: table, values: values, outcome: rejected_oversize)
 }
 
--- The only queue-full behaviour: the arriving row is refused. Other tables
--- are unaffected, because each has a queue of its own. A fake reporter has no
--- queue bound, so this never happens there.
-rule RefuseRowWhenQueueFull {
+-- Once the data writer has died, a write that fits and is not too large is
+-- discarded at once, counted for its table, and logged like other lost data.
+-- A fake reporter has no data writer, so this never happens there.
+rule DiscardWriteAfterWriterDied {
     when: ApplicationWrites(app, handle, table, values, tenant?)
-    let run = handle.confluence.latest_run
+    let confluence = handle.confluence
+    let run = confluence.latest_run
+    let bound = tenant ?? handle.tenant
     requires: handle.status = open
-    requires: handle.confluence.is_established
+    requires: confluence.is_established
+    requires: table.confluence = confluence
     requires: run.reporter = production
     requires: fits(table.definition, values)
-    requires: size_of(values) <= table.max_row_size
+    requires: not table.tenant_is_invalid(bound)
+    requires: size_of(table.definition, values, bound) <= confluence.max_row_size
+    requires: run.writer_is_stopped
     let counters = TableCounters{run, table}
-    requires: not counters.has_room
+    ensures:
+        counters.discarded_writer_stopped = counters.discarded_writer_stopped + 1
+        FailureCounted(counters: counters, kind: writer_stopped)
+        WriteDecided(run: run, table: table, values: values, outcome: discarded_writer_stopped)
+}
+
+-- The queue limit is one total per data writer across all tables. Every
+-- write, including keyed state writes, takes a place in the queue (no
+-- coalescing in the queue). When the shared queue is full and the writing
+-- table is the fullest or tied for fullest, the arriving row is refused and
+-- queued rows are unchanged. A fake reporter has no queue bound, so this
+-- never happens there.
+rule RefuseRowWhenQueueFull {
+    when: ApplicationWrites(app, handle, table, values, tenant?)
+    let confluence = handle.confluence
+    let run = confluence.latest_run
+    let bound = tenant ?? handle.tenant
+    requires: handle.status = open
+    requires: confluence.is_established
+    requires: table.confluence = confluence
+    requires: run.reporter = production
+    requires: fits(table.definition, values)
+    requires: not table.tenant_is_invalid(bound)
+    requires: size_of(table.definition, values, bound) <= confluence.max_row_size
+    requires: not run.writer_is_stopped
+    requires: not run.has_room
+    let counters = TableCounters{run, table}
+    requires: counters.is_fullest
     ensures:
         counters.rejected_queue_full = counters.rejected_queue_full + 1
         FailureCounted(counters: counters, kind: queue_full)
         WriteDecided(run: run, table: table, values: values, outcome: rejected_queue_full)
 }
 
--- The tenant is the one the write names, else the one its handle bound. A
--- tenant-free table stores none, and its handle's tenant is not applied. A
--- tenant-scoped row with no tenant is kept, marked unattributed and
--- counted; it is never attributed to any tenant. The row is offered to the
--- queue at once, given the next position and stamped from the client's
--- clock (both happen at acceptance, so a row lost afterwards
--- leaves a visible gap in the positions).
-rule AcceptRow {
+-- When the shared queue is full and the writing table holds fewer queued
+-- rows than the fullest table, the oldest queued row of a fullest table is
+-- evicted (lost_evicted, counted and logged on the evicted row's table) to
+-- make room for the arriving row, so one busy table cannot starve quieter
+-- tables. This one rule does both, so total queued rows never exceed
+-- queue_capacity. Derived: for a keyed state table, evicting its oldest
+-- queued row loses that queued update like any other loss before storage.
+-- Derived: an evicted row is logged at WARNING under OnsetThenTotal, like
+-- every other kind of lost data.
+rule AcceptRowByEvicting {
     when: ApplicationWrites(app, handle, table, values, tenant?)
-    let run = handle.confluence.latest_run
+    let confluence = handle.confluence
+    let run = confluence.latest_run
     let bound = tenant ?? handle.tenant
     requires: handle.status = open
-    requires: handle.confluence.is_established
-    let drops_tenant = not table.is_tenant_scoped and tenant != null
+    requires: confluence.is_established
+    requires: table.confluence = confluence
     requires: run.reporter = production
     requires: fits(table.definition, values)
-    requires: size_of(values) <= table.max_row_size
+    requires: not table.tenant_is_invalid(bound)
+    requires: size_of(table.definition, values, bound) <= confluence.max_row_size
+    requires: not run.writer_is_stopped
+    requires: not run.has_room
     let counters = TableCounters{run, table}
-    requires: counters.has_room
+    requires: not counters.is_fullest
+    -- Read before this rule changes anything. The queue is full, so it exists.
+    let row = row_to_evict(run.queued_rows)
+    let next_position = run.last_position + 1
+    let has_all_levels = table.tenant_is_complete(bound)
+    let drops_tenant = table.write_drops_tenant(tenant)
     ensures:
+        row.status = lost_evicted
+        row.counters.lost_evicted = row.counters.lost_evicted + 1
+        FailureCounted(counters: row.counters, kind: evicted)
         Row.created(
-            run: run, counters: counters, position: run.last_position + 1, observed_time: now,
+            run: run, counters: counters, position: next_position, observed_time: now,
             attribution:
                 if not table.is_tenant_scoped: untenanted
-                else if bound != null: attributed
+                else if has_all_levels: attributed
                 else: unattributed,
-            tenant: if table.is_tenant_scoped: bound else: null,
+            tenant:
+                if has_all_levels: resolve_tenant(table.definition.tenant_levels, bound)
+                else: [],
             tenant_dropped: drops_tenant,
             values: values, status: queued
         )
-        run.last_position = run.last_position + 1
+        run.last_position = next_position
         counters.accepted = counters.accepted + 1
-        if table.is_tenant_scoped and bound = null:
+        if table.is_tenant_scoped and not has_all_levels:
+            counters.unattributed = counters.unattributed + 1
+        if drops_tenant:
+            counters.tenant_dropped = counters.tenant_dropped + 1
+        if drops_tenant:
+            FailureCounted(counters: counters, kind: tenant_dropped)
+}
+
+-- The tenant path used is the write's path (replacing the handle's whole;
+-- an explicit empty path on a write replaces the handle's path
+-- rather than falling back to it), else the handle's bound path. Only the
+-- table's declared levels are stored, in the table's declared order. A
+-- tenant-free table stores none, and its handle's path is not applied. A
+-- tenant-scoped row whose bound path is absent, empty, or missing any
+-- declared level (including one given as "" or with no value) is kept, marked
+-- unattributed with no levels stored, and counted; it is never attributed to
+-- any tenant. Every write (including keyed state writes) takes a place in
+-- the shared queue, is given the next position and is stamped from the
+-- client's clock (both happen at acceptance, so a row lost afterwards
+-- leaves a visible gap in the positions).
+rule AcceptRow {
+    when: ApplicationWrites(app, handle, table, values, tenant?)
+    let confluence = handle.confluence
+    let run = confluence.latest_run
+    let bound = tenant ?? handle.tenant
+    requires: handle.status = open
+    requires: confluence.is_established
+    requires: table.confluence = confluence
+    requires: run.reporter = production
+    requires: fits(table.definition, values)
+    requires: not table.tenant_is_invalid(bound)
+    requires: size_of(table.definition, values, bound) <= confluence.max_row_size
+    requires: not run.writer_is_stopped
+    requires: run.has_room
+    let counters = TableCounters{run, table}
+    let next_position = run.last_position + 1
+    let has_all_levels = table.tenant_is_complete(bound)
+    let drops_tenant = table.write_drops_tenant(tenant)
+    ensures:
+        Row.created(
+            run: run, counters: counters, position: next_position, observed_time: now,
+            attribution:
+                if not table.is_tenant_scoped: untenanted
+                else if has_all_levels: attributed
+                else: unattributed,
+            tenant:
+                if has_all_levels: resolve_tenant(table.definition.tenant_levels, bound)
+                else: [],
+            tenant_dropped: drops_tenant,
+            values: values, status: queued
+        )
+        run.last_position = next_position
+        counters.accepted = counters.accepted + 1
+        if table.is_tenant_scoped and not has_all_levels:
             counters.unattributed = counters.unattributed + 1
         if drops_tenant:
             counters.tenant_dropped = counters.tenant_dropped + 1
@@ -731,18 +1048,22 @@ rule AcceptRow {
 -- nothing is queued, given a position or stored.
 rule AcceptRowOnFakeReporter {
     when: ApplicationWrites(app, handle, table, values, tenant?)
-    let run = handle.confluence.latest_run
+    let confluence = handle.confluence
+    let run = confluence.latest_run
     let bound = tenant ?? handle.tenant
     requires: handle.status = open
-    requires: handle.confluence.is_established
-    let drops_tenant = not table.is_tenant_scoped and tenant != null
+    requires: confluence.is_established
+    requires: table.confluence = confluence
     requires: run.reporter = fake
     requires: fits(table.definition, values)
-    requires: size_of(values) <= table.max_row_size
+    requires: not table.tenant_is_invalid(bound)
+    requires: size_of(table.definition, values, bound) <= confluence.max_row_size
     let counters = TableCounters{run, table}
+    let has_all_levels = table.tenant_is_complete(bound)
+    let drops_tenant = table.write_drops_tenant(tenant)
     ensures:
         counters.accepted = counters.accepted + 1
-        if table.is_tenant_scoped and bound = null:
+        if table.is_tenant_scoped and not has_all_levels:
             counters.unattributed = counters.unattributed + 1
         if drops_tenant:
             counters.tenant_dropped = counters.tenant_dropped + 1
@@ -752,22 +1073,25 @@ rule AcceptRowOnFakeReporter {
             run: run, table: table, values: values, outcome: accepted,
             attribution:
                 if not table.is_tenant_scoped: untenanted
-                else if bound != null: attributed
+                else if has_all_levels: attributed
                 else: unattributed,
-            tenant: if table.is_tenant_scoped: bound else: null,
+            tenant:
+                if has_all_levels: resolve_tenant(table.definition.tenant_levels, bound)
+                else: [],
             tenant_dropped: drops_tenant
         )
 }
 
 -- A fake reporter records every write made while it is in force, with its
--- outcome. That includes a write discarded because its handle's
--- block had ended or because establish was ending.
+-- outcome. That includes a write discarded because its handle's block had
+-- ended, because establish was ending, or because the table belonged to
+-- another confluence.
 rule FakeReporterRecordsWrite {
     when: WriteDecided(run, table, values, outcome)
     requires: run.reporter = fake
     ensures: RecordedWrite.created(
         run: run, table: table, values: values, outcome: outcome,
-        attribution: null, tenant: null, tenant_dropped: false
+        attribution: null, tenant: [], tenant_dropped: false
     )
 }
 
@@ -877,7 +1201,7 @@ rule FailAnotherBatch {
 
 rule LoseRowToStoreFailure {
     when: RowLostToStoreFailure(row)
-    requires: row.status = in_hand
+    requires: row.status in {queued, in_hand}
     ensures:
         row.status = lost_store_failed
         row.counters.lost_store_failed = row.counters.lost_store_failed + 1
@@ -888,11 +1212,10 @@ rule LoseRowToStoreFailure {
 -- and it stays stopped for the rest of the run. That is the maintainer's
 -- choice for the MVP, to be reassessed after it: "it is likely the more
 -- simple option and the option that is likely to cause the least harm to
--- consumers." The batch in hand is lost and counted as a failed store.
--- Settled in open question 30: once it has died, a write is discarded at
--- once and counted. These rules do not model the discard: until open
--- question 30 is decided, nothing more is stored, and rows are accepted
--- until their queues fill.
+-- consumers." Both the batch in hand and every row still queued are lost at
+-- once, counted as failed stores, and their memory is freed; later writes
+-- that fit and are not oversize are discarded at once and counted in
+-- discarded_writer_stopped.
 --
 -- Comparable libraries inform staying stopped: of seven read, none
 -- restarts on its own a worker that died in the same process, except
@@ -907,7 +1230,7 @@ rule DataWriterDiesUnexpectedly {
     requires: writer.status = running or writer.status = failing
     ensures:
         writer.status = stopped
-        for row in writer.run.in_hand_rows:
+        for row in writer.run.waiting_rows:
             RowLostToStoreFailure(row: row)
 }
 
@@ -1037,9 +1360,18 @@ rule LogTotal {
 -- What compares two moments (a position that only increases, a write that
 -- never blocks) is a guarantee on a surface below.
 
+-- A configured queue capacity is at least 1 (Derived: so is a maximum row
+-- size).
+invariant ConfiguredLimitsArePositive {
+    for confluence in Confluences:
+        confluence.queue_capacity >= 1 and confluence.max_row_size >= 1
+}
+
+-- The shared queue bound holds across all tables of a run.
+-- AcceptRowByEvicting evicts one row and queues one in the same rule.
 invariant QueueDepthWithinCapacity {
-    for c in TableCounters:
-        c.queued_now <= c.table.capacity
+    for run in Runs:
+        run.queued_rows.count <= run.confluence.queue_capacity
 }
 
 invariant PositionsAreUniqueWithinARun {
@@ -1073,11 +1405,16 @@ invariant OneStoredValuePerSlot {
                 implies not a.shares_slot_with(b)
 }
 
--- No row is attributed to a tenant that was not explicitly bound.
+-- No row is attributed unless every level its table declared was explicitly
+-- bound with valid non-empty text; unattributed and untenanted rows store
+-- no levels.
 invariant OnlyAttributedRowsCarryATenant {
     for row in Rows:
-        (row.attribution = attributed implies row.tenant != null)
-        and (row.attribution != attributed implies row.tenant = null)
+        (row.attribution = attributed implies
+            row.tenant.count = row.counters.table.definition.tenant_levels.count
+            and row.tenant.count > 0
+            and row.tenant.all(level => level.name in row.counters.table.definition.tenant_levels and level.value != ""))
+        and (row.attribution != attributed implies row.tenant.count = 0)
 }
 
 invariant TenantFreeTablesStoreNoTenant {
@@ -1091,6 +1428,7 @@ invariant EveryLossIsCountedOnce {
     for c in TableCounters:
         c.lost_store_failed = c.store_failed_rows.count
         and c.lost_shutdown = c.shutdown_rows.count
+        and c.lost_evicted = c.evicted_rows.count
 }
 
 invariant CountersMatchTheRows {
@@ -1144,6 +1482,18 @@ invariant OnlyProductionRunsHaveADataWriter {
 invariant DeclaredTablesStateTheirTenantScope {
     for table in Tables:
         table.definition.tenant_scope != null
+        and (table.definition.tenant_scope = tenant_free implies table.definition.tenant_levels.count = 0)
+        and (table.definition.tenant_scope = tenant_scoped implies table.definition.tenant_levels.count > 0)
+        and table.definition.tenant_levels.all(level => level != "")
+        and table.definition.tenant_levels.unique.count = table.definition.tenant_levels.count
+        and not table.definition.tenant_levels.any(level => table.definition.columns.any(col => col.name = level))
+}
+
+-- Until open questions 4 and 5 are decided, declaring a snapshot state table
+-- is refused loudly.
+invariant NoSnapshotStateTablesDeclared {
+    for table in Tables:
+        table.definition.kind != snapshot_state
 }
 
 ------------------------------------------------------------
@@ -1157,17 +1507,19 @@ surface Declaring {
     facing developer: HostProcess
 
     provides:
-        DeveloperCreatesConfluence(developer)
+        DeveloperCreatesConfluence(developer, queue_capacity?, max_row_size?)
         DeveloperDeclaresTable(developer, confluence, definition)
 
     @guarantee LoudFailure
-        -- A declaration that is refused fails loudly and changes nothing:
-        -- an exception in Python, an error result in Rust, never a panic.
+        -- A limit that is below 1 or not an integer (Derived for
+        -- max_row_size) or a declaration that is refused fails loudly and
+        -- changes nothing: an exception in Python, an error result in Rust,
+        -- never a panic.
 
     @guarantee RedeclarationReturnsTheSameTable
         -- Redeclaring a namespace and name with an identical definition
-        -- gives back the table that already exists. Any difference fails
-        -- loudly.
+        -- (including the same tenant level names in the same order) gives
+        -- back the table that already exists. Any difference fails loudly.
 
     @guarantee NothingAcrossRuns
         -- The client enforces nothing about a definition that changed
@@ -1177,9 +1529,10 @@ surface Declaring {
     @guidance
         -- Declaring fails loudly. At start-up the developer can see the
         -- failure; whether a declaration refused while a run is in force
-        -- should fail loudly too is open question 36. Whether a
-        -- declaration should carry a version or a definition hash is open
-        -- question 13. Columns are known by their names, and carry no ids.
+        -- should fail loudly too is open question 36 (accepted for the MVP).
+        -- Whether a declaration should carry a version or a definition hash
+        -- is open question 13 (deferred until after the MVP). Columns are
+        -- known by their names, and carry no ids.
 }
 
 -- The host application's start-up and shutdown code.
@@ -1232,29 +1585,36 @@ surface Writing {
     facing app: HostProcess
     context confluence: Confluence where process = app
 
+    -- Every writable table declared in this process (on this confluence or
+    -- another, so writes to a foreign table reach DiscardWriteToForeignTable).
+    let writable_tables = Tables where confluence.process = app and definition.kind != snapshot_state
+
     provides:
         ApplicationOpensHandle(app, confluence, tenant?)
         for handle in confluence.handles:
             ApplicationClosesHandle(app, handle) when handle.status = open
-            for table in confluence.row_tables:
+            for table in writable_tables:
                 ApplicationWrites(app, handle, table, values, tenant?)
 
     @guarantee NeverFailsNeverBlocks
         -- Opening a handle, closing one and writing never fail and never
         -- block, whatever the state of the confluence, the run, the queue
-        -- or the data writer. A write returns nothing. The one
-        -- exception is settled in open question 37.
+        -- or the data writer. A write returns nothing. The one exception:
+        -- in the Python client, a write through a handle whose block has
+        -- ended is counted in discarded_client_closed (and recorded by a
+        -- fake reporter in force) and then raises ClientClosedError, a
+        -- subclass of RuntimeError (Derived: whether or not a run is in
+        -- force; what Rust does is open question 37).
 
     @guarantee EveryWriteIsCountedOnce
-        -- A write that is not accepted is counted once, in the counter its
-        -- outcome names. A write that is accepted is counted as accepted.
-        -- The exception is the write of open question 24, which names a
-        -- table declared against a different confluence from its handle's.
-        -- Settled there: it is discarded and counted on the handle's
-        -- confluence. The rules here do not model it: until open question
-        -- 24 is decided, this module gives it no outcome and does not
-        -- count it. Whether the write through a closed handle that the
-        -- Python client raises for is still counted is open question 37.
+        -- Every write is counted once: a write that is not accepted is
+        -- counted once in the counter its outcome names (including
+        -- discarded_foreign_table, discarded_writer_stopped, and
+        -- discarded_client_closed before the Python client raises), and a
+        -- write that is accepted is counted as accepted. An accepted write
+        -- that names an extra tenant level not declared by its table is also
+        -- counted in tenant_dropped, and a tenant-scoped write with missing
+        -- levels is also counted in unattributed.
 
     @guarantee ClockNeverMovesBackwards
         -- The client's clock is the wall clock in UTC, in microseconds
@@ -1268,7 +1628,13 @@ surface Writing {
         -- A handle is used only by the thread or task that opened it
         -- (settled in open question 27). The Python client states this
         -- in documentation and does not check it; how the Rust client
-        -- holds a caller to it is open question 27.
+        -- holds a caller to it is open question 27 (interim accepted for
+        -- the MVP).
+
+    @guarantee KeyedEntriesAreOnlyReplaced
+        -- Application code cannot remove a keyed state entry, only replace
+        -- it. There are no explicit deletes and no tombstones; time-to-live
+        -- belongs to the final data store, not to the client.
 
     @guidance
         -- A handle is a block: a `with` statement in Python, a guard or a
@@ -1329,6 +1695,7 @@ surface HandOver {
             c.table.definition.name
             c.table.definition.kind
             c.table.definition.tenant_scope
+            c.table.definition.tenant_levels
             c.table.definition.columns
             c.table.definition.key
         for row in run.offered_rows:
@@ -1359,8 +1726,9 @@ surface HandOver {
 
     @guarantee LatestValuePerKey
         -- A keyed state table is handed over in the same row shape: one
-        -- row per slot, its latest value that is not yet confirmed. Earlier
-        -- values it replaced are not sent.
+        -- row per slot (equal resolved tenant path and key, or unattributed,
+        -- or untenanted), its latest value that is not yet confirmed.
+        -- Earlier values it replaced are not sent.
 
     @guarantee ValuesPerDeclaredColumn
         -- A row's values are one per declared column, or absent for an
@@ -1376,6 +1744,7 @@ surface Diagnostics {
         confluence.discarded_not_established
         confluence.discarded_closing
         confluence.discarded_client_closed
+        confluence.discarded_foreign_table
 
     related:
         RunDiagnostics(confluence.latest_run) when confluence.latest_run != null
@@ -1387,7 +1756,10 @@ surface Diagnostics {
 
 -- The run-wide and per-table parts keep describing the most recent run
 -- after it has ended. Until open question 29 is decided, they describe the
--- most recent run only.
+-- most recent run only (accepted for the MVP). Derived: under the shared
+-- queue limit, the queue capacity and total queued depth sit at run level
+-- rather than per table, while each table keeps its own queued_now and adds
+-- lost_evicted and discarded_writer_stopped.
 surface RunDiagnostics {
     facing host: HostProcess
     context run: Run where is_latest
@@ -1399,6 +1771,8 @@ surface RunDiagnostics {
         run.confirmed_position
         run.oldest_queued_age
         run.last_store_at
+        run.queued_now when run.reporter = production
+        run.confluence.queue_capacity when run.reporter = production
         run.data_writer.status when run.reporter = production
         run.local_database_size when run.reporter = production
         for c in run.counters:
@@ -1409,11 +1783,12 @@ surface RunDiagnostics {
             c.rejected_queue_full
             c.rejected_oversize
             c.rejected_invalid
+            c.discarded_writer_stopped
             c.lost_store_failed
             c.lost_shutdown
+            c.lost_evicted
             c.purged
             c.queued_now
-            c.table.capacity
 }
 
 -- The host's logs.
@@ -1430,12 +1805,14 @@ surface HostLog {
 
     @guarantee StandardFacade
         -- Records go through the language's standard logging facade, under
-        -- the client's own logger name. The client installs no handlers.
-        -- Records are structured, and lost data and dropped tenants are
-        -- logged at WARNING.
-        -- Which Rust crate is meant is open question 31, whether a
-        -- NullHandler counts as installing a handler is open question 32,
-        -- and the level for a dropped tenant is open question 33.
+        -- the client's own logger name. The client installs no handlers:
+        -- in Python, not even a NullHandler, so a host that configures no
+        -- logging sees WARNING records on standard error, as Python's own
+        -- default does. Records are structured, and lost data and dropped
+        -- tenant levels are logged at WARNING.
+        -- Which Rust crate is meant is open question 31 (deferred until after
+        -- the MVP), and the level for a dropped tenant level is open question
+        -- 33 (accepted for the MVP).
         --
         -- Basis: the guidance written for libraries, not common practice.
         -- The Python logging HOWTO's "Configuring Logging for a Library"
@@ -1456,7 +1833,7 @@ surface HostLog {
         -- The first occurrence of a kind of failure for a table is logged
         -- at once. Nothing more is logged for that kind and table until it
         -- stops or establish ends, when one record gives the total. What
-        -- counts as stopped is open question 22.
+        -- counts as stopped is open question 22 (accepted for the MVP).
         --
         -- Basis: OpenTelemetry Rust's rule for a full queue in its batch
         -- processors, adopted by the maintainer and extended to every kind
@@ -1468,7 +1845,8 @@ surface HostLog {
         -- this client. The onset comes from the review of pull request
         -- #2357, which gives it a purpose, informing the user, and no
         -- reason for its timing. No source read states why the total waits
-        -- for the end, nor why the rule extends to the other five kinds:
+        -- for the end, nor why the rule extends to the other five kinds
+        -- originally in FailureKind (and now evicted and writer_stopped):
         -- among the twelve libraries read for ticket 14 it is one library's
         -- rule, and none applies it to a failed store or export. The onset
         -- is informed by OpenTelemetry JS, whose pull request author states
@@ -1501,32 +1879,29 @@ surface FakeReporterRecords {
 ------------------------------------------------------------
 
 open question "1. Who keeps the one data writer alive once more than one process is supported?"
-open question "2. Does the client accept any non-empty tenant identifier or check a host-supplied set, and does an empty identifier count as no tenant? Until decided, a tenant is an opaque identifier and only an absent one is no tenant."
-open question "3. Do keyed state writes coalesce by key in the queue, and if not, what stops a full queue from refusing the latest value for a key? Until decided, every keyed write takes a place in the queue and a full queue refuses the arriving value."
-open question "4. For a tenant-scoped snapshot state table, does one capture replace one tenant's rows or every tenant's?"
-open question "5. How is a snapshot capture expressed and bounded, including the option of reading the application's database directly? Until decided, this module gives a snapshot state table no way to be written."
+open question "4. For a tenant-scoped snapshot state table, does one capture replace one tenant's rows or every tenant's? Until decided, declaring a snapshot state table is refused loudly. Deferred until after the MVP by the maintainer (2026-12-07, ticket 38)."
+open question "5. How is a snapshot capture expressed and bounded, including the option of reading the application's database directly? Until decided, declaring a snapshot state table is refused loudly and this module gives a snapshot state table no way to be written. Deferred until after the MVP by the maintainer (2026-12-07, ticket 38)."
 open question "6. What does establish do with local databases a previous run left in the same location?"
 open question "8. What is the size bound on the local databases, and how is it configured? Settled: they are bounded, and anything removed uncollected is counted; the bound is on the size of the local databases; and at the bound, the oldest stored rows that are not confirmed are removed first, and counted. The rules do not model the removal: until decided, no rule removes a stored row that has not been confirmed."
-open question "9. Should a namespace promise anything beyond a name? Until decided, it is a name only."
-open question "13. Should a declaration carry a version or a definition hash?"
+open question "9. Should a namespace promise anything beyond a name? Until decided, it is a name only. The maintainer accepts this behaviour for the MVP (2026-12-07, ticket 38)."
+open question "13. Should a declaration carry a version or a definition hash? Deferred until after the MVP by the maintainer (2026-12-07, ticket 38)."
 open question "15. In what form is the hand-over carried? Settled: the client pushes it to the collector."
-open question "16. What are the default queue capacity and maximum row size, and how is a table given its own? Which values are valid, and what refuses one that is not: a negative capacity would break QueueDepthWithinCapacity. Settled: an identical redeclaration matches in everything, so once a declaration can carry its own capacity and maximum row size, those must match too; and a negative queue capacity or maximum row size is not a valid value. Until decided, both come from configuration with no default, every table takes the configured values, and neither is taken to be negative."
+open question "16. What is the default maximum row size? Settled (2026-12-07, ticket 38): queue_capacity defaults to 10,000 rows, as one shared total per data writer across all tables (when full, a write from a smaller table evicts the oldest queued row of a fullest table into lost_evicted, and a write from a table that is fullest or tied for fullest is refused as rejected_queue_full); both queue_capacity and max_row_size come from configuration only, and a declaration carries neither; and a queue_capacity that is below 1 or not an integer is refused loudly. A negative max_row_size is not a valid value either. Derived: a max_row_size of 0, or one that is not an integer, is refused the same way. Until open question 21 settles the row-size encoding and unit (tickets 39 and 40), max_row_size has no default and must be supplied in configuration."
 open question "17. Must the one-process rule hold per container?"
-open question "20. What makes a declaration valid? Settled: one rule says which characters a name may hold and whether its case is folded, for table, namespace and column names alike: a name may hold only ASCII letters, digits and underscores, and any further detail of that grammar, and whether case is folded, are open. The order of a key's columns does not matter. A declaration is refused, when it is made, if a name in it holds any other character, is longer than a limit, or is a reserved word; if it lists two columns of one name; if its key holds a float or json column, or an optional column, names a column it does not declare, or names one column twice; if it declares a keyed state table with an empty key; or if a column has the name of a field the client adds to each row it hands over. The limit and its unit, which words are reserved, and which names the client's fields have, which follows the hand-over's form (open question 15), are open. The rules do not model these refusals: until decided, the only declarations refused are one that omits the tenant scope and one that conflicts with an earlier declaration."
-open question "21. How is a row's size measured against the maximum row size?"
-open question "22. When does a kind of failure for a table count as stopped, so that its total is logged before establish ends, and are unattributed rows and the confluence-wide discards logged? Until decided, a total is logged only when establish ends, and those two are counted and not logged."
-open question "23. In a forked child, may a fake reporter be established on an inherited confluence? Until decided, it is refused loudly like every other establish there."
-open question "24. Which counter counts a write that names a table declared against a different confluence from its handle's? Settled: it is discarded and counted on the handle's confluence. The rules do not model it: until decided, this module gives it no outcome."
+open question "20. What makes a declaration valid? Settled: one rule says which characters a name may hold and whether its case is folded, for table, namespace and column names alike: a name may hold only ASCII letters, digits and underscores, and any further detail of that grammar, and whether case is folded, are open. The order of a key's columns does not matter. A declaration is refused, when it is made, if a name in it holds any other character, is longer than a limit, or is a reserved word; if it lists two columns of one name; if its key holds a float or json column, or an optional column, names a column it does not declare, or names one column twice; if it declares a keyed state table with an empty key; or if a column has the name of a field the client adds to each row it hands over. The limit and its unit, which words are reserved, which names the client's fields have (which follows the hand-over's form, open question 15), and whether tenant level names follow the same grammar, length limit, reserved words and client-field collision rules are open (ticket 40). The rules do not model these refusals: until decided, the only declarations refused are one for a snapshot state table, one that omits the tenant scope, one with invalid tenant levels, and one that conflicts with an earlier declaration."
+open question "21. How is a row's size measured against the maximum row size? Settled (2026-12-07, ticket 38): encoded size in the encoding chosen for local storage or the hand-over, so the unit and exact measure wait for tickets 39 and 40. Derived: the tenant levels a row stores count towards its size. Whether the fields the client adds to each row, such as its position and observed time, count too is open with the measure."
+open question "22. When does a kind of failure for a table count as stopped, so that its total is logged before establish ends, and are unattributed rows and the confluence-wide discards logged? Until decided, a total is logged only when establish ends, and those two are counted and not logged. The maintainer accepts this behaviour for the MVP (2026-12-07, ticket 38)."
+open question "23. In a forked child, may a fake reporter be established on an inherited confluence? Until decided, it is refused loudly like every other establish there. The maintainer accepts this behaviour for the MVP (2026-12-07, ticket 38)."
 open question "25. Should a hand-over also carry the stored position? Without it a collector that is given last_position 9 and rows up to 6 cannot tell rows still waiting to be stored from rows lost, and a confirmation above the stored position is refused. Until decided, a hand-over carries only the run id and last_position once per run, as the maintainer confirmed."
 open question "26. Does the end of establish wait for the batch in hand; what bounds that wait when a store never returns; what becomes of a batch that is unfinished when the bound is reached, and how is it counted; and once the end of establish has returned at the bound, what becomes of the run, its data writer and its claim on the location? Settled: nothing waits for the queues; the wait for the batch in hand is bounded; and when the bound is reached the end of establish returns without waiting further for the data writer, even if that batch is unfinished, so the batch in hand is finished only within the bound. The maintainer still wants the ideals of structured concurrency followed in the general case, with this as the exception. Until decided, the rules model no bound: the batch in hand is finished, and the run ends only once the data writer has stopped."
-open question "27. How does the Rust client hold a caller to using a handle only on the thread or task that opened it? The research in .scratch/client-spec/research/16-client-shape-and-failure-posture.md and .scratch/client-spec/research/22-a-client-handle-shared-between-threads-or-tasks.md informs this; no primary source it found states what Rust or Python users in general expect. Settled: a handle is used only by the thread or task that opened it, and the Python client states this in documentation and does not check it. The maintainer counts this as one behaviour for both clients: they differ only in how a caller is held to it. Until decided, the Rust client states it as the Python client does."
-open question "28. Do the per-table counters belong to a run and start at zero with each establish, or do they accumulate across runs? The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, they belong to a run and start at zero with it."
-open question "29. Do the run-wide and per-table parts of the diagnostics snapshot describe the most recent run only, or does the snapshot also keep earlier runs, or sum across runs? The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, they describe the most recent run only."
-open question "30. Once the data writer has died, which counter counts a write that is discarded at once, and what becomes of the rows already queued? Settled: once the data writer has died, a write is discarded at once and counted, not queued. The rules do not model the discard: until decided, nothing more is stored, and rows are accepted until their queues fill."
-open question "31. Which Rust crate is 'the language's standard logging facade' in StandardFacade? Rust has none in its standard library: log and tracing are both de facto facades, and each tells libraries to use it. The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, StandardFacade names no Rust crate."
-open question "32. Does attaching a NullHandler to the client's Python logger count as installing a handler? The Python logging HOWTO allows a library to add one, and once one is attached Python no longer prints WARNING and above to standard error when the host has configured no logging. The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, StandardFacade says that the client installs no handlers, and does not say whether a NullHandler is one."
-open question "33. At what level is a dropped tenant logged? A dropped tenant is a tenant an accepted write named for a tenant-free table: the row is kept without it, so it is not lost data, and no source read gives a reason for WARNING, which was added when ticket 02's A2 was adopted. The maintainer's answer: 'Reconsider the level'. The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, a dropped tenant is logged at WARNING, like every host log record."
-open question "34. May a host supply a reporter other than the production and fake reporters, and if so what must such a reporter promise? Until decided, the production reporter and the fake reporter are the only reporters."
+open question "27. How does the Rust client hold a caller to using a handle only on the thread or task that opened it? The research in .scratch/client-spec/research/16-client-shape-and-failure-posture.md and .scratch/client-spec/research/22-a-client-handle-shared-between-threads-or-tasks.md informs this; no primary source it found states what Rust or Python users in general expect. Settled: a handle is used only by the thread or task that opened it, and the Python client states this in documentation and does not check it. The maintainer counts this as one behaviour for both clients: they differ only in how a caller is held to it. Until decided, the Rust client states it as the Python client does. The maintainer accepts this behaviour for the MVP (2026-12-07, ticket 38)."
+open question "28. Do the per-table counters belong to a run and start at zero with each establish, or do they accumulate across runs? The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, they belong to a run and start at zero with it. The maintainer accepts this behaviour for the MVP (2026-12-07, ticket 38)."
+open question "29. Do the run-wide and per-table parts of the diagnostics snapshot describe the most recent run only, or does the snapshot also keep earlier runs, or sum across runs? The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, they describe the most recent run only. The maintainer accepts this behaviour for the MVP (2026-12-07, ticket 38)."
+open question "31. Which Rust crate is 'the language's standard logging facade' in StandardFacade? Rust has none in its standard library: log and tracing are both de facto facades, and each tells libraries to use it. The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, StandardFacade names no Rust crate. Deferred until after the MVP by the maintainer (2026-12-07, ticket 38)."
+open question "33. At what level is a dropped tenant logged? A dropped tenant is an extra tenant level an accepted write named that its table does not declare (including any level named for a tenant-free table): the row is kept without it, so it is not lost data, and no source read gives a reason for WARNING, which was added when ticket 02's A2 was adopted. The maintainer's answer: 'Reconsider the level'. The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, a dropped tenant is logged at WARNING, like every host log record. The maintainer accepts this behaviour for the MVP (2026-12-07, ticket 38)."
+open question "34. May a host supply a reporter other than the production and fake reporters, and if so what must such a reporter promise? Until decided, the production reporter and the fake reporter are the only reporters. The maintainer accepts this behaviour for the MVP (2026-12-07, ticket 38)."
 open question "35. May an establish name a location with a fake reporter, or name none with the production reporter? One establish event for both reporters lets a host express both. The maintainer's leaning: a fake reporter should not receive a location, a production reporter should not be established without one, and both should be type or compiler errors. Until decided, a production establish that names no location fails loudly, and a location named with a fake reporter is not used and the establish is not refused for it."
-open question "36. Should a declaration refused while a run is in force fail loudly, as one refused at start-up does? The research in .scratch/client-spec/research/23-a-declaration-refused-during-a-run.md informs this: it found no stated reason that transfers for a loud refusal at that time, and none against one that transfers whole. Third-party libraries are expected to declare tables, so the reasons it set aside for resting on them may bear on this. Until decided, every refused declaration fails loudly, whenever it is made."
-open question "37. How does the Python client raise for a write through a handle whose block has ended, is that write still counted, and what does the Rust client do? Settled: in the Python client such a write raises. The maintainer's view: 'For python, if attempting to write to a closed client handle, it should raise, imo.' The rules do not model the raise: until decided, such a write is discarded and counted in both clients."
+open question "36. Should a declaration refused while a run is in force fail loudly, as one refused at start-up does? The research in .scratch/client-spec/research/23-a-declaration-refused-during-a-run.md informs this: it found no stated reason that transfers for a loud refusal at that time, and none against one that transfers whole. Third-party libraries are expected to declare tables, so the reasons it set aside for resting on them may bear on this. Until decided, every refused declaration fails loudly, whenever it is made. The maintainer accepts this behaviour for the MVP (2026-12-07, ticket 38)."
+open question "37. What does the Rust client do for a write through a handle whose block has ended? Settled (2026-12-07, ticket 38): in the Python client, such a write is counted in discarded_client_closed (and recorded by a fake reporter in force) and then raises ClientClosedError, a subclass of RuntimeError; the rules model this. Derived: it raises whether or not a run is in force. Until decided, in the Rust client such a write is discarded and counted without raising."
+open question "38. What does a tenant path mean when it is given as a list of (level name, value) pairs that repeats a level name? A Python path is a dict, which cannot repeat one, so the MVP does not meet this. Until decided, no rule covers such a path. To be decided before a host language that gives a path as pairs is supported."
+open question "39. Does a time finer than a microsecond, such as a Rust time in nanoseconds, fit a timestamp column, and if so is it truncated or rounded? A Python datetime holds nothing finer, so the MVP does not meet this. Until decided, no rule covers such a time. To be decided before Rust hosts are supported."
