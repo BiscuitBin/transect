@@ -1,8 +1,8 @@
-# 39: Draft the MVP decision record
+# 42: Draft the MVP decision record
 
-**Status:** waiting on ticket 38
+**Status:** waiting on ticket 41
 
-**Blocked by:** ticket 38. This is the last ticket before MVP planning.
+**Blocked by:** ticket 41. This is the last ticket before MVP planning.
 
 **Recommended agent:** Claude Code, Opus 5.5 (`claude-opus-5-5`), high effort. It needs `AskUserQuestion`.
 
@@ -10,16 +10,16 @@
 
 **Questions it owns:** none in the specification. The record answers the two Product entries on `docs/project/open-decisions.md`, for the MVP: how the client reports its own failures, and how it behaves when the host forks.
 
-**Read first:** the specification after ticket 38; the hand-backs of tickets 34 to 38; `CONTEXT.md`, "The pre-MVP tickets"; decisions 0003 to 0007 and `docs/decisions/README.md`; and the `review-docs` skill.
+**Read first:** the specification after ticket 41; the hand-backs of tickets 38 to 41; `CONTEXT.md`, "The pre-MVP tickets"; decisions 0003 to 0007 and `docs/decisions/README.md`; and the `review-docs` skill.
 
 **The record says:**
 
-- what the MVP is and the exact check that shows it is done, from the maintainer's answers and ticket 37;
+- what the MVP is and the exact check that shows it is done, from the maintainer's answers and ticket 40;
 - which rules and surfaces of the specification are adopted, by name, and which are not;
 - which open questions keep their "Until decided" behaviour for the MVP, and which wait until after it;
-- the process model, and the storage engine with how it is linked and why, from ticket 35;
-- the Python row shape and the value rules, from ticket 36;
-- the hand-over's format and protocol, and what the test receiver must do, from ticket 37;
+- the process model, and the storage engine with how it is linked and why, from ticket 39;
+- the Python row shape and the value rules, from ticket 38;
+- the hand-over's format and protocol, and what the test receiver must do, from ticket 40;
 - what code is authorised and in which crates, and which dependencies are expected. Each dependency still needs its reason in the manifest, under decision 0005;
 - any platform in decision 0007 that the engine puts at risk, and what happens to it;
 - the costs, and what would reopen the decision.

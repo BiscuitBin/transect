@@ -6,11 +6,11 @@ Nothing here is a decision. The specification is a proposal, its open questions 
 
 ## How to work a ticket
 
-- Every ticket but two delivers a proposal or findings. Ticket 09 retires a piece of repository tooling, and ticket 39 drafts a decision record. None adds product code, and none closes an open question: the maintainer does that.
+- Every ticket but two delivers a proposal or findings. Ticket 09 retires a piece of repository tooling, and ticket 42 drafts a decision record. None adds product code, and none closes an open question: the maintainer does that.
 - Tickets 12 to 17 research why the systems the specification already leans on behave as they do. They report, and recommend no answer to an open question.
 - Read the handbook page on working with the specifications first. It says what an unmarked statement, a "Derived" statement and an `open question` each mean, and which recipes gate the specification.
 - A ticket names open questions by number and gist. Numbers shift when a question is removed, so trust the gist.
-- Tickets 03 to 08 and 10 are deferred until after the MVP, and each names what must be decided first. Since 2026-12-07, ticket 35 takes up ticket 03's subject. Tickets 01, 02 and 12 to 17 can start once web research is authorised. Tickets 09 and 11 wait on the maintainer.
+- Tickets 03 to 08 and 10 are deferred until after the MVP, and each names what must be decided first. Since 2026-12-07, ticket 39 takes up ticket 03's subject. Tickets 01, 02 and 12 to 17 can start once web research is authorised. Tickets 09 and 11 wait on the maintainer.
 - Before a ticket leans on another system, read "Citing a comparable" below. What a ticket finds about other systems goes in its research file, listed under "Research files".
 - Each ticket names its key moments for an adversarial review. The procedure is `REVIEW.md`, beside this file.
 - Append a "Hand-back" section to the ticket when its work is done. Where the ticket has a research file, the hand-back summarises it and points to it.
@@ -19,7 +19,7 @@ Nothing here is a decision. The specification is a proposal, its open questions 
 
 ## The pre-MVP tickets
 
-Tickets 34 to 39 clear what blocks planning the MVP. They were written on 2026-12-07. Planning the build comes after them.
+Tickets 34 to 42 clear what blocks planning the MVP. They were written on 2026-12-07. Planning the build comes after them.
 
 ### The maintainer's answers of 2026-12-07
 
@@ -31,9 +31,20 @@ From the request that started the tickets, verbatim:
 - "The parent and the task processes all write rows through Transect."
 - "The MVP is done when rows are stored locally, pushed to a minimal test receiver and confirmed by it. A real collector and object storage come later."
 
-Asked whether the MVP should include keyed state tables, given that a parent's "queued" and a task's "done" would come from two processes, verbatim: "We are not trying to solve ordering problems across processes, at least not to that degree. It should be on the user to model their usage correctly to avoid that, e.g. if the parent is marking the "queued" status then the parent should also hanle "done." Overall state tables should not be used for that use case." This does not say whether keyed state is in the MVP: ticket 36 asks.
+Asked whether the MVP should include keyed state tables, given that a parent's "queued" and a task's "done" would come from two processes, verbatim: "We are not trying to solve ordering problems across processes, at least not to that degree. It should be on the user to model their usage correctly to avoid that, e.g. if the parent is marking the "queued" status then the parent should also hanle "done." Overall state tables should not be used for that use case." This does not say whether keyed state is in the MVP: ticket 38 asks.
 
-On the order of work, they chose "Measure, then decide": ticket 34 measures before ticket 35 decides the process model and the storage engine together, and ticket 36 runs alongside ticket 34.
+On the order of work, they chose "Measure, then decide": the storage candidates are measured before the process model and the storage engine are decided together, and the small questions are settled alongside the measuring.
+
+On the storage candidates, verbatim: "We can do a comparision between duckdb, sqlite, plain file (maybe jsonl), and apache arrow (maybe feather?). Do draw on this comparison to help bootstrap the comparision: https://github.com/BiscuitBin/rove/pull/12 . Create seperate tickets for each option so that they can be done in parrallel, then a final comparison/decision ticket."
+
+On the first application, each answer is the option chosen:
+
+- Tasks running at once: "Up to 8".
+- How long a typical task runs: "A wide mix", from under a second to minutes.
+- Rows one task writes: "100,000 or more".
+- Whether the application uses DuckDB itself: "Yes". The version was not given.
+
+When `agy` or Codex cannot run a review, they chose "Fall back and say so". They kept two measurements the draft review added: deleting rows from a store still being written, and the bundled SQLite beside Python's own `sqlite3`.
 
 On reviews, verbatim: "I want you to request adversarial reviews of the tickets from Antigravity (`agy` Neon) and codex (Astra). I also want you to, in the tickets themselves, encode the same request."
 
@@ -43,21 +54,24 @@ On reviews, verbatim: "I want you to request adversarial reviews of the tickets 
 
 | Ticket | Delivers | Blocked by | Open questions it owns |
 | --- | --- | --- | --- |
-| 34 | Measurements of the storage candidates | none | none |
-| 36 | The small questions, Python rows and accepted behaviour | none | 2, 3, 16, 21, 24, 30, 32, 37; accepts 9, 22, 23, 27 to 29, 33, 34 and 36; defers 4, 5, 13 and 31 |
-| 35 | The process model, shutdown and storage engine | 34, 36 | 1, 6, 8, 17, 26, 35 |
-| 37 | The hand-over and the test receiver | 35 | 15, 20, 25 |
-| 38 | The specification, checked for the MVP | 34 to 37 | none |
-| 39 | The decision record, for approval | 38 | none |
+| 34 | Measurements of DuckDB | none | none |
+| 35 | Measurements of SQLite | none | none |
+| 36 | Measurements of a plain file | none | none |
+| 37 | Measurements of Apache Arrow | none | none |
+| 38 | The small questions, Python rows and accepted behaviour | none | 2, 3, 16, 21, 24, 30, 32, 37; accepts 9, 22, 23, 27 to 29, 33, 34 and 36; defers 4, 5, 13 and 31 |
+| 39 | The storage comparison, the process model, shutdown and the storage engine | 34 to 38 | 1, 6, 8, 17, 26, 35 |
+| 40 | The hand-over and the test receiver | 39 | 15, 20, 25 |
+| 41 | The specification, checked for the MVP | 38 to 40 | none |
+| 42 | The decision record, for approval | 41 | none |
 
-Tickets 34 and 36 can run in parallel: ticket 34 does not edit the specification. The rest run one after another, because each edits it. Ticket 35 takes up ticket 03's subject. Ticket 08 keeps forked workers.
+Tickets 34 to 38 can all run in parallel: 34 to 37 do not edit the specification, and share `STORAGE-MEASUREMENTS.md` so that their results can be compared. The rest run one after another, because each edits the specification. Ticket 39 takes up ticket 03's subject. Ticket 08 keeps forked workers. `DRAFT-REVIEW.md` records how these tickets were reviewed as drafts.
 
 ### The spike and the decision record
 
-- **The spike.** The maintainer approved this text: "Ticket 34 may build and run throwaway measurement code under `ai_tmp/`, outside the Cargo workspace, with its own dependencies and commands. The code is never committed and is not a design. Only its findings are kept, in the ticket's research file."
-- **The decision record.** Ticket 39 drafts one. It adopts nothing and authorises no code until the maintainer approves its text in a recorded answer and it is merged to main. Tickets 34 to 38 write no decision record and authorise no code.
+- **The spike.** "Tickets 34 to 37 may build and run throwaway measurement code under `ai_tmp/`, outside the Cargo workspace, with its own dependencies and commands. The code is never committed and is not a design. Only its findings are kept, in each ticket's research file." The maintainer approved this text for one measuring ticket, and then asked for one ticket per candidate.
+- **The decision record.** Ticket 42 drafts one. It adopts nothing and authorises no code until the maintainer approves its text in a recorded answer and it is merged to main. Tickets 34 to 41 write no decision record and authorise no code.
 
-### How tickets 35 to 38 put a question
+### How tickets 38 to 41 put a question
 
 - Use `AskUserQuestion`, at most four questions at a time. Put a question that depends on another's answer in a later dialog.
 - Each question makes sense on its own, in plain language. It says what changes with each choice and what it costs, and it recommends one, with the reason. Tickets 20 and 26 recommended nothing. The maintainer asked for recommendations in the session that wrote these tickets, and its author extended that to the tickets.
@@ -99,7 +113,7 @@ Anything no primary source confirmed is marked "Unverified". A claim that turns 
 
 ## Research files
 
-One file per ticket that may cite another system, under `research/` beside this file. A file is created by the agent that works its ticket and does not exist before then. Tickets 09 and 11 cite no other system and have none. Tickets 35 to 39 cite only the files already here and have none. Ticket 34's file holds measurements, in the form that ticket gives. A proposal ticket writes its file only if the proposal cites a comparable.
+One file per ticket that may cite another system, under `research/` beside this file. A file is created by the agent that works its ticket and does not exist before then. Tickets 09 and 11 cite no other system and have none. Tickets 38 and 40 to 42 cite only the files already here and have none. The files of tickets 34 to 37 hold measurements, in the form `STORAGE-MEASUREMENTS.md` gives, and ticket 39's compares them. A proposal ticket writes its file only if the proposal cites a comparable.
 
 | Ticket | Research file |
 | --- | --- |
@@ -130,7 +144,11 @@ One file per ticket that may cite another system, under `research/` beside this 
 | 31 | `research/31-how-an-application-and-its-components-identify-themselves.md` |
 | 32 | `research/32-how-third-party-libraries-declare-tables.md` |
 | 33 | `research/33-how-each-client-could-hold-a-handle-to-its-thread-or-task.md` |
-| 34 | `research/34-measure-the-storage-candidates.md` |
+| 34 | `research/34-duckdb-as-the-local-store.md` |
+| 35 | `research/35-sqlite-as-the-local-store.md` |
+| 36 | `research/36-a-plain-file-as-the-local-store.md` |
+| 37 | `research/37-apache-arrow-as-the-local-store.md` |
+| 39 | `research/39-comparing-the-storage-candidates.md` |
 
 A research file opens with the ticket it belongs to, the dates the sources were read and who authorised the web research. It then gives one section per comparable with the fields above, a section for the comparables that chose otherwise, and last what the findings bear on in the specification. That last section reports. It decides nothing.
 
@@ -138,7 +156,7 @@ A research file opens with the ticket it belongs to, the dates the sources were 
 
 - **Host.** The most common host is an ephemeral cloud environment such as a Kubernetes worker pod. Google's GKE was named as an example.
 - **Collection.** It leaned towards a pull. On 2026-12-01 the maintainer decided a push (ticket 20); the form is open question 15.
-- **Storage engine.** DuckDB was named once as a possibility: "There can be only one writer process, Especially if we go with DuckDB." The local databases' on-disk format is undecided and is not yet an entry on any register. Ticket 35 puts the engine and the format to the maintainer.
+- **Storage engine.** DuckDB was named once as a possibility: "There can be only one writer process, Especially if we go with DuckDB." The local databases' on-disk format is undecided and is not yet an entry on any register. Ticket 39 puts the engine and the format to the maintainer.
 - **What is transmitted.** "TBD on if the collector actually receives the files as they are represented on the disk or if there's some intermediary format. Transmission and local storage are different concerns. It may or may not end up being the same, but we'd like to keep our options open, probably."
 - **Namespaces.** "Currently, name only. Leave an open question to explore further along the proposed dimension as well as others." The proposed dimension was atomic publishing per namespace, which happens downstream. On 2026-12-04 the maintainer decided (ticket 26) that every table belongs to exactly one namespace, which its declaration names, with no default; what a namespace promises beyond a name is still open question 9.
 - **Who declares tables.** On 2026-12-04 the maintainer answered
@@ -158,7 +176,7 @@ No ticket proposes or recommends an answer to these. Where one of tickets 12 to 
 - **A declared table version or definition hash, and stable column ids.** It is open question 13. The evidence under "Changed definitions" bears on it, and ticket 15 researches that evidence. On 2026-12-01, in ticket 20, columns were decided to carry no ids; a version or hash is still open question 13.
 - **Whether a dead data writer is restarted.** It is open question 14. The evidence under "Background worker death" bears on it, and ticket 13 researches that evidence. The maintainer asked for that survey and has not chosen. Decided on 2026-12-01 in ticket 20: it stays stopped for the rest of the run, for the MVP, to be reassessed after it.
 - **What bounds the local databases when no collection happens.** It is open question 8, left undecided with no note. Tickets 12 and 17 research evidence that bears on it: what pull sources retain, and what a full disk does to a pod. On 2026-12-01, in ticket 20, a size bound was settled, at which the oldest unconfirmed rows go first; the size and how it is configured are still open question 8.
-- **Building the MVP.** The specification authorises no code, and the repository forbids choosing a design without a decision record. Ticket 39 drafts that record; planning the build comes after it.
+- **Building the MVP.** The specification authorises no code, and the repository forbids choosing a design without a decision record. Ticket 42 drafts that record; planning the build comes after it.
 
 ## Evidence gathered during the elicitation
 

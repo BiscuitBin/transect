@@ -6,7 +6,7 @@
 
 **Note added on 2026-12-04 by ticket 26.** The specification now calls the core the reporter: "the production core" and "a fake core" below are the production reporter and a fake reporter, and the rules named for them are renamed to match. Open question 23 is otherwise unchanged.
 
-**Note added on 2026-12-07.** Ticket 35 decides how a parent and the separate programs it starts as subprocesses share the client, with open questions 1 and 17. Forked workers stay here, deferred until after the MVP. The text below is as it was written.
+**Note added on 2026-12-07.** Ticket 39 decides how a parent and the separate programs it starts as subprocesses share the client, with open questions 1 and 17. Forked workers stay here, deferred until after the MVP. The text below is as it was written.
 
 **What to build:** A host application that forks, or that runs more than one process against the same instance, can use the client in each process. This ticket delivers what a forked child and a second process may do as a proposal in the client specification, replacing "inert" and "refused". It adopts nothing and adds no code.
 

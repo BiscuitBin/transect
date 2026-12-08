@@ -1,8 +1,8 @@
-# 37: Decide the hand-over and the test receiver
+# 40: Decide the hand-over and the test receiver
 
-**Status:** waiting on ticket 35
+**Status:** waiting on ticket 39
 
-**Blocked by:** ticket 35, which decides which process pushes and what a run's database is, and through it ticket 36, which decides what a row holds.
+**Blocked by:** ticket 39, which decides which process pushes and what a run's database is, and through it ticket 38, which decides what a row holds.
 
 **Recommended agent:** Claude Code, Opus 5.5 (`claude-opus-5-5`), high effort. It needs `AskUserQuestion`.
 
@@ -18,7 +18,7 @@
 **Read first:**
 
 - `CONTEXT.md`, "The pre-MVP tickets", "Worked hand-over examples" and "What is transmitted".
-- The hand-backs of tickets 35 and 36.
+- The hand-backs of tickets 38 and 39.
 - `research/12-hand-over-confirmation-and-purge.md`, "Verdicts" and "What the findings bear on"; `research/21-what-makes-a-declaration-valid.md`; `research/29-columnar-compression-of-time-series-tables.md`, "Bearing on open question 15"; `research/31-how-an-application-and-its-components-identify-themselves.md`, "`surface HandOver`"; and `research/27-a-bundled-duckdb-isolated-from-the-hosts.md`, section 8.2.
 - Decision 0005, which bans `openssl-sys`, and `docs/project/purpose-and-scope.md`, which says this repository provides no server.
 
@@ -26,7 +26,7 @@
 
 1. **Format and protocol.** Compare at least a plain text format, a columnar format and the stored files themselves, over HTTP unless there is a reason not to. Prefer what keeps the test receiver small and a later real collector possible. Say what each adds as a dependency. Say whether the MVP needs authentication or TLS, or only talks to a receiver on the same machine. Say how the host names the receiver, and what establish does when it names none or the receiver cannot be reached.
 2. **Confirmation.** What the receiver answers, and what it must have done first. Whether the hand-over carries the stored position. What the client does with a partial confirmation, one above the stored position, and one for a run it does not know. What a hand-over carries as `last_position` for a run whose process was killed, when the process that pushes it never knew the highest position assigned.
-3. **When and how it pushes.** What starts a push, how large one may be, and whether a push happens at the end of establish, within ticket 35's limit. Which thread runs it, so that a slow receiver never stops rows being stored and never blocks a write.
+3. **When and how it pushes.** What starts a push, how large one may be, and whether a push happens at the end of establish, within ticket 39's limit. Which thread runs it, so that a slow receiver never stops rows being stored and never blocks a write.
 4. **Failures.** The time limit on one attempt, how retries are spaced, and what happens when the receiver refuses the same data every time. How the host learns that pushes are failing: today no counter and no log record covers it.
 5. **Repeats.** A lost confirmation means the same rows are sent again. What the receiver uses to recognise them.
 6. **Names.** What is left of open question 20: the length limit and its unit, whether case is folded, the rest of the grammar, the reserved words, and the names of the client's own fields.
@@ -34,7 +34,7 @@
 
 A hand-over names its run and nothing else about its producer. Put as one choice whether that is enough for the MVP, with the task's id as an ordinary column. If it is not, that is a new gap: it becomes an open question with a ticket that owns it, as `CONTEXT.md` says, and planning stays blocked until then.
 
-**What the specification must hold afterwards:** rules for starting a push, its success and its failure; what a failed push counts and logs; and every refusal open question 20 settles. The format, the protocol and what the receiver must do are recorded in this ticket's hand-back for ticket 39.
+**What the specification must hold afterwards:** rules for starting a push, its success and its failure; what a failed push counts and logs; and every refusal open question 20 settles. The format, the protocol and what the receiver must do are recorded in this ticket's hand-back for ticket 42.
 
 **Out of scope:** a real collector, object storage and compaction; compression beyond what the chosen format does by default; a producer identity scheme; building the receiver.
 

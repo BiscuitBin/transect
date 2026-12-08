@@ -1,21 +1,21 @@
-# 38: Review the specification for the MVP
+# 41: Review the specification for the MVP
 
-**Status:** waiting on tickets 34 to 37
+**Status:** waiting on tickets 38 to 40
 
-**Blocked by:** tickets 34, 35, 36 and 37. The maintainer requires this ticket: it is not skipped because those tickets reviewed their own changes.
+**Blocked by:** tickets 38, 39 and 40, and through them 34 to 37. The maintainer requires this ticket: it is not skipped because those tickets reviewed their own changes.
 
-**Recommended agent:** Claude Code, Fable 5.2 (`claude-fable-5-2`), high effort, in a fresh session that did not work tickets 35 to 37. It needs `AskUserQuestion`.
+**Recommended agent:** Claude Code, Fable 5.2 (`claude-fable-5-2`), high effort, in a fresh session that did not work tickets 38 to 40. It needs `AskUserQuestion`.
 
-**What to build:** A specification that is fully up to date and contains everything it should. The ticket checks `docs/specs/transect-client.allium` against everything the maintainer has answered, fixes what those answers already settle, and brings every other gap to the maintainer. It is a check: tickets 35 to 37 carry their own answers.
+**What to build:** A specification that is fully up to date and contains everything it should. The ticket checks `docs/specs/transect-client.allium` against everything the maintainer has answered, fixes what those answers already settle, and brings every other gap to the maintainer. It is a check: tickets 38 to 40 carry their own answers.
 
 **Questions it owns:** none. If it finds that a question blocking the MVP is still open, it puts that question to the maintainer and carries the answer.
 
 **Check the specification against:**
 
-- every answer by the maintainer recorded in a ticket, above all 01, 02, 11 to 20, 25, 26, 31, 32 and 35 to 37, with later answers replacing earlier ones;
+- every answer by the maintainer recorded in a ticket, above all 01, 02, 11 to 20, 25, 26, 31, 32 and 38 to 40, with later answers replacing earlier ones;
 - `CONTEXT.md`: the standing guidance, the dated notes, the pre-MVP answers and the worked hand-over examples;
 - the decision records, the glossary and the open-decisions register;
-- ticket 34's findings, where a rule assumes something about the engine.
+- ticket 39's comparison, where a rule assumes something about the engine.
 
 **Look for:**
 
@@ -30,7 +30,7 @@
 1. The parent starts, declares its tables and establishes.
 2. The parent writes rows and starts several tasks as subprocesses.
 3. The tasks establish, write and exit normally.
-4. One task is killed while rows it wrote are queued, in hand and stored, in whichever process ticket 35's layout keeps them.
+4. One task is killed while rows it wrote are queued, in hand and stored, in whichever process ticket 39's layout keeps them.
 5. The receiver goes down while rows keep arriving, until the size limit is reached.
 6. The receiver returns, rows are pushed, one confirmation is lost, and the rows are sent again.
 7. The parent stops, then starts again and finds whatever was left. Then the same with the parent killed while tasks are still running.
@@ -57,7 +57,7 @@ Run `just check-specs` and `just analyse-specs`. A pass is not proof of meaning:
 - [ ] The hand-back has the full trace, with a rule for each step
 - [ ] Every gap is fixed from a recorded answer, or put to the maintainer and carried
 - [ ] No "Settled" answer the MVP needs is left unmodelled, and no "Derived" statement it depends on is left unconfirmed
-- [ ] The glossary, the handbook's count of open questions and the register agree with the specification. The register's two Product entries stay: ticket 39's record closes them
+- [ ] The glossary, the handbook's count of open questions and the register agree with the specification. The register's two Product entries stay: ticket 42's record closes them
 - [ ] `just check-specs` and `just analyse-specs` are clean, and `just check` ends green
 - [ ] Neon and Astra both reviewed at each key moment, separate subagents triaged, and the hand-back lists every finding with its verdict, resolution and model
 - [ ] No code is added
