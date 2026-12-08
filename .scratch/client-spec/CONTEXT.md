@@ -50,6 +50,16 @@ On reviews, verbatim: "I want you to request adversarial reviews of the tickets 
 
 `rough_ideas.md` says that short-lived jobs are not part of the first deployment. The first answer replaces that.
 
+### What ticket 38 decided (2026-12-07)
+
+The specification holds each decision, and ticket 38's hand-back the answers. Where older text in this file differs, these replace it.
+
+- A tenant is an ordered path of named levels, and each tenant-scoped table declares its own.
+- One shared queue limit per data writer, 10,000 rows by default. When it is full, the fullest table loses its oldest queued row. If the table being written to is itself the fullest, or tied for it, the new row is refused.
+- The MVP has time series and keyed state tables, and Python hosts only.
+- Tickets 39 and 40 now own open question 21, and the default maximum row size in open question 16.
+- Open questions 38 and 39 wait until a host other than Python is supported.
+
 ### Order and ownership
 
 | Ticket | Delivers | Blocked by | Open questions it owns |

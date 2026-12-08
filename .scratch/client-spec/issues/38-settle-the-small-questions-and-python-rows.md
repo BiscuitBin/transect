@@ -1,6 +1,6 @@
 # 38: Settle the small questions and the Python rows
 
-**Status:** handed back on 2026-12-08 (UTC): the maintainer's answers recorded and carried into the specification, reviewed in two rounds, no code; not pushed. Open question 21 stays open for tickets 39 and 40, by the answer "Encoded size, later"
+**Status:** handed back on 2026-12-08 (UTC): the maintainer's answers recorded and carried into the specification, reviewed in two rounds, no code; pushed and opened as a pull request at the maintainer's request. Open question 21 stays open for tickets 39 and 40, by the answer "Encoded size, later"
 
 **Blocked by:** none. It can run alongside tickets 34 to 37, and finishes before ticket 39 edits the specification.
 
@@ -867,3 +867,4 @@ One key moment, before hand-back, in two rounds. "C" is a conformance finding an
 - Tickets 04 and 05 were written for a bound per table. The shared limit chosen here replaces that default, so both need rereading if they are taken up after the MVP.
 - Baseline: `just check` on an untouched worktree with the same files as `1254dd1` (`954d1e8`) ended "All checks passed and the worktree is unchanged."
 - With every change in place and before the commit, `just check` ended "All checks passed and the worktree is unchanged."
+- After the first commit the maintainer was asked whether `CONTEXT.md` should record this ticket's decisions, and answered "Add a dated note (Recommended)" on 2026-12-08 (UTC). It is under "The pre-MVP tickets".
