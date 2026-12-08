@@ -29,7 +29,7 @@
 
 **First, compare.** Write `research/39-comparing-the-storage-candidates.md` before putting any question:
 
-- Check that the four sets of results are alike: the same protocol, machine, image, rows and durability levels, and controls that agree within 20%. Where they do not, rerun that measurement from the ticket's kept worktree, or mark the cell "Not comparable".
+- Check that the four sets of results are alike: the same protocol, machine, image, fixture hashes and durability levels, and controls that agree within 20%. Where they do not, ask the maintainer to have the ticket that owns the measurement run it again in its kept worktree, where the rule for the code applies, and read the new result from that ticket's research file. Otherwise mark the cell "Not comparable". This ticket runs no measurement itself.
 - Put the results in one table, one row per measurement and one column per candidate, with what each result does not show. Then say what each candidate costs a task that lasts under a second, a process that runs for minutes, and the parent.
 - Set rove's results beside them as background only: its rows, its access pattern and its way of feeding DuckDB were different.
 
@@ -41,7 +41,7 @@
    - each process has its own location, and the parent pushes what finished tasks left;
    - one shared owner, the parent, receives rows from the tasks and alone stores and pushes them.
 
-   For each, say who owns the queue, the data writer, the location and the push. Say what happens to rows when a task exits, when a task is killed, and when the parent dies first and is started again. Say where each loss is counted and who can read that count after a task has gone. Say whether a write still never fails and never blocks, and how the layout answers open questions 1 and 17.
+   For each, say who owns the queue, the data writer, the location and the push, which run a task's rows belong to, and how a table that a task declares reaches the process that stores its rows. Say what happens to rows when a task exits, when a task is killed, and when the parent dies first and is started again. Say where each loss is counted and who can read that count after a task has gone. Say whether a write still never fails and never blocks, and how the layout answers open questions 1 and 17.
    - For the engine, also say what it does to decision 0007's six targets: research 27 reports that DuckDB has deprecated x86_64 macOS and publishes no musl wheel. Say too what a stored row survives at the two durability levels measured, the process being killed or also the machine losing power, and what that costs a short task. `KilledProcessLosesUncounted` says what is lost before a row is stored, and not what a stored row survives.
 3. **What counts as a forked child.** The specification says a process "made by forking one in which a confluence existed", "Fixed for the life of the process". Starting a subprocess can fork first, so the words can be read to refuse a task. In ticket 11 the maintainer chose "Confirm as written", which left this unsaid. Put the exact new wording.
 4. **How a task gets its location.** Who names it, and what keeps two tasks from being given the same one. Then put open question 35: its "Until decided" behaviour refuses a production establish that names no location, so the maintainer accepts it for the MVP or changes it to fit the answer.
@@ -50,7 +50,7 @@
 
 **Carry without asking again:** the maintainer's answer on keyed state across processes (`CONTEXT.md`). The client promises no order between processes. Quote the rest of the answer; do not turn it into a stricter rule.
 
-Carry ticket 38's answers too. If the layout or the engine chosen here cannot keep one of them, such as how a row's size is measured or a value it says fits a column, put that one to the maintainer again and record the later answer.
+Carry ticket 38's answers too. If the layout or the engine chosen here cannot keep one of them, such as how a row's size is measured or a value it says fits a column, put that one to the maintainer again and record the later answer. If ticket 38 put keyed state tables in the MVP, say in the comparison, and again when the engine is put to the maintainer, that tickets 34 to 37 measured time series rows only, so replacing a row by key is not measured for any candidate.
 
 **What the specification must hold afterwards:** rules, not only "Settled" text, for the layout, the end of establish, leftovers, and removal at the size limit. Scope, Excludes and `OneWriterProcessPerInstance` must agree with them. The leftover rules say which process, if any, may push and purge a run whose process has gone. The push itself gets its rules in ticket 40. The on-disk form stays private, so the engine is recorded in this ticket's hand-back, and ticket 42 puts it in the decision record.
 

@@ -4,9 +4,9 @@
 
 **Blocked by:** none. It can run alongside the other measuring tickets and ticket 38.
 
-**External precondition:** The maintainer authorises network access in the session that picks this up, and Docker is running for the Linux results. Without network access, stop and report.
+**External precondition:** The maintainer authorises network access in the session that picks this up and says which DuckDB version the application uses, and Docker is running for the Linux results. Without network access, stop and report.
 
-**Recommended agent:** Claude Code, Opus 5.5 (`claude-opus-5-5`), high effort.
+**Recommended agent:** Claude Code, Opus 5.5 (`claude-opus-5-5`), high effort. It needs `AskUserQuestion`, to ask for that version if it was not given.
 
 **What to build:** Measured facts about DuckDB as the client's local store, for ticket 39 to compare with the other three candidates. It delivers findings in `research/34-duckdb-as-the-local-store.md`. It recommends nothing, answers no open question, and does not edit the specification.
 
@@ -18,7 +18,7 @@
 - `research/27-a-bundled-duckdb-isolated-from-the-hosts.md`: sections 2.1, 3, 4.1 and 5, and "Follow-ups" 1, 2, 5, 8 and 13.
 - `research/17-platform-facts.md`: P10.
 
-**The candidate:** DuckDB, bundled into the extension module and written through its Appender. Measure with its default settings, and again with one thread and a memory limit.
+**The candidate:** DuckDB, bundled into the extension module and written through its Appender. Measure with its default settings. Repeat only the 100,000-row short task and the long-lived process with one thread and a memory limit, and report the limit. DuckDB compresses by default when it checkpoints, so it has no extra compression case.
 
 **Also measure:**
 

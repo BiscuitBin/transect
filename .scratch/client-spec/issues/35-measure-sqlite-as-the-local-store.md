@@ -22,7 +22,7 @@
 
 **Also measure:**
 
-1. **Beside Python's own `sqlite3`.** Load the module in a process that also uses `sqlite3`, in both import orders, with each copy on its own file. Record which version served each call. Then open the same file from both copies, close one, and record whether the other still holds its lock: SQLite's documentation warns about this case.
+1. **Beside Python's own `sqlite3`.** Load the module in a process that also uses `sqlite3`, in both import orders, with each copy on its own file. Record which version served each call. Then open the same file from both copies. While one holds a write transaction open, close the other. A separate process tries to write to the file before and after that close: record whether it is kept out both times. SQLite's documentation warns about this case.
 2. **Space.** Report the WAL file apart from the main file, and what `VACUUM` or incremental auto-vacuum costs in the long-lived process.
 
 **Out of scope:** the other candidates; choosing or ranking; query speed; tuning beyond what the protocol allows; musl, x86_64 macOS, free-threaded Python and Rust hosts; product code.

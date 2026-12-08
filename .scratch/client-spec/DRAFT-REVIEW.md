@@ -36,3 +36,28 @@ Both reviewers found that each of the 30 open questions has exactly one owner, a
 | Neon 12 | What happens if a reviewer cannot run; "two exceptions" names different tickets | Valid | The usual fallback applies and the box stays unticked; heading changed |
 | Neon 12 | Ticket 38's reading list, and preconditions on tickets 35 to 39 | Invalid | None |
 | Neon B | Drop the two-DuckDB test, the build-time limit, three accepted questions and ticket 38's full table | Out of scope or invalid: the maintainer asked for the test and the full check | None |
+
+## Round 2, 2026-12-07
+
+Round 2 read tickets 34 to 42 and `STORAGE-MEASUREMENTS.md` at `f0965e8`, under their present numbers.
+
+- **Conformance:** Codex with Astra (`gpt-6-astra`, high effort), read-only, session `01a2537b-0cc2-7d03-bdd8-3d9191952ed1`.
+- **Breakage:** `agy` with Neon (`gemini-4-neon-high`), fenced as in round 1, conversation `1f49eeac-f299-48fa-803b-1afa6b3b4884`. The copy was unchanged afterwards.
+
+One Claude Code subagent on Fable 5.2 triaged both. Both reviewers again found that every open question has one owner. `REVIEW.md` allows two rounds, so no reviewer has read this round's fixes. No candidate has been built or timed.
+
+| # | Finding | Verdict | Resolution |
+| --- | --- | --- | --- |
+| Astra 1, Neon 1 | Four tickets would make different rows, calls into Rust and controls | Valid | The protocol carries one row script with its output's hash, one call path, and controls in plain Python |
+| Astra 2, Neon 3 | Ticket 39 reruns measurements outside the rule for the code | Valid; Neon's wider rule refused | The ticket that owns a measurement runs it again |
+| Neon 2, B | The runs could take many hours, and what varies is not stated | Valid | Each measurement states its sizes, durability and repeats, with a ten-minute stop |
+| Neon 2 | Cap DuckDB at 128 MiB | Invalid: an invented value | None |
+| Neon 3 | The timing lock allows builds during timings, and a dead session blocks everyone | Valid | The lock covers builds, sits on the Mac only and names its owner |
+| Neon 4, A | "Two processes on one store" is unclear, and nothing reads a store being written | Valid; valid in part | A second process tries to write, then to read; a reader thread inside the writer is left out |
+| Neon 5, 6 | Import time, units, pace and removal are not fixed | Valid | Fixed in the protocol; a second way of counting bytes is left out |
+| Neon 7, A | Under a shared owner, runs, declarations and the socket test are unclear | Valid in part | Ticket 39 asks both, and ticket 36 uses a plain blocking send |
+| Neon 8 | The SQLite lock test and the killed-task test can pass falsely | Valid | A separate process probes the lock, and kills fall inside the write |
+| Neon 9, B | The container is not pinned, and x86_64 emulation adds little | Valid or valid in part | Image digest and Rust version recorded; emulation dropped |
+| Neon 9 | Ticket 34 needs the application's DuckDB version first | Valid | It is now a precondition |
+| Neon 10, A | The results table is loose, and keyed state is not measured | Valid in part; valid | Table fixed by a rule; ticket 39 says what was not measured |
+| Astra B | Which thread pushes, and exact retry timing, can wait | Valid in part | None: the maintainer can leave them to the build when asked |

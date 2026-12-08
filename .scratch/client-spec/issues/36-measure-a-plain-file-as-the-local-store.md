@@ -22,7 +22,7 @@
 **Also measure:**
 
 1. **A torn last line.** In the killed-task measurement, record how often the file ends in part of a commit, and what a reader must do to tell.
-2. **One shared owner.** This one serves every candidate. The same tasks send their rows over a Unix socket to the parent, which alone writes the file. With 1, 4 and 8 tasks, report each task's start-up and exit time and the parent's rows per second. Record what a write in the task does when the parent is slow, and when the parent is killed.
+2. **One shared owner.** This one serves every candidate. A task sends each commit over a Unix socket to the parent, with a plain blocking send and no queue of its own, and the parent alone writes the file. Run one task of 1 row, then 1, 4 and 8 tasks of 100,000 rows at once. Report each task's start-up and exit time and the parent's rows per second. Record what a write in the task does when the parent is slow, and when the parent is killed.
 
 **Out of scope:** the other candidates; choosing or ranking; query speed; tuning beyond what the protocol allows; musl, x86_64 macOS, free-threaded Python and Rust hosts; product code.
 
