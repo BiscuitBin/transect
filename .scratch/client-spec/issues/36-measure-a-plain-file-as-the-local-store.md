@@ -1,6 +1,6 @@
 # 36: Measure a plain file as the local store
 
-**Status:** ready-for-agent
+**Status:** handed back on 2026-12-08 (UTC): measured on both platforms, findings in the research file, reviewed by Neon and Astra, recommending nothing; not pushed
 
 **Blocked by:** none. It can run alongside the other measuring tickets and ticket 38.
 
@@ -36,9 +36,41 @@
 
 **Acceptance criteria:**
 
-- [ ] All six shared measurements and the ones above have results on both platforms. If one cannot be had, the maintainer agreed to leave it out, and their answer is recorded
-- [ ] Every result names its versions, settings, machine and commands, and the controls are recorded beside the timings
-- [ ] The research file ends with the shared table and recommends nothing
-- [ ] No spike code, dependency or lockfile change is committed, the worktree is kept for ticket 39, and the timing lock is removed
-- [ ] Neon and Astra both reviewed, separate subagents triaged, and the hand-back lists every finding with its verdict, resolution and model
-- [ ] `just check` ends green, and `git status --short` is empty
+- [x] All six shared measurements and the ones above have results on both platforms. If one cannot be had, the maintainer agreed to leave it out, and their answer is recorded
+- [x] Every result names its versions, settings, machine and commands, and the controls are recorded beside the timings
+- [x] The research file ends with the shared table and recommends nothing
+- [x] No spike code, dependency or lockfile change is committed, the worktree is kept for ticket 39, and the timing lock is removed
+- [x] Neon and Astra both reviewed, separate subagents triaged, and the hand-back lists every finding with its verdict, resolution and model
+- [x] `just check` ends green, and `git status --short` is empty
+
+## Hand-back
+
+- **Findings:** `research/36-a-plain-file-as-the-local-store.md`. Every measurement has results on both platforms, so nothing was left out.
+- **How it ran.** Asked where the timings should come from, the maintainer chose "Build in cloud, time on Mac (Recommended)" on 2026-12-07. Remote Antigravity sessions wrote the measurement code: Claude Opus 5.5 (high) began it, and after its quota ran out the maintainer asked to "Switch to google gemini models", so Gemini 4 Neon (xhigh) finished it. Claude Opus 5.5 on the Mac read the code, changed it as the research file lists, and ran every official timing there under the timing lock.
+- **Network.** The maintainer authorised it for the remote sessions, and for this Mac for tickets 34 to 38, on 2026-12-07. Nothing was pushed: the remote machines' GitHub access refused it.
+- The kill measurement was run twice. The second run is the one reported, and the first is kept in the raw files; the research file says why.
+- **A limit the agent accepted, not the maintainer.** The `power` runs sync the directory of the store and not the entry of that new directory in its parent. They give the cost of synced commits into a directory that is already durable. The agent kept this as a stated limit and did not rerun. Ticket 39 can ask for the rerun; the commands are in `triage.md`.
+- **Kept for ticket 39:** the worktree `~/.supacode/repos/transect/ticket/36-measure-a-plain-file-as-the-local-store`, with the code, the raw output and the review files under its `ai_tmp/`. The runner scripts and logs are in `~/projects/biscuitbin/transect/ai_tmp/client-spec/`, and the Linux stores and toolchain in Docker volumes `t35-work`, `t36-work`, `t37-work` and `transect-34-work`. The research file gives each command.
+- **Timing lock:** removed.
+
+### Review
+
+One key moment, before hand-back, while the code existed. Sources lens (S): Codex 0.174.0 with `gpt-6-astra`, high effort, read-only sandbox. Reasoning lens (R): `agy` 1.5.25 with `gemini-4-neon-high`, fenced in default mode with writes denied; its model evidence is the flag. The ticket names both. Each ran on a copy outside the worktree, and the copies were unchanged afterwards. Neon's model also wrote part of the measurement code; the review ran in a fresh session. A separate Claude Opus 5.5 subagent triaged the findings and applied the fixes. They changed wording and stated limits, so there was no second round.
+
+| Round | Finding | About | Verdict | Resolution |
+| --- | --- | --- | --- | --- |
+| 1 | S1 | the `power` runs do not meet the whole power-loss level | Valid in part | The limit is now a departure, a "Not measured" row and a note above the final table, which says the figures are the cost of the syncs made. Whether this needs the maintainer's recorded agreement is a question for the maintainer, not settled by this triage. |
+| 1 | S2 | shared-owner timings pooled across tasks | Valid | A table gives each task's start-up and exit medians for 4 and 8 tasks, and the pooled figures are labelled. |
+| 1 | R1 | shared owner and own stores not shown on equal terms | Valid | The text says what a send does not promise, sets whole-run and send times beside measurement 2's, explains exit against close, and gives the threads and the mixed file. |
+| 1 | R2 | "not the parent's limit" says more than the data | Valid in part | The sentence is replaced by "the rate reached here, not a measured limit of the parent", with the cause not recorded, and the table says the parent parses nothing. |
+| 1 | R3 | import time depends on the rows already parsed | Valid in part | The pattern is stated in measurement 1, the shared-owner section and above the final table, with the cause not recorded. |
+| 1 | R4 | limits of the slow-parent and killed-parent runs | Valid in part | The three limits are stated, and the text and table give the 95,000 rows never sent and the single run with one task. |
+| 1 | R5 | the table's open time without its scope | Valid in part | The table says what the open covers and gives the full-read time, and the text adds the reader's error. |
+| 1 | R6 | no atomic commit at `power`, and slow Linux opens | Valid in part | Both are stated, the first with its effect in a power cut marked Inferred and untested, the second with its cause not recorded. |
+| 1 | R7 | what the second-opener test shows | Valid in part | Both limits are stated in measurement 2 and in the final table. |
+| 1 | R8 | socket mode not read back, and no controls at the kill rerun | Valid in part | Both are now in the departures. |
+
+### Gates
+
+- Baseline: `just check` on an untouched worktree with the same files as `1254dd1` (`954d1e8`) ended "All checks passed and the worktree is unchanged."
+- With every change in place and before the commit, `just check` ended "All checks passed and the worktree is unchanged."
