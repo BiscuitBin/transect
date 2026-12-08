@@ -1,6 +1,6 @@
 # 37: Measure Apache Arrow as the local store
 
-**Status:** handed back on 2026-12-08 (UTC): measured on both platforms, findings in the research file, reviewed by Neon and Astra, recommending nothing; not pushed
+**Status:** handed back on 2026-12-08 (UTC): measured on both platforms, findings in the research file, reviewed by Neon and Astra, recommending nothing; pushed and opened as a pull request at the maintainer's request
 
 **Blocked by:** none. It can run alongside the other measuring tickets and ticket 38.
 
@@ -45,10 +45,11 @@
 
 ## Hand-back
 
-- **Findings:** `research/37-apache-arrow-as-the-local-store.md`. Every measurement has results on both platforms, so nothing was left out.
+- **Findings:** `research/37-apache-arrow-as-the-local-store.md`. Every measurement has results on both platforms, with the power-loss limit below.
 - **How it ran.** Asked where the timings should come from, the maintainer chose "Build in cloud, time on Mac (Recommended)" on 2026-12-07. Remote Antigravity sessions wrote the measurement code: Claude Opus 5.5 (high) began it, and after its quota ran out the maintainer asked to "Switch to google gemini models", so Gemini 4 Neon (xhigh) finished it. Claude Opus 5.5 on the Mac read the code, changed it as the research file lists, and ran every official timing there under the timing lock.
-- **Network.** The maintainer authorised it for the remote sessions, and for this Mac for tickets 34 to 38, on 2026-12-07. Nothing was pushed: the remote machines' GitHub access refused it.
+- **Network.** The maintainer authorised it for the remote sessions, and for this Mac for tickets 34 to 38, on 2026-12-07. The remote machines pushed nothing: their GitHub access refused it.
 - An untimed replay of the long-lived process's file rotation was run after the review; the research file says what it shows.
+- **A limit the maintainer accepted.** Asked on 2026-12-08 (UTC): "Do you accept a limit on the power-loss results in tickets 34 to 37?" Answer: "Accept the limit (Recommended)". Its preview: "The maintainer accepted this limit on 2026-12-08 (UTC): the power-loss runs give the cost of synced commits. They do not show that a new store in a new directory survives power loss, or that a sync inside Docker reaches the drive."
 - **Kept for ticket 39:** the worktree `~/.supacode/repos/transect/ticket/37-measure-apache-arrow-as-the-local-store`, with the code, the raw output and the review files under its `ai_tmp/`. The runner scripts and logs are in `~/projects/biscuitbin/transect/ai_tmp/client-spec/`, and the Linux stores and toolchain in Docker volumes `t35-work`, `t36-work`, `t37-work` and `transect-34-work`. The research file gives each command.
 - **Timing lock:** removed.
 
