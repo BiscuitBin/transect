@@ -44,15 +44,15 @@ On reviews, verbatim: "I want you to request adversarial reviews of the tickets 
 | Ticket | Delivers | Blocked by | Open questions it owns |
 | --- | --- | --- | --- |
 | 34 | Measurements of the storage candidates | none | none |
-| 36 | The small questions, Python rows and accepted behaviour | none | 2, 3, 16, 21, 24, 30, 37; accepts 9, 22, 23, 27 to 29 and 32 to 36; defers 4, 5, 13 and 31 |
-| 35 | The process model, shutdown and storage engine | 34, 36 | 1, 6, 8, 17, 26 |
+| 36 | The small questions, Python rows and accepted behaviour | none | 2, 3, 16, 21, 24, 30, 32, 37; accepts 9, 22, 23, 27 to 29, 33, 34 and 36; defers 4, 5, 13 and 31 |
+| 35 | The process model, shutdown and storage engine | 34, 36 | 1, 6, 8, 17, 26, 35 |
 | 37 | The hand-over and the test receiver | 35 | 15, 20, 25 |
 | 38 | The specification, checked for the MVP | 34 to 37 | none |
 | 39 | The decision record, for approval | 38 | none |
 
 Tickets 34 and 36 can run in parallel: ticket 34 does not edit the specification. The rest run one after another, because each edits it. Ticket 35 takes up ticket 03's subject. Ticket 08 keeps forked workers.
 
-### Two exceptions to "a proposal or findings"
+### The spike and the decision record
 
 - **The spike.** The maintainer approved this text: "Ticket 34 may build and run throwaway measurement code under `ai_tmp/`, outside the Cargo workspace, with its own dependencies and commands. The code is never committed and is not a design. Only its findings are kept, in the ticket's research file."
 - **The decision record.** Ticket 39 drafts one. It adopts nothing and authorises no code until the maintainer approves its text in a recorded answer and it is merged to main. Tickets 34 to 38 write no decision record and authorise no code.

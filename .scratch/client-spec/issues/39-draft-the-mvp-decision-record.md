@@ -28,12 +28,12 @@ It adds no choice of its own. Anything it needs that no one has answered goes to
 
 **Changes that land with it:**
 
-- `AGENTS.md`: the scaffold description, the rule that the design is undecided, and the statements that no code implements the specification. The new text allows what the record adopts and nothing more. The shared validator still requires the file to name `docs/specs/`.
+- `AGENTS.md`: the scaffold description, the rule that the design is undecided, and the statements that no code implements the specification. The new text allows what the record adopts and nothing more, and keeps what is still true: until code lands, the repository is a scaffold and no code implements the specification. The shared validator still requires the file to name `docs/specs/`.
 - `docs/project/open-decisions.md`: remove or narrow the two Product entries, as the maintainer approves, and correct the paragraph beneath them.
 - `docs/decisions/README.md` and `docs/manifest.yml`: the new record, at the next free number.
-- The specification's Status header, `docs/how-to/work-with-the-specs.md`, `docs/project/purpose-and-scope.md`, `docs/project/glossary.md` and `docs/project/repository-map.md`, wherever they say that nothing is adopted.
+- The specification's Status header, `docs/how-to/work-with-the-specs.md`, `docs/project/purpose-and-scope.md`, `docs/project/glossary.md` and `docs/project/repository-map.md`, wherever they say that nothing is adopted or say something the record changes. Decision 0007 too, if the record changes what happens to one of its targets.
 
-**Approval:** Put the record's decision section and the new `AGENTS.md` text to the maintainer, whole, in plain language. Record the answer verbatim. If they ask for changes, make them and ask again. Pushing, opening a pull request and merging each need their own authorisation.
+**Approval:** Put the record's decision section and the new `AGENTS.md` text to the maintainer, whole, in plain language. Record the answer verbatim. If they ask for changes, make them, have both reviewers read what changed, and ask again. Pushing, opening a pull request and merging each need their own authorisation.
 
 **Out of scope:** the build plan and its tickets; any code, dependency or test; behaviour after the MVP; a release.
 
@@ -49,7 +49,7 @@ It adds no choice of its own. Anything it needs that no one has answered goes to
 - [ ] The record names what is adopted, what is not, and what code it authorises
 - [ ] Every statement in it traces to a recorded answer or an existing decision
 - [ ] `AGENTS.md`, the register, the decision index, the manifest and the handbook agree with it
-- [ ] The maintainer's approval is recorded verbatim, or the hand-back says that it is still waiting
+- [ ] The maintainer's approval is recorded verbatim. Until it is, this box stays open and the status says the ticket waits on approval. Planning stays blocked until the record is also merged to main
 - [ ] `just check-docs`, `just check-agents`, `just check-specs` and `just analyse-specs` pass, and `just check` ends green
 - [ ] Neon and Astra both reviewed, separate subagents triaged, and the hand-back lists every finding with its verdict, resolution and model
 - [ ] No code is added

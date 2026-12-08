@@ -16,10 +16,11 @@
 - Open question 21: how a row's size is measured.
 - Open question 24: which counter counts a write to another confluence's table.
 - Open question 30: which counter counts a write after the data writer has died, and what becomes of the rows already queued.
+- Open question 32: whether the Python client attaches a `NullHandler` to its logger. Its "Until decided" text states no behaviour, so there is nothing to accept.
 - Open question 37: how Python raises for a write through a closed handle, whether that write is counted, and what Rust does.
 - With no number today: which table kinds and which hosts the MVP supports; the Python row shape; and which values fit each column type.
 
-**Questions it owns, to accept for now:** 9, 22, 23, 27, 28, 29, 32, 33, 34, 35 and 36 keep their "Until decided" behaviour for the MVP. Questions 4, 5, 13 and 31 wait until after it. Put these as short groups to accept, not as reopened questions. If the maintainer wants to change one, put that one alone.
+**Questions it owns, to accept for now:** 9, 22, 23, 27, 28, 29, 33, 34 and 36 keep their "Until decided" behaviour for the MVP. Questions 4, 5, 13 and 31 wait until after it. Put these as short groups to accept, not as reopened questions. If the maintainer wants to change one, put that one alone. Open question 35 is not in either group: ticket 35 puts it, with how a task gets its location.
 
 **Read first:**
 
@@ -31,13 +32,13 @@
 
 **What to put to the maintainer, in this order:**
 
-1. **What the MVP supports.** Time series tables only, or keyed state too. Python hosts only, or Rust hosts as well. If keyed state is left out, open question 3 waits until after the MVP. If Rust hosts are in, open question 31 and the Rust halves of 27 and 37 must be decided here.
-2. **Tenants.** A single tenant, or a key path. A key path changes the row, the storage and the hand-over. If it is chosen, put the follow-on choices research 30 lists, and do not hand back until they are answered.
-3. **Limits and counters.** Open questions 3 (if it still applies), 16, 21, 24 and 30.
+1. **What the MVP supports.** Time series tables only, or keyed state too. Python hosts only, or Rust hosts as well. If keyed state is left out, open question 3 waits until after the MVP. If Rust hosts are in, open question 31 and the Rust halves of 27 and 37 must be decided here. Either way decision 0003 stands: the binding reaches the core through the Rust client crate. "Python hosts only" means the MVP supports no Rust host through that crate yet.
+2. **Tenants.** A single tenant, or a key path. A key path changes the row, the storage and the hand-over. If it is chosen, put the follow-on choices in items 1 to 5 of research 30's "What would change here", and do not hand back until they are answered. Item 6, the hand-over and its names, goes to ticket 37: list what it must carry in the hand-back. Item 7, projection and access control, is outside the client.
+3. **Limits and counters.** Open questions 3 (if it still applies), 16, 21, 24 and 30. Tickets 35 and 37 choose the layout, the engine and the hand-over's format after this ticket. Put open question 21 with at least one measure that names none of them, and say which choices here would wait on them.
 4. **Python rows.**
-   - The row shape. On 2026-12-01 the maintainer's direction was that the client should not raise for a missing or unknown field, and that typed dictionaries might fit.
-   - Whether the sketch's `Config`, `establish(reporter)` and `get_client` are the basis for the MVP's Python API.
-   - Open question 37.
+   - The row shape. On 2026-12-01 the maintainer's direction was that the client should not raise for a missing or unknown field, and that typed dictionaries might fit. For each shape, say how a write names its table.
+   - Whether the sketch's `Config`, `establish(reporter)` and `get_client` are the basis for the MVP's Python API. What the production reporter is given, such as a location or the receiver's address, follows tickets 35 and 37 and is not asked here.
+   - Open questions 32 and 37.
 5. **Values.** For each column type: the integer range, whether a Python `bool` or `int` fits a wider column, NaN and infinity, text that is not valid Unicode, naive and non-UTC datetimes, and what counts as JSON. "Nothing is converted" is settled. These say what it means.
 6. **Accept for now.** The two groups above.
 

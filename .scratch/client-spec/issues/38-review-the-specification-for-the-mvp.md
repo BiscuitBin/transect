@@ -30,10 +30,10 @@
 1. The parent starts, declares its tables and establishes.
 2. The parent writes rows and starts several tasks as subprocesses.
 3. The tasks establish, write and exit normally.
-4. One task is killed while it has rows queued, in hand and stored.
+4. One task is killed while rows it wrote are queued, in hand and stored, in whichever process ticket 35's layout keeps them.
 5. The receiver goes down while rows keep arriving, until the size limit is reached.
 6. The receiver returns, rows are pushed, one confirmation is lost, and the rows are sent again.
-7. The parent stops, then starts again and finds whatever was left.
+7. The parent stops, then starts again and finds whatever was left. Then the same with the parent killed while tasks are still running.
 
 A step with no rule is a gap. So is a row whose fate the trace cannot state.
 
@@ -57,7 +57,7 @@ Run `just check-specs` and `just analyse-specs`. A pass is not proof of meaning:
 - [ ] The hand-back has the full trace, with a rule for each step
 - [ ] Every gap is fixed from a recorded answer, or put to the maintainer and carried
 - [ ] No "Settled" answer the MVP needs is left unmodelled, and no "Derived" statement it depends on is left unconfirmed
-- [ ] The glossary, the handbook's count of open questions and the register agree with the specification
+- [ ] The glossary, the handbook's count of open questions and the register agree with the specification. The register's two Product entries stay: ticket 39's record closes them
 - [ ] `just check-specs` and `just analyse-specs` are clean, and `just check` ends green
 - [ ] Neon and Astra both reviewed at each key moment, separate subagents triaged, and the hand-back lists every finding with its verdict, resolution and model
 - [ ] No code is added
