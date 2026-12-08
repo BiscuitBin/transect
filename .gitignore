@@ -32,6 +32,11 @@ ai_tmp/
 # what it claims and where its claims end). Nothing builds, imports or tests
 # it.
 !.scratch/prototype-confluence/
+# The prototype-libraries folder is tracked too, on the maintainer's explicit
+# exception to AGENTS.md's rule on design (confirmed on 2026-12-06 for ticket
+# 32; see its README, which says what it claims and where its claims end).
+# Nothing builds, imports, compiles or tests it.
+!.scratch/prototype-libraries/
 
 # Claude Code writes runtime state into .claude/ mid-session
 # (settings.local.json, scheduled-task locks, checkpoints, nested worktrees).
