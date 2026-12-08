@@ -27,7 +27,7 @@ runs:
     # only, for the reason rust-cache's save-if gives below.
     - uses: prefix-dev/setup-pixi@ad1da6449d9e506fd127fd67ab2d054a769f6a94 # v0.11.2
       with:
-        pixi-version: v0.84.1
+        pixi-version: v0.86.0
         manifest-path: pyproject.toml
         locked: true
         cache: true
