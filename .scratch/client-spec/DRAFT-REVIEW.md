@@ -74,13 +74,13 @@ Both rounds read the uncommitted drafts of tickets 44 and 45 on `fc6c47b`, with 
 | --- | --- | --- | --- | --- |
 | 1 | Astra 1, Neon 9 | The `_transect_` names, `POST` and the 200 status were answered in ticket 40, and the drafts put them again | Valid in part | Kept as options, because the plan the maintainer approved lists them. Both tickets now flag each one and cite that plan |
 | 1 | Neon 1 | Normalised rows for `definition` would move ticket 43's answered placement of the component | Valid in part | Kept as an option, flagged as the third answered point |
-| 1 | Astra 2, Neon 8 | `CONTEXT.md` lets no ticket edit it, yet ticket 45 adds a note | Valid in part | Ticket 45 cites the approved plan, which asks for the note, and asks the maintainer about ticket 41's Status |
+| 1 | Astra 2, Neon 8 | `CONTEXT.md` lets no ticket edit it, yet ticket 45 adds a note | Valid in part | Ticket 45 cites the approved plan, which asks for the note. Asked after the review, the maintainer chose that ticket 45 also updates ticket 41's Status |
 | 1 | Astra 3, Neon 5 | `REVIEW.md` gives ticket 42's record as the hand-backs of 38 to 41 only | Valid | Now 38 to 41, 43 and 45 |
 | 1 | Neon 2 | Ticket 45 asks reviewers to run the union example, and nothing unrun reaches ticket 42 | Valid | The example is written from ticket 44's sources, covers all three changes, and what nobody ran goes to a list for ticket 42 |
 | 1 | Neon 3 | Ticket 44 judges the request against Iceberg, and no criterion covers question 5 or the keyed slot | Valid | Question 5 is judged against RFC 9110, the comparables and ticket 40; two criteria added |
 | 1 | Neon 4 | Ticket 45's table drops constraints, the keyed slot and the request, and one criterion passes vacuously | Valid | All three added, the worked example gains the push, and the criterion is no longer conditional |
 | 1 | Neon 6 | "Optional" question 4, and no answer for a repeat whose bytes differ | Valid | "Optional" removed; a later dialog asks what the receiver answers |
-| 1 | Neon 7 | The schema `transect` is not unioned, and `_transect_attribution` is not put | Valid in part | The union of the schema `transect` is added. The other Derived columns are an open point, below |
+| 1 | Neon 7 | The schema `transect` is not unioned, and `_transect_attribution` is not put | Valid in part | The union of the schema `transect` is added. The other Derived columns were put to the maintainer, below |
 | 1 | Neon 10 | Ticket 44 omits "Research files" | Valid | Added to its reading, research file and criteria |
 | 1 | Neon S3 | The bundled build may lack `JSON` or `VARIANT` | Valid | Ticket 44 asks which build feature or extension each option needs |
 | 1 | Other suspicions | The quotation may not be verbatim; ticket 43 may not be merged; external claims are unchecked | Invalid or out of scope | None |
@@ -92,4 +92,4 @@ Both rounds read the uncommitted drafts of tickets 44 and 45 on `fc6c47b`, with 
 | 2 | Neon 5 | `VARIANT` for `definition` is not flagged against ticket 43's answer | Valid in part | Both tickets flag a type other than JSON text |
 | 2 | Suspicions | Five suspicions, two from Astra and three from Neon | Out of scope or invalid | None |
 
-Open point, for the maintainer: whether ticket 45 should also put `_transect_attribution` and the layout's other Derived columns. Ticket 41 puts the Derived statements of the specification, and the layout lives in the hand-backs of tickets 40 and 43, outside it. `REVIEW.md` allows two rounds, so no reviewer has read the round 2 fixes.
+After the review, the maintainer was asked whether ticket 45 should also put `_transect_attribution` and the layout's other Derived columns, since ticket 41 checks only the specification and the layout lives outside it. They chose "Yes, in ticket 45", and tickets 44 and 45 now name `_transect_attribution`, `_transect_position`, `layout_version`, `file_number` and `pid`. Asked whether ticket 45 or the maintainer should settle ticket 41's Status, they chose "Ticket 45 updates it". `REVIEW.md` allows two rounds, so no reviewer has read the round 2 fixes.
