@@ -19,7 +19,7 @@ Nothing here is a decision. The specification is a proposal, its open questions 
 
 ## The pre-MVP tickets
 
-Tickets 34 to 43 clear what blocks planning the MVP. Tickets 34 to 42 were written on 2026-12-07, and ticket 43 on 2026-12-08. Planning the build comes after them.
+Tickets 34 to 45 clear what blocks planning the MVP. Tickets 34 to 42 were written on 2026-12-07, ticket 43 on 2026-12-08, and tickets 44 and 45 on 2026-12-09. Planning the build comes after them.
 
 ### The maintainer's answers of 2026-12-07
 
@@ -109,17 +109,19 @@ The specification holds each decision, and ticket 43's hand-back the answers, th
 | 39 | The storage comparison, the process model, shutdown and the storage engine | 34 to 38 | 1, 6, 8, 17, 26, 35 |
 | 40 | The hand-over and the test receiver | 39 | 15, 20, 25 |
 | 43 | What a push says about its producer | 40 | 40 |
-| 41 | The specification, checked for the MVP | 38 to 40 and 43 | none |
+| 44 | Findings on the file layout's types and constraints, and the push request | 43 | none |
+| 45 | The file layout's types and constraints, and the push request | 44 | none |
+| 41 | The specification, checked for the MVP | 38 to 40, 43 and 45 | none |
 | 42 | The decision record, for approval | 41 | none |
 
-Tickets 34 to 38 can all run in parallel: 34 to 37 do not edit the specification, and share `STORAGE-MEASUREMENTS.md` so that their results can be compared. The rest run one after another, because each edits the specification. Ticket 39 takes up ticket 03's subject. Ticket 08 keeps forked workers. `DRAFT-REVIEW.md` records how these tickets were reviewed as drafts.
+Tickets 34 to 38 can all run in parallel: 34 to 37 do not edit the specification, and share `STORAGE-MEASUREMENTS.md` so that their results can be compared. The rest run one after another, because each edits the specification, except ticket 44, which reports to ticket 45. On 2026-12-09 the maintainer asked for tickets 44 and 45, before ticket 41, to review the Derived types and constraints of the file's layout and the push request. Ticket 39 takes up ticket 03's subject. Ticket 08 keeps forked workers. `DRAFT-REVIEW.md` records how these tickets were reviewed as drafts.
 
 ### The spike and the decision record
 
 - **The spike.** "Tickets 34 to 37 may build and run throwaway measurement code under `ai_tmp/`, outside the Cargo workspace, with its own dependencies and commands. The code is never committed and is not a design. Only its findings are kept, in each ticket's research file." The maintainer approved this text for one measuring ticket, and then asked for one ticket per candidate.
-- **The decision record.** Ticket 42 drafts one. It adopts nothing and authorises no code until the maintainer approves its text in a recorded answer and it is merged to main. Tickets 34 to 41 and 43 write no decision record and authorise no code.
+- **The decision record.** Ticket 42 drafts one. It adopts nothing and authorises no code until the maintainer approves its text in a recorded answer and it is merged to main. Tickets 34 to 41 and 43 to 45 write no decision record and authorise no code.
 
-### How tickets 38 to 41 and 43 put a question
+### How tickets 38 to 41, 43 and 45 put a question
 
 - Use `AskUserQuestion`, at most four questions at a time. Put a question that depends on another's answer in a later dialog.
 - Each question makes sense on its own, in plain language. It says what changes with each choice and what it costs, and it recommends one, with the reason. Tickets 20 and 26 recommended nothing. The maintainer asked for recommendations in the session that wrote these tickets, and its author extended that to the tickets.
@@ -127,7 +129,7 @@ Tickets 34 to 38 can all run in parallel: 34 to 37 do not edit the specification
 - "Leave it open" is always allowed. For a question that blocks the MVP, say that planning stays blocked.
 - Record each question and answer verbatim, with its date, in the hand-back before the first review.
 - Carry each answer into the rules in the same ticket, with the `tend` skill. Do not leave it as "Settled" text that the rules do not model. Mark anything filled in "Derived". Update the glossary, the handbook's count of open questions and every comment that cites a removed question.
-- Use the research files already here for what other systems do, as "Citing a comparable" says. These tickets do not browse the web.
+- Use the research files already here for what other systems do, as "Citing a comparable" says. These tickets do not browse the web. Ticket 44, which researches for ticket 45, may, where web research is authorised.
 - A new gap goes to the maintainer, or becomes an open question with a ticket that owns it.
 
 ## Standing guidance from the maintainer
@@ -161,7 +163,7 @@ Anything no primary source confirmed is marked "Unverified". A claim that turns 
 
 ## Research files
 
-One file per ticket that may cite another system, under `research/` beside this file. A file is created by the agent that works its ticket and does not exist before then. Tickets 09 and 11 cite no other system and have none. Tickets 38 and 40 to 43 cite only the files already here and have none. The files of tickets 34 to 37 hold measurements, in the form `STORAGE-MEASUREMENTS.md` gives, and ticket 39's compares them. A proposal ticket writes its file only if the proposal cites a comparable.
+One file per ticket that may cite another system, under `research/` beside this file. A file is created by the agent that works its ticket and does not exist before then. Tickets 09 and 11 cite no other system and have none. Tickets 38, 40 to 43 and 45 cite only the files already here and have none. The files of tickets 34 to 37 hold measurements, in the form `STORAGE-MEASUREMENTS.md` gives, and ticket 39's compares them. A proposal ticket writes its file only if the proposal cites a comparable.
 
 | Ticket | Research file |
 | --- | --- |
@@ -197,6 +199,7 @@ One file per ticket that may cite another system, under `research/` beside this 
 | 36 | `research/36-a-plain-file-as-the-local-store.md` |
 | 37 | `research/37-apache-arrow-as-the-local-store.md` |
 | 39 | `research/39-comparing-the-storage-candidates.md` |
+| 44 | `research/44-the-file-layouts-types-and-constraints.md` |
 
 A research file opens with the ticket it belongs to, the dates the sources were read and who authorised the web research. It then gives one section per comparable with the fields above, a section for the comparables that chose otherwise, and last what the findings bear on in the specification. That last section reports. It decides nothing.
 
