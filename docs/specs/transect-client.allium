@@ -19,50 +19,61 @@
 --
 -- Scope
 --   One behaviour for the Rust client and the Python client. A developer
---   declares tables against a confluence. The host establishes a reporter for
---   the confluence, and each establish is one run. Many processes may run
---   Transect in one container, each with its own run, location under a root
---   folder, receiver endpoint, queue, data writer, database files and pusher,
---   keeping its own data writer alive and pushing its own closed files while
---   it runs. Application code opens a client handle for one unit of work and
---   writes rows through it. A write is checked, given a position and queued;
---   the data writer takes queued rows oldest first and stores them into one
---   open database file at a time, closing it on age or size to open a new
---   one; closed files are pushed oldest first as whole database files to the
---   collector over HTTP and deleted whole once confirmed, refused, unreadable
---   or removed at a disk limit. A production run may also be established to
---   sweep unclaimed leftover locations under its root.
+--   declares tables against a confluence (each optionally naming the
+--   component that declared it). The host establishes a reporter for the
+--   confluence (carrying producer settings for production), and each
+--   establish is one run returning that run so the host can read its id. Many
+--   processes may run Transect in one container, each with its own run,
+--   producer, location under a root folder, receiver endpoint, queue, data
+--   writer, database files and pusher, keeping its own data writer alive and
+--   pushing its own closed files while it runs. Application code opens a
+--   client handle for one unit of work and writes rows through it. A write is
+--   checked, given a position and queued; the data writer takes queued rows
+--   oldest first and stores them into one open database file at a time,
+--   closing it on age or size to open a new one; closed files are pushed
+--   oldest first as whole database files to the collector over HTTP (naming
+--   each row's producing run, that run's producer and each table's component)
+--   and deleted whole once confirmed, refused, unreadable or removed at a
+--   disk limit. A production run may also be established to sweep unclaimed
+--   leftover locations under its root.
 --
 -- Includes
---   Declaring and redeclaring a table (name grammar, reserved words, unique
---   columns and key rules); time series and keyed state tables; tenant
---   levels, tenant binding and tenant marking; separate establish events for
---   the production reporter (with root folder, endpoint, optional sweeping
---   and optional final push) and a fake reporter (with none of them); per-run
---   locations, location claims and refusal in a forked child; client handles;
---   every outcome of a write and the row-size measure; the bounded shared
---   queue (by rows and value bytes) and fair eviction; the data writer,
---   oldest-first bounded batches, database files (open, closed and deleted),
---   closing on age or size, keyed replacement within a file and writer
---   failures; whole-file pushing, file confirmation, permanent refusal,
---   ordinary failure, exponential backoff waits, ordering within and between
---   runs, whole-file deletion and failed deletes; the bounded end of
---   establish, queue draining, final push, pushes left behind and
---   late-landing stuck writes; sweeping unclaimed leftovers, opening and
+--   Declaring and redeclaring a table (name grammar, reserved words, optional
+--   component, unique columns and key rules); time series and keyed state
+--   tables; tenant levels, tenant binding and tenant marking; separate
+--   establish events for the production reporter (with root folder, endpoint,
+--   nested producer settings, optional sweeping and optional final push) and
+--   a fake reporter (with none of them); producer validation and default OS
+--   host name and process id detection; per-run locations, location claims
+--   and refusal in a forked child; client handles; every outcome of a write
+--   and the row-size measure; the bounded shared queue (by rows and value
+--   bytes) and fair eviction; the data writer, oldest-first bounded batches,
+--   database files (open, closed and deleted; no data row committed before
+--   its run's producer row), closing on age or size, keyed replacement within
+--   a file and writer failures; whole-file pushing, file confirmation,
+--   permanent refusal, ordinary failure, exponential backoff waits, ordering
+--   within and between runs, whole-file deletion and failed deletes; the
+--   bounded end of establish, queue draining, final push, pushes left behind
+--   and late-landing stuck writes; sweeping unclaimed leftovers, opening and
 --   recovering files and unreadable files; the per-run and root disk size
---   limits; the diagnostics snapshot (including run id while in force and
---   push status) and host log records; what a push carries and its three
---   kinds of answer.
+--   limits; the run returned by establish (with its run id), the diagnostics
+--   snapshot (including run id and push status) and host log records; what a
+--   push carries (each row's producing run, that run's producer, table
+--   definitions with their components and rows) and its three kinds of
+--   answer.
 --
 -- Excludes
 --   The collector's internals, publishing, projection and object storage.
 --   HTTP wire details (request path, content type, JSON bodies), the
---   versioned SQL layout inside each closed database file and the test
---   receiver; those belong to the ticket 40 hand-back
---   (.scratch/client-spec/issues/40-decide-the-hand-over-and-the-test-receiver.md).
+--   versioned SQL layout inside each closed database file (including
+--   transect.producers, _transect_run_id and the definition JSON's component
+--   key) and the test receiver; those belong to the hand-backs of ticket 40
+--   (.scratch/client-spec/issues/40-decide-the-hand-over-and-the-test-receiver.md)
+--   and ticket 43
+--   (.scratch/client-spec/issues/43-decide-what-a-push-says-about-its-producer.md).
 --   Encryption and sign-in on the hand-over (none in the MVP).
---   What a hand-over says about who produced its rows beyond the run id
---   (open question 40, ticket 43).
+--   OpenTelemetry integration, and trace and span ids (after the MVP).
+--   A registry of producers, and anything the collector adds.
 --   How a snapshot state table is captured (open questions 4 and 5).
 --   Fork support (no fork support yet). Installing signal handlers (Transect
 --   installs none; the documentation shows how a host turns SIGTERM into a
@@ -70,10 +81,14 @@
 --
 -- Vocabulary
 --   confluence: the object, created at global scope, that tables are
---   declared against. reporter: what establish gives a confluence for its
---   duration, the production reporter (with root folder, endpoint, sweep and
---   final push settings) or a fake reporter (with none). endpoint: the HTTP
---   address of the collector a production establish names. run: one
+--   declared against. component: the optional library or component (required
+--   name and optional version) that declared a table. reporter: what
+--   establish gives a confluence for its duration, the production reporter
+--   (with root folder, endpoint, producer settings, sweep and final push
+--   settings) or a fake reporter (with none). endpoint: the HTTP address of
+--   the collector a production establish names. producer: what a production
+--   run says about who produced its rows, fixed at establish (required
+--   service, optional host, process, pid and parent run id). run: one
 --   establish. root: the folder a production establish names, inside which
 --   each production run gets its own location. location: one run's folder
 --   inside its root, named by its run id. claim: a run's exclusive right to
@@ -99,10 +114,27 @@
 -- Black box functions (pure):
 --   valid_name(name) says whether `name` matches `[a-z][a-z0-9_]*` and is
 --   1 to 63 characters (bytes) long.
+--   valid_identity_text(text) (Derived) says whether `text` is valid UTF-8
+--   text of 1 to 255 UTF-8 bytes with no ASCII control character (U+0000 to
+--   U+001F, U+007F), stored exactly as given (case kept, nothing trimmed);
+--   used for service, host, process, and a component's name and version.
+--   valid_uuid(text) (Derived) says whether `text` has the form of a run id:
+--   lower-case hex digits (`0` to `9` and `a` to `f`) and hyphens, in groups
+--   of 8, 4, 4, 4 and 12 (its UUID version is not checked); used for
+--   parent_run_id and satisfied by uuid_v7(time).
 --   valid_endpoint(endpoint) says whether `endpoint` is a well-formed `http`
 --   URL without a user name, query or fragment (Derived: a path in the
 --   address is kept and any trailing `/` is dropped when the push path is
 --   added; missing, malformed or non-`http` addresses are refused loudly).
+--   detected_host(process) (Derived) is the operating system's host name (in
+--   Kubernetes, the pod name) read at establish for `process` if it can be
+--   read and satisfies valid_identity_text, or absent (`null`) otherwise; it
+--   never fails establish, is read anew at each establish, and reads no
+--   Kubernetes Downward API variable.
+--   detected_pid(process) (Derived) is the operating system's process id read
+--   at establish for `process` if it can be read and is an integer of at
+--   least 1, or absent (`null`) otherwise; it never fails establish, is read
+--   anew at each establish, and reads no parent process id.
 --   fits(definition, values) says whether a row supplies every required
 --   column, no unknown column, and a value in each column's type domain, with
 --   nothing converted:
@@ -213,16 +245,33 @@ value ColumnDefinition {
     required: Boolean
 }
 
+-- The library or component that declared a table: a required name and an
+-- optional version. name is absent only in a declaration that omits it,
+-- which is refused. Derived: name and any version satisfy
+-- valid_identity_text (1 to 255 UTF-8 bytes, no ASCII control characters,
+-- stored verbatim with case kept and nothing trimmed).
+value Component {
+    name: String?
+    version: String?
+
+    is_valid:
+        name != null
+        and valid_identity_text(name)
+        and (version = null or valid_identity_text(version))
+}
+
 -- What a declaration states, and what a pushed database file repeats for each
--- table with rows in it. columns and key are lists here so that repeated
+-- table with data rows in it. columns and key are lists here so that repeated
 -- column names or repeated key columns can be refused; when two declarations
 -- are compared (matches), column order and key order do not matter, while the
--- order of tenant_levels does. The tenant scope is absent only in a
--- declaration that omits it, which is refused. Derived: a table's name is
--- always given and has no default.
+-- order of tenant_levels does, and so does a difference in component
+-- (Derived for component). The
+-- tenant scope is absent only in a declaration that omits it, which is
+-- refused. Derived: a table's name is always given and has no default.
 value TableDefinition {
     namespace: String
     name: String
+    component: Component?
     kind: TableKind
     tenant_scope: TenantScope?
     tenant_levels: List<String>
@@ -235,6 +284,9 @@ value TableDefinition {
         and valid_name(name)
         and columns.all(col => valid_name(col.name) and col.name != "rowid")
         and tenant_levels.all(level => valid_name(level) and level != "rowid")
+
+    has_valid_component:
+        component = null or component.is_valid
 
     -- Derived: a time series table that declares no columns of its own is not
     -- refused; no answer covers it.
@@ -258,6 +310,7 @@ value TableDefinition {
     is_valid:
         kind != snapshot_state
         and has_valid_names
+        and has_valid_component
         and has_valid_columns
         and has_valid_key
         and has_valid_tenancy
@@ -265,11 +318,60 @@ value TableDefinition {
     matches(other):
         namespace = other.namespace
         and name = other.name
+        and component = other.component
         and kind = other.kind
         and tenant_scope = other.tenant_scope
         and tenant_levels = other.tenant_levels
         and columns.unique = other.columns.unique
         and key.unique = other.key.unique
+}
+
+-- What the host passes to a production establish, as one nested settings
+-- object composed into the production reporter's settings. service is absent
+-- only when omitted, which establish refuses. host has three states: not
+-- given (host_mode = detect, the default), detected from the OS host name;
+-- given as text (host_mode = custom, host_override set), that text is kept;
+-- turned off (host_mode = omit), absent. pid is never given: it is detected
+-- (include_pid = true, the default) or turned off (Derived: a detected pid
+-- is kept only if it is at least 1). Any malformed value given for any
+-- producer setting (service, custom host, process or parent_run_id) makes
+-- establish fail loudly (Derived: valid_identity_text and valid_uuid define
+-- what counts as well-formed).
+value ProducerSettings {
+    service: String?
+    host_mode: HostMode
+    host_override: String?
+    process: String?
+    include_pid: Boolean
+    parent_run_id: String?
+
+    is_valid:
+        service != null
+        and valid_identity_text(service)
+        and (host_mode = custom implies (host_override != null and valid_identity_text(host_override)))
+        and (host_mode != custom implies host_override = null)
+        and (process = null or valid_identity_text(process))
+        and (parent_run_id = null or valid_uuid(parent_run_id))
+}
+
+-- What a production run holds about who produced its rows, fixed at
+-- establish. service is always present and valid; host, process, pid and
+-- parent_run_id are optional. Derived: a detected host or pid that cannot be
+-- read, or that breaks the validity rule, is absent and never fails
+-- establish.
+value Producer {
+    service: String
+    host: String?
+    process: String?
+    pid: Integer?
+    parent_run_id: String?
+
+    is_valid:
+        valid_identity_text(service)
+        and (host = null or valid_identity_text(host))
+        and (process = null or valid_identity_text(process))
+        and (pid = null or pid >= 1)
+        and (parent_run_id = null or valid_uuid(parent_run_id))
 }
 
 -- One level of a stored tenant path on an attributed row, in its table's
@@ -337,6 +439,11 @@ enum LevelValueKind { valid_text | empty_text | non_text }
 enum HostLanguage { python | rust }
 
 enum ReporterKind { production | fake }
+
+-- How a production establish resolves the producer's host (pod or machine):
+-- detect reads the operating system's host name (the default); custom uses
+-- host_override; omit leaves host absent for privacy.
+enum HostMode { detect | custom | omit }
 
 -- How a run's pusher reports its state in the diagnostics snapshot. Derived:
 -- covers own and swept files alike, and is failing from an ordinary push
@@ -660,10 +767,11 @@ entity DatabaseFile {
     is_busy: is_being_pushed or is_being_opened
 
     -- Nothing in this file is left to push for run `r`: it was confirmed or
-    -- refused by `r`, found unreadable by `r`, or opened/closed with no rows
-    -- (empty files are never pushed, warned or counted, only deleted;
-    -- Derived). A later run knows nothing of `confirmed_by` or `refused_by`
-    -- from an earlier run and may push the file again.
+    -- refused by `r`, found unreadable by `r`, or opened/closed with no data
+    -- rows (empty files are never pushed, warned or counted, only deleted,
+    -- even if they hold a producer row; Derived). A later run knows nothing
+    -- of `confirmed_by` or `refused_by` from an earlier run and may push the
+    -- file again.
     is_finished_for_run(r):
         (not readable and unreadable_file_warnings.any(w => w.run = r))
         or confirmed_by = r
@@ -707,15 +815,20 @@ entity DatabaseFile {
 }
 
 -- One establish. A production run has a root folder, a receiver endpoint,
--- its own location, a claim on it, a data writer and local database files,
--- and may also sweep unclaimed leftover locations under its root; a fake run
--- has none of them. Pushing and retry waiting are shared by the process.
+-- its resolved producer (fixed at establish; Derived: with the producer
+-- settings it was given, kept as model state so the opt-outs can be stated
+-- against them, not storage the client must keep), its own location, a
+-- claim on it, a data writer and local database files, and may also sweep
+-- unclaimed leftover locations under its root; a fake run has none of them.
+-- Pushing and retry waiting are shared by the process.
 entity Run {
     confluence: Confluence
-    id: String                      -- a UUIDv7, readable by the host while the run is in force
+    id: String                      -- a UUIDv7, readable from the run establish returns and from diagnostics
     reporter: ReporterKind
     root: String?                   -- the root folder; production only
     endpoint: String?               -- the collector's HTTP address; production only
+    producer_settings: ProducerSettings?    -- Derived: the nested producer settings given at establish, kept as model state; production only
+    producer: Producer?             -- resolved producer, fixed at establish; production only
     sweeps: Boolean                 -- whether this run sweeps unclaimed leftovers; production only
     final_push: Boolean             -- Derived: whether closing makes a final push; defaults to sweeps on production
     status: established | closing | ended
@@ -1148,21 +1261,27 @@ rule CreateConfluence {
 -- A table may be declared at any time, with or without a run in force.
 -- Every table belongs to exactly one namespace, which its declaration
 -- names, and within a confluence a table is known by its namespace and
--- name (Derived: a table's name is always given and has no default).
--- Namespaces, tables, columns and tenant levels all match `[a-z][a-z0-9_]*`
--- (1 to 63 characters), which also refuses leading underscores so no name
--- can clash with Transect's `_transect_` fields. Reserved namespaces are
--- `transect`, `main`, `temp`, `system`, `information_schema` and
--- `pg_catalog`; `rowid` is reserved as a column or tenant level. A
--- tenant-scoped table declares its level names in order (at least one); a
--- tenant-free table declares none (Derived). A declaration is refused loudly
--- if it declares a snapshot state table (until open questions 4 and 5 are
--- decided), breaks any name or reserved-word rule, lists two columns of one
--- name, has a key that holds a float, json or optional column, names an
--- undeclared column or names one twice, declares a keyed state table with
--- an empty key (or a time series table with a key), omits the tenant scope,
--- declares invalid or repeated tenant levels, gives a tenant level the name
--- of one of its columns, or repeats a namespace and name with any difference.
+-- name (Derived: a table's name is always given and has no default). A
+-- declaration may carry an optional component (required name and optional
+-- version, set by a third-party library itself without the host's help; host
+-- tables may leave it out). Namespaces, tables, columns and tenant levels
+-- all match `[a-z][a-z0-9_]*` (1 to 63 characters), which also refuses
+-- leading underscores so no name can clash with Transect's `_transect_`
+-- fields. Reserved namespaces are `transect`, `main`, `temp`, `system`,
+-- `information_schema` and `pg_catalog`; `rowid` is reserved as a column or
+-- tenant level. A component's name and any version satisfy
+-- valid_identity_text (Derived). A tenant-scoped table declares its level
+-- names in order (at least one); a tenant-free table declares none (Derived).
+-- A declaration is refused loudly if it declares a snapshot state table
+-- (until open questions 4 and 5 are decided), breaks any name or
+-- reserved-word rule, carries a malformed component (missing or invalid
+-- name, or invalid version), lists two columns of one name, has a key that
+-- holds a float, json or optional column, names an undeclared column or
+-- names one twice, declares a keyed state table with an empty key (or a time
+-- series table with a key), omits the tenant scope, declares invalid or
+-- repeated tenant levels, gives a tenant level the name of one of its
+-- columns, or repeats a namespace and name with any difference (including
+-- component; Derived).
 rule DeclareTable {
     when: DeveloperDeclaresTable(developer, confluence, definition)
     requires: definition.is_valid
@@ -1171,10 +1290,11 @@ rule DeclareTable {
 }
 
 -- Identical means every part of the declaration matches: column order and
--- key order do not matter, while the order of tenant levels does. An invalid
--- redeclaration (such as one repeating a column or key column) is refused.
--- A declaration carries no queue capacity or maximum row size. The developer
--- is given the table that already exists.
+-- key order do not matter, while the order of tenant levels does, and so
+-- does a difference in component (Derived for component). An invalid redeclaration (such as
+-- one repeating a column or key column, or carrying a malformed component)
+-- is refused. A declaration carries no queue capacity or maximum row size.
+-- The developer is given the table that already exists.
 rule RedeclareIdenticalTable {
     when: DeveloperDeclaresTable(developer, confluence, definition)
     requires: definition.is_valid
@@ -1198,20 +1318,36 @@ rule OpenCountersForLateTable {
 -- Establishing ----------------------------------------------
 
 -- Derived: establish is two events, one for each reporter, and only the
--- production one carries a root folder, receiver endpoint, whether to sweep
--- and whether to make a final push. A production reporter with no location
--- or no valid http endpoint, and a fake reporter given any of those
--- parameters, fail loudly at run time.
+-- production one carries a root folder, receiver endpoint, nested producer
+-- settings, whether to sweep and whether to make a final push. A production
+-- reporter with no location, no valid http endpoint or missing producer
+-- settings, and a fake reporter given any of those parameters, fail loudly
+-- at run time.
 --
--- For the production reporter, the host names a root folder and an http
--- endpoint, and each run gets its own location inside the root, made from
--- its run id. Establish does not contact the receiver: if it is down, rows
--- are stored and pushes are retried. Two live runs never share a location,
--- so a second establish on the same root is normal and is not refused. A run
--- may also be established to sweep (Derived: sweeping is off unless asked
--- for, and several sweeping runs may share a root because each takes a
--- location's claim before touching it). Derived: final_push defaults to
--- sweep (on for a sweeping run, off for any other) and may be set either way.
+-- For the production reporter, the host names a root folder, an http
+-- endpoint and one nested producer settings object composed into the
+-- production reporter's settings (service required; host, process, pid and
+-- parent_run_id optional). host has three states: not given, detected from
+-- the OS host name (the pod name in Kubernetes); given as text, that text is
+-- kept; turned off, absent. pid is never given: it is detected from the OS
+-- process id or turned off (Derived: kept only if at least 1). The host may
+-- also supply process and parent_run_id. All producer values are fixed at
+-- establish for the whole run, and each establish takes its own (Derived:
+-- detection is repeated at each establish; an unreadable or invalid detected
+-- value is left out and never fails establish). Transect reads no Kubernetes
+-- Downward API variable and no parent process id, and never changes the
+-- host's environment.
+--
+-- Each run gets its own location inside the root, made from its run id.
+-- Establish returns the run, whose id the host reads (no getter on the
+-- confluence; the diagnostics snapshot still shows it). Establish does not
+-- contact the receiver: if it is down, rows are stored and pushes are retried. Two live
+-- runs never share a location, so a second establish on the same root is
+-- normal and is not refused. A run may also be established to sweep
+-- (Derived: sweeping is off unless asked for, and several sweeping runs may
+-- share a root because each takes a location's claim before touching it).
+-- Derived: final_push defaults to sweep (on for a sweeping run, off for any
+-- other) and may be set either way.
 --
 -- Derived: establish succeeds only once it has made its location and holds
 -- the claim on it. If a sweeping run claims or removes the new folder in
@@ -1221,29 +1357,49 @@ rule OpenCountersForLateTable {
 -- Each requires below is one way establish fails loudly, leaving the
 -- confluence as it was, which is inert if it had no run: an empty or
 -- unusable root; a missing, malformed or non-http endpoint (or one with user
--- name, query or fragment; Derived); an establish nested inside an open one
--- (one after another is fine, and each is a new run); a confluence inherited
--- across a fork; a process that is a forked child, at any root. An inherited
--- confluence is in a forked child, so its requires refuses nothing the next
--- one would allow: it is stated so that InheritedConfluencesStayInert rests
--- on a requires in both rules. No rule or guarantee names the reason an
--- establish gives when it is refused, or which it gives when more than one
--- applies.
+-- name, query or fragment; Derived); missing producer settings, a missing or
+-- malformed service, or a malformed value given for any other producer
+-- setting (custom host, process or parent_run_id); an establish nested
+-- inside an open one (one after another is fine, and each is a new run); a
+-- confluence inherited across a fork; a process that is a forked child, at
+-- any root. An inherited confluence is in a forked child, so its requires
+-- refuses nothing the next one would allow: it is stated so that
+-- InheritedConfluencesStayInert rests on a requires in both rules. No rule
+-- or guarantee names the reason an establish gives when it is refused, or
+-- which it gives when more than one applies.
 rule EstablishProductionReporter {
-    when: HostEstablishesProduction(host, confluence, root, endpoint, sweep?, final_push?)
+    when: HostEstablishesProduction(host, confluence, root, endpoint, producer, sweep?, final_push?)
     let sweeps = sweep ?? false
     let does_final_push = final_push ?? sweeps
     requires: root != ""
     requires: valid_endpoint(endpoint)
+    requires: producer != null
+    requires: producer.is_valid
     requires: not confluence.has_run
     requires: not confluence.is_inherited
     requires: not confluence.process.fork_child
     requires: storage_ready(root)
     let run_id = uuid_v7(now)
     requires: not Locations.any(l => l.root = root and l.run_id = run_id)
+    let resolved_host =
+        if producer.host_mode = detect: detected_host(confluence.process)
+        else if producer.host_mode = custom: producer.host_override
+        else: null
+    let resolved_pid =
+        if producer.include_pid: detected_pid(confluence.process)
+        else: null
     ensures: Run.created(
         confluence: confluence, id: run_id, reporter: production,
-        root: root, endpoint: endpoint, sweeps: sweeps,
+        root: root, endpoint: endpoint,
+        producer_settings: producer,
+        producer: {
+            service: producer.service,
+            host: resolved_host,
+            process: producer.process,
+            pid: resolved_pid,
+            parent_run_id: producer.parent_run_id
+        },
+        sweeps: sweeps,
         final_push: does_final_push,
         status: established, last_position: 0, confirmed_position: 0,
         last_store_at: null, last_push_at: null,
@@ -1274,20 +1430,25 @@ rule ClaimOwnLocation {
 }
 
 -- The fake reporter applies the same declaration, row and tenant rules
--- as the production reporter, the maximum row size included. It has no
--- location, endpoint, sweep or final_push parameter or attribute at all, no
--- data writer, no local databases and no queue bound; a fake reporter given
--- any of them fails loudly at run time. On a confluence inherited across a
--- fork it is refused until open question 23 is decided; a confluence a
--- forked child creates for itself may be given one. It is the only fake
--- reporter: none fails a write in place, and a test reads what it recorded.
+-- as the production reporter, the maximum row size and component validity
+-- included. It has no location, endpoint, producer, sweep or final_push
+-- parameter or attribute at all, no producer on its run, no data writer, no
+-- local databases and no queue bound; a fake reporter given any of them
+-- fails loudly at run time. Establish still returns the fake run so a test
+-- can read its run id, and FakeReporterRecords exposes each write's table's
+-- component (Derived). On a confluence inherited across a fork it is refused
+-- until open question 23 is decided; a confluence a forked child creates for
+-- itself may be given one. It is the only fake reporter: none fails a write
+-- in place, and a test reads what it recorded.
 rule EstablishFakeReporter {
     when: HostEstablishesFake(host, confluence)
     requires: not confluence.has_run
     requires: not confluence.is_inherited
     ensures: Run.created(
         confluence: confluence, id: uuid_v7(now), reporter: fake,
-        root: null, endpoint: null, sweeps: false, final_push: false,
+        root: null, endpoint: null,
+        producer_settings: null, producer: null,
+        sweeps: false, final_push: false,
         status: established, last_position: 0, confirmed_position: 0,
         last_store_at: null, last_push_at: null,
         push_status: ok, push_failures: 0, final_sweep_done: false,
@@ -1805,7 +1966,10 @@ rule StoreBatchAndRecover {
 
 -- A keyed value replaces an earlier value for its slot only within the same
 -- database file; values in different files are all sent, and the receiver
--- keeps the one with the higher position within the run (Derived).
+-- keeps the one with the higher position within the run (Derived). Derived:
+-- no data row is committed to a file before its run's producer row; how the
+-- client keeps this, at open or in the first stored batch, is left to the
+-- build.
 rule StoreRow {
     when: RowStored(row)
     requires: row.status = in_hand
@@ -2053,7 +2217,8 @@ rule SealFileOnWriterDeath {
 -- while it has nothing to push, so one that has been idle goes ahead, once,
 -- of runs that made attempts since. A file is pushed only when it has no
 -- DuckDB log beside it, has been opened and counted if swept, and holds at
--- least one row (Derived). Pushing goes on after the data writer has
+-- least one data row (with its producer row; Derived: a file holding only a
+-- producer row is never pushed). Pushing goes on after the data writer has
 -- stopped. Once closing begins, a run with final_push off starts no new push
 -- (Derived); a run with final_push on pushes own and swept files after the
 -- queue has drained and the open file is closed, inside shutdown_timeout.
@@ -2162,16 +2327,19 @@ rule IgnoreLateRefusal {
         proc.push_waiting = false
 }
 
--- Every other push outcome is an ordinary failure, such as a network error
--- or push_timeout (Derived: also another status, an unknown format, a
--- storage format or an inner run id or file number the receiver cannot
--- accept, a malformed or mismatched reply, and a redirect). The file is kept
--- and tried again after the process waits a random elapsed time between 0
--- and retry_wait_limit (starting at retry_initial_wait and doubling up to
--- retry_max_wait), push_failures increments, push_status becomes failing,
--- and the first failure logs an onset WARNING. Derived: with two confluences
--- in one process, the shared limit doubles from where it is but is kept
--- within the failing confluence's retry_initial_wait and retry_max_wait.
+-- Every other push outcome is an ordinary failure, such as a network error,
+-- push_timeout, or a file with broken producer data (Derived: what counts as
+-- broken belongs to the layout in the ticket 43 hand-back; Derived: also
+-- another status, an unknown format, a storage format or an inner run id or
+-- file number the receiver cannot accept, a malformed or mismatched reply,
+-- and a redirect). The file is kept and tried again after the process waits a
+-- random elapsed time between 0 and retry_wait_limit (starting at
+-- retry_initial_wait and doubling up to retry_max_wait), until confirmed,
+-- refused or removed at a disk limit; push_failures increments, push_status
+-- becomes failing, and the first failure logs an onset WARNING. Derived: with
+-- two confluences in one process, the shared limit doubles from where it is
+-- but is kept within the failing confluence's retry_initial_wait and
+-- retry_max_wait.
 rule FailPush {
     when: CollectorFailsPush(collector, claim, file)
     let run = claim.holder
@@ -2254,9 +2422,10 @@ rule BeginOpenFile {
 -- Derived: if a leftover location's last file was never closed (because of a
 -- kill or a stuck write), opening and closing it under the claim replays and
 -- removes its DuckDB log and counts its rows so a refusal needs no second
--- look. A file that opens and holds no rows (even one killed before its
--- tables were made) is then finished and deleted without a push, a warning
--- or a count. Rows that a killed process had not stored hold nothing back.
+-- look. A file that opens and holds no data rows (even one killed before its
+-- tables were made, or one holding only a producer row) is then finished and
+-- deleted without a push, a warning or a count. Rows that a killed process
+-- had not stored hold nothing back.
 rule SweeperRecoversOpenFile {
     when: RunFinishesOpeningFile(run, claim, file)
     requires: claim.holder = run
@@ -2275,8 +2444,8 @@ rule SweeperRecoversOpenFile {
 
 -- Derived: finishes opening and closing a sealed file that still had a
 -- DuckDB log beside it or an uninspected sealed swept file. If it opens and
--- holds no rows it is finished and deleted without a push, a warning or a
--- count.
+-- holds no data rows (even if it holds a producer row) it is finished and
+-- deleted without a push, a warning or a count.
 rule FinishOpeningSealedFile {
     when: RunFinishesOpeningFile(run, claim, file)
     requires: claim.holder = run
@@ -2406,13 +2575,14 @@ rule IgnoreLateUnreadable {
 -- nothing for it.
 
 -- Deleting a sealed file once confirmed, refused, found unreadable or empty
--- (an empty file is never pushed, warned or counted, only deleted; Derived).
--- While over a disk limit, finished files are deleted first (Derived). For an
--- own confirmed file, its stored rows are purged. For a file this run had
--- refused, its rows are counted once as lost now, in lost_after_store for an
--- own file or swept_rows_lost for a swept one, and its RefusedFileWarning is
--- logged (Derived). Rows of an unreadable file were counted when it was
--- found, and an empty file has none.
+-- (an empty file has no data rows, even if it holds a producer row, and is
+-- never pushed, warned or counted, only deleted; Derived). While over a disk
+-- limit, finished files are deleted first (Derived). For an own confirmed
+-- file, its stored rows are purged. For a file this run had refused, its
+-- rows are counted once as lost now, in lost_after_store for an own file or
+-- swept_rows_lost for a swept one, and its RefusedFileWarning is logged
+-- (Derived). Rows of an unreadable file were counted when it was found, and
+-- an empty file has none.
 rule DeleteFinishedFile {
     when: RunDeletesFinishedFile(run, claim, file)
     requires: claim.holder = run
@@ -2920,6 +3090,8 @@ invariant FakeRunsHaveNoProductionSettings {
         run.reporter = fake implies
             run.root = null
             and run.endpoint = null
+            and run.producer_settings = null
+            and run.producer = null
             and not run.sweeps
             and not run.final_push
 }
@@ -2928,6 +3100,26 @@ invariant ProductionRunsHaveValidEndpoint {
     for run in Runs:
         run.reporter = production implies
             run.endpoint != null and valid_endpoint(run.endpoint)
+}
+
+-- Every production run holds its valid resolved producer, fixed at
+-- establish, matching the producer settings it was given (Derived: the
+-- settings are kept on the run only as model state for this check). A host
+-- name or pid turned off is absent; a detected one may be absent if
+-- unreadable or invalid (Derived).
+invariant ProductionRunsHaveValidProducer {
+    for run in Runs:
+        run.reporter = production implies
+            run.producer_settings != null
+            and run.producer_settings.is_valid
+            and run.producer != null
+            and run.producer.is_valid
+            and run.producer.service = run.producer_settings.service
+            and run.producer.process = run.producer_settings.process
+            and run.producer.parent_run_id = run.producer_settings.parent_run_id
+            and (run.producer_settings.host_mode = custom implies run.producer.host = run.producer_settings.host_override)
+            and (run.producer_settings.host_mode = omit implies run.producer.host = null)
+            and (not run.producer_settings.include_pid implies run.producer.pid = null)
 }
 
 invariant OnlyProductionRunsHaveLocations {
@@ -3001,8 +3193,9 @@ invariant OnlyProductionRunsHaveADataWriter {
         writer.run.reporter = production
 }
 
--- Every declared table satisfies the name grammar, reserved words, unique
--- column names, key rules, tenancy rules and is not a snapshot state table.
+-- Every declared table satisfies the name grammar, reserved words, any
+-- component's validity, unique column names, key rules, tenancy rules and is
+-- not a snapshot state table.
 invariant DeclaredTablesAreValid {
     for table in Tables:
         table.definition.is_valid
@@ -3032,15 +3225,19 @@ surface Declaring {
         -- queue_byte_limit below twice max_row_size and retry_max_wait below
         -- retry_initial_wait; Derived) or of the wrong type, or a declaration
         -- that is refused (snapshot state table, invalid or reserved name,
-        -- duplicate column name, invalid key, omitted or invalid tenancy, or
-        -- conflicting redeclaration), fails loudly and changes nothing: an
-        -- exception in Python, an error result in Rust, never a panic.
+        -- malformed component, being a missing or invalid name or an invalid
+        -- version (Derived: what counts as valid text), duplicate column
+        -- name, invalid key, omitted or invalid tenancy, or conflicting
+        -- redeclaration), fails
+        -- loudly and changes nothing: an exception in Python, an error result
+        -- in Rust, never a panic.
 
     @guarantee RedeclarationReturnsTheSameTable
         -- Redeclaring a namespace and name with an identical definition
         -- (column order and key column order do not matter, while the order
-        -- of tenant levels does) gives back the table that already exists.
-        -- Any difference fails loudly.
+        -- of tenant levels does, and so does a difference in component;
+        -- Derived for component) gives
+        -- back the table that already exists. Any difference fails loudly.
 
     @guarantee NothingAcrossRuns
         -- The client enforces nothing about a definition that changed
@@ -3054,6 +3251,18 @@ surface Declaring {
         -- Whether a declaration should carry a version or a definition hash
         -- is open question 13 (deferred until after the MVP). Columns are
         -- known by their names, and carry no ids.
+        --
+        -- A table's optional component names who declared it (required name
+        -- and optional version); a third-party library sets it itself without
+        -- the host's help, and host tables may leave it out. Keeping the
+        -- component apart from the table's namespace keeps open question 9
+        -- open, and how a third-party library reaches the confluence stays
+        -- outside this change.
+        --
+        -- Settings (such as a table's component and a production run's
+        -- producer settings) are given as small typed objects: a class, or a
+        -- TypedDict accepted, in Python, and a struct in Rust. A fixed set of
+        -- values is a string enum or a Literal type.
 }
 
 -- The host application's start-up and shutdown code.
@@ -3061,7 +3270,7 @@ surface Establishing {
     facing host: HostProcess
 
     provides:
-        HostEstablishesProduction(host, confluence, root, endpoint, sweep?, final_push?)
+        HostEstablishesProduction(host, confluence, root, endpoint, producer, sweep?, final_push?)
         HostEstablishesFake(host, confluence)
         HostEndsEstablish(host, run)
         HostForks(host, confluence, child)
@@ -3069,14 +3278,27 @@ surface Establishing {
     @guarantee LoudFailure
         -- An establish that is refused fails loudly and creates no run: an
         -- exception in Python, an error result in Rust, never a panic. A
-        -- production reporter with no root folder or with a missing,
-        -- malformed or non-http endpoint (Derived: or one with a user name,
-        -- query or fragment), and a fake reporter given any of root,
-        -- endpoint, sweep or final_push, also fail loudly at run time.
-        -- Establish does not contact the receiver: if it is down, rows are
-        -- stored and pushes are retried. If the host catches a refusal, the
-        -- confluence is as it was: inert if it had no run, and still in its
-        -- run if the refused establish was nested inside an open one.
+        -- production reporter with no root folder, with a missing, malformed
+        -- or non-http endpoint (Derived: or one with a user name, query or
+        -- fragment), or with missing producer settings, a missing or
+        -- malformed service, or a malformed value given for any other
+        -- producer setting (custom host, process or parent_run_id), and a
+        -- fake reporter given any of root, endpoint, producer, sweep or
+        -- final_push, also fail loudly at run time (Derived:
+        -- valid_identity_text and valid_uuid define what counts as
+        -- well-formed). Derived: a detected host name or pid that cannot be
+        -- read or fails the validity rule is left absent and never fails
+        -- establish. Establish does not contact the receiver: if it is down,
+        -- rows are stored and pushes are retried. If the host catches a
+        -- refusal, the confluence is as it was: inert if it had no run, and
+        -- still in its run if the refused establish was nested inside an open
+        -- one.
+
+    @guarantee RunIdReturned
+        -- Establish returns (or yields) the run, production and fake alike,
+        -- from which the host reads its run id so that it can add it to its
+        -- own log events. There is no getter for the run id on the
+        -- confluence; the diagnostics snapshot still shows it.
 
     @guarantee OneHolderPerLocation
         -- Many processes may run Transect in one container and share a root
@@ -3131,10 +3353,22 @@ surface Establishing {
         -- documentation shows how a host turns SIGTERM into a normal exit.
         -- The host should wait for its tasks before the parent's establish
         -- block ends, and raise shutdown_timeout in the parent if it needs
-        -- to, below Kubernetes' grace period. The host can read the run id
-        -- while the run is in force (from the diagnostics snapshot; ticket 43
-        -- may make it easier to reach) so that it can add it to its log
-        -- events.
+        -- to, below Kubernetes' grace period.
+        --
+        -- Production producer settings are passed as one nested typed object
+        -- composed into the production reporter's settings (not flat
+        -- parameters beside root and endpoint): settings are small typed
+        -- objects (a class, or a TypedDict accepted, in Python; a struct in
+        -- Rust), and fixed sets of values are string enums or Literal types.
+        --
+        -- Establish returns or yields the run so the host reads its run id
+        -- directly (with no getter on the confluence; the diagnostics
+        -- snapshot still shows it) and adds it to its own log events. Each subprocess
+        -- task logs its own run id (which its rows carry); to link a task's
+        -- rows to its parent run even if the task is killed, the host passes
+        -- the parent's run id explicitly in the task's producer settings (for
+        -- example through the subprocess's environment, which Transect does
+        -- not read itself).
 }
 
 -- Application code, in one unit of work.
@@ -3237,8 +3471,8 @@ surface Storing {
         -- from its first stored row, spread at random by up to 20% either
         -- way for each file) or when the file and its DuckDB log reach
         -- file_max_size (25 MiB default; Derived: checked after each stored
-        -- batch), whichever comes first. An open file with no rows is left
-        -- open.
+        -- batch), whichever comes first. An open file with no data rows is
+        -- left open (even if it already holds a producer row; Derived).
 
     @guarantee BatchByteCap
         -- Derived: a batch holds at most 8 MiB of value bytes, or
@@ -3248,11 +3482,17 @@ surface Storing {
     @guarantee VersionedFileLayout
         -- Each closed DuckDB file is pushed as it is on disk, so its
         -- versioned SQL layout is a contract rather than private to the
-        -- client (replaces the earlier PrivateOnDiskForm). The file uses the
-        -- storage format of the DuckDB bundled in the client; the collector
-        -- is upgraded first to read it. The layout details belong to the
-        -- ticket 40 hand-back
-        -- (.scratch/client-spec/issues/40-decide-the-hand-over-and-the-test-receiver.md).
+        -- client (replaces the earlier PrivateOnDiskForm). Derived: the
+        -- layout stays version 1, no data row is committed to a file before
+        -- its run's producer row (how the client keeps this, at open or in
+        -- the first stored batch, is left to the build), and Transect's own
+        -- columns are not counted in a row's size. The file uses the storage
+        -- format of the DuckDB bundled in the client; the collector is
+        -- upgraded first to read it. The layout details belong to the
+        -- hand-backs of ticket 40
+        -- (.scratch/client-spec/issues/40-decide-the-hand-over-and-the-test-receiver.md)
+        -- and ticket 43
+        -- (.scratch/client-spec/issues/43-decide-what-a-push-says-about-its-producer.md).
 
     @guidance
         -- In Rust the handling of one batch must contain panics as well as
@@ -3339,14 +3579,17 @@ surface FileMaintenance {
         -- A sweeping run looks for leftovers at start and every
         -- sweep_interval (5 seconds default, configurable) while running, and
         -- once more when establish begins to end if final_push is on
-        -- (Derived). A file that opens and holds no rows (even one killed
-        -- before its tables were made) is deleted without a push, a warning
-        -- or a count; one that cannot be opened is an unreadable database
-        -- (Derived). It touches only folders named by a run id and in them
-        -- only Transect's own files, receives nothing from a swept run beyond
-        -- its files, and changes only the files and its own counters, never
-        -- the source run's rows or counters (Derived). With no sweeping run,
-        -- leftovers stay where they are.
+        -- (Derived). A file that opens and holds no data rows (even one
+        -- killed before its tables were made, or one holding only a producer
+        -- row; Derived) is deleted without a push, a warning or a count; one
+        -- that cannot be opened is an unreadable database (Derived). A
+        -- sweeping run pushes a leftover file as it is, so it names the run
+        -- that produced it and that run's producer, never the sweeper's. It
+        -- touches only folders named by a run id and in them only Transect's
+        -- own files, receives nothing from a swept run beyond its files, and
+        -- changes only the files and its own counters, never the source run's
+        -- rows or counters (Derived). With no sweeping run, leftovers stay
+        -- where they are.
 
     @guarantee PushingNeverHoldsUpStoring
         -- Pushing runs on a thread of its own, so a slow or dead receiver
@@ -3364,8 +3607,10 @@ surface FileMaintenance {
 -- time over plain HTTP (no encryption or sign-in in the MVP). What a push
 -- carries and its three kinds of answer are modelled here; HTTP wire details
 -- (path, content type, JSON bodies), the versioned SQL layout inside each
--- file and the test receiver belong to the ticket 40 hand-back
--- (.scratch/client-spec/issues/40-decide-the-hand-over-and-the-test-receiver.md).
+-- file and the test receiver belong to the hand-backs of ticket 40
+-- (.scratch/client-spec/issues/40-decide-the-hand-over-and-the-test-receiver.md)
+-- and ticket 43
+-- (.scratch/client-spec/issues/43-decide-what-a-push-says-about-its-producer.md).
 surface HandOver {
     facing collector: Collector
     context claim: Claim where is_active and is_pushing
@@ -3376,15 +3621,24 @@ surface HandOver {
     exposes:
         claim.location.run_id
         pushed_file.sequence
+        for r in Runs where offered_rows.any(row => row.run = r):
+            r.id
+            r.producer.service
+            r.producer.host
+            r.producer.process
+            r.producer.pid
+            r.producer.parent_run_id
         for c in claim.location.owner_run.counters where offered_rows.any(r => r.counters = c):
             c.table.definition.namespace
             c.table.definition.name
+            c.table.definition.component
             c.table.definition.kind
             c.table.definition.tenant_scope
             c.table.definition.tenant_levels
             c.table.definition.columns
             c.table.definition.key
         for row in offered_rows:
+            row.run.id
             row.counters.table.definition.namespace
             row.counters.table.definition.name
             row.position
@@ -3400,14 +3654,24 @@ surface HandOver {
 
     @guarantee WholeFilePush
         -- A push sends one closed database file, as it is on disk, stating
-        -- which format version it uses and carrying its run id, file number,
-        -- the definitions of its tables and their rows (Derived: only a file
-        -- with no DuckDB log beside it and at least one row is pushed; file
-        -- numbers start at 1 and may have gaps; only tables with rows in the
-        -- file are defined). A closed file is never written again, so a
-        -- repeat sends the same rows. Until open question 40 (ticket 43) is
-        -- decided, a hand-over names its run and nothing else about who
-        -- produced its rows.
+        -- which format version it uses (Derived: version 1) and carrying its
+        -- run id, file number, the producer of each run with data rows in the
+        -- file (run id, service, and any host, process, pid and parent run
+        -- id), the definitions of its tables (each with its optional
+        -- component: required name and optional version) and their rows, each
+        -- naming the run that produced it. Derived: only a file with no
+        -- DuckDB log beside it and at least one data row is pushed (a file
+        -- holding only a producer row is never pushed, only deleted); no data
+        -- row is committed before its run's producer row, so even a killed
+        -- task's file names its producer; file numbers start at 1 and may
+        -- have gaps; only tables with rows in the file are defined. A closed
+        -- file is never written again, so a repeat sends the same rows. A
+        -- sweeping run pushes a leftover file as it is, so it names the
+        -- producing run and its producer, never the sweeper's. After the MVP,
+        -- one writer storing rows for every process may put rows and producer
+        -- entries for several runs in one file with no change to the producer
+        -- layout (what happens to keyed state or to two definitions of one
+        -- table in such a file is left to the plan for one writer).
 
     @guarantee ThreeOutcomes
         -- Every push attempt has one of three outcomes on the client's side:
@@ -3420,12 +3684,20 @@ surface HandOver {
         -- WARNING giving the reason; Derived: the reason is cut at 200
         -- characters, and the count and the WARNING come when the file is
         -- deleted); or ordinary failure (every other outcome, including a
-        -- network error or push_timeout: the file is kept and retried after
-        -- the process's backoff wait; Derived: also a redirect, which is not
-        -- followed, an unknown format, any other status or body, and a file
-        -- whose storage format the receiver cannot read or whose inner run id
-        -- or file number differs, for which it must answer an ordinary error
-        -- so nothing is deleted).
+        -- network error and push_timeout): the file is kept and retried
+        -- after the process's backoff wait until confirmed, refused or
+        -- deleted at a disk limit. For a file with broken producer data the
+        -- receiver must answer an ordinary error, never a refusal, so nothing
+        -- is deleted (Derived: what counts as broken belongs to the layout in
+        -- the ticket 43 hand-back). Derived: the receiver answers the same
+        -- ordinary error for a file whose storage format it cannot read or
+        -- whose inner run id or file number differs; it answers a format
+        -- version it does not know, such as one from a newer client, with
+        -- its own unknown-format answer, which the client also treats as an
+        -- ordinary failure (the status codes are in the ticket 40 hand-back);
+        -- a newer receiver keeps reading every older layout version. Derived:
+        -- the client itself classes a redirect, which it does not follow, and
+        -- any other status or body as an ordinary failure.
 
     @guarantee AtLeastOnce
         -- A file and its rows may be handed over more than once. Every repeat
@@ -3449,14 +3721,16 @@ surface HandOver {
         -- untenanted), its latest value; earlier values replaced in the same
         -- file are not sent. Values for the same slot stored in different
         -- files are all sent, and the receiver keeps the one with the higher
-        -- position (Derived: "higher" compares positions within one run
-        -- only). Between processes the client promises no order. The
+        -- position (Derived: "higher" compares positions within one run only;
+        -- what happens to keyed state when one file holds rows from several
+        -- runs is left to the plan for one writer, as two definitions of one
+        -- table are). Between processes the client promises no order. The
         -- maintainer's answer: "We are not trying to solve ordering problems
         -- across processes, at least not to that degree. It should be on the
         -- user to model their usage correctly to avoid that, e.g. if the
-        -- parent is marking the "queued" status then the parent should
-        -- also [handle] "done." Overall state tables should not be used for
-        -- that use case."
+        -- parent is marking the "queued" status then the parent should also
+        -- [handle] "done." Overall state tables should not be used for that
+        -- use case."
 
     @guarantee ValuesPerDeclaredColumn
         -- A row's values are one per declared column, or absent for an
@@ -3532,9 +3806,11 @@ surface RunDiagnostics {
             c.queued_now
 
     @guarantee RunIdReadable
-        -- The host can read the run id while the run is in force (from this
-        -- snapshot; ticket 43 may make it easier to reach) so that it can
-        -- add the run id to its own log events.
+        -- Establish returns (or yields) the run, production and fake alike,
+        -- from which the host reads its run id directly, with no getter on
+        -- the confluence; this snapshot also exposes the run id while the
+        -- run is in force and after it ends, so that the host can add it to
+        -- its own log events.
 }
 
 -- The host's logs.
@@ -3638,7 +3914,8 @@ surface HostLog {
         -- records each source.
 }
 
--- Test code, reading what a fake reporter recorded.
+-- Test code, reading what a fake reporter recorded (Derived: including each
+-- write's table's component).
 surface FakeReporterRecords {
     facing test: HostProcess
     context run: Run where reporter = fake
@@ -3647,6 +3924,7 @@ surface FakeReporterRecords {
         for write in run.recorded_writes:
             write.table.definition.namespace
             write.table.definition.name
+            write.table.definition.component
             write.values
             write.outcome
             write.attribution
@@ -3674,4 +3952,3 @@ open question "36. Should a declaration refused while a run is in force fail lou
 open question "37. What does the Rust client do for a write through a handle whose block has ended? Settled (2026-12-07, ticket 38): in the Python client, such a write is counted in discarded_client_closed (and recorded by a fake reporter in force) and then raises ClientClosedError, a subclass of RuntimeError; the rules model this. Derived: it raises whether or not a run is in force. Until decided, in the Rust client such a write is discarded and counted without raising."
 open question "38. What does a tenant path mean when it is given as a list of (level name, value) pairs that repeats a level name? A Python path is a dict, which cannot repeat one, so the MVP does not meet this. Until decided, no rule covers such a path. To be decided before a host language that gives a path as pairs is supported."
 open question "39. Does a time finer than a microsecond, such as a Rust time in nanoseconds, fit a timestamp column, and if so is it truncated or rounded? A Python datetime holds nothing finer, so the MVP does not meet this. Until decided, no rule covers such a time. To be decided before Rust hosts are supported."
-open question "40. What should a hand-over say about who produced its rows? The maintainer wants (2026-12-08, ticket 40) the application or service, the pod or machine, the process or task, and the library or component (and after the MVP wants to look at OpenTelemetry for trace and span ids). Until decided, a hand-over names its run and nothing else, and the host can read the run id while the run is in force (from the diagnostics snapshot; ticket 43 may make it easier to reach) so that it can add it to its log events. Owned by ticket 43; blocks planning the MVP."

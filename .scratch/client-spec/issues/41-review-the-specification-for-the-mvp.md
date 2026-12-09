@@ -1,6 +1,6 @@
 # 41: Review the specification for the MVP
 
-**Status:** waiting on tickets 40 and 43
+**Status:** ready once ticket 43 is merged: tickets 38 to 40 and 43 are handed back
 
 **Blocked by:** tickets 38, 39, 40 and 43, and through them 34 to 37. The maintainer requires this ticket: it is not skipped because those tickets reviewed their own changes.
 
