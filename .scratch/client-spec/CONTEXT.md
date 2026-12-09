@@ -87,6 +87,16 @@ The specification holds each decision, and ticket 40's hand-back the answers, th
 - The real collector will run in the same cluster or network. Encryption and sign-in may come later.
 - What a push says about who produced its rows is designed before the MVP, in ticket 43. OpenTelemetry trace and span ids come after the MVP.
 
+### What ticket 43 decided (2026-12-08)
+
+The specification holds each decision, and ticket 43's hand-back the answers, the layout it adds to the file and a worked example. Where older text in this file differs, these replace it.
+
+- A production establish takes the producer settings as one object of their own. The service is required. The host name and the process id are detected by default, and the host can replace the host name or turn either off. A process role and the parent's run id are optional. Establish fails loudly if the settings or the service are missing, or if any value given is malformed. A value left out is fine. The fake reporter takes no producer settings.
+- Each pushed file has a `transect.producers` table, with one row for each run whose rows it holds, and every data row carries `_transect_run_id`. The producer id is the run id, so rows stay distinct when databases are combined later.
+- The component is who declared a table. A declaration may carry one, with a required name and an optional version. It is set by a third-party library itself and kept in the table's definition in the file.
+- Establish returns the run, and the host reads its id from it for its log events. A task logs its own run id, and may pass the parent's in its producer settings.
+- A receiver answers 500 to a file whose producer data is broken. Such a file is kept and retried until it is confirmed, refused or removed at a disk limit.
+
 ### Order and ownership
 
 | Ticket | Delivers | Blocked by | Open questions it owns |
