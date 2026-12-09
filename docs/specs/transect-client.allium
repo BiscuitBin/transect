@@ -236,6 +236,8 @@ value TableDefinition {
         and columns.all(col => valid_name(col.name) and col.name != "rowid")
         and tenant_levels.all(level => valid_name(level) and level != "rowid")
 
+    -- Derived: a time series table that declares no columns of its own is not
+    -- refused; no answer covers it.
     has_valid_columns:
         columns.unique.count = columns.count
         and not columns.any(a => columns.any(b => a != b and a.name = b.name))
@@ -2612,7 +2614,8 @@ rule ReleaseClaim {
 -- shutdown_timeout (2 seconds by default, configurable; Derived: elapsed
 -- time, not the client's clock). Derived: with final_push on, any process
 -- retry wait in progress ends once the run can push (its queue stored and
--- its open file closed), so a final push tries at once, and a sweeping run looks for leftovers once more and waits for its pushes
+-- its open file closed), so a final push tries at once, and a sweeping run
+-- looks for leftovers once more and waits for its pushes
 -- and last look for leftovers inside shutdown_timeout; with final_push off,
 -- the run starts no new push, sweep or file open and waits for neither a
 -- push nor a leftover being opened or recovered. Either way it waits for a

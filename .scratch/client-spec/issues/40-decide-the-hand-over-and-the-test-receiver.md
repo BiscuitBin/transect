@@ -451,7 +451,7 @@ The estimate given between the two "Queue memory" questions, at the maintainer's
 
 ### What the answers settle, and the change to make from them
 
-This was written before the specification changed. "Derived" marks what no answer covers. Names of settings and of snapshot fields are placeholders. Every name in the request, the answers and the file is exact.
+This was written before the specification changed, and corrected since wherever the review of the rules changed them. "Derived" marks what no answer covers. Names of settings and of snapshot fields are placeholders. Every name in the request, the answers and the file is exact.
 
 **The later answer wins.** "Queue memory" was answered first with a request for an estimate, then with "Add a 64 MiB limit". "Whole file" replaces the confirmed hand-over's `last_position` and confirmation by position, and its option said so. "Value bytes, 256 KiB" replaces "Encoded size, later". "Lower case, 63" narrows ticket 26's "ASCII letters", and its option said so. "Delay" asked for five to ten minutes; "5 minutes or 25 MiB" sets the default.
 
@@ -562,7 +562,7 @@ The five cases are the maintainer's. How each is checked is Derived. How rows ar
 - Rows are compared run by run and table by table, once every process has ended and no database file is left. A case that leaves files behind starts another parent to push them. Every row received was written, with the same values, attribution and tenant levels, and is in one file only. The **missing** rows are those written that are in no file the receiver stored.
 - **Counted** is the sum of the table's `rejected_`, `lost_` and `discarded_writer_stopped` counters. For a swept run, add the rows lost that other runs' warnings give for it. Those are totals for a file, so wherever swept files are lost, each run writes one table.
 - **Missing = counted** is checked for time series tables only, because a replaced keyed value is neither. Each such check also fails unless every `lost_shutdown` and `unreadable_databases` is 0, because a batch that lands late is both counted and received. Where a case expects `lost_shutdown` above 0, it checks that missing is at most counted instead.
-- The limit of these checks: comparing totals cannot catch, within one table, a row counted as lost that still arrives together with another row lost uncounted, and the shutdown sub-case checks a bound, not which rows. The maintainer chose "Totals are enough" on 2026-12-09 and, asked about their note, "Fake reporter is enough": tests that need every submitted row use the fake reporter, and the client names no lost row.
+- The limit of these checks: comparing totals cannot catch, within one table, a row counted as lost that still arrives together with another row lost uncounted, and the shutdown sub-case checks a bound, not which rows. The maintainer chose "Totals are enough" on 2026-12-08 and, asked about their note, "Fake reporter is enough": tests that need every submitted row use the fake reporter, and the client names no lost row.
 
 1. **No loss.** A parent and 8 tasks write at a pace the queue can hold, with disk limits they do not reach, into time series and keyed state tables, with tenant-scoped (attributed and unattributed) and tenant-free rows. No time series row is missing, every slot ends with its last value, each run's files that arrived are numbered from 1 with no gap, each table's `accepted` and `stored` equal the writes made to it, every loss counter is 0, and the parent's end leaves no database file. Without a loss and below the disk limits, only a run's last file can be empty and go unpushed, so a gap is a lost file, even one whose keyed values were all replaced later.
 2. **Burst.** A task writes 100,000 rows at full speed (5,000 in CI, with a queue of 500) into two time series tables. Missing = counted, at least one row arrives, and the parent's `swept_rows_lost` is 0. Once more, with a shutdown limit too short to store the queue: the block ends close to its limit, `lost_shutdown` is above 0, and missing is at most counted.
@@ -650,9 +650,10 @@ The client deletes the file and counts two rows of `ops.request_log` and one of 
 
 ### Points to know
 
-- **Derived, for ticket 41 to put to the maintainer:** a run keeps its place in the push line while it has nothing to push, so a run that was idle goes ahead, once, of runs that pushed since. A later run never pushes a file an earlier run found unreadable, as ticket 39 settled.
+- **Derived, for ticket 41 to put to the maintainer:** a run keeps its place in the push line while it has nothing to push, so a run that was idle goes ahead, once, of runs that pushed since. A later run never pushes a file an earlier run found unreadable: ticket 39 settled "log, count and delete", and that "unreadable" holds for every later run is Derived.
 - **Derived:** the queue's byte limit must be at least twice the maximum row size, so that eviction always ends without touching the table being written to. The defaults, 64 MiB and 256 KiB, meet it.
-- **One step:** the specification now says that a rule, with the rules answering what it causes, is one step, and that invariants are read between steps. The pinned checker would not accept eviction inside the rule that accepts the row.
+- **One step:** the specification now says that a rule, with the rules answering what it causes, is one step, that every trigger is answered before any rule answers a change, and that invariants are read between steps. Eviction could not be written inside the rule that accepts the row, because the pinned checker does not see a status set inside a `for` in `ensures`, a quirk the handbook already lists.
+- **Derived, no answer covers it:** a time series table that declares no columns of its own is not refused.
 - **Size:** the specification grew from 2,795 to about 3,670 lines.
 - **Delays:** a file that always gets an ordinary error delays another run's files by one attempt and two waits, up to about 150 seconds; several such files delay them longer, and could let a disk limit be reached. Two runs in one process share one push, so a push left behind by an ended run can hold a new run's first push for up to 30 seconds.
 - **Not tested:** the DuckDB behaviours listed under "For ticket 42". If one fails, it goes back to the maintainer.
@@ -665,7 +666,8 @@ Two key moments, two rounds each, 58 findings and suspicions: 46 valid, 8 valid 
 - **Breakage:** `agy` with `gemini-4-neon-high`, fenced in default mode with writes denied. The evidence of its model is the flag.
 - **Why these tools:** the ticket names both. Each ran on a copy outside the worktree, and every copy was unchanged afterwards.
 - **Same model family:** Neon also drafted the work, at a higher effort and in another session.
-- **Triage:** two separate Claude Opus 5.5 subagents, one for each key moment, which also applied the fixes. Neither wrote or reviewed the work.
+- **Triage:** two separate Claude Opus 5.5 subagents, one for each key moment, which also applied the fixes. Neither wrote the work or reviewed it. Each was resumed for its second round, so there it judged findings on its own first-round fixes.
+- **Changed by the coordinating agent:** it proposed the rules the second round of the first key moment adopted (one line for the push order, ticket 38's queue rule for each limit, one push for each process), which the triage agent tested before adopting. It also asked for the time series table with no columns to be listed here.
 - **Not reviewed again:** the fixes for the second round of each key moment, since two rounds is the most `REVIEW.md` allows. The coordinating agent read them and reran the gates.
 
 | Moment | Round | Finding | Claim | Verdict | Resolution |
