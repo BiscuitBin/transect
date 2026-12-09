@@ -36,19 +36,20 @@ proposals, like the specification itself.
 | Dropped tenant | An extra tenant level, not counting one whose value is empty or absent (such as Python's `None`), that an accepted write named and its table does not declare (including any such level named for a tenant-free table). The row is kept without it, and the write is counted and logged. |
 | Confluence | The object, created at global scope, that tables are declared against. |
 | Establish | The block that gives a confluence a reporter for its duration. |
-| Reporter | What establish supplies: the production reporter (which names a root folder and whether to sweep), or a fake reporter in tests (which carries no location). |
+| Reporter | What establish supplies: the production reporter (which names a root folder, a receiver endpoint, whether to sweep and whether to make a final push), or a fake reporter in tests (which carries none of them). |
+| Endpoint | The HTTP address of the collector a production establish names. |
 | Run | One establish. |
 | Root | The folder a production establish names, inside which each production run gets its own location. |
 | Location | One production run's folder inside its root, named by its run id. |
 | Claim | A run's exclusive right to open, push or delete what is in a location. It belongs to the run, not its process, and outlasts the run while work in progress stops; a dead process's claim holds nothing. |
-| Database file | One local file in a run's location: open while the data writer stores into it, closed once sealed for pushing, and deleted whole once confirmed, unreadable or removed at a disk limit. |
-| Sweeping run | A production run established to claim unclaimed leftover locations under its root, push their files under their own run ids, delete confirmed or unreadable files and enforce the root disk limit. |
+| Database file | One local DuckDB file in a run's location: open while the data writer stores into it, closed on age or size, which seals it for pushing, and deleted whole once confirmed, refused, unreadable, empty or removed at a disk limit. |
+| Sweeping run | A production run established to claim unclaimed leftover locations under its root, push their files under their own run ids, delete confirmed, refused, unreadable or empty files and enforce the root disk limit. |
 | Client handle | What `get_client` gives application code for one unit of work. Not "the client", which is the library. |
-| Local ingest queue | The bounded queue, shared across all tables of a data writer, that a write is offered to. When full, a write from a smaller table evicts the oldest queued row of a fullest table; a write from a fullest or tied table is refused. |
+| Local ingest queue | The bounded queue (by rows and value bytes), shared across all tables of a data writer, that a write is offered to. When adding a row would pass either limit, a write from a table that already holds most (or is tied) in the unit of a passed limit is refused; otherwise oldest queued rows of the other table holding most are evicted until the new row fits. |
 | Data writer | The one thread of a production run that stores queued rows oldest first into its open database file. |
-| Local databases | The database files in a run's location where its stored rows live until a collector confirms them or a disk limit removes them. Stored rows survive their process being killed, but are not promised to survive power loss. |
+| Local databases | The database files in a run's location where its stored rows live until a collector confirms or refuses them, or a disk limit removes them. Stored rows survive their process being killed, but are not promised to survive power loss. |
 | Collector | The service that is handed stored rows. It is outside this repository. |
-| Hand-over | What a collector is pushed: a run's id, its table definitions and the rows of its oldest unconfirmed closed database file. |
+| Hand-over | What a collector is pushed: one closed database file over HTTP, carrying its format version, run id, file number, definitions of the tables with rows in it and those rows. |
 | Position | A row's place in its run, from a counter that only increases. |
 | Observed time | When the client accepted a row, from its own clock; for a keyed value, when its latest write was accepted. Application code does not supply it. |
 

@@ -19,7 +19,7 @@ Nothing here is a decision. The specification is a proposal, its open questions 
 
 ## The pre-MVP tickets
 
-Tickets 34 to 42 clear what blocks planning the MVP. They were written on 2026-12-07. Planning the build comes after them.
+Tickets 34 to 43 clear what blocks planning the MVP. Tickets 34 to 42 were written on 2026-12-07, and ticket 43 on 2026-12-08. Planning the build comes after them.
 
 ### The maintainer's answers of 2026-12-07
 
@@ -74,6 +74,19 @@ The specification holds each decision, and ticket 39's hand-back the answers. Wh
 - After the MVP, the maintainer wants one database, one writer and one pusher, with every other process sending rows to it.
 - Ticket 40 now owns open question 21, and the default maximum row size in open question 16.
 
+### What ticket 40 decided (2026-12-08)
+
+The specification holds each decision, and ticket 40's hand-back the answers, the exact form of a push and the check that shows the MVP is done. Where older text in this file differs, these replace it, the worked hand-over examples above all.
+
+- A push sends one closed DuckDB file, whole, over plain HTTP. The layout inside the file is now a contract.
+- The receiver confirms a whole file. It recognises a repeat by run id and file number. A push no longer carries a last position.
+- A file is dropped only if the receiver clearly refuses it. Any other failure is retried, with exponential backoff and jitter.
+- A file is closed after 5 minutes or at 25 MiB. A sweeping run looks for leftovers every 5 seconds, and makes a final push by default.
+- A row may be up to 256 KiB of value bytes. The queue holds 10,000 rows or 64 MiB, whichever comes first.
+- Names are lower case, up to 63 characters. The client's own columns start with `_transect_`.
+- The real collector will run in the same cluster or network. Encryption and sign-in may come later.
+- What a push says about who produced its rows is designed before the MVP, in ticket 43. OpenTelemetry trace and span ids come after the MVP.
+
 ### Order and ownership
 
 | Ticket | Delivers | Blocked by | Open questions it owns |
@@ -85,7 +98,8 @@ The specification holds each decision, and ticket 39's hand-back the answers. Wh
 | 38 | The small questions, Python rows and accepted behaviour | none | 2, 3, 16, 21, 24, 30, 32, 37; accepts 9, 22, 23, 27 to 29, 33, 34 and 36; defers 4, 5, 13 and 31 |
 | 39 | The storage comparison, the process model, shutdown and the storage engine | 34 to 38 | 1, 6, 8, 17, 26, 35 |
 | 40 | The hand-over and the test receiver | 39 | 15, 20, 25 |
-| 41 | The specification, checked for the MVP | 38 to 40 | none |
+| 43 | What a push says about its producer | 40 | 40 |
+| 41 | The specification, checked for the MVP | 38 to 40 and 43 | none |
 | 42 | The decision record, for approval | 41 | none |
 
 Tickets 34 to 38 can all run in parallel: 34 to 37 do not edit the specification, and share `STORAGE-MEASUREMENTS.md` so that their results can be compared. The rest run one after another, because each edits the specification. Ticket 39 takes up ticket 03's subject. Ticket 08 keeps forked workers. `DRAFT-REVIEW.md` records how these tickets were reviewed as drafts.
@@ -93,9 +107,9 @@ Tickets 34 to 38 can all run in parallel: 34 to 37 do not edit the specification
 ### The spike and the decision record
 
 - **The spike.** "Tickets 34 to 37 may build and run throwaway measurement code under `ai_tmp/`, outside the Cargo workspace, with its own dependencies and commands. The code is never committed and is not a design. Only its findings are kept, in each ticket's research file." The maintainer approved this text for one measuring ticket, and then asked for one ticket per candidate.
-- **The decision record.** Ticket 42 drafts one. It adopts nothing and authorises no code until the maintainer approves its text in a recorded answer and it is merged to main. Tickets 34 to 41 write no decision record and authorise no code.
+- **The decision record.** Ticket 42 drafts one. It adopts nothing and authorises no code until the maintainer approves its text in a recorded answer and it is merged to main. Tickets 34 to 41 and 43 write no decision record and authorise no code.
 
-### How tickets 38 to 41 put a question
+### How tickets 38 to 41 and 43 put a question
 
 - Use `AskUserQuestion`, at most four questions at a time. Put a question that depends on another's answer in a later dialog.
 - Each question makes sense on its own, in plain language. It says what changes with each choice and what it costs, and it recommends one, with the reason. Tickets 20 and 26 recommended nothing. The maintainer asked for recommendations in the session that wrote these tickets, and its author extended that to the tickets.
@@ -137,7 +151,7 @@ Anything no primary source confirmed is marked "Unverified". A claim that turns 
 
 ## Research files
 
-One file per ticket that may cite another system, under `research/` beside this file. A file is created by the agent that works its ticket and does not exist before then. Tickets 09 and 11 cite no other system and have none. Tickets 38 and 40 to 42 cite only the files already here and have none. The files of tickets 34 to 37 hold measurements, in the form `STORAGE-MEASUREMENTS.md` gives, and ticket 39's compares them. A proposal ticket writes its file only if the proposal cites a comparable.
+One file per ticket that may cite another system, under `research/` beside this file. A file is created by the agent that works its ticket and does not exist before then. Tickets 09 and 11 cite no other system and have none. Tickets 38 and 40 to 43 cite only the files already here and have none. The files of tickets 34 to 37 hold measurements, in the form `STORAGE-MEASUREMENTS.md` gives, and ticket 39's compares them. A proposal ticket writes its file only if the proposal cites a comparable.
 
 | Ticket | Research file |
 | --- | --- |

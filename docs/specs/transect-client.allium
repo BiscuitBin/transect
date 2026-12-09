@@ -2,7 +2,7 @@
 --
 -- transect-client — the in-application client: tables declared up front,
 -- rows written through a bounded local queue into local databases, and the
--- hand-over of those rows to a collector
+-- hand-over of closed database files to a collector
 --
 -- Status
 --   Proposed. This module was elicited from the maintainer between
@@ -22,38 +22,47 @@
 --   declares tables against a confluence. The host establishes a reporter for
 --   the confluence, and each establish is one run. Many processes may run
 --   Transect in one container, each with its own run, location under a root
---   folder, queue, data writer and database files, keeping its own data writer
---   alive and pushing its own rows while it runs. Application code opens a
---   client handle for one unit of work and writes rows through it. A write is
---   checked, given a position and queued; the data writer takes queued rows
---   oldest first and stores them into one open database file at a time,
---   closing it from time to time to open a new one; closed files are pushed
---   oldest first to a collector and deleted whole once every stored row in
---   them is confirmed. A production run may also be established to sweep
---   unclaimed leftover locations under its root.
+--   folder, receiver endpoint, queue, data writer, database files and pusher,
+--   keeping its own data writer alive and pushing its own closed files while
+--   it runs. Application code opens a client handle for one unit of work and
+--   writes rows through it. A write is checked, given a position and queued;
+--   the data writer takes queued rows oldest first and stores them into one
+--   open database file at a time, closing it on age or size to open a new
+--   one; closed files are pushed oldest first as whole database files to the
+--   collector over HTTP and deleted whole once confirmed, refused, unreadable
+--   or removed at a disk limit. A production run may also be established to
+--   sweep unclaimed leftover locations under its root.
 --
 -- Includes
---   Declaring and redeclaring a table; time series and keyed state tables;
---   tenant levels, tenant binding and tenant marking; separate establish
---   events for the production reporter (with root folder and optional
---   sweeping) and a fake reporter (with no location); per-run locations,
---   location claims and refusal in a forked child; client handles; every
---   outcome of a write; the bounded shared queue and fair eviction; the data
---   writer, oldest-first batches, database files (open, closed and deleted),
---   keyed replacement within a file and writer failures; oldest-first pushing,
---   confirmation, whole-file deletion and failed deletes; the bounded end of
---   establish, queue draining and late-landing stuck writes; sweeping
---   unclaimed leftovers, recovering unclosed files and unreadable files; the
---   per-run and root disk size limits; the diagnostics snapshot and host log
---   records; what a hand-over carries and how it is confirmed.
+--   Declaring and redeclaring a table (name grammar, reserved words, unique
+--   columns and key rules); time series and keyed state tables; tenant
+--   levels, tenant binding and tenant marking; separate establish events for
+--   the production reporter (with root folder, endpoint, optional sweeping
+--   and optional final push) and a fake reporter (with none of them); per-run
+--   locations, location claims and refusal in a forked child; client handles;
+--   every outcome of a write and the row-size measure; the bounded shared
+--   queue (by rows and value bytes) and fair eviction; the data writer,
+--   oldest-first bounded batches, database files (open, closed and deleted),
+--   closing on age or size, keyed replacement within a file and writer
+--   failures; whole-file pushing, file confirmation, permanent refusal,
+--   ordinary failure, exponential backoff waits, ordering within and between
+--   runs, whole-file deletion and failed deletes; the bounded end of
+--   establish, queue draining, final push, pushes left behind and
+--   late-landing stuck writes; sweeping unclaimed leftovers, opening and
+--   recovering files and unreadable files; the per-run and root disk size
+--   limits; the diagnostics snapshot (including run id while in force and
+--   push status) and host log records; what a push carries and its three
+--   kinds of answer.
 --
 -- Excludes
 --   The collector's internals, publishing, projection and object storage.
---   How a hand-over is carried and pushed, when a file is closed while a run
---   goes on, what confirmation carries beyond a position, the last position
---   of a killed run, and whether the end of establish pushes (open question
---   15 and ticket 40); the client pushes the hand-over.
---   The on-disk form of the local databases, which is private to the client.
+--   HTTP wire details (request path, content type, JSON bodies), the
+--   versioned SQL layout inside each closed database file and the test
+--   receiver; those belong to the ticket 40 hand-back
+--   (.scratch/client-spec/issues/40-decide-the-hand-over-and-the-test-receiver.md).
+--   Encryption and sign-in on the hand-over (none in the MVP).
+--   What a hand-over says about who produced its rows beyond the run id
+--   (open question 40, ticket 43).
 --   How a snapshot state table is captured (open questions 4 and 5).
 --   Fork support (no fork support yet). Installing signal handlers (Transect
 --   installs none; the documentation shows how a host turns SIGTERM into a
@@ -62,14 +71,17 @@
 -- Vocabulary
 --   confluence: the object, created at global scope, that tables are
 --   declared against. reporter: what establish gives a confluence for its
---   duration, the production reporter or a fake reporter. run: one establish.
---   root: the folder a production establish names, inside which each
---   production run gets its own location. location: one run's folder inside
---   its root, named by its run id. claim: a run's exclusive right to open,
---   push or delete what is in a location. database file: one local file in a
---   run's location, open while the data writer stores into it, closed once
---   sealed for pushing, and deleted whole when no longer kept. sweeping run:
---   a production run established to claim and process unclaimed leftover
+--   duration, the production reporter (with root folder, endpoint, sweep and
+--   final push settings) or a fake reporter (with none). endpoint: the HTTP
+--   address of the collector a production establish names. run: one
+--   establish. root: the folder a production establish names, inside which
+--   each production run gets its own location. location: one run's folder
+--   inside its root, named by its run id. claim: a run's exclusive right to
+--   open, push or delete what is in a location. database file: one local
+--   DuckDB file in a run's location, open while the data writer stores into
+--   it, closed once sealed for pushing, and deleted whole once confirmed,
+--   refused, unreadable or removed at a disk limit. sweeping run: a
+--   production run established to claim and process unclaimed leftover
 --   locations under its root. client handle: what application code holds for
 --   one unit of work, the object get_client gives it. "The client" alone is
 --   the whole library. tenant levels: the named, ordered levels a
@@ -77,13 +89,20 @@
 --   the table's declared order. position: a row's place in its run, from a
 --   counter that only increases. stored position: the highest position at or
 --   below which nothing is still waiting to be stored. confirmed position:
---   the highest position a collector has said it safely received. slot: one
---   key of a keyed state table, within one tenant marking (equal resolved
---   tenant path, or unattributed, or untenanted). The names confluence,
---   establish and reporter are final.
+--   the snapshot figure giving the highest position in any of the run's own
+--   confirmed files, 0 before any (Derived). slot: one key of a keyed state
+--   table, within one tenant marking (equal resolved tenant path, or
+--   unattributed, or untenanted). The names confluence, establish and
+--   reporter are final.
 --   docs/project/glossary.md is the glossary.
 --
 -- Black box functions (pure):
+--   valid_name(name) says whether `name` matches `[a-z][a-z0-9_]*` and is
+--   1 to 63 characters (bytes) long.
+--   valid_endpoint(endpoint) says whether `endpoint` is a well-formed `http`
+--   URL without a user name, query or fragment (Derived: a path in the
+--   address is kept and any trailing `/` is dropped when the push path is
+--   added; missing, malformed or non-`http` addresses are refused loudly).
 --   fits(definition, values) says whether a row supplies every required
 --   column, no unknown column, and a value in each column's type domain, with
 --   nothing converted:
@@ -114,29 +133,45 @@
 --       towards the row's size at each of them.
 --   An absent value or a top-level null value means the column is omitted
 --   (fits an optional column, does not fit a required one).
---   size_of(definition, values, bound) is the encoded size of the row the
---   write would store, in the encoding ticket 40 settles (open question 21).
---   Derived: it includes the tenant levels the row would store, and no level
---   that is dropped or ignored. The result matters only up to the maximum
---   row size, so measuring may stop once that is passed, and fits need check
---   a shared json value only once: neither may hang on one
+--   size_of(definition, values, bound) is the row's size in value bytes: the
+--   sum over its declared column values and stored tenant values, counting
+--   boolean as 1, integer, float and timestamp as 8, text and stored tenant
+--   values as their UTF-8 byte length, bytes as their length, json as the
+--   UTF-8 byte length of its compact text (Derived: no spaces between tokens
+--   and non-ASCII characters written as themselves, and the same compact text
+--   is stored), and an absent value as 0. Transect's own fields are not
+--   counted. Derived: only the tenant values the row stores count (no dropped
+--   or ignored levels); measuring may stop once max_row_size is passed, and
+--   fits need check a shared json value only once: neither may hang on one
 --   (NeverFailsNeverBlocks).
+--   total_bytes(rows) is the sum of byte_size across `rows`, or 0 when there
+--   are none.
 --   same_key(definition, a, b) says whether two rows of a keyed table carry
 --   the same key.
 --   resolve_tenant(levels, bound) extracts the value of each level name in
 --   levels from bound, returning a List<TenantLevel> in the exact order of
 --   levels (exact text, case not folded, nothing trimmed); called only when
 --   every level in levels is present in bound as valid non-empty text.
---   row_to_evict(queued_rows) is the oldest queued row of a fullest table,
---   one with the largest queued_now. Derived: oldest means the lowest
---   position, since positions strictly increase on acceptance; and when
---   several tables tie for the largest queued_now, which of them loses its
---   oldest row is not specified.
+--   rows_to_evict(queued_rows, writing_counters, size, row_limit, byte_limit)
+--   (Derived) returns the subset of `queued_rows` evicted to make room for an
+--   arriving row of `size` bytes: starting from `queued_rows`, while adding
+--   the new row would pass `row_limit` (in rows) or `byte_limit` (in value
+--   bytes), remove the oldest queued row (lowest position) of another table
+--   (`counters != writing_counters`) that currently holds the most queued
+--   data (counting queued rows only, not the new row: in value bytes if the
+--   byte limit would be passed, and otherwise in rows; ties among other
+--   tables are unspecified) and add it to the result. Called only when
+--   `refused_when_full` is false and `byte_limit >= 2 * max_row_size`, so the
+--   writing table holds strictly less than half of `byte_limit` when bytes
+--   would be passed and fewer than `row_limit` rows: this always ends, never
+--   evicts from the writing table, and may evict many small rows for one
+--   large row.
 --   settled_through(waiting, last) is the highest position below every waiting
 --   row's, or `last` when none wait.
 --   storage_ready(root) says whether the root folder can hold runs' locations
 --   and local databases. uuid_v7(time) is a new UUIDv7.
---   is_older_run_id(a, b) says whether UUIDv7 run id `a` is older than `b`.
+--   is_older_run_id(a, b) says whether UUIDv7 run id `a` is older than `b`
+--   (Derived: a strict total order on distinct run ids).
 --   oldest_observed_time(rows) is the earliest observed time among rows,
 --   absent when there are none.
 --   max_position(rows) is the highest position among rows, or 0 when there
@@ -144,17 +179,27 @@
 --   tables_in(rows) is the set of TableDefinitions whose rows appear in rows.
 --   size_on_disk(location) is the real bytes on disk of the local databases
 --   in location.
+--   file_size_on_disk(file) is the real bytes on disk of `file` and its
+--   DuckDB log.
 --   root_size_on_disk(root) is the total real bytes on disk of all local
 --   databases across all locations under root, live runs included.
+--   file_age_reached(file, limit) (Derived) says whether elapsed monotonic
+--   time since `file`'s first stored row has reached `limit` spread at random
+--   by up to 20% either way for that file.
 --   elapsed_since_closing(run) is the elapsed time since establish began to
 --   end for run, measured on a monotonic timer and not the client's clock
 --   `now`, which can stand still (Derived).
+--   truncate_reason(reason) (Derived) is `reason` cut at 200 characters.
 --   max(a, b) is the larger of two integers.
+--   min(a, b) is the smaller of two integers.
+--   min_duration(a, b) is the shorter of two durations.
+--   max_duration(a, b) is the longer of two durations.
 --
 -- Every `now` in this module is the client's clock
 -- (ClockNeverMovesBackwards): a row's stamp, the queue's age,
--- last_store_at and the run id all read it. The end-of-establish limit
--- measures elapsed time via elapsed_since_closing, not `now` (Derived).
+-- last_store_at, last_push_at and the run id all read it. The
+-- end-of-establish limit, file closing age and retry waits measure elapsed
+-- monotonic time, not `now` (Derived).
 
 ------------------------------------------------------------
 -- Value Types
@@ -168,23 +213,63 @@ value ColumnDefinition {
     required: Boolean
 }
 
--- What a declaration states, and what a hand-over repeats for each table.
--- Columns are a set: two declarations that list the same columns in a
--- different order are identical. The key is the set of key column names of
--- a keyed state table, and is empty for every other kind: two declarations
--- that list the same key columns in a different order are identical. The
--- tenant scope is absent only in a declaration that omits it, which is
--- refused. tenant_levels is the ordered list of level names a tenant-scoped
--- table declares, and is empty for a tenant-free table: order matters, so
--- two declarations with the same level names in a different order conflict.
+-- What a declaration states, and what a pushed database file repeats for each
+-- table with rows in it. columns and key are lists here so that repeated
+-- column names or repeated key columns can be refused; when two declarations
+-- are compared (matches), column order and key order do not matter, while the
+-- order of tenant_levels does. The tenant scope is absent only in a
+-- declaration that omits it, which is refused. Derived: a table's name is
+-- always given and has no default.
 value TableDefinition {
     namespace: String
     name: String
     kind: TableKind
     tenant_scope: TenantScope?
     tenant_levels: List<String>
-    columns: Set<ColumnDefinition>
-    key: Set<String>
+    columns: List<ColumnDefinition>
+    key: List<String>
+
+    has_valid_names:
+        valid_name(namespace)
+        and namespace not in {"transect", "main", "temp", "system", "information_schema", "pg_catalog"}
+        and valid_name(name)
+        and columns.all(col => valid_name(col.name) and col.name != "rowid")
+        and tenant_levels.all(level => valid_name(level) and level != "rowid")
+
+    -- Derived: a time series table that declares no columns of its own is not
+    -- refused; no answer covers it.
+    has_valid_columns:
+        columns.unique.count = columns.count
+        and not columns.any(a => columns.any(b => a != b and a.name = b.name))
+
+    has_valid_key:
+        (kind = time_series implies key.count = 0)
+        and (kind = keyed_state implies key.count > 0)
+        and key.unique.count = key.count
+        and key.all(k => columns.any(col => col.name = k and col.required and col.type not in {float, json}))
+
+    has_valid_tenancy:
+        tenant_scope != null
+        and (tenant_scope = tenant_free implies tenant_levels.count = 0)
+        and (tenant_scope = tenant_scoped implies tenant_levels.count > 0)
+        and tenant_levels.unique.count = tenant_levels.count
+        and not tenant_levels.any(level => columns.any(col => col.name = level))
+
+    is_valid:
+        kind != snapshot_state
+        and has_valid_names
+        and has_valid_columns
+        and has_valid_key
+        and has_valid_tenancy
+
+    matches(other):
+        namespace = other.namespace
+        and name = other.name
+        and kind = other.kind
+        and tenant_scope = other.tenant_scope
+        and tenant_levels = other.tenant_levels
+        and columns.unique = other.columns.unique
+        and key.unique = other.key.unique
 }
 
 -- One level of a stored tenant path on an attributed row, in its table's
@@ -238,11 +323,11 @@ enum ColumnType { boolean | integer | float | text | bytes | timestamp | json }
 -- across a run's files (LatestValuePerKey): application code cannot remove a
 -- keyed state entry, only replace it (no explicit deletes and no
 -- tombstones); each stored value records when it was last written, and
--- time-to-live belongs to the final data store, not to the client. A snapshot state table is replaced by a
--- completed capture and unchanged by an incomplete one; how a capture is
--- made is open questions 4 and 5, and until decided, declaring a snapshot
--- state table is refused loudly and this module gives it no way to be
--- written.
+-- time-to-live belongs to the final data store, not to the client. A snapshot
+-- state table is replaced by a completed capture and unchanged by an
+-- incomplete one; how a capture is made is open questions 4 and 5, and until
+-- decided, declaring a snapshot state table is refused loudly and this module
+-- gives it no way to be written.
 enum TableKind { time_series | keyed_state | snapshot_state }
 
 enum TenantScope { tenant_scoped | tenant_free }
@@ -252,6 +337,11 @@ enum LevelValueKind { valid_text | empty_text | non_text }
 enum HostLanguage { python | rust }
 
 enum ReporterKind { production | fake }
+
+-- How a run's pusher reports its state in the diagnostics snapshot. Derived:
+-- covers own and swept files alike, and is failing from an ordinary push
+-- failure until the next confirmation or refusal.
+enum PushStatus { ok | failing }
 
 -- How a row is marked for tenancy. attributed: it carries every level its
 -- table declared, in the table's declared order. unattributed: its table is
@@ -275,8 +365,8 @@ enum WriteOutcome {
 -- The kinds of lost data the host is warned about, per table, and an extra
 -- tenant level an accepted write named that its table does not declare.
 -- Derived: evicted and after_store are logged at WARNING like every other
--- loss kind; after_store covers rows lost at a run's own disk limit and in
--- its own unreadable files.
+-- loss kind; after_store covers rows lost at a run's own disk limit, in its
+-- own unreadable files and in its own refused files.
 enum FailureKind {
     queue_full
     | oversize
@@ -295,6 +385,8 @@ enum FailureKind {
 
 -- One operating-system process of the host application. The host governs
 -- its life, not this module, so no rule here creates one or ends one.
+-- One push and one retry wait are shared by the whole process. Derived: runs
+-- with a file to push wait in one line per process, ordered by push_turn.
 entity HostProcess {
     alive: Boolean
     -- True in a process made by forking one in which a confluence existed,
@@ -303,6 +395,9 @@ entity HostProcess {
     -- child, even if it was forked first.
     fork_child: Boolean
     language: HostLanguage
+    push_waiting: Boolean           -- true while this process is in a retry wait after an ordinary push failure
+    retry_wait_limit: Duration?     -- upper bound of this process's next random retry wait; absent before failure or after confirmation/refusal
+    push_turn: Integer              -- Derived: counter stamping when a claim joins this process's push line or finishes an attempt
 }
 
 -- A collector: the party a run's stored rows are handed to. Its internals
@@ -321,7 +416,14 @@ entity Confluence {
     -- The most recent run, kept after it ends so its counters can be read.
     latest_run: Run?
     queue_capacity: Integer         -- total queued rows across all tables of one data writer
-    max_row_size: Integer           -- a row exactly this size is accepted
+    queue_byte_limit: Integer       -- total queued value bytes across all tables of one data writer
+    max_row_size: Integer           -- a row exactly this size (in value bytes) is accepted
+    file_max_age: Duration          -- elapsed time from first stored row before closing the open file
+    file_max_size: Integer          -- real bytes on disk (file and log) before closing the open file
+    sweep_interval: Duration        -- how often a sweeping run looks for leftovers
+    push_timeout: Duration          -- time limit for one whole push attempt
+    retry_initial_wait: Duration    -- initial upper bound of the random retry wait after an ordinary failure
+    retry_max_wait: Duration        -- longest upper bound of the random retry wait
     shutdown_timeout: Duration      -- Derived: elapsed time limit for the end of establish, above zero
     run_disk_limit: Integer         -- Derived: real bytes on disk for one live run, above zero
     root_disk_limit: Integer        -- Derived: real bytes on disk across a root folder, above zero
@@ -427,29 +529,33 @@ entity Location {
     is_claimed: active_claims.count > 0
 
     -- Derived: no older run's leftover under this root, unclaimed or claimed
-    -- by this sweeping run, has a file it should delete first.
+    -- by this sweeping run, has an unfinished file it should delete first.
     is_oldest_leftover_for(sweeper):
         not same_root.any(other =>
             other.status = present
             and other.owner_run != sweeper
             and (not other.is_claimed or other.active_claims.any(c => c.holder = sweeper))
             and is_older_run_id(other.run_id, run_id)
-            and other.present_files.any(f => f.readable and not f.is_passed_over_by(sweeper))
+            and other.present_files.any(f =>
+                not f.is_finished_for_run(sweeper)
+                and not f.is_passed_over_by(sweeper)
+            )
         )
 }
 
 -- Exclusive right of one run to open, push or delete what is in one
 -- location. Separate from Run.status so it can outlast the run while its
--- writer or a push is stopping, and can cover a swept location (Derived).
--- Belongs to a run, not to its process, so a later run in the same process
--- respects it too (Derived). A dead process's claim holds nothing.
+-- writer, a push, or the opening/recovery of a file is stopping, and can
+-- cover a swept location (Derived). Belongs to a run, not to its process,
+-- so a later run in the same process respects it too (Derived). A dead
+-- process's claim holds nothing.
 entity Claim {
     location: Location
     holder: Run
     status: held | released
-    pushed_position: Integer        -- highest position pushed under this claim; 0 before any push
-    confirmed_position: Integer     -- highest position confirmed under this claim; 0 before any
     pushing_file: DatabaseFile?     -- the file being pushed under this claim, if any
+    opening_file: DatabaseFile?     -- Derived: the file being opened or recovered under this claim, if any
+    line_order: Integer             -- Derived: push_turn when this claim was made or last finished a push attempt; lowest with a ready file goes next
 
     transitions status {
         held -> released
@@ -459,35 +565,81 @@ entity Claim {
     is_active: status = held and holder.confluence.process.alive
     is_own: holder = location.owner_run
     is_pushing: pushing_file != null
-    -- Derived: while its run is closing, work may start on the run's own
-    -- location until the shutdown limit, and on a swept one not at all.
-    can_start_work: is_active and holder.is_working and (is_own or holder.status = established)
+    is_opening: opening_file != null
+    has_work_in_progress: is_pushing or is_opening
+    -- Derived: while its run is closing, maintenance may run on the run's own
+    -- location until the shutdown limit, and on a swept location only when
+    -- final_push is enabled (still inside the shutdown limit).
+    can_maintain:
+        is_active
+        and holder.is_working
+        and (is_own or holder.status = established or holder.final_push)
+    can_start_push:
+        is_active and holder.can_start_push
     is_over_disk_limit:
         if is_own: size_on_disk(location) > holder.confluence.run_disk_limit
         else: root_size_on_disk(holder.root) > holder.confluence.root_disk_limit
-    -- This file is the one to delete next at the disk limit.
+    -- Derived: own location is over run_disk_limit and no sealed file can be
+    -- deleted, so the open file must be closed first.
+    needs_to_close_open_file_at_limit:
+        is_own
+        and is_over_disk_limit
+        and not location.sealed_files.any(f => not f.is_passed_over_by(holder))
+    -- Derived: this unfinished sealed file is the one to delete next at the
+    -- disk limit. While over a limit, finished files (confirmed, refused,
+    -- unreadable or empty) are deleted first (via DeleteFinishedFile), passing
+    -- over any whose delete failed, and only then the oldest unfinished file,
+    -- which a sweeping run must first have opened and counted.
     is_next_at_limit(file):
         is_over_disk_limit
         and file.readable
+        and (is_own or file.inspected_by = holder)
+        and not file.is_finished_for(this)
+        and (
+            if is_own:
+                not location.sealed_files.any(other =>
+                    other.is_finished_for(this) and not other.is_passed_over_by(holder)
+                )
+            else:
+                not holder.claims.any(c =>
+                    c.is_active
+                    and c.location.sealed_files.any(other =>
+                        other.is_finished_for(c) and not other.is_passed_over_by(holder)
+                    )
+                )
+        )
         and not location.sealed_files.any(other =>
-            other.readable and other.sequence < file.sequence and not other.is_passed_over_by(holder)
+            not other.is_finished_for(this)
+            and other.sequence < file.sequence
+            and not other.is_passed_over_by(holder)
         )
         and (is_own or location.is_oldest_leftover_for(holder))
+    has_ready_file:
+        is_active and location.sealed_files.any(f => f.is_oldest_to_push_for(this))
+    has_unpushed_files:
+        is_active and location.files.any(f => f.blocks_later_files_for(this))
+    has_deletable_finished_files:
+        is_active and location.sealed_files.any(f => f.is_finished_for(this) and f.delete_failed_by != holder)
 }
 
 -- One database file inside a run's location (Derived: modelled as an entity
 -- of its own with open, closed and deleted states, written writing, sealed
 -- and removed here so each status field keeps distinct words). The data
--- writer stores batches into one open file at a time; from time to time it
--- closes that file and opens a new one (ticket 40 decides when). Closed
--- files are pushed oldest first and deleted whole once confirmed, or when
--- unreadable or removed at a disk limit.
+-- writer stores batches into one open file at a time, closing it on age or
+-- size to open a new one. Closed files with no DuckDB log beside them are
+-- pushed oldest first as whole files and deleted whole once confirmed,
+-- refused, unreadable, empty or removed at a disk limit.
 entity DatabaseFile {
     location: Location
-    sequence: Integer                       -- 1, 2, ... strictly increasing within the run
+    sequence: Integer                       -- 1, 2, ... strictly increasing within the run (file number)
     status: writing | sealed | removed
     readable: Boolean                       -- false once found unreadable when opened
-    delete_failed_by: Run?                  -- Derived: the last run that failed to delete this file, if any
+    has_log: Boolean                        -- Derived: true until cleanly closed or recovered with no DuckDB log beside it
+    inspected_by: Run?                      -- Derived: sweeping run that opened and counted this leftover file, if any
+    confirmed_by: Run?                      -- the run that received confirmation for this file, if any
+    refused_by: Run?                        -- the run that received a permanent refusal for this file, if any
+    refusal_reason: String?                 -- Derived: that refusal's reason, cut at 200 characters, logged when the file is deleted
+    delete_failed_by: Run?                  -- Derived: the last run that failed to delete this file since it became finished for that run, if any
 
     transitions status {
         writing -> sealed
@@ -504,51 +656,80 @@ entity DatabaseFile {
     highest_position: max_position(on_disk_rows)
 
     is_being_pushed: location.active_claims.any(c => c.pushing_file = this)
+    is_being_opened: location.active_claims.any(c => c.opening_file = this)
+    is_busy: is_being_pushed or is_being_opened
 
-    -- Nothing in this file is left to deliver under this claim: every stored
-    -- row is confirmed (an empty file holds none), or the claim's holder
-    -- found the file unreadable.
+    -- Nothing in this file is left to push for run `r`: it was confirmed or
+    -- refused by `r`, found unreadable by `r`, or opened/closed with no rows
+    -- (empty files are never pushed, warned or counted, only deleted;
+    -- Derived). A later run knows nothing of `confirmed_by` or `refused_by`
+    -- from an earlier run and may push the file again.
+    is_finished_for_run(r):
+        (not readable and unreadable_file_warnings.any(w => w.run = r))
+        or confirmed_by = r
+        or refused_by = r
+        or (readable and not has_log and (run = r or inspected_by = r) and on_disk_rows.count = 0)
+
     is_finished_for(claim):
-        (readable and highest_position <= claim.confirmed_position)
-        or unreadable_file_warnings.any(w => w.run = claim.holder)
+        is_finished_for_run(claim.holder)
 
-    -- Derived: at a disk limit, a file being pushed and one this run failed
-    -- to delete are passed over, so the next oldest goes.
+    -- Derived: at a disk limit, a file being pushed or opened and one this
+    -- run failed to delete are passed over, so the next oldest goes.
     is_passed_over_by(deleter):
-        is_being_pushed or delete_failed_by = deleter
+        is_busy or delete_failed_by = deleter
 
-    -- Derived: true when this sealed file has unconfirmed on-disk rows with
-    -- respect to `confirmed` and no earlier sealed file in the location does.
-    is_oldest_to_push_for(confirmed):
+    -- Derived: true when this file still prevents later files of its location
+    -- from being pushed under `claim` (still on disk and not finished for
+    -- `claim.holder`).
+    blocks_later_files_for(claim):
+        status != removed and not is_finished_for(claim)
+
+    -- Derived: sealed, readable, recovered (no log), inspected if swept,
+    -- non-empty, not busy, and neither confirmed nor refused by claim.holder.
+    is_ready_to_push_for(claim):
         status = sealed
         and readable
+        and not has_log
+        and not is_busy
+        and (claim.is_own or inspected_by = claim.holder)
         and on_disk_rows.count > 0
-        and highest_position > confirmed
+        and confirmed_by != claim.holder
+        and refused_by != claim.holder
+
+    -- Derived: oldest pushable file in its location under `claim`; waits
+    -- until every earlier file is confirmed, refused, deleted, empty or
+    -- unreadable.
+    is_oldest_to_push_for(claim):
+        is_ready_to_push_for(claim)
         and not location.files.any(other =>
-            other.status = sealed
-            and other.readable
-            and other.on_disk_rows.count > 0
-            and other.highest_position > confirmed
-            and other.sequence < sequence
+            other.sequence < sequence and other.blocks_later_files_for(claim)
         )
 }
 
--- One establish. A production run has a root folder, its own location, a
--- claim on it, a data writer and local database files, and may also sweep
--- unclaimed leftover locations under its root; a fake run has none of them.
+-- One establish. A production run has a root folder, a receiver endpoint,
+-- its own location, a claim on it, a data writer and local database files,
+-- and may also sweep unclaimed leftover locations under its root; a fake run
+-- has none of them. Pushing and retry waiting are shared by the process.
 entity Run {
     confluence: Confluence
-    id: String                      -- a UUIDv7
+    id: String                      -- a UUIDv7, readable by the host while the run is in force
     reporter: ReporterKind
     root: String?                   -- the root folder; production only
+    endpoint: String?               -- the collector's HTTP address; production only
     sweeps: Boolean                 -- whether this run sweeps unclaimed leftovers; production only
+    final_push: Boolean             -- Derived: whether closing makes a final push; defaults to sweeps on production
     status: established | closing | ended
     last_position: Integer          -- the highest position assigned; 0 before the first
+    confirmed_position: Integer     -- Derived: snapshot figure; highest position in any own confirmed file, 0 before any
     last_store_at: Timestamp?
+    last_push_at: Timestamp?        -- Derived: last confirmed push, own or swept
+    push_status: PushStatus         -- Derived: ok, or failing from an ordinary push failure until confirmation or refusal
+    push_failures: Integer          -- Derived: failed push attempts (ordinary failures only), own or swept
+    final_sweep_done: Boolean       -- Derived: true once a sweeping run with final_push finishes its end-of-establish scan
     last_file_sequence: Integer     -- sequence of the most recently opened database file; 0 before the first
     current_file: DatabaseFile?     -- the one open (writing) database file, if any
     unreadable_databases: Integer   -- Derived: files this run found unreadable, own or swept
-    swept_rows_lost: Integer        -- Derived: unconfirmed rows in swept files this run deleted
+    swept_rows_lost: Integer        -- Derived: unconfirmed rows in swept files this run deleted at the root limit or after a refusal
     failed_deletes: Integer         -- Derived: failed attempts to delete a file, own or swept; logged only
 
     transitions status {
@@ -569,6 +750,8 @@ entity Run {
     swept_file_warnings: SweptFileWarning with run = this
     unreadable_file_warnings: UnreadableFileWarning with run = this
     failed_delete_warnings: FailedDeleteWarning with run = this
+    failed_push_warnings: FailedPushWarning with run = this
+    refused_file_warnings: RefusedFileWarning with run = this
 
     queued_rows: rows where status = queued
     in_hand_rows: rows where status = in_hand
@@ -577,33 +760,59 @@ entity Run {
     open_episodes: episodes where status = counting
 
     queued_now: queued_rows.count
-    has_room: queued_rows.count < confluence.queue_capacity
+    queued_bytes: total_bytes(queued_rows)
+    passes_row_limit: queued_rows.count >= confluence.queue_capacity
+    passes_byte_limit(size): queued_bytes + size > confluence.queue_byte_limit
+    fits_in_queue(size): not passes_row_limit and not passes_byte_limit(size)
 
     -- At or below this position every row is stored, or lost and counted;
     -- nothing there is still queued or in hand.
     stored_position: settled_through(waiting_rows, last_position)
-    -- 0 until a collector confirms one.
-    confirmed_position: if own_claim != null: own_claim.confirmed_position else: 0
     oldest_queued_age: now - oldest_observed_time(queued_rows)
     local_database_size: if location != null: size_on_disk(location) else: 0
 
     writer_is_stopped: data_writer != null and data_writer.status = stopped
     writer_has_stopped: reporter = fake or writer_is_stopped
     has_open_file: current_file != null
-    no_push_in_progress: claims.all(c => not c.is_pushing)
+    no_work_in_progress: claims.all(c => not c.has_work_in_progress)
     past_shutdown_limit: status = closing and elapsed_since_closing(this) >= confluence.shutdown_timeout
-    -- Established, or closing and still inside the shutdown limit. Opening a
-    -- file, taking, storing or failing a batch, starting a push, finding a
-    -- file unreadable and deleting one all need it.
+    -- Established, or closing and still inside the shutdown limit.
     is_working: status = established or (status = closing and not past_shutdown_limit)
-    -- Clean end: queue drained, open file closed, data writer stopped and no
-    -- push in progress. At the shutdown limit the run ends once every queued
-    -- and in-hand row is counted, so that the totals logged as it ends
+    -- Derived: eligible to start a push (established, or closing with
+    -- final_push once queued rows are stored and the open file is closed).
+    can_start_push:
+        is_working
+        and (
+            status = established
+            or (status = closing and final_push and waiting_rows.count = 0 and not has_open_file)
+        )
+    -- Clean end: queue drained, open file closed and data writer stopped
+    -- (either way, any delete in progress finishes in one atomic step inside
+    -- shutdown_timeout). With final_push on, also waits for the final look
+    -- for leftovers (if sweeping), any push or leftover open/recovery in
+    -- progress, every pushable file and every deletable finished file; with
+    -- final_push off, waits for neither a push nor a leftover being opened
+    -- or recovered (Derived). At the shutdown limit the run ends once every
+    -- queued and in-hand row is counted, so that totals logged at the end
     -- include them, and waits for nothing else (Derived).
     ready_to_end:
         status = closing
         and waiting_rows.count = 0
-        and (past_shutdown_limit or (not has_open_file and writer_has_stopped and no_push_in_progress))
+        and (
+            past_shutdown_limit
+            or (
+                not has_open_file
+                and writer_has_stopped
+                and (
+                    not final_push
+                    or (
+                        (not sweeps or final_sweep_done)
+                        and no_work_in_progress
+                        and claims.all(c => not c.has_unpushed_files and not c.has_deletable_finished_files)
+                    )
+                )
+            )
+        )
     is_latest: confluence.latest_run = this
 }
 
@@ -638,7 +847,7 @@ entity TableCounters {
     lost_store_failed: Integer
     lost_shutdown: Integer
     lost_evicted: Integer
-    lost_after_store: Integer       -- Derived: rows lost after storage at own disk limit or in own unreadable files
+    lost_after_store: Integer       -- Derived: rows lost after storage at own disk limit, in own unreadable files or in own refused files once deleted
     purged: Integer
 
     rows: Row with counters = this
@@ -655,8 +864,17 @@ entity TableCounters {
     tenant_dropped_rows: rows where tenant_dropped = true
 
     queued_now: queued_rows.count
-    -- True when no other table in this run currently holds more queued rows.
-    is_fullest: run.counters.all(other => other.queued_now <= queued_now)
+    queued_bytes: total_bytes(queued_rows)
+    -- True when no other table in this run already holds more queued rows.
+    is_fullest_in_rows: run.counters.all(other => other.queued_now <= queued_now)
+    -- Derived: true when no other table in this run already holds more queued value bytes.
+    is_fullest_in_bytes: run.counters.all(other => other.queued_bytes <= queued_bytes)
+    -- Derived: true when adding a row of `size` bytes would pass at least one
+    -- queue limit and this table already holds most, or is tied, in the unit
+    -- of some limit it would pass (the new row does not count).
+    refused_when_full(size):
+        (run.passes_row_limit and is_fullest_in_rows)
+        or (run.passes_byte_limit(size) and is_fullest_in_bytes)
 }
 
 -- One accepted row of a production run, from acceptance to its end. This is
@@ -669,7 +887,7 @@ entity TableCounters {
 -- stored: in a database file of the run.
 -- replaced: a keyed value that a newer value for its slot in the same file
 --   took the place of.
--- purged: removed from the local databases after a collector confirmed it.
+-- purged: removed from the local databases after a collector confirmed its file.
 -- lost_store_failed, lost_shutdown, lost_evicted, lost_after_store: lost,
 --   and counted once.
 -- Derived: a row counted as lost_shutdown from an unfinished batch keeps
@@ -686,6 +904,7 @@ entity Row {
     tenant: List<TenantLevel>       -- resolved levels in the table's declared order; empty unless attributed
     tenant_dropped: Boolean         -- the write named an extra tenant level not declared by this table; not handed over
     values: RowValues
+    byte_size: Integer              -- size_of(definition, values, bound) in value bytes
     status: queued | in_hand | stored | replaced | purged | lost_store_failed | lost_shutdown | lost_evicted | lost_after_store
     stuck_write: Boolean            -- Derived: true while an unfinished batch timed out at shutdown is still in flight
     landed_late: Boolean            -- Derived: true when a timed-out batch reached disk after all
@@ -801,27 +1020,62 @@ entity FailedDeleteWarning {
     count: Integer                  -- failed attempts so far in the run
 }
 
+-- A WARNING record about failed push attempts: one at the first ordinary
+-- failure, then one with the total when the run ends (Derived: one such pair
+-- for each run, covering its own files and swept ones).
+entity FailedPushWarning {
+    run: Run
+    phase: onset | total
+    count: Integer                  -- failed attempts so far in the run
+}
+
+-- One WARNING record for a pushed file the collector permanently refused,
+-- naming its run, file number, reason (Derived: cut at 200 characters) and
+-- rows lost. Derived: it is logged when the run that got the refusal deletes
+-- the file, with the count, so a file that survives is logged and counted
+-- only by the run that deletes it.
+entity RefusedFileWarning {
+    run: Run
+    source_run_id: String
+    file: DatabaseFile
+    reason: String
+    rows_lost: Integer
+}
+
 ------------------------------------------------------------
 -- Config
 ------------------------------------------------------------
 
--- queue_capacity defaults to 10,000 rows, shared across all tables of one
--- data writer. max_row_size has no default until open question 21 settles
--- the encoding and unit (open question 16). shutdown_timeout defaults to
--- 2 seconds of elapsed time (Derived: set beside queue_capacity, must be
--- above zero). run_disk_limit defaults to 100 MiB and root_disk_limit to
--- 1,000 MiB, counted in real bytes on disk (Derived: both configurable
--- beside queue_capacity, must be above zero, neither has to be larger than
--- the other, and a run that does not sweep ignores root_disk_limit). All
--- limits come from configuration only; a declaration carries none. A limit
--- below its minimum or of the wrong type is refused loudly (Derived for
--- max_row_size, shutdown_timeout, run_disk_limit and root_disk_limit), so
--- no confluence is created with one. The root folder is not configuration
--- here: a production establish names it, so that two establishes can name
--- different roots.
+-- queue_capacity defaults to 10,000 rows and queue_byte_limit to 64 MiB of
+-- value bytes, both shared across all tables of one data writer. max_row_size
+-- defaults to 256 KiB of value bytes. Derived: queue_byte_limit below twice
+-- max_row_size is refused loudly, so an unrefused large write can always fit
+-- by evicting other tables. file_max_age defaults to 5 minutes and
+-- file_max_size to 25 MiB (file and DuckDB log on disk). sweep_interval
+-- defaults to 5 seconds. push_timeout defaults to 30 seconds for one whole
+-- attempt, retry_initial_wait to 1 second and retry_max_wait to 60 seconds
+-- (Derived: retry_max_wait below retry_initial_wait is refused loudly).
+-- shutdown_timeout defaults to 2 seconds of elapsed time (Derived: set beside
+-- queue_capacity, must be above zero). run_disk_limit defaults to 100 MiB and
+-- root_disk_limit to 1,000 MiB, counted in real bytes on disk (Derived:
+-- neither disk limit has to be larger than the other, file_max_size need not
+-- be smaller than run_disk_limit, and a run that does not sweep ignores
+-- root_disk_limit and sweep_interval). All limits come from configuration
+-- only; a declaration carries none. Every time and size setting must be above
+-- zero (Derived), and one below its minimum or of the wrong type is refused
+-- loudly so no confluence is created with it. The root folder and endpoint
+-- are not configuration here: a production establish names them, so that two
+-- establishes can name different roots or endpoints.
 config {
     queue_capacity: Integer = 10_000        -- total queued rows across all tables of one data writer
-    max_row_size: Integer                   -- in the unit open question 21 settles
+    queue_byte_limit: Integer = 67_108_864  -- 64 MiB of value bytes across all tables of one data writer
+    max_row_size: Integer = 262_144         -- 256 KiB of value bytes
+    file_max_age: Duration = 5.minutes      -- elapsed time from first stored row before closing open file
+    file_max_size: Integer = 26_214_400     -- 25 MiB in real bytes on disk (file and log)
+    sweep_interval: Duration = 5.seconds    -- how often a sweeping run looks for leftovers
+    push_timeout: Duration = 30.seconds     -- time limit for one whole push attempt
+    retry_initial_wait: Duration = 1.second -- initial upper bound of random wait after an ordinary failure
+    retry_max_wait: Duration = 60.seconds   -- longest upper bound of random retry wait
     shutdown_timeout: Duration = 2.seconds  -- elapsed time limit for the end of establish
     run_disk_limit: Integer = 104_857_600   -- 100 MiB in real bytes on disk for one live run
     root_disk_limit: Integer = 1_048_576_000 -- 1,000 MiB in real bytes on disk across a root folder
@@ -831,31 +1085,61 @@ config {
 -- Rules
 ------------------------------------------------------------
 
+-- A rule and the rules that answer what it causes (the triggers it emits,
+-- and the entities it creates or the changes it makes that other rules
+-- listen for), and theirs in turn, are one step, and nothing else happens in
+-- between. Within a step, every emitted trigger is answered before any rule
+-- answers a change, so a run that a delete makes ready to end ends only
+-- after the rows that delete counts or purges. The invariants below are read
+-- between steps (Derived: the language gives triggers no order, so this
+-- comment states it).
+
 -- Declaring -------------------------------------------------
 
--- A queue_capacity below 1 is refused loudly (Derived: so are max_row_size,
--- run_disk_limit or root_disk_limit below 1, or shutdown_timeout at or below
--- zero). The types stand for the refusal of anything else.
+-- Every time and size setting must be above zero (Derived), queue_byte_limit
+-- must be at least twice max_row_size (Derived) and retry_max_wait must be at
+-- least retry_initial_wait (Derived); anything below its minimum or of the
+-- wrong type is refused loudly. The types stand for the refusal of anything
+-- else.
 rule CreateConfluence {
     when: DeveloperCreatesConfluence(
-        developer, queue_capacity?, max_row_size?,
+        developer, queue_capacity?, queue_byte_limit?, max_row_size?,
+        file_max_age?, file_max_size?, sweep_interval?,
+        push_timeout?, retry_initial_wait?, retry_max_wait?,
         shutdown_timeout?, run_disk_limit?, root_disk_limit?
     )
     let capacity = queue_capacity ?? config.queue_capacity
+    let byte_limit = queue_byte_limit ?? config.queue_byte_limit
     let max_size = max_row_size ?? config.max_row_size
+    let max_age = file_max_age ?? config.file_max_age
+    let max_file = file_max_size ?? config.file_max_size
+    let sweep_every = sweep_interval ?? config.sweep_interval
+    let p_timeout = push_timeout ?? config.push_timeout
+    let r_init = retry_initial_wait ?? config.retry_initial_wait
+    let r_max = retry_max_wait ?? config.retry_max_wait
     let timeout = shutdown_timeout ?? config.shutdown_timeout
     let run_limit = run_disk_limit ?? config.run_disk_limit
     let root_limit = root_disk_limit ?? config.root_disk_limit
     requires: capacity >= 1
     requires: max_size >= 1
+    requires: byte_limit >= max_size * 2
+    requires: max_age > 0.seconds
+    requires: max_file >= 1
+    requires: sweep_every > 0.seconds
+    requires: p_timeout > 0.seconds
+    requires: r_init > 0.seconds
+    requires: r_max >= r_init
     requires: timeout > 0.seconds
     requires: run_limit >= 1
     requires: root_limit >= 1
     ensures: Confluence.created(
         process: developer, origin: null, latest_run: null,
-        queue_capacity: capacity, max_row_size: max_size,
-        shutdown_timeout: timeout, run_disk_limit: run_limit,
-        root_disk_limit: root_limit,
+        queue_capacity: capacity, queue_byte_limit: byte_limit,
+        max_row_size: max_size, file_max_age: max_age,
+        file_max_size: max_file, sweep_interval: sweep_every,
+        push_timeout: p_timeout, retry_initial_wait: r_init,
+        retry_max_wait: r_max, shutdown_timeout: timeout,
+        run_disk_limit: run_limit, root_disk_limit: root_limit,
         discarded_not_established: 0, discarded_closing: 0,
         discarded_client_closed: 0, discarded_foreign_table: 0
     )
@@ -864,34 +1148,37 @@ rule CreateConfluence {
 -- A table may be declared at any time, with or without a run in force.
 -- Every table belongs to exactly one namespace, which its declaration
 -- names, and within a confluence a table is known by its namespace and
--- name. A tenant-scoped table declares its level names in order (at least
--- one); a tenant-free table declares none (Derived). A declaration is
--- refused loudly if it declares a snapshot state table (until open
--- questions 4 and 5 are decided), omits the tenant scope, declares levels
--- on a tenant-free table, declares no levels on a tenant-scoped table,
--- names an empty or repeated level, gives a level the name of one of its
--- columns, or repeats a namespace and name with any difference. Open
--- question 20 settles further causes of refusal, which these rules do not
--- model.
+-- name (Derived: a table's name is always given and has no default).
+-- Namespaces, tables, columns and tenant levels all match `[a-z][a-z0-9_]*`
+-- (1 to 63 characters), which also refuses leading underscores so no name
+-- can clash with Transect's `_transect_` fields. Reserved namespaces are
+-- `transect`, `main`, `temp`, `system`, `information_schema` and
+-- `pg_catalog`; `rowid` is reserved as a column or tenant level. A
+-- tenant-scoped table declares its level names in order (at least one); a
+-- tenant-free table declares none (Derived). A declaration is refused loudly
+-- if it declares a snapshot state table (until open questions 4 and 5 are
+-- decided), breaks any name or reserved-word rule, lists two columns of one
+-- name, has a key that holds a float, json or optional column, names an
+-- undeclared column or names one twice, declares a keyed state table with
+-- an empty key (or a time series table with a key), omits the tenant scope,
+-- declares invalid or repeated tenant levels, gives a tenant level the name
+-- of one of its columns, or repeats a namespace and name with any difference.
 rule DeclareTable {
     when: DeveloperDeclaresTable(developer, confluence, definition)
-    requires: definition.kind != snapshot_state
-    requires: definition.tenant_scope != null
-    requires: definition.tenant_scope = tenant_free implies definition.tenant_levels.count = 0
-    requires: definition.tenant_scope = tenant_scoped implies definition.tenant_levels.count > 0
-    requires: definition.tenant_levels.all(level => level != "")
-    requires: definition.tenant_levels.unique.count = definition.tenant_levels.count
-    requires: not definition.tenant_levels.any(level => definition.columns.any(col => col.name = level))
+    requires: definition.is_valid
     requires: not confluence.tables.any(t => t.definition.namespace = definition.namespace and t.definition.name = definition.name)
     ensures: Table.created(confluence: confluence, definition: definition)
 }
 
--- Identical means every part of the declaration, including the same tenant
--- level names in the same order. A declaration carries no queue capacity or
--- maximum row size. The developer is given the table that already exists.
+-- Identical means every part of the declaration matches: column order and
+-- key order do not matter, while the order of tenant levels does. An invalid
+-- redeclaration (such as one repeating a column or key column) is refused.
+-- A declaration carries no queue capacity or maximum row size. The developer
+-- is given the table that already exists.
 rule RedeclareIdenticalTable {
     when: DeveloperDeclaresTable(developer, confluence, definition)
-    requires: confluence.tables.any(t => t.definition = definition)
+    requires: definition.is_valid
+    requires: confluence.tables.any(t => t.definition.matches(definition))
     ensures: ExistingTableReturned(confluence: confluence, definition: definition)
 }
 
@@ -911,16 +1198,20 @@ rule OpenCountersForLateTable {
 -- Establishing ----------------------------------------------
 
 -- Derived: establish is two events, one for each reporter, and only the
--- production one carries a root folder and whether to sweep. A production
--- reporter with no location, and a fake reporter given a location, also fail
--- loudly at run time.
+-- production one carries a root folder, receiver endpoint, whether to sweep
+-- and whether to make a final push. A production reporter with no location
+-- or no valid http endpoint, and a fake reporter given any of those
+-- parameters, fail loudly at run time.
 --
--- For the production reporter, the host names a root folder, and each run
--- gets its own location inside it, made from its run id. Two live runs never
--- share a location, so a second establish on the same root is normal and is
--- not refused. A run may also be established to sweep (Derived: sweeping is
--- off unless asked for, and several sweeping runs may share a root because
--- each takes a location's claim before touching it).
+-- For the production reporter, the host names a root folder and an http
+-- endpoint, and each run gets its own location inside the root, made from
+-- its run id. Establish does not contact the receiver: if it is down, rows
+-- are stored and pushes are retried. Two live runs never share a location,
+-- so a second establish on the same root is normal and is not refused. A run
+-- may also be established to sweep (Derived: sweeping is off unless asked
+-- for, and several sweeping runs may share a root because each takes a
+-- location's claim before touching it). Derived: final_push defaults to
+-- sweep (on for a sweeping run, off for any other) and may be set either way.
 --
 -- Derived: establish succeeds only once it has made its location and holds
 -- the claim on it. If a sweeping run claims or removes the new folder in
@@ -929,17 +1220,21 @@ rule OpenCountersForLateTable {
 --
 -- Each requires below is one way establish fails loudly, leaving the
 -- confluence as it was, which is inert if it had no run: an empty or
--- unusable root; an establish nested inside an open one (one after another
--- is fine, and each is a new run); a confluence inherited across a fork; a
--- process that is a forked child, at any root. An inherited confluence is in
--- a forked child, so its requires refuses nothing the next one would allow:
--- it is stated so that InheritedConfluencesStayInert rests on a requires in
--- both rules. No rule or guarantee names the reason an establish gives when
--- it is refused, or which it gives when more than one applies.
+-- unusable root; a missing, malformed or non-http endpoint (or one with user
+-- name, query or fragment; Derived); an establish nested inside an open one
+-- (one after another is fine, and each is a new run); a confluence inherited
+-- across a fork; a process that is a forked child, at any root. An inherited
+-- confluence is in a forked child, so its requires refuses nothing the next
+-- one would allow: it is stated so that InheritedConfluencesStayInert rests
+-- on a requires in both rules. No rule or guarantee names the reason an
+-- establish gives when it is refused, or which it gives when more than one
+-- applies.
 rule EstablishProductionReporter {
-    when: HostEstablishesProduction(host, confluence, root, sweep?)
+    when: HostEstablishesProduction(host, confluence, root, endpoint, sweep?, final_push?)
     let sweeps = sweep ?? false
+    let does_final_push = final_push ?? sweeps
     requires: root != ""
+    requires: valid_endpoint(endpoint)
     requires: not confluence.has_run
     requires: not confluence.is_inherited
     requires: not confluence.process.fork_child
@@ -948,8 +1243,11 @@ rule EstablishProductionReporter {
     requires: not Locations.any(l => l.root = root and l.run_id = run_id)
     ensures: Run.created(
         confluence: confluence, id: run_id, reporter: production,
-        root: root, sweeps: sweeps,
-        status: established, last_position: 0, last_store_at: null,
+        root: root, endpoint: endpoint, sweeps: sweeps,
+        final_push: does_final_push,
+        status: established, last_position: 0, confirmed_position: 0,
+        last_store_at: null, last_push_at: null,
+        push_status: ok, push_failures: 0, final_sweep_done: false,
         last_file_sequence: 0, current_file: null,
         unreadable_databases: 0, swept_rows_lost: 0, failed_deletes: 0
     )
@@ -965,28 +1263,34 @@ rule CreateRunLocation {
 
 rule ClaimOwnLocation {
     when: location: Location.created
-    ensures: Claim.created(
-        location: location, holder: location.owner_run, status: held,
-        pushed_position: 0, confirmed_position: 0, pushing_file: null
-    )
+    let proc = location.owner_run.confluence.process
+    let next_turn = proc.push_turn + 1
+    ensures:
+        proc.push_turn = next_turn
+        Claim.created(
+            location: location, holder: location.owner_run, status: held,
+            pushing_file: null, opening_file: null, line_order: next_turn
+        )
 }
 
 -- The fake reporter applies the same declaration, row and tenant rules
 -- as the production reporter, the maximum row size included. It has no
--- location parameter or attribute at all, no data writer, no local databases
--- and no queue bound; a fake reporter given a location fails loudly at run
--- time. On a confluence inherited across a fork it is refused until open
--- question 23 is decided; a confluence a forked child creates for itself may
--- be given one. It is the only fake reporter: none fails a write in place,
--- and a test reads what it recorded.
+-- location, endpoint, sweep or final_push parameter or attribute at all, no
+-- data writer, no local databases and no queue bound; a fake reporter given
+-- any of them fails loudly at run time. On a confluence inherited across a
+-- fork it is refused until open question 23 is decided; a confluence a
+-- forked child creates for itself may be given one. It is the only fake
+-- reporter: none fails a write in place, and a test reads what it recorded.
 rule EstablishFakeReporter {
     when: HostEstablishesFake(host, confluence)
     requires: not confluence.has_run
     requires: not confluence.is_inherited
     ensures: Run.created(
         confluence: confluence, id: uuid_v7(now), reporter: fake,
-        root: null, sweeps: false,
-        status: established, last_position: 0, last_store_at: null,
+        root: null, endpoint: null, sweeps: false, final_push: false,
+        status: established, last_position: 0, confirmed_position: 0,
+        last_store_at: null, last_push_at: null,
+        push_status: ok, push_failures: 0, final_sweep_done: false,
         last_file_sequence: 0, current_file: null,
         unreadable_databases: 0, swept_rows_lost: 0, failed_deletes: 0
     )
@@ -1022,7 +1326,15 @@ rule ForkCopiesConfluence {
     requires: child.fork_child
     ensures: Confluence.created(
         process: child, origin: confluence, latest_run: null,
-        queue_capacity: confluence.queue_capacity, max_row_size: confluence.max_row_size,
+        queue_capacity: confluence.queue_capacity,
+        queue_byte_limit: confluence.queue_byte_limit,
+        max_row_size: confluence.max_row_size,
+        file_max_age: confluence.file_max_age,
+        file_max_size: confluence.file_max_size,
+        sweep_interval: confluence.sweep_interval,
+        push_timeout: confluence.push_timeout,
+        retry_initial_wait: confluence.retry_initial_wait,
+        retry_max_wait: confluence.retry_max_wait,
         shutdown_timeout: confluence.shutdown_timeout,
         run_disk_limit: confluence.run_disk_limit,
         root_disk_limit: confluence.root_disk_limit,
@@ -1061,14 +1373,16 @@ rule CloseClientHandle {
 -- block has ended; no run is in force; the run is closing; the table
 -- belongs to another confluence; the row does not fit or a tenant level
 -- the table would use is not valid text; the row is too large; the data
--- writer has died; the shared queue is full and this table is the fullest
--- or tied for fullest; accepted (evicting the oldest queued row of a
--- fullest other table when the shared queue is full). Each write is
--- counted once. None fails, none blocks and none returns anything to the
--- caller, except that in the Python client a write through a handle whose
--- block has ended is counted in discarded_client_closed and then raises
--- ClientClosedError, a subclass of RuntimeError (what Rust does is open
--- question 37).
+-- writer has died; adding the row would pass a queue limit (rows or value
+-- bytes) and its table already holds most, or is tied, in the unit of some
+-- limit it would pass (not counting the new row); accepted (evicting oldest
+-- queued rows of the other table holding most until the row fits, if either
+-- limit would be passed).
+-- Each write is counted once. None fails, none blocks and none returns
+-- anything to the caller, except that in the Python client a write through a
+-- handle whose block has ended is counted in discarded_client_closed and
+-- then raises ClientClosedError, a subclass of RuntimeError (what Rust does
+-- is open question 37).
 --
 -- A write that names an extra tenant level not declared by its table is
 -- accepted like any other write to it: only the table's declared levels are
@@ -1200,12 +1514,13 @@ rule DiscardWriteAfterWriterDied {
         WriteDecided(run: run, table: table, values: values, outcome: discarded_writer_stopped)
 }
 
--- The queue limit is one total per data writer across all tables. Every
--- write, including keyed state writes, takes a place in the queue (no
--- coalescing in the queue). When the shared queue is full and the writing
--- table is the fullest or tied for fullest, the arriving row is refused and
--- queued rows are unchanged. A fake reporter has no queue bound, so this
--- never happens there.
+-- The queue has two shared limits per data writer across all tables:
+-- queue_capacity (rows) and queue_byte_limit (value bytes). Every write,
+-- including keyed state writes, takes a place in the queue (no coalescing in
+-- the queue). Derived: when adding the row would pass one limit or both, and
+-- its table already holds most, or is tied, in the unit of any limit it would
+-- pass (not counting the new row), the arriving row is refused and nothing is
+-- evicted. A fake reporter has no queue bound, so this never happens there.
 rule RefuseRowWhenQueueFull {
     when: ApplicationWrites(app, handle, table, values, tenant?)
     let confluence = handle.confluence
@@ -1217,26 +1532,29 @@ rule RefuseRowWhenQueueFull {
     requires: run.reporter = production
     requires: fits(table.definition, values)
     requires: not table.tenant_is_invalid(bound)
-    requires: size_of(table.definition, values, bound) <= confluence.max_row_size
+    let size = size_of(table.definition, values, bound)
+    requires: size <= confluence.max_row_size
     requires: not run.writer_is_stopped
-    requires: not run.has_room
+    requires: not run.fits_in_queue(size)
     let counters = TableCounters{run, table}
-    requires: counters.is_fullest
+    requires: counters.refused_when_full(size)
     ensures:
         counters.rejected_queue_full = counters.rejected_queue_full + 1
         FailureCounted(counters: counters, kind: queue_full)
         WriteDecided(run: run, table: table, values: values, outcome: rejected_queue_full)
 }
 
--- When the shared queue is full and the writing table holds fewer queued
--- rows than the fullest table, the oldest queued row of a fullest table is
--- evicted (lost_evicted, counted and logged on the evicted row's table) to
--- make room for the arriving row, so one busy table cannot starve quieter
--- tables. This one rule does both, so total queued rows never exceed
--- queue_capacity. Derived: for a keyed state table, evicting its oldest
--- queued row loses that queued update like any other loss before storage.
--- Derived: an evicted row is logged at WARNING under OnsetThenTotal, like
--- every other kind of lost data.
+-- Derived: when adding the row would pass one queue limit or both and
+-- refused_when_full is false, evict the oldest queued row of the other table
+-- that holds most (in value bytes if the byte limit would be passed,
+-- otherwise in rows), again and again until the new row fits in both limits.
+-- Because queue_byte_limit >= 2 * max_row_size, this always ends, never
+-- evicts from the writing table, and one large row may evict many small ones,
+-- each counted in lost_evicted and logged at WARNING under OnsetThenTotal.
+-- The evictions it emits are answered in the step that accepts the new row
+-- (see Rules), so the queue never passes its limits. For a keyed state
+-- table, evicting its oldest queued row loses that queued update like any
+-- other loss before storage.
 rule AcceptRowByEvicting {
     when: ApplicationWrites(app, handle, table, values, tenant?)
     let confluence = handle.confluence
@@ -1248,20 +1566,20 @@ rule AcceptRowByEvicting {
     requires: run.reporter = production
     requires: fits(table.definition, values)
     requires: not table.tenant_is_invalid(bound)
-    requires: size_of(table.definition, values, bound) <= confluence.max_row_size
+    let size = size_of(table.definition, values, bound)
+    requires: size <= confluence.max_row_size
     requires: not run.writer_is_stopped
-    requires: not run.has_room
+    requires: not run.fits_in_queue(size)
     let counters = TableCounters{run, table}
-    requires: not counters.is_fullest
-    -- Read before this rule changes anything. The queue is full, so it exists.
-    let row = row_to_evict(run.queued_rows)
+    requires: not counters.refused_when_full(size)
+    -- Read before this rule changes anything.
+    let evicted = rows_to_evict(run.queued_rows, counters, size, confluence.queue_capacity, confluence.queue_byte_limit)
     let next_position = run.last_position + 1
     let has_all_levels = table.tenant_is_complete(bound)
     let drops_tenant = table.write_drops_tenant(tenant)
     ensures:
-        row.status = lost_evicted
-        row.counters.lost_evicted = row.counters.lost_evicted + 1
-        FailureCounted(counters: row.counters, kind: evicted)
+        for row in evicted:
+            RowEvicted(row: row)
         Row.created(
             run: run, counters: counters, file: null,
             position: next_position, observed_time: now,
@@ -1273,7 +1591,7 @@ rule AcceptRowByEvicting {
                 if has_all_levels: resolve_tenant(table.definition.tenant_levels, bound)
                 else: [],
             tenant_dropped: drops_tenant,
-            values: values, status: queued,
+            values: values, byte_size: size, status: queued,
             stuck_write: false, landed_late: false
         )
         run.last_position = next_position
@@ -1284,6 +1602,15 @@ rule AcceptRowByEvicting {
             counters.tenant_dropped = counters.tenant_dropped + 1
         if drops_tenant:
             FailureCounted(counters: counters, kind: tenant_dropped)
+}
+
+rule EvictQueuedRow {
+    when: RowEvicted(row)
+    requires: row.status = queued
+    ensures:
+        row.status = lost_evicted
+        row.counters.lost_evicted = row.counters.lost_evicted + 1
+        FailureCounted(counters: row.counters, kind: evicted)
 }
 
 -- The tenant path used is the write's path (replacing the handle's whole;
@@ -1309,9 +1636,10 @@ rule AcceptRow {
     requires: run.reporter = production
     requires: fits(table.definition, values)
     requires: not table.tenant_is_invalid(bound)
-    requires: size_of(table.definition, values, bound) <= confluence.max_row_size
+    let size = size_of(table.definition, values, bound)
+    requires: size <= confluence.max_row_size
     requires: not run.writer_is_stopped
-    requires: run.has_room
+    requires: run.fits_in_queue(size)
     let counters = TableCounters{run, table}
     let next_position = run.last_position + 1
     let has_all_levels = table.tenant_is_complete(bound)
@@ -1328,7 +1656,7 @@ rule AcceptRow {
                 if has_all_levels: resolve_tenant(table.definition.tenant_levels, bound)
                 else: [],
             tenant_dropped: drops_tenant,
-            values: values, status: queued,
+            values: values, byte_size: size, status: queued,
             stuck_write: false, landed_late: false
         )
         run.last_position = next_position
@@ -1410,7 +1738,9 @@ rule OpenDatabaseFile {
         writer.run.last_file_sequence = next_seq
         DatabaseFile.created(
             location: writer.run.location, sequence: next_seq,
-            status: writing, readable: true, delete_failed_by: null
+            status: writing, readable: true, has_log: true,
+            inspected_by: null, confirmed_by: null, refused_by: null,
+            refusal_reason: null, delete_failed_by: null
         )
 }
 
@@ -1419,14 +1749,19 @@ rule AttachOpenFile {
     ensures: file.run.current_file = file
 }
 
+-- Derived: a batch holds at most 8 MiB of value bytes, or file_max_size if
+-- that is smaller, or one row if that is larger, so one batch cannot carry
+-- a file far past its limit.
 rule TakeBatch {
     when: DataWriterTakesBatch(writer, batch)
+    let batch_cap = min(8_388_608, writer.run.confluence.file_max_size)
     requires: writer.status != stopped
     requires: writer.run.is_working
     requires: writer.run.in_hand_rows.count = 0
     requires: writer.run.current_file != null
     requires: writer.run.current_file.status = writing
     requires: batch.count > 0
+    requires: batch.count = 1 or total_bytes(batch) <= batch_cap
     requires: batch.all(r => r.run = writer.run and r.status = queued)
     requires: not writer.run.queued_rows.any(q => q not in batch and batch.any(b => q.position < b.position))
     ensures:
@@ -1601,14 +1936,16 @@ rule FailStuckRow {
 }
 
 -- Closing the open database file so it becomes sealed for pushing or
--- deletion. Ticket 40 decides when this happens while a run goes on
--- (Derived: well below run_disk_limit, or a run at its limit loses all its
--- stored rows at once). It also happens at the end of establish once the
--- queue has drained (inside the shutdown limit), after a stuck write
--- finishes and before the writer stops, and when a run above run_disk_limit
--- has no closed file it can delete (Derived). Closing is one step:
--- until it is done the writer has not stopped, so the claim is kept
--- (Derived).
+-- deletion. While working, a file with stored rows closes after file_max_age
+-- (5 minutes default, spread at random by up to 20% either way for each file;
+-- Derived) or when file_size_on_disk reaches file_max_size (25 MiB default,
+-- checked after each stored batch; Derived), whichever comes first; an open
+-- file with no rows is left open. It also closes when a run above
+-- run_disk_limit has no sealed file it can delete (Derived), at the end of
+-- establish once the queue has drained, and after a stuck write finishes and
+-- before the writer stops. Closing is one step: until it is done the writer
+-- has not stopped, so the claim is kept (Derived). Clean close leaves no
+-- DuckDB log beside the file (has_log = false).
 rule CloseOpenFile {
     when: DataWriterClosesFile(writer)
     let file = writer.run.current_file
@@ -1617,6 +1954,43 @@ rule CloseOpenFile {
     requires: file.status = writing
     requires: writer.run.in_hand_rows.count = 0
     requires: writer.run.stuck_rows.count = 0
+    requires:
+        (writer.run.is_working and (
+            (file.stored_rows.count > 0 and (
+                file_age_reached(file, writer.run.confluence.file_max_age)
+                or file_size_on_disk(file) >= writer.run.confluence.file_max_size
+            ))
+            or writer.run.own_claim.needs_to_close_open_file_at_limit
+        ))
+        or (writer.run.status = closing and writer.run.waiting_rows.count = 0)
+        or writer.run.status = ended
+    ensures:
+        file.status = sealed
+        file.has_log = false
+        writer.run.current_file = null
+}
+
+-- Derived: if closing the open file fails, DuckDB may still leave a log
+-- beside it (has_log stays true). It is still sealed and detached so it is
+-- recovered by opening and closing it under the claim before being pushed.
+rule FailCloseOpenFile {
+    when: DataWriterFailsToCloseFile(writer)
+    let file = writer.run.current_file
+    requires: writer.status in {running, failing}
+    requires: file != null
+    requires: file.status = writing
+    requires: writer.run.in_hand_rows.count = 0
+    requires: writer.run.stuck_rows.count = 0
+    requires:
+        (writer.run.is_working and (
+            (file.stored_rows.count > 0 and (
+                file_age_reached(file, writer.run.confluence.file_max_age)
+                or file_size_on_disk(file) >= writer.run.confluence.file_max_size
+            ))
+            or writer.run.own_claim.needs_to_close_open_file_at_limit
+        ))
+        or (writer.run.status = closing and writer.run.waiting_rows.count = 0)
+        or writer.run.status = ended
     ensures:
         file.status = sealed
         writer.run.current_file = null
@@ -1630,8 +2004,9 @@ rule CloseOpenFile {
 -- once, counted as failed stores, and their memory is freed; later writes
 -- that fit and are not oversize are discarded at once and counted in
 -- discarded_writer_stopped.
--- Derived: the open file is closed when the data writer dies, and pushing,
--- deleting and sweeping go on after it has stopped.
+-- Derived: the open file is sealed (still with has_log = true so it is
+-- recovered before pushing) when the data writer dies, and pushing, deleting
+-- and sweeping go on after it has stopped.
 --
 -- Comparable libraries inform staying stopped: of seven read, none
 -- restarts on its own a worker that died in the same process, except
@@ -1665,162 +2040,470 @@ rule SealFileOnWriterDeath {
 
 -- Hand-over, pushing, deleting, disk limits and sweeping -----
 
--- Derived: a run's sealed files are pushed and confirmed oldest first. The
--- next file waits until the one before it is confirmed, deleted or found
--- unreadable. Pushing goes on after the data writer has stopped. A sweeping
--- run starts no new push on a swept location once its end begins; whether
--- the end of establish pushes the run's own files inside the shutdown limit
--- is left to ticket 40, along with what a push sends and its retries.
+-- One push runs at a time in each process across all runs, including any push
+-- left behind by a run that has ended, and the retry wait after an ordinary
+-- failure is shared by the whole process too. Derived: within a run, files go
+-- oldest first and the next waits until the one before is confirmed, refused,
+-- deleted, empty or found unreadable; between runs, runs with a file to push
+-- wait in one line in each process, and after one attempt (whatever its
+-- outcome) a run that still has a file goes to the back, with no priority for
+-- failed or healthy runs. Derived: a claim's place (line_order) is stamped
+-- from push_turn when the claim is made and when each of its attempts ends,
+-- and the lowest place with a file ready goes next. A run keeps its place
+-- while it has nothing to push, so one that has been idle goes ahead, once,
+-- of runs that made attempts since. A file is pushed only when it has no
+-- DuckDB log beside it, has been opened and counted if swept, and holds at
+-- least one row (Derived). Pushing goes on after the data writer has
+-- stopped. Once closing begins, a run with final_push off starts no new push
+-- (Derived); a run with final_push on pushes own and swept files after the
+-- queue has drained and the open file is closed, inside shutdown_timeout.
 rule BeginPushFile {
     when: RunBeginsPush(run, claim, file)
+    let proc = run.confluence.process
     requires: claim.holder = run
-    requires: claim.can_start_work
-    requires: not claim.is_pushing
+    requires: claim.can_start_push
+    requires: not Claims.any(c => c.is_active and c.holder.confluence.process = proc and c.is_pushing)
+    requires: not proc.push_waiting
+    requires: not Claims.any(other =>
+        other != claim
+        and other.holder.confluence.process = proc
+        and other.can_start_push
+        and other.has_ready_file
+        and other.line_order < claim.line_order
+    )
     requires: file.location = claim.location
-    requires: file.is_oldest_to_push_for(claim.confirmed_position)
-    ensures:
-        claim.pushing_file = file
-        claim.pushed_position = max(claim.pushed_position, file.highest_position)
+    requires: file.is_oldest_to_push_for(claim)
+    ensures: claim.pushing_file = file
 }
 
-rule FinishPushFile {
-    when: RunFinishesPush(run, claim)
+-- The collector confirms that it has safely stored the whole pushed file.
+-- Nothing else confirms. Confirmation resets the process's retry waiting,
+-- sets push_status to ok, updates last_push_at and (for an own file) updates
+-- the snapshot's confirmed_position (Derived). The file is finished for this
+-- run and deleted whole by DeleteFinishedFile. Like every end of an attempt,
+-- it sends the claim to the back of the push line (Derived).
+rule ConfirmFile {
+    when: CollectorConfirmsFile(collector, claim, file)
+    let run = claim.holder
+    let proc = run.confluence.process
+    let next_turn = proc.push_turn + 1
+    requires: claim.is_active
+    requires: run.is_working
+    requires: claim.pushing_file = file
+    ensures:
+        claim.pushing_file = null
+        file.confirmed_by = run
+        file.delete_failed_by = null
+        run.last_push_at = now
+        run.push_status = ok
+        proc.retry_wait_limit = null
+        proc.push_waiting = false
+        proc.push_turn = next_turn
+        claim.line_order = next_turn
+        if claim.is_own:
+            run.confirmed_position = max(run.confirmed_position, file.highest_position)
+}
+
+-- Derived: an answer to a push left behind after the run has ended (or once
+-- shutdown_timeout has passed) deletes nothing and changes nothing of its
+-- run or file; clearing pushing_file lets the claim be released once the
+-- attempt returns. Its effect on the wait still applies, since the wait
+-- belongs to the process: a confirmation or refusal ends it, and an ordinary
+-- failure starts or lengthens it.
+rule IgnoreLateConfirmation {
+    when: CollectorConfirmsFile(collector, claim, file)
+    let proc = claim.holder.confluence.process
+    requires: claim.is_active
+    requires: not claim.holder.is_working
+    requires: claim.pushing_file = file
+    ensures:
+        claim.pushing_file = null
+        proc.retry_wait_limit = null
+        proc.push_waiting = false
+}
+
+-- The collector permanently refuses the pushed file for this run and file
+-- number, with a reason. The file is finished for this run, so the run's
+-- next file goes, and DeleteFinishedFile deletes it. Derived: its rows are
+-- counted once as lost, and its one RefusedFileWarning logged (reason cut at
+-- 200 characters), when this run deletes it, so a file that survives keeps
+-- its rows for a later run to push. Derived: a refusal shows the receiver is
+-- working, so it resets the process's retry waiting and this run's
+-- push_status like a confirmation and is not counted in push_failures.
+rule RefuseFile {
+    when: CollectorRefusesFile(collector, claim, file, reason)
+    let run = claim.holder
+    let proc = run.confluence.process
+    let next_turn = proc.push_turn + 1
+    requires: claim.is_active
+    requires: run.is_working
+    requires: claim.pushing_file = file
+    ensures:
+        claim.pushing_file = null
+        file.refused_by = run
+        file.refusal_reason = truncate_reason(reason)
+        file.delete_failed_by = null
+        run.push_status = ok
+        proc.retry_wait_limit = null
+        proc.push_waiting = false
+        proc.push_turn = next_turn
+        claim.line_order = next_turn
+}
+
+rule IgnoreLateRefusal {
+    when: CollectorRefusesFile(collector, claim, file, reason)
+    let proc = claim.holder.confluence.process
+    requires: claim.is_active
+    requires: not claim.holder.is_working
+    requires: claim.pushing_file = file
+    ensures:
+        claim.pushing_file = null
+        proc.retry_wait_limit = null
+        proc.push_waiting = false
+}
+
+-- Every other push outcome is an ordinary failure, such as a network error
+-- or push_timeout (Derived: also another status, an unknown format, a
+-- storage format or an inner run id or file number the receiver cannot
+-- accept, a malformed or mismatched reply, and a redirect). The file is kept
+-- and tried again after the process waits a random elapsed time between 0
+-- and retry_wait_limit (starting at retry_initial_wait and doubling up to
+-- retry_max_wait), push_failures increments, push_status becomes failing,
+-- and the first failure logs an onset WARNING. Derived: with two confluences
+-- in one process, the shared limit doubles from where it is but is kept
+-- within the failing confluence's retry_initial_wait and retry_max_wait.
+rule FailPush {
+    when: CollectorFailsPush(collector, claim, file)
+    let run = claim.holder
+    let proc = run.confluence.process
+    let current_limit = proc.retry_wait_limit
+    let next_limit =
+        if current_limit = null: run.confluence.retry_initial_wait
+        else: min_duration(max_duration(current_limit * 2, run.confluence.retry_initial_wait), run.confluence.retry_max_wait)
+    let next_turn = proc.push_turn + 1
+    requires: claim.is_active
+    requires: run.is_working
+    requires: claim.pushing_file = file
+    let is_first = run.push_failures = 0
+    ensures:
+        claim.pushing_file = null
+        run.push_status = failing
+        run.push_failures = run.push_failures + 1
+        proc.push_waiting = true
+        proc.retry_wait_limit = next_limit
+        proc.push_turn = next_turn
+        claim.line_order = next_turn
+        if is_first:
+            FailedPushWarning.created(run: run, phase: onset, count: 1)
+}
+
+rule IgnoreLatePushFailure {
+    when: CollectorFailsPush(collector, claim, file)
+    let bounds = claim.holder.confluence
+    let proc = bounds.process
+    let current_limit = proc.retry_wait_limit
+    let next_limit =
+        if current_limit = null: bounds.retry_initial_wait
+        else: min_duration(max_duration(current_limit * 2, bounds.retry_initial_wait), bounds.retry_max_wait)
+    requires: claim.is_active
+    requires: not claim.holder.is_working
+    requires: claim.pushing_file = file
+    ensures:
+        claim.pushing_file = null
+        proc.push_waiting = true
+        proc.retry_wait_limit = next_limit
+}
+
+rule ReportFailedPushesAtEnd {
+    when: run: Run.status transitions_to ended
+    requires: run.push_failures > 0
+    ensures: FailedPushWarning.created(run: run, phase: total, count: run.push_failures)
+}
+
+-- The process's random retry wait after an ordinary push failure ends (it is
+-- also ended at once when a closing run with final_push on can push:
+-- BeginClosing or EndPushWaitForFinalPush).
+rule EndPushWait {
+    when: RunFinishesPushWait(run)
+    requires: run.reporter = production
+    requires: run.confluence.process.alive
+    requires: run.confluence.process.push_waiting
+    ensures: run.confluence.process.push_waiting = false
+}
+
+-- Derived: opening a file under a claim to recover its DuckDB log (after a
+-- kill, writer death, stuck write or failed close) and, for a swept file, to
+-- count its rows once before pushing or over-limit deletion. Without
+-- final_push, no new opening starts once closing begins.
+rule BeginOpenFile {
+    when: RunBeginsOpeningFile(run, claim, file)
+    requires: claim.holder = run
+    requires: claim.can_maintain
+    requires: run.status = established or run.final_push
+    requires: not claim.is_opening
+    requires: file.location = claim.location
+    requires: not file.is_busy
+    requires: not file.is_finished_for(claim)
+    requires: not exists UnreadableFileWarning{run: run, file: file}
+    requires:
+        (not claim.is_own and file.status = writing)
+        or (file.status = sealed and (file.has_log or (not claim.is_own and file.inspected_by != run)))
+    ensures: claim.opening_file = file
+}
+
+-- Derived: if a leftover location's last file was never closed (because of a
+-- kill or a stuck write), opening and closing it under the claim replays and
+-- removes its DuckDB log and counts its rows so a refusal needs no second
+-- look. A file that opens and holds no rows (even one killed before its
+-- tables were made) is then finished and deleted without a push, a warning
+-- or a count. Rows that a killed process had not stored hold nothing back.
+rule SweeperRecoversOpenFile {
+    when: RunFinishesOpeningFile(run, claim, file)
     requires: claim.holder = run
     requires: claim.is_active
-    requires: claim.is_pushing
-    ensures: claim.pushing_file = null
+    requires: run.is_working
+    requires: not claim.is_own
+    requires: claim.opening_file = file
+    requires: file.status = writing
+    requires: file.readable
+    ensures:
+        claim.opening_file = null
+        file.status = sealed
+        file.has_log = false
+        file.inspected_by = run
 }
 
--- The collector states the highest position it has safely received for the
--- run whose location this claim holds. Derived: a position above the highest
--- position pushed so far under this claim is refused and changes nothing
--- (ticket 40 may change how confirmation works); a position at or below the
--- one already confirmed changes nothing either, and nor does a confirmation
--- that arrives after the claim's holder has ended. One that arrives after a
--- file was deleted changes no counter (Derived). For a swept claim, the
--- source run's rows and counters are untouched (Derived).
-rule ConfirmPosition {
-    when: CollectorConfirms(collector, claim, position)
+-- Derived: finishes opening and closing a sealed file that still had a
+-- DuckDB log beside it or an uninspected sealed swept file. If it opens and
+-- holds no rows it is finished and deleted without a push, a warning or a
+-- count.
+rule FinishOpeningSealedFile {
+    when: RunFinishesOpeningFile(run, claim, file)
+    requires: claim.holder = run
     requires: claim.is_active
-    requires: claim.holder.status != ended
-    requires: position <= claim.pushed_position
-    ensures: claim.confirmed_position = max(claim.confirmed_position, position)
+    requires: run.is_working
+    requires: claim.opening_file = file
+    requires: file.status = sealed
+    requires: file.readable
+    ensures:
+        claim.opening_file = null
+        file.has_log = false
+        if not claim.is_own:
+            file.inspected_by = run
+        if file.on_disk_rows.count = 0:
+            file.delete_failed_by = null
 }
 
--- A sealed file that cannot be opened is logged by name with the reason,
--- counted as one unreadable database, and then deleted
--- (DeleteFinishedFile). Derived: this goes file by file, so readable files
--- beside it are still pushed, and it applies to a live run's own closed file
--- and to swept files alike. Derived: a run logs and counts a file once, when
--- it finds it unreadable, and for its own file also counts the unconfirmed
--- rows as lost then: later files may be confirmed before this one is
--- deleted, and their higher position must not make its rows look delivered.
-rule MarkFileUnreadable {
+-- Derived: an opening or recovery still running when its run ends (or once
+-- shutdown_timeout passes) deletes nothing and changes no counter, file
+-- state or log total afterwards; clearing opening_file lets the claim be
+-- released once it stops.
+rule IgnoreLateOpenSuccess {
+    when: RunFinishesOpeningFile(run, claim, file)
+    requires: claim.holder = run
+    requires: claim.is_active
+    requires: not run.is_working
+    requires: claim.opening_file = file
+    ensures: claim.opening_file = null
+}
+
+-- Derived: an unclosed swept file that cannot be opened is sealed, marked
+-- unreadable, counted and logged once, and then deleted by DeleteFinishedFile.
+rule MarkUnclosedSweptFileUnreadable {
     when: RunFindsUnreadableFile(run, claim, file, reason)
     requires: claim.holder = run
-    requires: claim.can_start_work
-    requires: file.location = claim.location
-    requires: file.status = sealed
-    requires: not file.is_being_pushed
+    requires: claim.is_active
+    requires: run.is_working
+    requires: not claim.is_own
+    requires: claim.opening_file = file
+    requires: file.status = writing
     requires: not exists UnreadableFileWarning{run: run, file: file}
-    let unconfirmed = file.stored_rows where position > claim.confirmed_position
     ensures:
+        claim.opening_file = null
+        file.status = sealed
         file.readable = false
         run.unreadable_databases = run.unreadable_databases + 1
         UnreadableFileWarning.created(
             run: run, source_run_id: file.location.run_id, file: file, reason: reason
         )
+}
+
+-- A file that cannot be opened is logged by name with the reason, counted as
+-- one unreadable database, and never pushed (DeleteFinishedFile deletes it).
+-- Derived: this goes file by file, so readable files beside it are still
+-- pushed, and it applies to a live run's own closed file and to swept files
+-- alike. Derived: a run logs and counts a file once, when it finds it
+-- unreadable, and for its own file also counts its stored rows as lost then.
+rule MarkFileUnreadable {
+    when: RunFindsUnreadableFile(run, claim, file, reason)
+    requires: claim.holder = run
+    requires: claim.is_active
+    requires: run.is_working
+    requires: claim.opening_file = file
+    requires: file.status = sealed
+    requires: not exists UnreadableFileWarning{run: run, file: file}
+    ensures:
+        claim.opening_file = null
+        file.readable = false
+        file.delete_failed_by = null
+        run.unreadable_databases = run.unreadable_databases + 1
+        UnreadableFileWarning.created(
+            run: run, source_run_id: file.location.run_id, file: file, reason: reason
+        )
         if claim.is_own:
-            for row in unconfirmed:
+            for row in file.stored_rows:
                 RowLostAfterStore(row: row)
+}
+
+-- Derived: a closed file with no DuckDB log, own or a swept one this run has
+-- already opened and counted, found unreadable on disk before it can be
+-- pushed is marked unreadable, counted and logged once, with an own file's
+-- stored rows counted as lost_after_store, and deleted by DeleteFinishedFile.
+rule MarkClosedFileUnreadable {
+    when: RunFindsUnreadableFile(run, claim, file, reason)
+    requires: claim.holder = run
+    requires: claim.can_maintain
+    requires: run.status = established or run.final_push
+    requires: claim.is_own or file.inspected_by = run
+    requires: not claim.is_opening
+    requires: file.location = claim.location
+    requires: file.status = sealed
+    requires: not file.has_log
+    requires: not file.is_busy
+    requires: not file.is_finished_for(claim)
+    requires: not exists UnreadableFileWarning{run: run, file: file}
+    ensures:
+        file.readable = false
+        file.delete_failed_by = null
+        run.unreadable_databases = run.unreadable_databases + 1
+        UnreadableFileWarning.created(
+            run: run, source_run_id: file.location.run_id, file: file, reason: reason
+        )
+        if claim.is_own:
+            for row in file.stored_rows:
+                RowLostAfterStore(row: row)
+}
+
+-- Derived: an opening or recovery still running when its run ends (or once
+-- shutdown_timeout passes) that finds an unreadable file deletes nothing and
+-- changes no counter or log total, including unreadable_databases and its
+-- warning; clearing opening_file lets the claim be released once it stops.
+rule IgnoreLateUnreadable {
+    when: RunFindsUnreadableFile(run, claim, file, reason)
+    requires: claim.holder = run
+    requires: claim.is_active
+    requires: not run.is_working
+    requires: claim.opening_file = file
+    ensures: claim.opening_file = null
 }
 
 -- Deleting a file is one step, which succeeds (the three rules below) or fails
 -- (FailDeleteFile), and it goes on after the data writer has stopped
--- (Derived). Derived: none is made once a run's shutdown limit has passed. If
--- a disk stuck at that moment lets a delete through afterwards, the ended
--- run counts nothing for it.
+-- (Derived). Either way at a clean end, a run waits for a delete in progress,
+-- which counts its loss in the same step, inside shutdown_timeout (Derived).
+-- Derived: none is made once a run's shutdown limit has passed. If a disk
+-- stuck at that moment lets a delete through afterwards, the ended run counts
+-- nothing for it.
 
--- Deleting a sealed file once every stored row in it is confirmed, or once
--- this run has found it unreadable. The rows still stored in a run's own
--- file are then all confirmed, so they are purged.
+-- Deleting a sealed file once confirmed, refused, found unreadable or empty
+-- (an empty file is never pushed, warned or counted, only deleted; Derived).
+-- While over a disk limit, finished files are deleted first (Derived). For an
+-- own confirmed file, its stored rows are purged. For a file this run had
+-- refused, its rows are counted once as lost now, in lost_after_store for an
+-- own file or swept_rows_lost for a swept one, and its RefusedFileWarning is
+-- logged (Derived). Rows of an unreadable file were counted when it was
+-- found, and an empty file has none.
 rule DeleteFinishedFile {
     when: RunDeletesFinishedFile(run, claim, file)
     requires: claim.holder = run
-    requires: claim.can_start_work
+    requires: claim.can_maintain
     requires: file.location = claim.location
     requires: file.status = sealed
-    requires: not file.is_being_pushed
+    requires: not file.is_busy
     requires: file.is_finished_for(claim)
+    let lost_count = file.on_disk_rows.count
     ensures:
         file.status = removed
-        if claim.is_own:
+        if claim.is_own and file.confirmed_by = run:
             for row in file.stored_rows:
                 RowPurgedFromFile(row: row)
+        if file.refused_by = run:
+            RefusedFileWarning.created(
+                run: run, source_run_id: file.location.run_id,
+                file: file, reason: file.refusal_reason, rows_lost: lost_count
+            )
+            if claim.is_own:
+                for row in file.stored_rows:
+                    RowLostAfterStore(row: row)
+            else:
+                run.swept_rows_lost = run.swept_rows_lost + lost_count
 }
 
--- At its own disk limit, a live run deletes its oldest closed file. Derived:
--- confirmed rows in it are purged, not lost.
+-- At its own disk limit, a live run deletes its oldest unfinished closed
+-- file, counting its stored rows as lost_after_store (finished files are
+-- deleted by DeleteFinishedFile first, and a confirmed or refused file is
+-- never deleted as a loss at a disk limit; Derived).
 rule DeleteOwnFileAtLimit {
     when: RunDeletesFileAtLimit(run, claim, file)
     requires: claim.holder = run
-    requires: claim.can_start_work
+    requires: claim.can_maintain
     requires: claim.is_own
     requires: file.location = claim.location
     requires: file.status = sealed
-    requires: not file.is_being_pushed
+    requires: not file.is_busy
     requires: claim.is_next_at_limit(file)
     ensures:
         file.status = removed
         for row in file.stored_rows:
-            if row.position <= claim.confirmed_position:
-                RowPurgedFromFile(row: row)
-            else:
-                RowLostAfterStore(row: row)
+            RowLostAfterStore(row: row)
 }
 
--- Above the root's disk limit, a sweeping run deletes the oldest leftover
--- files: oldest run first by run id, and within a run its oldest file
--- (Derived). Live runs' bytes count towards root_size_on_disk, but a
--- sweeping run never deletes a live run's files or any in a location that
--- another run still claims (Derived). A non-sweeping run ignores
--- root_disk_limit (Derived).
+-- Above the root's disk limit, a sweeping run deletes the oldest unfinished
+-- leftover files: oldest run first by run id, and within a run its oldest
+-- file (Derived). Finished files are deleted first, and a confirmed or
+-- refused file is never deleted as a loss at a disk limit (Derived). Live
+-- runs' bytes count towards root_size_on_disk, but a sweeping run never
+-- deletes a live run's files or any in a location that another run still
+-- claims (Derived). A non-sweeping run ignores root_disk_limit (Derived).
 --
 -- Derived: nothing passes from a run to whoever sweeps it beyond its files,
--- so swept_rows_lost counts the rows in a removed file as far as this
--- sweeping claim knows unconfirmed (which can include a row the source run
--- already counted as lost at shutdown, or one already delivered). The source
--- run's rows and counters are untouched.
+-- so swept_rows_lost counts the rows in a removed file that this sweeping
+-- run opened and counted (which can include a row the source run already
+-- counted as lost at shutdown, or one already delivered). The source run's
+-- rows and counters are untouched.
 rule DeleteSweptFileAtLimit {
     when: RunDeletesFileAtLimit(run, claim, file)
     requires: claim.holder = run
-    requires: claim.can_start_work
+    requires: claim.can_maintain
     requires: not claim.is_own
     requires: file.location = claim.location
     requires: file.status = sealed
-    requires: not file.is_being_pushed
+    requires: not file.is_busy
     requires: claim.is_next_at_limit(file)
-    let unconfirmed = file.on_disk_rows where position > claim.confirmed_position
     ensures:
         file.status = removed
-        if unconfirmed.count > 0:
-            run.swept_rows_lost = run.swept_rows_lost + unconfirmed.count
+        if file.on_disk_rows.count > 0:
+            run.swept_rows_lost = run.swept_rows_lost + file.on_disk_rows.count
             SweptFileWarning.created(
                 run: run, source_run_id: file.location.run_id,
-                tables: tables_in(unconfirmed), rows_lost: unconfirmed.count
+                tables: tables_in(file.on_disk_rows), rows_lost: file.on_disk_rows.count
             )
 }
 
 -- A delete that the rules above allow can fail. The client warns and tries
 -- again later, while rows go on being stored (Derived). The first failure in
--- a run is logged at once, and the total when the run ends.
+-- a run is logged at once, and the total when the run ends. While over a
+-- disk limit, a finished file this run failed to delete is passed over
+-- (Derived). If a confirmed or refused file fails to delete, this run does
+-- not push it again and, for a refused one, counts nothing yet; a later run
+-- knows nothing of that answer and may push the file again (Derived).
 rule FailDeleteFile {
     when: RunFailsToDeleteFile(run, claim, file)
     requires: claim.holder = run
-    requires: claim.can_start_work
+    requires: claim.can_maintain
     requires: file.location = claim.location
     requires: file.status = sealed
-    requires: not file.is_being_pushed
+    requires: not file.is_busy
     requires: file.is_finished_for(claim) or claim.is_next_at_limit(file)
     let is_first = run.failed_deletes = 0
     ensures:
@@ -1853,40 +2536,45 @@ rule LoseStoredRow {
         FailureCounted(counters: row.counters, kind: after_store)
 }
 
--- A sweeping run looks at start and regularly while running, claiming each
--- unclaimed location under its root to push its files under their own run id
--- and delete them once confirmed. This covers a finished task, a killed task
--- and an earlier parent. Derived: it starts no new sweeping once its end
--- begins, touches only folders named by a run id (and in them only
--- Transect's own files), and may claim an empty folder to remove it. With no
--- sweeping run, leftovers stay where they are.
+-- A sweeping run looks at start and every sweep_interval (5 seconds default,
+-- configurable) while running, claiming each unclaimed location under its
+-- root to push its files under their own run id and delete them once
+-- confirmed. This covers a finished task, a killed task and an earlier
+-- parent. Derived: if final_push is on, it looks for leftovers once more
+-- when its end begins (before final_sweep_done becomes true); if final_push
+-- is off, it starts no new sweeping once its end begins. It touches only
+-- folders named by a run id (and in them only Transect's own files), and may
+-- claim an empty folder to remove it. With no sweeping run, leftovers stay
+-- where they are.
 rule SweeperClaimsLocation {
     when: RunClaimsLeftoverLocation(run, location)
+    let proc = run.confluence.process
+    let next_turn = proc.push_turn + 1
     requires: run.reporter = production and run.sweeps
-    requires: run.status = established
-    requires: run.confluence.process.alive
+    requires:
+        run.status = established
+        or (run.status = closing and run.final_push and not run.final_sweep_done and not run.past_shutdown_limit)
+    requires: proc.alive
     requires: location.status = present
     requires: location.root = run.root
     requires: location.owner_run != run
     requires: not location.is_claimed
     ensures:
+        proc.push_turn = next_turn
         Claim.created(
             location: location, holder: run, status: held,
-            pushed_position: 0, confirmed_position: 0, pushing_file: null
+            pushing_file: null, opening_file: null, line_order: next_turn
         )
 }
 
--- Derived: if a leftover location's last file was never closed (because of a
--- kill or a stuck write), the sweeping run recovers it and treats it as
--- closed. Rows that a killed process had not stored hold nothing back.
-rule SweeperRecoversOpenFile {
-    when: RunRecoversUnclosedFile(run, claim, file)
-    requires: claim.holder = run
-    requires: claim.can_start_work
-    requires: not claim.is_own
-    requires: file.location = claim.location
-    requires: file.status = writing
-    ensures: file.status = sealed
+-- Derived: marks the end of the one extra leftover scan a sweeping run with
+-- final_push makes when establish begins to end.
+rule FinishFinalSweep {
+    when: RunFinishesFinalSweep(run)
+    requires: run.reporter = production and run.sweeps and run.final_push
+    requires: run.status = closing and not run.past_shutdown_limit
+    requires: not run.final_sweep_done
+    ensures: run.final_sweep_done = true
 }
 
 -- Derived: a location with no database file left is removed by whoever holds
@@ -1897,24 +2585,24 @@ rule RemoveEmptyLocation {
     let location = claim.location
     requires: claim.holder = run
     requires: claim.is_active
-    requires: not claim.is_pushing
+    requires: not claim.has_work_in_progress
     requires: location.status = present
     requires: location.present_files.count = 0
     requires: claim.is_own implies run.status = ended and run.writer_is_stopped
-    requires: not claim.is_own implies run.status = established
+    requires: not claim.is_own implies claim.can_maintain
     ensures: location.status = gone
 }
 
 -- A claim is kept until the writer has stopped or the process has ended, and
--- also until a push in progress there has stopped (Derived). The same holds
--- for a sweeping run's claim on a swept location (Derived). A delete is one
--- step in these rules; the client keeps the claim until it has returned
--- (Derived).
+-- also until any push or file opening/recovery in progress there has stopped
+-- (Derived). The same holds for a sweeping run's claim on a swept location
+-- (Derived). A delete is one step in these rules; the client keeps the claim
+-- until it has returned (Derived).
 rule ReleaseClaim {
     when: RunReleasesClaim(run, claim)
     requires: claim.holder = run
     requires: claim.status = held
-    requires: not claim.is_pushing
+    requires: not claim.has_work_in_progress
     requires: claim.is_own implies run.status = ended and run.writer_is_stopped
     ensures: claim.status = released
 }
@@ -1924,19 +2612,41 @@ rule ReleaseClaim {
 -- Writes stop being accepted at once. Queued rows are drained and stored,
 -- the open file is closed (Derived), and the whole end takes at most
 -- shutdown_timeout (2 seconds by default, configurable; Derived: elapsed
--- time, not the client's clock). Any push ticket 40 adds runs inside this
--- limit. A sweeping run starts no new sweeping once its end begins (Derived).
+-- time, not the client's clock). Derived: with final_push on, any process
+-- retry wait in progress ends once the run can push (its queue stored and
+-- its open file closed), so a final push tries at once, and a sweeping run
+-- looks for leftovers once more and waits for its pushes
+-- and last look for leftovers inside shutdown_timeout; with final_push off,
+-- the run starts no new push, sweep or file open and waits for neither a
+-- push nor a leftover being opened or recovered. Either way it waits for a
+-- delete in progress (which counts its loss in the same step), all inside
+-- shutdown_timeout (Derived).
 rule BeginClosing {
     when: HostEndsEstablish(host, run)
     requires: run.status = established
-    ensures: run.status = closing
+    ensures:
+        run.status = closing
+        if run.final_push and run.waiting_rows.count = 0 and not run.has_open_file:
+            run.confluence.process.push_waiting = false
+}
+
+-- Derived: a closing run with final_push on that has just stored its queue
+-- and closed its open file ends any process retry wait in progress, so its
+-- final push tries at once and no other run's push slips in before.
+rule EndPushWaitForFinalPush {
+    when: run: Run.can_start_push
+    requires: run.status = closing
+    ensures: run.confluence.process.push_waiting = false
 }
 
 -- The shutdown limit fires by itself when the elapsed time reaches it. Every
 -- row still queued or in the unfinished batch is counted once as
--- lost_shutdown, the run ends, and the data writer takes no new work. The
--- claim stays held until the writer and any push there have stopped (or the
--- process ends). A killed process counts nothing.
+-- lost_shutdown, the run ends, and the data writer takes no new work. Any
+-- push or leftover opening/recovery still in progress is left behind, its
+-- claim stays held until it (and the writer) have stopped (or the process
+-- ends), and it deletes nothing and changes no counter or log total
+-- afterwards, including unreadable_databases and its warning (Derived). A
+-- killed process counts nothing.
 rule ShutdownLimitExpires {
     when: run: Run.past_shutdown_limit
     requires: run.status = closing
@@ -1980,9 +2690,10 @@ rule DataWriterStopsAtTheEnd {
     ensures: writer.status = stopped
 }
 
--- A run ends only after every FailureCounted already emitted has been
--- answered, so the totals it logs include its last losses. The language gives
--- the two triggers no order, so this comment states it.
+-- A run ends only after every trigger already emitted in its step has been
+-- answered (see Rules), such as RowLostAfterStore, RowPurgedFromFile and
+-- FailureCounted, so the totals it logs include its last losses and no
+-- counter of it changes after it ends.
 rule FinishClosing {
     when: run: Run.ready_to_end
     requires: run.status = closing
@@ -2042,23 +2753,35 @@ rule LogTotal {
 -- What compares two moments (a position that only increases, a write that
 -- never blocks) is a guarantee on a surface below.
 
--- A configured queue capacity is at least 1 (Derived: so are max_row_size,
--- run_disk_limit and root_disk_limit, and shutdown_timeout is above zero;
--- neither disk limit has to be larger than the other).
+-- Every configured time and size limit is above zero, queue_byte_limit is at
+-- least twice max_row_size and retry_max_wait is at least retry_initial_wait
+-- (Derived).
 invariant ConfiguredLimitsArePositive {
     for confluence in Confluences:
         confluence.queue_capacity >= 1
         and confluence.max_row_size >= 1
+        and confluence.queue_byte_limit >= confluence.max_row_size * 2
+        and confluence.file_max_age > 0.seconds
+        and confluence.file_max_size >= 1
+        and confluence.sweep_interval > 0.seconds
+        and confluence.push_timeout > 0.seconds
+        and confluence.retry_initial_wait > 0.seconds
+        and confluence.retry_max_wait >= confluence.retry_initial_wait
         and confluence.shutdown_timeout > 0.seconds
         and confluence.run_disk_limit >= 1
         and confluence.root_disk_limit >= 1
 }
 
--- The shared queue bound holds across all tables of a run.
--- AcceptRowByEvicting evicts one row and queues one in the same rule.
+-- The shared queue bounds (rows and value bytes) hold across all tables of
+-- a run: AcceptRowByEvicting's evictions are part of its step.
 invariant QueueDepthWithinCapacity {
     for run in Runs:
         run.queued_rows.count <= run.confluence.queue_capacity
+}
+
+invariant QueueBytesWithinLimit {
+    for run in Runs:
+        run.queued_bytes <= run.confluence.queue_byte_limit
 }
 
 invariant PositionsAreUniqueWithinARun {
@@ -2072,12 +2795,15 @@ invariant PositionsWereAssigned {
         row.position >= 1 and row.position <= row.run.last_position
 }
 
--- No row is purged before a collection confirms it. Unconfirmed rows removed
--- at a disk limit or from an unreadable file become lost_after_store rather
--- than purged, while confirmed rows in such a file are purged (Derived).
+-- No row is purged before a collector confirms its file. Unconfirmed rows
+-- removed at a disk limit, from an unreadable file or from a refused file
+-- become lost_after_store rather than purged (Derived).
 invariant PurgedRowsWereConfirmed {
     for row in Rows:
-        row.status = purged implies row.position <= row.run.confirmed_position
+        row.status = purged implies
+            row.file != null
+            and row.file.confirmed_by = row.run
+            and row.position <= row.run.confirmed_position
 }
 
 invariant NothingWaitingIsConfirmed {
@@ -2158,6 +2884,29 @@ invariant OneClaimPerLocation {
             a != b and a.is_active and b.is_active implies a.location != b.location
 }
 
+-- One push at a time in each process across all runs, including any push left
+-- behind by a run that has ended.
+invariant AtMostOnePushPerProcess {
+    for a in Claims:
+        for b in Claims:
+            a != b
+            and a.is_active
+            and b.is_active
+            and a.holder.confluence.process = b.holder.confluence.process
+            and a.is_pushing
+                implies not b.is_pushing
+}
+
+-- The process's shared retry wait limit is positive whenever set (Derived:
+-- within the bounds of the confluence whose push last failed, which this
+-- module does not keep), and push_waiting is only true while a
+-- retry_wait_limit is set (Derived).
+invariant RetryWaitWithinBounds {
+    for process in HostProcesses:
+        (process.retry_wait_limit != null implies process.retry_wait_limit > 0.seconds)
+        and (process.push_waiting implies process.retry_wait_limit != null)
+}
+
 -- Derived: while a production run is live (established or closing) in a live
 -- process, its own claim on its location remains active.
 invariant OwnClaimHoldsWhileRunIsLive {
@@ -2166,9 +2915,19 @@ invariant OwnClaimHoldsWhileRunIsLive {
             implies run.own_claim != null and run.own_claim.is_active
 }
 
-invariant FakeRunsHaveNoRootOrSweep {
+invariant FakeRunsHaveNoProductionSettings {
     for run in Runs:
-        run.reporter = fake implies run.root = null and not run.sweeps
+        run.reporter = fake implies
+            run.root = null
+            and run.endpoint = null
+            and not run.sweeps
+            and not run.final_push
+}
+
+invariant ProductionRunsHaveValidEndpoint {
+    for run in Runs:
+        run.reporter = production implies
+            run.endpoint != null and valid_endpoint(run.endpoint)
 }
 
 invariant OnlyProductionRunsHaveLocations {
@@ -2214,13 +2973,6 @@ invariant FilePositionsIncreaseWithSequence {
                 implies a.position < b.position
 }
 
--- Derived: a confirmation above the highest position pushed so far under a
--- claim is refused and changes nothing.
-invariant ConfirmedNeverExceedsPushed {
-    for claim in Claims:
-        claim.confirmed_position <= claim.pushed_position
-}
-
 -- Derived: a row from an unfinished batch timed out at shutdown keeps
 -- lost_shutdown whether its stuck write is still in flight or landed late.
 invariant LateLandedRowsKeepLostShutdownStatus {
@@ -2249,21 +3001,11 @@ invariant OnlyProductionRunsHaveADataWriter {
         writer.run.reporter = production
 }
 
-invariant DeclaredTablesStateTheirTenantScope {
+-- Every declared table satisfies the name grammar, reserved words, unique
+-- column names, key rules, tenancy rules and is not a snapshot state table.
+invariant DeclaredTablesAreValid {
     for table in Tables:
-        table.definition.tenant_scope != null
-        and (table.definition.tenant_scope = tenant_free implies table.definition.tenant_levels.count = 0)
-        and (table.definition.tenant_scope = tenant_scoped implies table.definition.tenant_levels.count > 0)
-        and table.definition.tenant_levels.all(level => level != "")
-        and table.definition.tenant_levels.unique.count = table.definition.tenant_levels.count
-        and not table.definition.tenant_levels.any(level => table.definition.columns.any(col => col.name = level))
-}
-
--- Until open questions 4 and 5 are decided, declaring a snapshot state table
--- is refused loudly.
-invariant NoSnapshotStateTablesDeclared {
-    for table in Tables:
-        table.definition.kind != snapshot_state
+        table.definition.is_valid
 }
 
 ------------------------------------------------------------
@@ -2278,22 +3020,27 @@ surface Declaring {
 
     provides:
         DeveloperCreatesConfluence(
-            developer, queue_capacity?, max_row_size?,
+            developer, queue_capacity?, queue_byte_limit?, max_row_size?,
+            file_max_age?, file_max_size?, sweep_interval?,
+            push_timeout?, retry_initial_wait?, retry_max_wait?,
             shutdown_timeout?, run_disk_limit?, root_disk_limit?
         )
         DeveloperDeclaresTable(developer, confluence, definition)
 
     @guarantee LoudFailure
-        -- A limit that is below its minimum or of the wrong type (Derived
-        -- for max_row_size, shutdown_timeout, run_disk_limit and
-        -- root_disk_limit) or a declaration that is refused fails loudly and
-        -- changes nothing: an exception in Python, an error result in Rust,
-        -- never a panic.
+        -- Every time and size limit below its minimum (including
+        -- queue_byte_limit below twice max_row_size and retry_max_wait below
+        -- retry_initial_wait; Derived) or of the wrong type, or a declaration
+        -- that is refused (snapshot state table, invalid or reserved name,
+        -- duplicate column name, invalid key, omitted or invalid tenancy, or
+        -- conflicting redeclaration), fails loudly and changes nothing: an
+        -- exception in Python, an error result in Rust, never a panic.
 
     @guarantee RedeclarationReturnsTheSameTable
         -- Redeclaring a namespace and name with an identical definition
-        -- (including the same tenant level names in the same order) gives
-        -- back the table that already exists. Any difference fails loudly.
+        -- (column order and key column order do not matter, while the order
+        -- of tenant levels does) gives back the table that already exists.
+        -- Any difference fails loudly.
 
     @guarantee NothingAcrossRuns
         -- The client enforces nothing about a definition that changed
@@ -2314,7 +3061,7 @@ surface Establishing {
     facing host: HostProcess
 
     provides:
-        HostEstablishesProduction(host, confluence, root, sweep?)
+        HostEstablishesProduction(host, confluence, root, endpoint, sweep?, final_push?)
         HostEstablishesFake(host, confluence)
         HostEndsEstablish(host, run)
         HostForks(host, confluence, child)
@@ -2322,11 +3069,14 @@ surface Establishing {
     @guarantee LoudFailure
         -- An establish that is refused fails loudly and creates no run: an
         -- exception in Python, an error result in Rust, never a panic. A
-        -- production reporter with no location, and a fake reporter given a
-        -- location, also fail loudly at run time. If the host catches a
-        -- refusal, the confluence is as it was: inert if it had no run, and
-        -- still in its run if the refused establish was nested inside an
-        -- open one.
+        -- production reporter with no root folder or with a missing,
+        -- malformed or non-http endpoint (Derived: or one with a user name,
+        -- query or fragment), and a fake reporter given any of root,
+        -- endpoint, sweep or final_push, also fail loudly at run time.
+        -- Establish does not contact the receiver: if it is down, rows are
+        -- stored and pushes are retried. If the host catches a refusal, the
+        -- confluence is as it was: inert if it had no run, and still in its
+        -- run if the refused establish was nested inside an open one.
 
     @guarantee OneHolderPerLocation
         -- Many processes may run Transect in one container and share a root
@@ -2342,16 +3092,30 @@ surface Establishing {
         -- When establish ends, writes stop being accepted, queued rows are
         -- stored, the open file is closed (Derived), and the whole end takes
         -- at most shutdown_timeout (2 seconds by default, configurable;
-        -- Derived: elapsed time, not the client's clock). Any push ticket 40
-        -- adds runs inside this limit. A sweeping run starts no new sweeping
-        -- once its end begins and also returns at the limit (Derived). At
-        -- the limit, every row still queued or in the unfinished batch is
-        -- counted once as lost_shutdown, the run ends, and the data writer
-        -- takes no new work. A stuck write that succeeds later may still
-        -- have its rows delivered without changing the run's own counters or
-        -- log totals (Derived). Claims stay held until the
-        -- writer and any push in progress there have stopped, and any delete
-        -- has returned, or the process ends (Derived). Replaces the earlier
+        -- Derived: elapsed monotonic time, not the client's clock). A
+        -- sweeping run makes a final push by default, and any other run only
+        -- if final_push is turned on (Derived: unset, final_push follows
+        -- sweep, and can also be turned off for a sweeping run).
+        --
+        -- Derived: with a final push, any process retry wait in progress ends
+        -- once the run has stored its queue and closed its open file, and
+        -- the run waits for its pushes, its leftover
+        -- opens/recoveries and (if sweeping) its one last look for leftovers
+        -- inside shutdown_timeout. Without a final push, it starts no new
+        -- push, sweep or file open once closing begins, and waits for neither
+        -- a push nor a leftover being opened or recovered. Either way it
+        -- waits for a delete in progress, which counts its loss in the same
+        -- step, all inside shutdown_timeout.
+        --
+        -- At the shutdown limit, every row still queued or in the unfinished
+        -- batch is counted once as lost_shutdown, the run ends, and the data
+        -- writer takes no new work. A push, or the opening or recovery of a
+        -- leftover, still running when its run ends deletes nothing and
+        -- changes no counter or log total afterwards (including
+        -- unreadable_databases and its warning), and its claim stays held
+        -- until it stops or the process ends; a stuck write that succeeds
+        -- later may still have its rows delivered without changing the run's
+        -- own counters or log totals (Derived). Replaces the earlier
         -- NothingWaitsAtTheEnd.
 
     @guarantee KilledProcessLosesUncounted
@@ -2365,6 +3129,12 @@ surface Establishing {
         -- closure scope in Rust. It is meant to be the top-level block of
         -- the process. Transect installs no signal handler; the
         -- documentation shows how a host turns SIGTERM into a normal exit.
+        -- The host should wait for its tasks before the parent's establish
+        -- block ends, and raise shutdown_timeout in the parent if it needs
+        -- to, below Kubernetes' grace period. The host can read the run id
+        -- while the run is in force (from the diagnostics snapshot; ticket 43
+        -- may make it easier to reach) so that it can add it to its log
+        -- events.
 }
 
 -- Application code, in one unit of work.
@@ -2433,8 +3203,8 @@ surface Writing {
 }
 
 -- The data writer: each production run's own thread, written as a party
--- because when it takes a batch and when it closes a file (ticket 40) are
--- its own to choose.
+-- because when it takes a batch and when it closes a file are its own to
+-- choose.
 surface Storing {
     facing writer: DataWriter
 
@@ -2446,21 +3216,43 @@ surface Storing {
         DataWriterFinishesStuckBatch(writer)
         DataWriterFailsStuckBatch(writer)
         DataWriterClosesFile(writer)
+        DataWriterFailsToCloseFile(writer)
         DataWriterDies(writer)
         DataWriterStops(writer) when writer.run.status in {closing, ended}
 
     @guarantee OneDataWriter
         -- Each production run owns its own data writer, queue and database
         -- files inside its own location, and keeps its data writer alive.
-        -- While a run holds a location's claim, no other thread or process
-        -- opens, writes, pushes or deletes in that location.
+        -- While a run holds a location's claim, no other run, in its process
+        -- or another, opens, writes, pushes or deletes in that location; the
+        -- holder's own threads (its data writer, its pusher and, if it
+        -- sweeps, the thread that looks for leftovers) share the claim.
 
     @guarantee FailureCostsOneBatch
         -- A failure handling one batch costs only that batch.
 
-    @guarantee PrivateOnDiskForm
-        -- The on-disk form of the local databases is private to the client.
-        -- What a hand-over transmits is a separate concern.
+    @guarantee FileClosing
+        -- While working, an open file with stored rows closes after
+        -- file_max_age (5 minutes default; Derived: elapsed monotonic time
+        -- from its first stored row, spread at random by up to 20% either
+        -- way for each file) or when the file and its DuckDB log reach
+        -- file_max_size (25 MiB default; Derived: checked after each stored
+        -- batch), whichever comes first. An open file with no rows is left
+        -- open.
+
+    @guarantee BatchByteCap
+        -- Derived: a batch holds at most 8 MiB of value bytes, or
+        -- file_max_size if smaller, or one row if larger, so one batch
+        -- cannot carry a file far past its limit.
+
+    @guarantee VersionedFileLayout
+        -- Each closed DuckDB file is pushed as it is on disk, so its
+        -- versioned SQL layout is a contract rather than private to the
+        -- client (replaces the earlier PrivateOnDiskForm). The file uses the
+        -- storage format of the DuckDB bundled in the client; the collector
+        -- is upgraded first to read it. The layout details belong to the
+        -- ticket 40 hand-back
+        -- (.scratch/client-spec/issues/40-decide-the-hand-over-and-the-test-receiver.md).
 
     @guidance
         -- In Rust the handling of one batch must contain panics as well as
@@ -2473,25 +3265,27 @@ surface Storing {
         -- recover.
 }
 
--- A production run's post-storage work: pushing sealed files, deleting
--- confirmed, unreadable or over-limit files, sweeping unclaimed locations
--- when established to sweep, removing empty locations and releasing claims.
--- Keeps running after the data writer has stopped. Written as a party
--- because whether a delete or a push succeeds, and how often a run sweeps,
--- is not for a rule to choose. The rules therefore say what a run may do;
--- DiskLimits and SweepingIsolation say what it must do.
+-- A production run's post-storage work: pushing sealed files, waiting after
+-- ordinary push failures, opening and recovering files, deleting finished or
+-- over-limit files, sweeping unclaimed locations when established to sweep,
+-- removing empty locations and releasing claims. Keeps running after the data
+-- writer has stopped. Written as a party because whether a delete, open or
+-- push succeeds, and when timers fire, is not for a rule to choose. The rules
+-- therefore say what a run may do; the guarantees below say what it must do.
 surface FileMaintenance {
     facing run: Run
 
     provides:
         RunBeginsPush(run, claim, file)
-        RunFinishesPush(run, claim)
+        RunFinishesPushWait(run)
+        RunBeginsOpeningFile(run, claim, file)
+        RunFinishesOpeningFile(run, claim, file)
         RunFindsUnreadableFile(run, claim, file, reason)
         RunDeletesFinishedFile(run, claim, file)
         RunDeletesFileAtLimit(run, claim, file)
         RunFailsToDeleteFile(run, claim, file)
         RunClaimsLeftoverLocation(run, location)
-        RunRecoversUnclosedFile(run, claim, file)
+        RunFinishesFinalSweep(run)
         RunRemovesEmptyLocation(run, claim)
         RunReleasesClaim(run, claim)
 
@@ -2499,54 +3293,90 @@ surface FileMaintenance {
         -- Pushing, deleting and sweeping go on after the data writer has
         -- died (Derived).
 
+    @guarantee OnePushAndWaitPerProcess
+        -- One push runs at a time in each process across all runs (including
+        -- any push left behind by a run that has ended), with push_timeout
+        -- (30 seconds default) for one whole attempt. After an ordinary
+        -- failure, the whole process waits a random elapsed monotonic time
+        -- between 0 and a limit that starts at retry_initial_wait (1 second
+        -- default) and doubles up to retry_max_wait (60 seconds default); a
+        -- confirmation or refusal resets it, and it never gives up. Derived:
+        -- with two confluences in one process, the limit is kept within the
+        -- failing confluence's bounds. Derived: within a run, files go oldest
+        -- first, and the next waits until the one before is confirmed,
+        -- refused, deleted, empty or found unreadable; runs with a file to
+        -- push wait in one line in each process, and after one attempt
+        -- (whatever its outcome) a run that still has a file goes to the
+        -- back, with no priority for failed or healthy runs. A run takes its
+        -- place when its claim is made and keeps it while it has nothing to
+        -- push.
+
     @guarantee DiskLimits
         -- Each live run keeps its own location to run_disk_limit (100 MiB
         -- default), and each sweeping run keeps its root to root_disk_limit
         -- (1,000 MiB default), both counted in real bytes on disk. Derived:
-        -- a live run must check after each stored batch, and while it is
-        -- over the limit delete its oldest closed file, again and again,
-        -- closing its open file first if it has no closed file it can
-        -- delete. A sweeping run must do the same for leftover files each
-        -- time it sweeps. Live runs' bytes count towards the root total, but
-        -- a sweeping run never deletes a live run's files or any in a
-        -- location another run still claims (Derived).
+        -- a live run must check after each stored batch, and a sweeping run
+        -- each time it sweeps. While over a limit, a run deletes its
+        -- finished files (confirmed, refused, unreadable or empty) first,
+        -- passing over any finished file it failed to delete (and any file
+        -- being pushed or opened), and only then the oldest unfinished closed
+        -- file, closing its own open file first if it has no closed file it
+        -- can delete. A confirmed or refused file is finished for the run
+        -- that got the answer, is never deleted as a loss at a disk limit,
+        -- and has its rows counted once; a later run knows nothing of that
+        -- answer and may push the file again. Live runs' bytes count towards
+        -- the root total, but a sweeping run never deletes a live run's files
+        -- or any in a location another run still claims (Derived).
         --
-        -- A file being pushed, or one that could not be deleted, is passed
-        -- over for the next oldest and tried again later (Derived). If
-        -- deletes keep failing, disk usage may grow past both limits. Files
-        -- being pushed can also hold it above a limit until their pushes
-        -- stop: how long a push may take, and how many may run at once, is
-        -- left to ticket 40 (Derived).
+        -- A file being pushed or opened, or one that could not be deleted, is
+        -- passed over for the next oldest and tried again later (Derived). If
+        -- deletes keep failing, disk usage may grow past both limits. Pushing
+        -- is bounded by one push per process and push_timeout (30 seconds
+        -- default), so files being pushed hold disk usage above a limit only
+        -- until their push stops (Derived).
 
     @guarantee SweepingIsolation
-        -- A sweeping run must sweep at start and regularly while running (how
-        -- often is a build detail). It touches only folders named by a run
-        -- id and in them only Transect's own files, receives nothing from a
-        -- swept run beyond its files, and changes only the files and its own
-        -- counters, never the source run's rows or counters (Derived). With
-        -- no sweeping run, leftovers stay where they are.
+        -- A sweeping run looks for leftovers at start and every
+        -- sweep_interval (5 seconds default, configurable) while running, and
+        -- once more when establish begins to end if final_push is on
+        -- (Derived). A file that opens and holds no rows (even one killed
+        -- before its tables were made) is deleted without a push, a warning
+        -- or a count; one that cannot be opened is an unreadable database
+        -- (Derived). It touches only folders named by a run id and in them
+        -- only Transect's own files, receives nothing from a swept run beyond
+        -- its files, and changes only the files and its own counters, never
+        -- the source run's rows or counters (Derived). With no sweeping run,
+        -- leftovers stay where they are.
+
+    @guarantee PushingNeverHoldsUpStoring
+        -- Pushing runs on a thread of its own, so a slow or dead receiver
+        -- never blocks a write or stops rows being stored; only a final push
+        -- makes anything else wait for it (Derived).
+
+    @guidance
+        -- The data writer enforces run_disk_limit after each stored batch.
+        -- In a sweeping run, one more thread looks for leftovers, opens them
+        -- and enforces root_disk_limit, so both limits and sweep_interval go
+        -- on while a push is in progress (Derived).
 }
 
--- The collector, to which the client pushes the hand-over. Its form is
--- open question 15; when a push runs and what it sends belong to ticket 40.
+-- The collector, to which the client pushes one closed database file at a
+-- time over plain HTTP (no encryption or sign-in in the MVP). What a push
+-- carries and its three kinds of answer are modelled here; HTTP wire details
+-- (path, content type, JSON bodies), the versioned SQL layout inside each
+-- file and the test receiver belong to the ticket 40 hand-back
+-- (.scratch/client-spec/issues/40-decide-the-hand-over-and-the-test-receiver.md).
 surface HandOver {
     facing collector: Collector
-    context claim: Claim where is_active
+    context claim: Claim where is_active and is_pushing
 
-    let offered_rows =
-        claim.location.owner_run.rows where
-            is_on_disk
-            and file != null
-            and file.is_oldest_to_push_for(claim.confirmed_position)
-            and position > claim.confirmed_position
+    let pushed_file = claim.pushing_file
+    let offered_rows = pushed_file.on_disk_rows
 
     exposes:
         claim.location.run_id
-        claim.location.owner_run.last_position when claim.is_own
-        -- Derived: each file carries the definitions of the tables whose rows
-        -- it holds, so a swept hand-over offers only those (ticket 40 owns
-        -- what a hand-over carries).
-        for c in claim.location.owner_run.counters where claim.is_own or offered_rows.any(r => r.counters = c):
+        pushed_file.sequence
+        for c in claim.location.owner_run.counters where offered_rows.any(r => r.counters = c):
             c.table.definition.namespace
             c.table.definition.name
             c.table.definition.kind
@@ -2564,23 +3394,54 @@ surface HandOver {
             row.values
 
     provides:
-        CollectorConfirms(collector, claim, position)
+        CollectorConfirmsFile(collector, claim, pushed_file)
+        CollectorRefusesFile(collector, claim, pushed_file, reason)
+        CollectorFailsPush(collector, claim, pushed_file)
+
+    @guarantee WholeFilePush
+        -- A push sends one closed database file, as it is on disk, stating
+        -- which format version it uses and carrying its run id, file number,
+        -- the definitions of its tables and their rows (Derived: only a file
+        -- with no DuckDB log beside it and at least one row is pushed; file
+        -- numbers start at 1 and may have gaps; only tables with rows in the
+        -- file are defined). A closed file is never written again, so a
+        -- repeat sends the same rows. Until open question 40 (ticket 43) is
+        -- decided, a hand-over names its run and nothing else about who
+        -- produced its rows.
+
+    @guarantee ThreeOutcomes
+        -- Every push attempt has one of three outcomes on the client's side:
+        -- confirmation (only after the receiver has safely stored the whole
+        -- file, naming the run id and file number; repeats are recognised by
+        -- run id and file number, not stored again, and confirmed again;
+        -- Derived: without comparing bytes); permanent refusal (naming the
+        -- run id, file number and a reason: the run's next file goes, the
+        -- file is deleted, and its rows are counted once as lost with one
+        -- WARNING giving the reason; Derived: the reason is cut at 200
+        -- characters, and the count and the WARNING come when the file is
+        -- deleted); or ordinary failure (every other outcome, including a
+        -- network error or push_timeout: the file is kept and retried after
+        -- the process's backoff wait; Derived: also a redirect, which is not
+        -- followed, an unknown format, any other status or body, and a file
+        -- whose storage format the receiver cannot read or whose inner run id
+        -- or file number differs, for which it must answer an ordinary error
+        -- so nothing is deleted).
 
     @guarantee AtLeastOnce
-        -- A row may be handed over more than once. Every time it carries
-        -- the same position, so a repeat is recognisable.
+        -- A file and its rows may be handed over more than once. Every repeat
+        -- sends the same run id, file number and rows with the same
+        -- positions, so a repeat is recognisable by run id and file number.
 
     @guarantee NoLowerPositionLater
-        -- A row stored later never has a position lower than one already
-        -- handed over. A repeated push may offer lower positions again.
+        -- Within a run, files go oldest first and a row stored in a later
+        -- file never has a position lower than one in an earlier file. A
+        -- repeated push may offer an earlier file's positions again.
 
     @guarantee PositionsOnlyIncrease
-        -- Positions come from a counter that only increases within the
-        -- run. For a live run's own hand-over, last_position is the highest
-        -- assigned, so a gap at the end is as visible as one in the middle.
-        -- Whether a collector can tell such a gap from rows still waiting is
-        -- open question 25; the last position of a killed run is left to
-        -- ticket 40.
+        -- Positions come from a counter that only increases within a run, so
+        -- gaps inside or between files are visible. A hand-over carries no
+        -- last_position, so the collector cannot see rows lost after a run's
+        -- last stored row.
 
     @guarantee LatestValuePerKey
         -- Within one database file, a keyed state table holds one row per
@@ -2618,18 +3479,22 @@ surface Diagnostics {
 
     @guarantee TwoChannels
         -- The client reports on itself through this snapshot and through
-        -- the host's logs, and through nothing else.
+        -- the host's logs, and through nothing else. It exposes no
+        -- Prometheus metrics of its own; a host can copy the snapshot into
+        -- its own metrics.
 }
 
 -- The run-wide and per-table parts keep describing the most recent run
 -- after it has ended. Until open question 29 is decided, they describe the
 -- most recent run only (accepted for the MVP). Derived: under the shared
--- queue limit, the queue capacity and total queued depth sit at run level
+-- queue limits, the queue capacity and total queued depth sit at run level
 -- rather than per table, while each table keeps its own queued_now and adds
 -- lost_evicted, discarded_writer_stopped and lost_after_store. Derived:
--- unreadable_databases and swept_rows_lost sit at run level; a swept run's
--- losses never go into the sweeping run's table counters. Derived: no counter
--- of a run changes after it has ended.
+-- confirmed_position is the highest position in any of the run's own
+-- confirmed files; push_failures, last_push_at and push_status cover own and
+-- swept files alike; unreadable_databases and swept_rows_lost sit at run
+-- level, and a swept run's losses never go into the sweeping run's table
+-- counters. Derived: no counter of a run changes after it has ended.
 surface RunDiagnostics {
     facing host: HostProcess
     context run: Run where is_latest
@@ -2641,6 +3506,9 @@ surface RunDiagnostics {
         run.confirmed_position
         run.oldest_queued_age
         run.last_store_at
+        run.last_push_at when run.reporter = production
+        run.push_status when run.reporter = production
+        run.push_failures when run.reporter = production
         run.queued_now when run.reporter = production
         run.confluence.queue_capacity when run.reporter = production
         run.data_writer.status when run.reporter = production
@@ -2662,6 +3530,11 @@ surface RunDiagnostics {
             c.lost_after_store
             c.purged
             c.queued_now
+
+    @guarantee RunIdReadable
+        -- The host can read the run id while the run is in force (from this
+        -- snapshot; ticket 43 may make it easier to reach) so that it can
+        -- add the run id to its own log events.
 }
 
 -- The host's logs.
@@ -2687,6 +3560,14 @@ surface HostLog {
         for warning in run.failed_delete_warnings:
             warning.phase
             warning.count
+        for warning in run.failed_push_warnings:
+            warning.phase
+            warning.count
+        for warning in run.refused_file_warnings:
+            warning.source_run_id
+            warning.file.sequence
+            warning.reason
+            warning.rows_lost
 
     @guarantee StandardFacade
         -- Records go through the language's standard logging facade, under
@@ -2695,8 +3576,8 @@ surface HostLog {
         -- logging sees WARNING records on standard error, as Python's own
         -- default does. Records are structured, and lost data, dropped
         -- tenant levels, swept files deleted at the root limit, unreadable
-        -- files and failed deletes are logged at WARNING (Derived for
-        -- swept-file loss).
+        -- files, failed deletes, failed pushes and refused files are logged
+        -- at WARNING (Derived for swept-file loss).
         -- Which Rust crate is meant is open question 31 (deferred until after
         -- the MVP), and the level for a dropped tenant level is open question
         -- 33 (accepted for the MVP).
@@ -2724,10 +3605,15 @@ surface HostLog {
         -- (accepted for the MVP). Separately, a swept file deleted at the
         -- root limit gets one WARNING with the source run, the tables and
         -- the number of rows lost (Derived); an unreadable file gets one
-        -- WARNING with its run id, its sequence and the reason; and failed
-        -- deletes get one WARNING at the first, then one with the total when
-        -- the run ends (Derived: one such pair for each run, whatever the
-        -- file).
+        -- WARNING with its run id, its sequence and the reason; a refused
+        -- file gets one WARNING with its run id, its file number, the reason
+        -- (Derived: cut at 200 characters) and the rows lost (Derived: when
+        -- the run that got the refusal deletes it); failed deletes
+        -- get one WARNING at the first, then one with the total when the run
+        -- ends (Derived: one such pair for each run, whatever the file); and
+        -- failed pushes get one WARNING at the first ordinary failure, then
+        -- one with the total when the run ends (Derived: one such pair for
+        -- each run, covering own and swept files alike).
         --
         -- Basis: OpenTelemetry Rust's rule for a full queue in its batch
         -- processors, adopted by the maintainer and extended to every kind
@@ -2776,13 +3662,8 @@ open question "4. For a tenant-scoped snapshot state table, does one capture rep
 open question "5. How is a snapshot capture expressed and bounded, including the option of reading the application's database directly? Until decided, declaring a snapshot state table is refused loudly and this module gives a snapshot state table no way to be written. Deferred until after the MVP by the maintainer (2026-12-07, ticket 38)."
 open question "9. Should a namespace promise anything beyond a name? Until decided, it is a name only. The maintainer accepts this behaviour for the MVP (2026-12-07, ticket 38)."
 open question "13. Should a declaration carry a version or a definition hash? Deferred until after the MVP by the maintainer (2026-12-07, ticket 38)."
-open question "15. In what form is the hand-over carried? Settled: the client pushes it to the collector."
-open question "16. What is the default maximum row size? Settled (2026-12-07, ticket 38): queue_capacity defaults to 10,000 rows, as one shared total per data writer across all tables (when full, a write from a smaller table evicts the oldest queued row of a fullest table into lost_evicted, and a write from a table that is fullest or tied for fullest is refused as rejected_queue_full); both queue_capacity and max_row_size come from configuration only, and a declaration carries neither; and a queue_capacity that is below 1 or not an integer is refused loudly. A negative max_row_size is not a valid value either. Derived: a max_row_size of 0, or one that is not an integer, is refused the same way. Until open question 21 settles the row-size encoding and unit (ticket 40), max_row_size has no default and must be supplied in configuration."
-open question "20. What makes a declaration valid? Settled: one rule says which characters a name may hold and whether its case is folded, for table, namespace and column names alike: a name may hold only ASCII letters, digits and underscores, and any further detail of that grammar, and whether case is folded, are open. The order of a key's columns does not matter. A declaration is refused, when it is made, if a name in it holds any other character, is longer than a limit, or is a reserved word; if it lists two columns of one name; if its key holds a float or json column, or an optional column, names a column it does not declare, or names one column twice; if it declares a keyed state table with an empty key; or if a column has the name of a field the client adds to each row it hands over. The limit and its unit, which words are reserved, which names the client's fields have (which follows the hand-over's form, open question 15), and whether tenant level names follow the same grammar, length limit, reserved words and client-field collision rules are open (ticket 40). The rules do not model these refusals: until decided, the only declarations refused are one for a snapshot state table, one that omits the tenant scope, one with invalid tenant levels, and one that conflicts with an earlier declaration."
-open question "21. How is a row's size measured against the maximum row size? Settled (2026-12-07, ticket 38): encoded size in the encoding chosen for local storage or the hand-over, so the unit and exact measure wait for ticket 40. Derived: the tenant levels a row stores count towards its size. Whether the fields the client adds to each row, such as its position and observed time, count too is open with the measure."
 open question "22. When does a kind of failure for a table count as stopped, so that its total is logged before establish ends, and are unattributed rows and the confluence-wide discards logged? Until decided, a total is logged only when establish ends, and those two are counted and not logged. The maintainer accepts this behaviour for the MVP (2026-12-07, ticket 38)."
 open question "23. In a forked child, may a fake reporter be established on an inherited confluence? Until decided, it is refused loudly like every other establish there. The maintainer accepts this behaviour for the MVP (2026-12-07, ticket 38)."
-open question "25. Should a hand-over also carry the stored position? Without it a collector that is given last_position 9 and rows up to 6 cannot tell rows still waiting to be stored from rows lost, and a confirmation above the highest position pushed so far is refused. Until decided, a hand-over carries only the run id and last_position once per run, as the maintainer confirmed. Derived: a swept run's hand-over carries its run id only, because nothing but its files passes to the sweeping run."
 open question "27. How does the Rust client hold a caller to using a handle only on the thread or task that opened it? The research in .scratch/client-spec/research/16-client-shape-and-failure-posture.md and .scratch/client-spec/research/22-a-client-handle-shared-between-threads-or-tasks.md informs this; no primary source it found states what Rust or Python users in general expect. Settled: a handle is used only by the thread or task that opened it, and the Python client states this in documentation and does not check it. The maintainer counts this as one behaviour for both clients: they differ only in how a caller is held to it. Until decided, the Rust client states it as the Python client does. The maintainer accepts this behaviour for the MVP (2026-12-07, ticket 38)."
 open question "28. Do the per-table counters belong to a run and start at zero with each establish, or do they accumulate across runs? The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, they belong to a run and start at zero with it. The maintainer accepts this behaviour for the MVP (2026-12-07, ticket 38)."
 open question "29. Do the run-wide and per-table parts of the diagnostics snapshot describe the most recent run only, or does the snapshot also keep earlier runs, or sum across runs? The research in .scratch/client-spec/research/14-a-library-logging-its-own-failures.md informs this. Until decided, they describe the most recent run only. The maintainer accepts this behaviour for the MVP (2026-12-07, ticket 38)."
@@ -2793,3 +3674,4 @@ open question "36. Should a declaration refused while a run is in force fail lou
 open question "37. What does the Rust client do for a write through a handle whose block has ended? Settled (2026-12-07, ticket 38): in the Python client, such a write is counted in discarded_client_closed (and recorded by a fake reporter in force) and then raises ClientClosedError, a subclass of RuntimeError; the rules model this. Derived: it raises whether or not a run is in force. Until decided, in the Rust client such a write is discarded and counted without raising."
 open question "38. What does a tenant path mean when it is given as a list of (level name, value) pairs that repeats a level name? A Python path is a dict, which cannot repeat one, so the MVP does not meet this. Until decided, no rule covers such a path. To be decided before a host language that gives a path as pairs is supported."
 open question "39. Does a time finer than a microsecond, such as a Rust time in nanoseconds, fit a timestamp column, and if so is it truncated or rounded? A Python datetime holds nothing finer, so the MVP does not meet this. Until decided, no rule covers such a time. To be decided before Rust hosts are supported."
+open question "40. What should a hand-over say about who produced its rows? The maintainer wants (2026-12-08, ticket 40) the application or service, the pod or machine, the process or task, and the library or component (and after the MVP wants to look at OpenTelemetry for trace and span ids). Until decided, a hand-over names its run and nothing else, and the host can read the run id while the run is in force (from the diagnostics snapshot; ticket 43 may make it easier to reach) so that it can add it to its log events. Owned by ticket 43; blocks planning the MVP."
