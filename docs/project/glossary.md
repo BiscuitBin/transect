@@ -27,7 +27,7 @@ proposals, like the specification itself.
 | --- | --- |
 | Table | A set of typed columns, declared before any row is written. It is one of three kinds. |
 | Time series table | A table that appends rows. |
-| Keyed state table | A table that holds the latest value per key. Application code cannot remove an entry, only replace it. |
+| Keyed state table | A table that holds the latest value per key within each database file. Values in different files are all sent, and the receiver keeps the one with the higher position within the run. Application code cannot remove an entry, only replace it. |
 | Snapshot state table | A table whose contents a completed capture replaces whole. Declaring one is refused loudly until snapshot capture is decided. |
 | Namespace | A name that groups tables. |
 | Tenant | An ordered path of named levels (non-empty UTF-8 text values) a row may be attributed to. A table is tenant-scoped or tenant-free. |
@@ -36,14 +36,19 @@ proposals, like the specification itself.
 | Dropped tenant | An extra tenant level, not counting one whose value is empty or absent (such as Python's `None`), that an accepted write named and its table does not declare (including any such level named for a tenant-free table). The row is kept without it, and the write is counted and logged. |
 | Confluence | The object, created at global scope, that tables are declared against. |
 | Establish | The block that gives a confluence a reporter for its duration. |
-| Reporter | What establish supplies: the production reporter, or a fake reporter in tests. |
+| Reporter | What establish supplies: the production reporter (which names a root folder and whether to sweep), or a fake reporter in tests (which carries no location). |
 | Run | One establish. |
+| Root | The folder a production establish names, inside which each production run gets its own location. |
+| Location | One production run's folder inside its root, named by its run id. |
+| Claim | A run's exclusive right to open, push or delete what is in a location. It belongs to the run, not its process, and outlasts the run while work in progress stops; a dead process's claim holds nothing. |
+| Database file | One local file in a run's location: open while the data writer stores into it, closed once sealed for pushing, and deleted whole once confirmed, unreadable or removed at a disk limit. |
+| Sweeping run | A production run established to claim unclaimed leftover locations under its root, push their files under their own run ids, delete confirmed or unreadable files and enforce the root disk limit. |
 | Client handle | What `get_client` gives application code for one unit of work. Not "the client", which is the library. |
 | Local ingest queue | The bounded queue, shared across all tables of a data writer, that a write is offered to. When full, a write from a smaller table evicts the oldest queued row of a fullest table; a write from a fullest or tied table is refused. |
-| Data writer | The one thread of a run that stores queued rows in the local databases. |
-| Local databases | Where a run's stored rows live on the instance until a collector has them. |
+| Data writer | The one thread of a production run that stores queued rows oldest first into its open database file. |
+| Local databases | The database files in a run's location where its stored rows live until a collector confirms them or a disk limit removes them. Stored rows survive their process being killed, but are not promised to survive power loss. |
 | Collector | The service that is handed stored rows. It is outside this repository. |
-| Hand-over | What a collector is given: the run, its table definitions and its stored rows. |
+| Hand-over | What a collector is pushed: a run's id, its table definitions and the rows of its oldest unconfirmed closed database file. |
 | Position | A row's place in its run, from a counter that only increases. |
 | Observed time | When the client accepted a row, from its own clock; for a keyed value, when its latest write was accepted. Application code does not supply it. |
 

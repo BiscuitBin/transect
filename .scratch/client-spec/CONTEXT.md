@@ -60,6 +60,20 @@ The specification holds each decision, and ticket 38's hand-back the answers. Wh
 - Tickets 39 and 40 now own open question 21, and the default maximum row size in open question 16.
 - Open questions 38 and 39 wait until a host other than Python is supported.
 
+### What ticket 39 decided (2026-12-08)
+
+The specification holds each decision, and ticket 39's hand-back the answers. Where older text in this file differs, these replace it.
+
+- The local store is DuckDB, bundled. The comparison had recommended SQLite; the maintainer's reasons are in the hand-back.
+- Each process stores and pushes its own rows. A sweeping run, such as the parent's, also pushes what finished and killed tasks left.
+- A run writes a series of database files. Each is pushed, confirmed and then deleted whole. A keyed value replaces an earlier one only within a file.
+- The end of establish stores what is queued, within 2 seconds by default.
+- Disk limits: 100 MiB for each run and 1,000 MiB for the root, by default.
+- The MVP's platforms are Apple silicon macOS and glibc Linux on x86_64 and aarch64, with a check on `wolfi-base`. Ticket 42 records how this narrows decision 0007.
+- The first application runs in one container, and its disk goes when the parent does.
+- After the MVP, the maintainer wants one database, one writer and one pusher, with every other process sending rows to it.
+- Ticket 40 now owns open question 21, and the default maximum row size in open question 16.
+
 ### Order and ownership
 
 | Ticket | Delivers | Blocked by | Open questions it owns |
