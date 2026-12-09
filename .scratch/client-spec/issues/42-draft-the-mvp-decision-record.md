@@ -10,7 +10,7 @@
 
 **Questions it owns:** none in the specification. The record answers the two Product entries on `docs/project/open-decisions.md`, for the MVP: how the client reports its own failures, and how it behaves when the host forks.
 
-**Read first:** the specification after ticket 41; the hand-backs of tickets 38 to 41; `CONTEXT.md`, "The pre-MVP tickets"; decisions 0003 to 0007 and `docs/decisions/README.md`; and the `review-docs` skill.
+**Read first:** the specification after ticket 41; the hand-backs of tickets 38 to 41 and 43; `CONTEXT.md`, "The pre-MVP tickets"; decisions 0003 to 0007 and `docs/decisions/README.md`; and the `review-docs` skill.
 
 **The record says:**
 
@@ -19,7 +19,7 @@
 - which open questions keep their "Until decided" behaviour for the MVP, and which wait until after it;
 - the process model, and the storage engine with how it is linked and why, from ticket 39;
 - the Python row shape and the value rules, from ticket 38;
-- the hand-over's format and protocol, and what the test receiver must do, from ticket 40;
+- the hand-over's format and protocol, what it says about its producer, and what the test receiver must do, from tickets 40 and 43;
 - what code is authorised and in which crates, and which dependencies are expected. Each dependency still needs its reason in the manifest, under decision 0005;
 - any platform in decision 0007 that the engine puts at risk, and what happens to it;
 - the costs, and what would reopen the decision.

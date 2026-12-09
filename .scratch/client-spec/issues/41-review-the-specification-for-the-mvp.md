@@ -1,18 +1,18 @@
 # 41: Review the specification for the MVP
 
-**Status:** waiting on tickets 38 to 40
+**Status:** waiting on tickets 40 and 43
 
-**Blocked by:** tickets 38, 39 and 40, and through them 34 to 37. The maintainer requires this ticket: it is not skipped because those tickets reviewed their own changes.
+**Blocked by:** tickets 38, 39, 40 and 43, and through them 34 to 37. The maintainer requires this ticket: it is not skipped because those tickets reviewed their own changes.
 
-**Recommended agent:** Claude Code, Fable 5.2 (`claude-fable-5-2`), high effort, in a fresh session that did not work tickets 38 to 40. It needs `AskUserQuestion`.
+**Recommended agent:** Claude Code, Fable 5.2 (`claude-fable-5-2`), high effort, in a fresh session that did not work tickets 38 to 40 or 43. It needs `AskUserQuestion`.
 
-**What to build:** A specification that is fully up to date and contains everything it should. The ticket checks `docs/specs/transect-client.allium` against everything the maintainer has answered, fixes what those answers already settle, and brings every other gap to the maintainer. It is a check: tickets 38 to 40 carry their own answers.
+**What to build:** A specification that is fully up to date and contains everything it should. The ticket checks `docs/specs/transect-client.allium` against everything the maintainer has answered, fixes what those answers already settle, and brings every other gap to the maintainer. It is a check: tickets 38 to 40 and 43 carry their own answers.
 
 **Questions it owns:** none. If it finds that a question blocking the MVP is still open, it puts that question to the maintainer and carries the answer.
 
 **Check the specification against:**
 
-- every answer by the maintainer recorded in a ticket, above all 01, 02, 11 to 20, 25, 26, 31, 32 and 38 to 40, with later answers replacing earlier ones;
+- every answer by the maintainer recorded in a ticket, above all 01, 02, 11 to 20, 25, 26, 31, 32, 38 to 40 and 43, with later answers replacing earlier ones;
 - `CONTEXT.md`: the standing guidance, the dated notes, the pre-MVP answers and the worked hand-over examples;
 - the decision records, the glossary and the open-decisions register;
 - ticket 39's comparison, where a rule assumes something about the engine.
