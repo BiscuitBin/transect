@@ -7,9 +7,11 @@ runtime and its state, and publishes it so it can be queried.
 of the client will live. The `transect` Rust client API and the `transectpy` Python
 binding are built on it, never the reverse.
 
-Use a `Confluence` to declare time series tables and establish a production run. A
-client handle queues rows for the run's data writer. Ending the run closes its DuckDB
-file and optionally pushes it to the receiver.
+Use a `Confluence` to declare time series or keyed state tables and establish a run.
+A client handle accepts a bound tenant path and a write can override it. Production
+writes share a bounded queue and a DuckDB writer. Ending the run closes its file and
+optionally pushes it to the receiver. A fake run records the same write decisions in
+memory. Read `Confluence::diagnostics` to inspect lifetime discards and the latest run.
 
 Run `just doc` from the repository root and open `target/doc/libtransect/index.html`
 for the API reference; the tested example lives in rustdoc. The handbook starts at

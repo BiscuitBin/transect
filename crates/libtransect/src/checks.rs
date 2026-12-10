@@ -558,7 +558,7 @@ fn all_seven_declared_types_keep_their_layout_and_values() {
     let layout: Vec<(String, String)> = db
         .prepare(
             "SELECT column_name, data_type FROM duckdb_columns() WHERE schema_name='ops'
-         AND table_name='typed' ORDER BY column_index",
+                AND table_name='typed' ORDER BY column_index",
         )
         .unwrap()
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))

@@ -7,28 +7,44 @@ mod claim;
 mod client;
 mod config;
 mod definition;
+mod diagnostics;
 mod error;
 mod logging;
 mod producer;
 mod push;
 mod queue;
+mod row;
 mod run;
+mod session;
 mod store;
 mod value;
 mod writer;
 
-pub use client::{Client, Confluence, Table, WriteOutcome};
+pub use client::{Client, Confluence, Table, WriteOutcome, after_fork_in_child};
 pub use config::Config;
 pub use definition::{Column, Component, TableDefinition, TableKind, TenantScope};
+pub use diagnostics::{
+    Diagnostics, DiscardCounters, FailureCounts, ProductionDiagnostics, PushStatus, RunSnapshot,
+    TableCounters, WriterStatus,
+};
 pub use error::Error;
 pub use logging::{LogLevel, LogRecord, LogSink};
 use producer::Producer;
 pub use producer::{Host, ProducerSettings, Production};
+pub use row::{Attribution, RecordedWrite, RowValues, TenantPath, TenantValue, WriteValues};
 pub use run::Run;
+pub use session::FakeRecords;
 pub use value::{ColumnType, CompactJson, Value};
 
 #[cfg(test)]
 mod checks;
+
+#[cfg(test)]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "a failing test assertion should panic"
+)]
+mod semantics_tests;
 
 #[cfg(test)]
 #[expect(

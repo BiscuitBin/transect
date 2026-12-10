@@ -4,18 +4,21 @@
 mod files;
 #[path = "store_layout.rs"]
 mod layout;
+#[path = "store_slots.rs"]
+mod slots;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use duckdb::{AccessMode, Connection, appender_params_from_iter};
+use duckdb::{AccessMode, Connection};
 
 use crate::{Producer, TableDefinition, Value};
 use files::checkpoint_and_close;
-pub(crate) use files::{connection, count_rows, remove_files};
-use layout::{create_table, init_file, stored_values};
+pub(crate) use files::{connection, count_rows, database_size, remove_files};
+use layout::{create_table, init_file};
+use slots::{Changes, StoredTable};
 
 pub(crate) struct StoredRow {
     pub(crate) table: Arc<TableDefinition>,
@@ -29,7 +32,8 @@ pub(crate) struct Store {
     db: Connection,
     path: PathBuf,
     run_id: String,
-    tables: BTreeSet<(String, String)>,
+    tables: BTreeMap<(String, String), StoredTable>,
+    highest: i64,
 }
 
 impl Store {
@@ -45,45 +49,103 @@ impl Store {
             db,
             path: path.into(),
             run_id: run_id.into(),
-            tables: BTreeSet::new(),
+            tables: BTreeMap::new(),
+            highest: 0,
         })
     }
 
     pub(crate) fn write(&mut self, batch: &[StoredRow]) -> io::Result<()> {
-        self.write_batch(batch).map_err(io::Error::other)
+        let tables = self.plan(batch)?;
+        let tx = self.db.transaction().map_err(io::Error::other)?;
+        for table in &tables {
+            table.write(&tx, &self.run_id).map_err(io::Error::other)?;
+        }
+        tx.commit().map_err(io::Error::other)?;
+        for table in tables {
+            table
+                .changes
+                .commit(self.tables.entry(table.name).or_default());
+        }
+        self.highest = batch
+            .iter()
+            .map(|r| r.position)
+            .fold(self.highest, i64::max);
+        Ok(())
     }
 
-    fn write_batch(&mut self, batch: &[StoredRow]) -> duckdb::Result<()> {
-        let mut groups = BTreeMap::<_, Vec<&StoredRow>>::new();
-        for row in batch {
-            let name = (&row.table.namespace, &row.table.name);
-            groups.entry(name).or_default().push(row);
+    fn plan<'a>(&self, batch: &'a [StoredRow]) -> io::Result<Vec<TableBatch<'a>>> {
+        group_tables(batch)
+            .into_iter()
+            .map(|((namespace, name), (table, rows))| {
+                let name = (namespace.to_owned(), name.to_owned());
+                let prior = self.tables.get(&name);
+                let changes = Changes::plan(rows, prior)?;
+                Ok(TableBatch {
+                    table,
+                    name,
+                    changes,
+                    create: prior.is_none(),
+                })
+            })
+            .collect()
+    }
+
+    pub(crate) fn inventory(&self) -> FileRows {
+        FileRows {
+            tables: self
+                .tables
+                .iter()
+                .map(|(key, table)| (key.clone(), table.count))
+                .collect(),
+            highest: self.highest,
         }
-        let mut added = Vec::new();
-        let tx = self.db.transaction()?;
-        for ((namespace, name), rows) in groups {
-            let key = (namespace.clone(), name.clone());
-            if !self.tables.contains(&key)
-                && let Some(first) = rows.first()
-            {
-                create_table(&tx, &first.table)?;
-                added.push(key);
-            }
-            let mut appender = tx.appender_to_db(name, namespace)?;
-            for row in rows {
-                let values = stored_values(row, &self.run_id);
-                appender.append_row(appender_params_from_iter(values))?;
-            }
-            appender.flush()?;
-        }
-        tx.commit()?;
-        self.tables.extend(added);
-        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn test_connection(&self) -> &Connection {
+        &self.db
     }
 
     pub(crate) fn close(self) -> io::Result<()> {
         checkpoint_and_close(self.db, &self.path)
     }
+}
+
+struct TableBatch<'a> {
+    table: &'a TableDefinition,
+    name: (String, String),
+    changes: Changes<'a>,
+    create: bool,
+}
+
+impl TableBatch<'_> {
+    fn write(&self, db: &Connection, run_id: &str) -> duckdb::Result<()> {
+        if self.create {
+            create_table(db, self.table)?;
+        }
+        self.changes.write(db, self.table, run_id)
+    }
+}
+
+type Groups<'a> = BTreeMap<(&'a str, &'a str), (&'a TableDefinition, Vec<&'a StoredRow>)>;
+
+fn group_tables(batch: &[StoredRow]) -> Groups<'_> {
+    let mut tables = Groups::new();
+    for row in batch {
+        tables
+            .entry((&row.table.namespace, &row.table.name))
+            .or_insert_with(|| (&row.table, Vec::new()))
+            .1
+            .push(row);
+    }
+    tables
+}
+
+/// Counts the physically retained rows, excluding superseded keyed writes.
+#[derive(Default)]
+pub(crate) struct FileRows {
+    pub(crate) tables: BTreeMap<(String, String), u64>,
+    pub(crate) highest: i64,
 }
 
 #[cfg(test)]
@@ -187,6 +249,23 @@ mod tests {
     }
 
     #[test]
+    fn local_database_size_includes_the_main_file_and_its_companions() -> io::Result<()> {
+        let path = std::env::temp_dir().join(format!("{}.duckdb", Uuid::now_v7()));
+        assert_eq!(database_size(&path), 0);
+        fs::write(&path, [0; 12])?;
+        fs::write(path.with_added_extension("wal"), [0; 7])?;
+        fs::write(path.with_added_extension("wal.checkpoint"), [0; 4])?;
+        fs::write(path.with_added_extension("wal.recovery"), [0; 2])?;
+        let spill = path.with_added_extension("tmp");
+        fs::create_dir(&spill)?;
+        fs::write(spill.join("duckdb_temp_storage_DEFAULT-0.tmp"), [0; 16])?;
+        assert_eq!(database_size(&path), 41);
+        remove_files(&path)?;
+        assert_eq!(database_size(&path), 0);
+        Ok(())
+    }
+
+    #[test]
     fn every_connection_uses_the_bundled_store_limits() -> io::Result<()> {
         let path = std::env::temp_dir().join(format!("{}.duckdb", Uuid::now_v7()));
         for mode in [AccessMode::ReadWrite, AccessMode::ReadOnly] {
@@ -213,3 +292,11 @@ mod tests {
         remove_files(&path)
     }
 }
+
+#[cfg(test)]
+#[path = "store_key_tests.rs"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "a failing test assertion should panic"
+)]
+mod key_tests;

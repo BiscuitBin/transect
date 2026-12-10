@@ -7,6 +7,10 @@ use std::collections::BTreeSet;
 pub enum TableKind {
     /// Each accepted observation appends a row.
     TimeSeries,
+    /// Keep the latest value per key and resolved tenant in each file.
+    KeyedState,
+    /// Reserved declaration kind. The MVP refuses snapshot tables.
+    SnapshotState,
 }
 
 /// Whether the table carries tenant paths.
@@ -119,6 +123,21 @@ impl TableDefinition {
         }
     }
 
+    /// Describe a keyed table with its complete columns and the names forming its key.
+    #[must_use]
+    pub fn keyed_state(
+        namespace: impl Into<String>,
+        name: impl Into<String>,
+        columns: Vec<Column>,
+        key: Vec<String>,
+    ) -> Self {
+        Self {
+            kind: TableKind::KeyedState,
+            key,
+            ..Self::time_series(namespace, name, columns)
+        }
+    }
+
     pub(crate) fn validate(&self) -> Result<(), Error> {
         if !valid_name(&self.namespace)
             || matches!(
@@ -132,14 +151,38 @@ impl TableDefinition {
             return Err(Error::Declaration("invalid table name"));
         }
         self.validate_fields()?;
-        if !self.key.is_empty() {
-            return Err(Error::Declaration("time series has a key"));
-        }
+        self.validate_key()?;
         if let Some(component) = &self.component
             && (!valid_identity(&component.name)
                 || !component.version.as_deref().is_none_or(valid_identity))
         {
             return Err(Error::Declaration("invalid component"));
+        }
+        Ok(())
+    }
+
+    fn validate_key(&self) -> Result<(), Error> {
+        match self.kind {
+            TableKind::SnapshotState => {
+                return Err(Error::Declaration("snapshot state is unsupported"));
+            }
+            TableKind::TimeSeries if self.key.is_empty() => return Ok(()),
+            TableKind::TimeSeries => return Err(Error::Declaration("time series has a key")),
+            TableKind::KeyedState if self.key.is_empty() => {
+                return Err(Error::Declaration("empty key"));
+            }
+            TableKind::KeyedState => (),
+        }
+        let mut seen = BTreeSet::new();
+        for name in &self.key {
+            let valid = self.columns.iter().any(|column| {
+                column.name == *name
+                    && column.required
+                    && !matches!(column.column_type, ColumnType::Float | ColumnType::Json)
+            });
+            if !valid || !seen.insert(name) {
+                return Err(Error::Declaration("invalid or repeated key column"));
+            }
         }
         Ok(())
     }
@@ -183,6 +226,8 @@ impl TableDefinition {
             .map(|c| serde_json::json!({"name": c.name, "version": c.version}));
         let kind = match self.kind {
             TableKind::TimeSeries => "time_series",
+            TableKind::KeyedState => "keyed_state",
+            TableKind::SnapshotState => "snapshot_state",
         };
         let scope = match self.tenant_scope {
             TenantScope::TenantFree => "tenant_free",

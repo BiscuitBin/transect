@@ -5,7 +5,6 @@ use std::{
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
-use uuid::Uuid;
 
 #[derive(Debug)]
 pub(crate) struct Claim {
@@ -15,6 +14,10 @@ pub(crate) struct Claim {
 }
 
 impl Claim {
+    pub(crate) fn first_file(&self) -> PathBuf {
+        self.path.join("00000001.duckdb")
+    }
+
     pub(crate) fn create(root: &Path) -> io::Result<Self> {
         root.components()
             .next()
@@ -22,7 +25,7 @@ impl Claim {
         fs::create_dir_all(root)?;
         // The host can change its working directory during the run.
         let root = fs::canonicalize(root)?;
-        let fresh = || Self::publish(&root, Uuid::now_v7().to_string());
+        let fresh = || Self::publish(&root, crate::queue::new_run_id());
         let mut result = fresh();
         while result
             .as_ref()
@@ -91,6 +94,7 @@ fn verify_file(lock: &File, path: &Path) -> io::Result<()> {
 )]
 mod tests {
     use super::*;
+    use uuid::Uuid;
 
     #[test]
     fn claim_stays_anchored_when_the_root_alias_moves() {

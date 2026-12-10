@@ -14,7 +14,9 @@ pub enum Error {
     Endpoint(io::Error),
     /// A run is already established.
     AlreadyEstablished,
-    /// The confluence was inherited by a forked child.
+    /// Production-only arguments were supplied to the fake reporter.
+    FakeSettings,
+    /// The process forked and cannot perform this operation.
     Inherited,
     /// The elapsed shutdown budget was exhausted.
     ShutdownTimeout,
@@ -30,7 +32,8 @@ impl fmt::Display for Error {
             Self::Producer(s) => write!(f, "invalid producer field {s}"),
             Self::Endpoint(e) => write!(f, "invalid receiver endpoint: {e}"),
             Self::AlreadyEstablished => f.write_str("a run is already established"),
-            Self::Inherited => f.write_str("confluence inherited across a fork"),
+            Self::FakeSettings => f.write_str("a fake reporter cannot take production settings"),
+            Self::Inherited => f.write_str("operation unavailable in this forked process"),
             Self::ShutdownTimeout => f.write_str("run shutdown timed out"),
             Self::Io(e) => e.fmt(f),
         }

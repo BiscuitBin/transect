@@ -22,6 +22,7 @@ fn final_push_confirms_a_closed_layout_one_file() {
     let mut prod = Production::new(&root, endpoint, ProducerSettings::new("tasks"));
     prod.sweep = true;
     let run = c.establish(&prod).unwrap();
+    assert!(run.fake_records().is_none());
     let id = run.id().to_owned();
     let path = root.join(&id);
     assert!(path.join("claim").is_file());
@@ -38,11 +39,28 @@ fn final_push_confirms_a_closed_layout_one_file() {
     run.end().unwrap();
     receiver.join().unwrap();
     assert!(!path.exists());
+    let snapshot = c.diagnostics().run.unwrap();
+    let totals = snapshot.table("jobs", "events").unwrap();
+    assert_eq!((totals.accepted, totals.stored, totals.purged), (1, 1, 1));
+    assert_eq!(
+        (
+            snapshot.last_position,
+            snapshot.stored_position,
+            snapshot.confirmed_position
+        ),
+        (1, 1, 1)
+    );
+    let p = snapshot.production.unwrap();
+    assert!(p.last_push_at.is_some());
+    assert_eq!(
+        (p.push_status, p.push_failures, p.local_database_size),
+        (PushStatus::Ok, 0, 0)
+    );
     fs::remove_dir(root).unwrap();
 }
 
 #[test]
-fn establish_and_handle_lifetimes_are_independent() {
+fn discard_write_without_run_and_discard_write_through_closed_handle_in_rust() {
     fn send_sync<T: Send + Sync>() {}
     send_sync::<Confluence>();
     let c = Confluence::new(Config::default()).unwrap();
@@ -125,18 +143,31 @@ fn check_answer(refuse: bool) {
     );
     run.end().unwrap();
     server.join().unwrap();
+    check_push_result(&c, &sink, &location, refuse);
+    fs::remove_dir_all(root).unwrap();
+}
+
+fn check_push_result(c: &Confluence, sink: &Records, location: &std::path::Path, refuse: bool) {
     let records = sink.0.lock().unwrap();
-    assert_eq!(records.len(), 1);
-    let record = &records[0];
-    assert_eq!(record.level, LogLevel::Warning);
-    assert_eq!(record.fields["file_number"], 1);
+    assert!(records.iter().all(|r| r.level == LogLevel::Warning));
+    let snapshot = c.diagnostics().run.unwrap();
+    let counters = snapshot.table("ops", "ticks").unwrap();
+    assert_eq!(counters.stored, 1);
+    assert_eq!(counters.failures.lost_after_store, u64::from(refuse));
+    let prod = snapshot.production.unwrap();
     if refuse {
-        assert!(!location.exists());
-        assert_eq!(record.event, "transect.push.refused");
-        assert_eq!(record.fields["rows_lost"], 1);
-        assert_eq!(record.fields["reason"], "ß".repeat(200));
+        assert_eq!((prod.push_status, prod.push_failures), (PushStatus::Ok, 0));
+        assert_eq!(records.len(), 3);
+        check_refusal_warning(location, &records);
     } else {
-        assert_eq!(record.event, "transect.push.failed");
+        assert_eq!(
+            (prod.push_status, prod.push_failures),
+            (PushStatus::Failing, 1)
+        );
+        assert_eq!(records.len(), 2);
+        assert!(records.iter().all(|r| r.event == "transect.push.failed"));
+        assert_eq!(records[0].fields["phase"], "onset");
+        assert_eq!(records[1].fields["phase"], "total");
         let file = location.join("00000001.duckdb");
         assert_eq!(store::count_rows(&file).unwrap(), 1);
         assert!(!file.with_added_extension("wal").exists());
@@ -145,7 +176,17 @@ fn check_answer(refuse: bool) {
             .try_lock()
             .unwrap();
     }
-    fs::remove_dir_all(root).unwrap();
+}
+
+fn check_refusal_warning(location: &std::path::Path, records: &[LogRecord]) {
+    let record = records
+        .iter()
+        .find(|r| r.event == "transect.push.refused")
+        .unwrap();
+    assert!(!location.exists());
+    assert_eq!(record.fields["file_number"], 1);
+    assert_eq!(record.fields["rows_lost"], 1);
+    assert_eq!(record.fields["reason"], "ß".repeat(200));
 }
 
 #[derive(Default)]

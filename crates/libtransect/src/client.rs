@@ -1,27 +1,133 @@
 use std::collections::BTreeMap;
 use std::fmt;
-use std::sync::{Arc, Mutex, Weak};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
 use crate::{
-    Config, Error, LogSink, Production, Run, TableDefinition, Value,
-    logging::Silent,
-    queue::{Queue, lock},
-    store::StoredRow,
+    Config, Diagnostics, DiscardCounters, Error, LogSink, Production, RecordedWrite, Run,
+    TableDefinition, TenantPath, WriteValues, logging::Silent, queue::lock, session::Session,
 };
 
-type Tables = BTreeMap<(String, String), Arc<TableDefinition>>;
-pub(crate) struct Shared {
-    tables: Mutex<Tables>,
-    pub(crate) active: Mutex<Option<Arc<Queue>>>,
-    establishing: Mutex<()>,
-    pub(crate) config: Config,
-    origin: u32,
-    pub(crate) sink: Arc<dyn LogSink>,
+static FORK_CHILD: AtomicBool = AtomicBool::new(false);
+
+/// Notify the core from the host's after-fork child callback. A fresh confluence in
+/// this process can establish a fake run. Production requires a fresh process image.
+pub fn after_fork_in_child() {
+    FORK_CHILD.store(true, Ordering::Release);
 }
 
-/// Shared declaration and run registry. Handles can be opened before a run,
-/// and follow the currently established run of their confluence.
+#[derive(Default)]
+struct Discards {
+    pid: AtomicI64,
+    absent: AtomicU64,
+    closing: AtomicU64,
+    closed: AtomicU64,
+    foreign: AtomicU64,
+}
+
+impl Discards {
+    // A child can itself fork while another thread is using these counters.
+    // A negative pid identifies the process resetting them. An inherited
+    // reset belongs to a vanished process and can be taken over immediately.
+    fn in_process(&self, pid: u32) -> &Self {
+        let pid = i64::from(pid);
+        loop {
+            let seen = self.pid.load(Ordering::Acquire);
+            if seen == pid {
+                return self;
+            }
+            if seen == -pid {
+                std::hint::spin_loop();
+                continue;
+            }
+            if self
+                .pid
+                .compare_exchange(seen, -pid, Ordering::AcqRel, Ordering::Relaxed)
+                .is_err()
+            {
+                continue;
+            }
+            for counter in [&self.absent, &self.closing, &self.closed, &self.foreign] {
+                counter.store(0, Ordering::Relaxed);
+            }
+            self.pid.store(pid, Ordering::Release);
+            return self;
+        }
+    }
+
+    fn count(&self, outcome: WriteOutcome) {
+        let counter = match outcome {
+            WriteOutcome::DiscardedNotEstablished => &self.absent,
+            WriteOutcome::DiscardedClosing => &self.closing,
+            WriteOutcome::DiscardedClientClosed => &self.closed,
+            WriteOutcome::DiscardedForeignTable => &self.foreign,
+            _ => return,
+        };
+        counter.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn snapshot(&self) -> DiscardCounters {
+        DiscardCounters {
+            discarded_not_established: self.absent.load(Ordering::Relaxed),
+            discarded_closing: self.closing.load(Ordering::Relaxed),
+            discarded_client_closed: self.closed.load(Ordering::Relaxed),
+            discarded_foreign_table: self.foreign.load(Ordering::Relaxed),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Registry {
+    tables: BTreeMap<(String, String), Arc<TableDefinition>>,
+    latest: Option<Arc<Session>>,
+}
+
+struct Shared {
+    registry: Mutex<Registry>,
+    establishing: Mutex<()>,
+    config: Config,
+    origin: u32,
+    discards: Discards,
+    sink: Arc<dyn LogSink>,
+}
+
+impl Shared {
+    fn inherited(&self) -> bool {
+        self.origin != std::process::id()
+    }
+
+    fn current(&self) -> Option<Arc<Session>> {
+        lock(&self.registry)
+            .latest
+            .as_ref()
+            .filter(|s| !s.ended())
+            .cloned()
+    }
+
+    fn begin(&self, production: bool) -> Result<MutexGuard<'_, ()>, Error> {
+        if self.inherited() || (production && FORK_CHILD.load(Ordering::Acquire)) {
+            return Err(Error::Inherited);
+        }
+        // Serialise startup only. A failed concurrent attempt leaves the next one free to start.
+        let guard = lock(&self.establishing);
+        if self.current().is_some() {
+            return Err(Error::AlreadyEstablished);
+        }
+        Ok(guard)
+    }
+
+    fn attach(&self, session: &Arc<Session>) {
+        let mut registry = lock(&self.registry);
+        for table in registry.tables.values() {
+            session.queue.open_table(table);
+        }
+        let previous = registry.latest.replace(Arc::clone(session));
+        drop(registry);
+        drop(previous);
+    }
+}
+
+/// Shared declaration and run registry. Handles follow the current run.
 ///
 /// ```
 /// use libtransect::{Config, Confluence, TableDefinition, WriteOutcome};
@@ -32,6 +138,7 @@ pub(crate) struct Shared {
 /// ```
 #[derive(Clone)]
 pub struct Confluence(Arc<Shared>);
+
 impl fmt::Debug for Confluence {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Confluence")
@@ -56,35 +163,48 @@ impl Confluence {
     pub fn with_sink(config: Config, sink: Arc<dyn LogSink>) -> Result<Self, Error> {
         config.validate()?;
         Ok(Self(Arc::new(Shared {
-            tables: Mutex::default(),
-            active: Mutex::default(),
+            registry: Mutex::default(),
             establishing: Mutex::default(),
             config,
             origin: std::process::id(),
+            discards: Discards::default(),
             sink,
         })))
     }
 
-    /// Declare a time series table or retrieve an identical declaration.
+    /// Declare a table or retrieve its existing identical definition.
     ///
     /// # Errors
-    /// Reports an invalid declaration or a name already used by another definition.
+    /// Reports an invalid declaration or conflicting use of a table name.
     pub fn declare(&self, mut definition: TableDefinition) -> Result<Table, Error> {
         definition.validate()?;
         definition.columns.sort_by(|a, b| a.name.cmp(&b.name));
+        definition.key.sort();
         let key = (definition.namespace.clone(), definition.name.clone());
-        let mut tables = lock(&self.0.tables);
-        let entry = match tables.entry(key) {
-            std::collections::btree_map::Entry::Vacant(v) => v.insert(Arc::new(definition)),
+        // A lock held by a vanished parent thread can never become available in a child.
+        let mut registry = if self.0.inherited() {
+            self.0.registry.try_lock().map_err(|_| Error::Inherited)?
+        } else {
+            lock(&self.0.registry)
+        };
+        let definition = match registry.tables.entry(key) {
+            std::collections::btree_map::Entry::Vacant(v) => {
+                Arc::clone(v.insert(Arc::new(definition)))
+            }
             std::collections::btree_map::Entry::Occupied(o) if **o.get() == definition => {
-                o.into_mut()
+                Arc::clone(o.get())
             }
             std::collections::btree_map::Entry::Occupied(_) => {
                 return Err(Error::Declaration("conflicting definition"));
             }
         };
+        if !self.0.inherited()
+            && let Some(s) = registry.latest.as_ref().filter(|s| !s.ended())
+        {
+            s.queue.open_table(&definition);
+        }
         Ok(Table {
-            definition: Arc::clone(entry),
+            definition,
             owner: Arc::downgrade(&self.0),
         })
     }
@@ -92,29 +212,60 @@ impl Confluence {
     /// Establish a production run under an exclusive location claim.
     ///
     /// # Errors
-    /// Reports invalid production settings, a concurrent establish, an inherited
-    /// confluence, or failure to acquire storage or start the writer.
+    /// Reports invalid settings, another run in force, a fork, or a storage or thread error.
     pub fn establish(&self, settings: &Production) -> Result<Run, Error> {
-        if self.0.origin != std::process::id() {
-            return Err(Error::Inherited);
-        }
-        let _starting = self
-            .0
-            .establishing
-            .try_lock()
-            .map_err(|_| Error::AlreadyEstablished)?;
-        if lock(&self.0.active).is_some() {
-            return Err(Error::AlreadyEstablished);
-        }
-        Run::start(Arc::clone(&self.0), settings)
+        let _starting = self.0.begin(true)?;
+        let run = Run::start(&self.0.config, Arc::clone(&self.0.sink), settings)?;
+        self.0.attach(&run.session);
+        Ok(run)
     }
 
-    /// Open a handle for application writes to this confluence.
+    /// Establish an in-memory fake run. Pass `None` for production settings.
+    ///
+    /// # Errors
+    /// A fake refuses production settings, another run in force, or an inherited confluence.
+    pub fn establish_fake(&self, production: Option<&Production>) -> Result<Run, Error> {
+        let _starting = self.0.begin(false)?;
+        if production.is_some() {
+            return Err(Error::FakeSettings);
+        }
+        let run = Run::fake(&self.0.config, Arc::clone(&self.0.sink));
+        self.0.attach(&run.session);
+        Ok(run)
+    }
+
+    /// Open an unbound handle for writes to this confluence.
     #[must_use]
     pub fn get_client(&self) -> Client {
         Client {
             confluence: self.clone(),
             closed: false,
+            tenant: None,
+        }
+    }
+
+    /// Open a handle with a tenant path shared by its writes.
+    #[must_use]
+    pub fn get_client_with_tenant(&self, tenant: TenantPath) -> Client {
+        Client {
+            tenant: Some(tenant),
+            ..self.get_client()
+        }
+    }
+
+    /// Read lifetime discards and the most recent run's counters.
+    #[must_use]
+    pub fn diagnostics(&self) -> Diagnostics {
+        if self.0.inherited() {
+            return Diagnostics {
+                discards: self.0.discards.in_process(std::process::id()).snapshot(),
+                run: None,
+            };
+        }
+        let latest = lock(&self.0.registry).latest.clone();
+        Diagnostics {
+            discards: self.0.discards.snapshot(),
+            run: latest.map(|s| s.snapshot()),
         }
     }
 }
@@ -122,23 +273,31 @@ impl Confluence {
 /// A declared table associated with exactly one confluence.
 #[derive(Debug, Clone)]
 pub struct Table {
-    definition: Arc<TableDefinition>,
+    pub(crate) definition: Arc<TableDefinition>,
     owner: Weak<Shared>,
+}
+
+impl Table {
+    /// The canonical definition shared by every identical declaration.
+    #[must_use]
+    pub fn definition(&self) -> &TableDefinition {
+        &self.definition
+    }
 }
 
 /// How the core handled one attempted write.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum WriteOutcome {
-    /// The writer's queue accepted the row.
+    /// The run accepted the row.
     Accepted,
-    /// Names, types or required values failed validation.
+    /// Names, types, tenancy or required values failed validation.
     RejectedInvalid,
     /// The row exceeded the configured maximum value bytes.
     RejectedOversize,
-    /// The shared queue reached its row limit.
+    /// The arriving table already held the most queued rows or bytes for an exceeded limit.
     RejectedQueueFull,
-    /// This confluence has no production run.
+    /// This confluence has no production or fake run in force.
     DiscardedNotEstablished,
     /// The run is draining.
     DiscardedClosing,
@@ -150,11 +309,12 @@ pub enum WriteOutcome {
     DiscardedWriterStopped,
 }
 
-/// A handle for application writes. The caller owns the handle's lifetime.
+/// A handle for application writes. Use it on the thread or task that opened it.
 #[derive(Debug)]
 pub struct Client {
     confluence: Confluence,
     closed: bool,
+    tenant: Option<TenantPath>,
 }
 impl Client {
     /// Stop accepting writes through this handle.
@@ -162,67 +322,84 @@ impl Client {
         self.closed = true;
     }
 
-    /// Validate and offer a row. The store and receiver run on a separate thread.
+    /// Supply a time series row with the handle's bound tenant.
     #[must_use]
-    pub fn write(&self, table: &Table, values: BTreeMap<String, Value>) -> WriteOutcome {
-        if self.closed {
-            return WriteOutcome::DiscardedClientClosed;
-        }
+    pub fn write(&self, table: &Table, values: crate::RowValues) -> WriteOutcome {
+        self.write_with(table, WriteValues::TimeSeries(values), None)
+    }
+
+    /// Supply row arguments and an optional whole-path tenant override.
+    #[must_use]
+    pub fn write_with(
+        &self,
+        table: &Table,
+        values: WriteValues,
+        tenant: Option<&TenantPath>,
+    ) -> WriteOutcome {
         let shared = &self.confluence.0;
-        let Some(queue) = lock(&shared.active).clone() else {
-            return WriteOutcome::DiscardedNotEstablished;
+        let idle = if self.closed {
+            WriteOutcome::DiscardedClientClosed
+        } else {
+            WriteOutcome::DiscardedNotEstablished
         };
-        if queue.closing() {
-            return WriteOutcome::DiscardedClosing;
+        if shared.inherited() {
+            shared.discards.in_process(std::process::id()).count(idle);
+            return idle;
         }
-        if !Weak::ptr_eq(&table.owner, &Arc::downgrade(shared)) {
-            return WriteOutcome::DiscardedForeignTable;
-        }
-        match prepare(&table.definition, values, shared.config.max_row_size) {
-            Ok((row, size)) => queue.offer(row, size),
-            Err(outcome) => outcome,
-        }
+        let outcome = shared.current().map_or(idle, |session| {
+            self.attempt(&session, table, values, tenant)
+        });
+        shared.discards.count(outcome);
+        outcome
     }
-}
 
-fn prepare(
-    table: &Arc<TableDefinition>,
-    mut input: BTreeMap<String, Value>,
-    max: usize,
-) -> Result<(StoredRow, usize), WriteOutcome> {
-    let mut values = Vec::with_capacity(table.columns.len());
-    let mut size = 0usize;
-    for col in &table.columns {
-        let v = input.remove(&col.name);
-        match &v {
-            Some(val) if val.fits(col.column_type) => size = size.saturating_add(val.size_bytes()),
-            None if !col.required => (),
-            _ => return Err(WriteOutcome::RejectedInvalid),
+    fn attempt(
+        &self,
+        session: &Session,
+        table: &Table,
+        values: WriteValues,
+        tenant: Option<&TenantPath>,
+    ) -> WriteOutcome {
+        let original = session.records.as_ref().map(|_| values.clone());
+        let candidate = if self.closed {
+            Err(WriteOutcome::DiscardedClientClosed)
+        } else if session.queue.closing() {
+            Err(WriteOutcome::DiscardedClosing)
+        } else if !Weak::ptr_eq(&table.owner, &Arc::downgrade(&self.confluence.0)) {
+            Err(WriteOutcome::DiscardedForeignTable)
+        } else {
+            crate::row::prepare(
+                &table.definition,
+                values,
+                self.tenant.as_ref(),
+                tenant,
+                self.confluence.0.config.max_row_size,
+            )
+        };
+        let record = original
+            .map(|v| RecordedWrite::candidate(&table.definition, v, candidate.as_ref().ok()));
+        let mut records = session.records.as_ref().map(crate::FakeRecords::lock);
+        if session.ended() {
+            return if self.closed {
+                WriteOutcome::DiscardedClientClosed
+            } else {
+                WriteOutcome::DiscardedNotEstablished
+            };
         }
-        values.push(v);
-    }
-    if !input.is_empty() {
-        return Err(WriteOutcome::RejectedInvalid);
-    }
-    if size > max {
-        return Err(WriteOutcome::RejectedOversize);
-    }
-    Ok((
-        StoredRow {
-            table: Arc::clone(table),
-            position: 0,
-            observed_time: observed_time(SystemTime::now()),
-            tenant: None,
-            values,
-        },
-        size,
-    ))
-}
-
-fn observed_time(time: SystemTime) -> i64 {
-    match time.duration_since(UNIX_EPOCH) {
-        Ok(d) => i64::try_from(d.as_micros()).unwrap_or(i64::MAX - 1),
-        Err(e) => -i64::try_from(e.duration().as_micros()).unwrap_or(i64::MAX - 1),
+        let outcome = match candidate {
+            Ok(prepared) => session
+                .queue
+                .offer(prepared.row, prepared.size, prepared.dropped),
+            Err(result @ (WriteOutcome::RejectedOversize | WriteOutcome::RejectedInvalid)) => {
+                session.queue.reject(&table.definition, result)
+            }
+            Err(result) => result,
+        };
+        if let (Some(records), Some(mut record)) = (&mut records, record) {
+            record.decide(outcome);
+            records.push(Arc::new(record));
+        }
+        outcome
     }
 }
 

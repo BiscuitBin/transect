@@ -1,7 +1,19 @@
-use crate::{Config, WriteOutcome, store::StoredRow};
-use std::collections::VecDeque;
-use std::sync::{Condvar, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use crate::{
+    Config, LogRecord, LogSink, TableDefinition, TenantScope, WriteOutcome,
+    diagnostics::{FailureKind, RunSnapshot, RunStats, WriterStatus},
+    logging::LogDispatcher,
+    store::StoredRow,
+};
+use std::collections::BTreeMap;
+use std::sync::{
+    Arc, Condvar, Mutex, MutexGuard,
+    atomic::{AtomicI64, Ordering},
+};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+#[path = "backlog.rs"]
+mod backlog;
+use backlog::{Backlog, Bounds, Entry, Name};
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
@@ -9,12 +21,43 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+pub(crate) fn now_micros() -> i64 {
+    static LAST: AtomicI64 = AtomicI64::new(i64::MIN);
+    read_clock(&LAST, SystemTime::now())
+}
+
+fn read_clock(last: &AtomicI64, time: SystemTime) -> i64 {
+    let micros = |d: Duration| {
+        i64::try_from(d.as_micros())
+            .unwrap_or(i64::MAX)
+            .min(i64::MAX - 1)
+    };
+    let wall = match time.duration_since(UNIX_EPOCH) {
+        Ok(d) => micros(d),
+        Err(e) => -micros(e.duration()),
+    };
+    last.fetch_max(wall, Ordering::Relaxed).max(wall)
+}
+
+pub(crate) fn new_run_id() -> String {
+    uuid_at(now_micros()).to_string()
+}
+
+fn uuid_at(time: i64) -> uuid::Uuid {
+    let since_epoch = Duration::from_micros(u64::try_from(time).unwrap_or_default());
+    let stamp = uuid::Timestamp::from_unix(
+        uuid::NoContext,
+        since_epoch.as_secs(),
+        since_epoch.subsec_nanos(),
+    );
+    uuid::Uuid::new_v7(stamp)
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Shutdown {
     started: Instant,
     limit: Duration,
 }
-
 impl Shutdown {
     pub(crate) fn new(limit: Duration) -> Self {
         Self {
@@ -30,150 +73,330 @@ impl Shutdown {
     }
 }
 
+// The writer owns the row bodies. The queue keeps enough information to
+// settle a batch even when the database call hangs or unwinds.
 #[derive(Default)]
+struct InHand {
+    first: Option<i64>,
+    tables: BTreeMap<Name, (Arc<TableDefinition>, u64)>,
+}
+impl InHand {
+    fn record(&mut self, batch: &[StoredRow]) {
+        self.first = batch.first().map(|r| r.position);
+        for row in batch {
+            let entry = self
+                .tables
+                .entry(backlog::name(&row.table))
+                .or_insert_with(|| (Arc::clone(&row.table), 0));
+            entry.1 += 1;
+        }
+    }
+
+    fn losses(&self) -> impl Iterator<Item = (&TableDefinition, u64)> {
+        self.tables.values().map(|(t, n)| (t.as_ref(), *n))
+    }
+}
+
 struct Waiting {
-    rows: VecDeque<(StoredRow, usize)>,
-    position: i64,
+    backlog: Backlog,
+    in_hand: InHand,
+    stats: RunStats,
     shutdown: Option<Shutdown>,
+    ended: bool,
     stopped: bool,
+}
+
+impl Waiting {
+    fn elapsed(&self) -> bool {
+        self.shutdown.is_some_and(|s| s.remaining().is_zero())
+    }
+
+    const fn writable(&self) -> bool {
+        !self.ended && self.shutdown.is_none()
+    }
+
+    fn snapshot(&self) -> RunSnapshot {
+        let mut view = self.stats.snapshot.clone();
+        let oldest = self.backlog.first();
+        let waiting = self.in_hand.first.or(oldest.map(|(pos, _)| pos));
+        view.stored_position = waiting.map_or(view.last_position, |p| p - 1);
+        view.oldest_queued_age =
+            oldest.map(|(_, stamp)| Duration::from_micros(now_micros().abs_diff(stamp)));
+        let Some(p) = &mut view.production else {
+            return view;
+        };
+        for (name, depth) in self.backlog.depths() {
+            p.queued_now += depth;
+            if let Some(c) = view.tables.get_mut(name) {
+                c.queued_now = depth;
+            }
+        }
+        view
+    }
+
+    fn accept(&mut self, row: StoredRow, size: usize, dropped: bool, bounds: Bounds) -> Decision {
+        if !self.writable() {
+            return Decision::new(WriteOutcome::DiscardedClosing);
+        }
+        if self.stopped {
+            return self.reject(&row.table, WriteOutcome::DiscardedWriterStopped);
+        }
+        if self.stats.snapshot.production.is_none() {
+            return Decision::accepted(&mut self.stats, &row, dropped);
+        }
+        let Some(position) = self.stats.snapshot.last_position.checked_add(1) else {
+            return self.reject(&row.table, WriteOutcome::DiscardedWriterStopped);
+        };
+        let Some(evicted) = self.backlog.make_room(&row.table, size, bounds) else {
+            return self.reject(&row.table, WriteOutcome::RejectedQueueFull);
+        };
+        let mut decision = Decision::new(WriteOutcome::Accepted);
+        decision.evict(&mut self.stats, evicted);
+        decision.credit(&mut self.stats, &row, dropped);
+        self.enqueue(row, size, position);
+        decision
+    }
+
+    fn enqueue(&mut self, mut row: StoredRow, size: usize, position: i64) {
+        row.position = position;
+        row.observed_time = now_micros();
+        self.stats.snapshot.last_position = position;
+        self.backlog.insert(row, size);
+    }
+
+    fn reject(&mut self, table: &TableDefinition, outcome: WriteOutcome) -> Decision {
+        if !self.writable() {
+            return Decision::new(WriteOutcome::DiscardedClosing);
+        }
+        let mut result = Decision::new(outcome);
+        let kind = match outcome {
+            WriteOutcome::RejectedInvalid => FailureKind::Invalid,
+            WriteOutcome::RejectedOversize => FailureKind::Oversize,
+            WriteOutcome::RejectedQueueFull => FailureKind::QueueFull,
+            WriteOutcome::DiscardedWriterStopped => FailureKind::WriterStopped,
+            _ => return result,
+        };
+        result.logs.extend(self.stats.failure(table, kind, 1));
+        result
+    }
+
+    const fn set_writer(&mut self, status: WriterStatus) {
+        if let Some(p) = &mut self.stats.snapshot.production {
+            p.writer_status = status;
+        }
+    }
+
+    fn complete(&mut self, stored: bool) -> Vec<LogRecord> {
+        if self.ended || self.elapsed() || self.in_hand.first.is_none() {
+            return Vec::new();
+        }
+        let batch = std::mem::take(&mut self.in_hand);
+        if stored {
+            self.stats.snapshot.last_store_at = Some(now_micros());
+            self.set_writer(WriterStatus::Running);
+            for (table, n) in batch.losses() {
+                self.stats.table_mut(table).stored += n;
+            }
+            return Vec::new();
+        }
+        self.set_writer(WriterStatus::Failing);
+        batch
+            .losses()
+            .filter_map(|(t, n)| self.stats.failure(t, FailureKind::StoreFailed, n))
+            .collect()
+    }
+
+    fn lose_waiting(&mut self, kind: FailureKind) -> (Backlog, Vec<LogRecord>) {
+        let backlog = std::mem::take(&mut self.backlog);
+        let batch = std::mem::take(&mut self.in_hand);
+        let losses = backlog.losses().chain(batch.losses());
+        let records = losses
+            .filter_map(|(t, n)| self.stats.failure(t, kind, n))
+            .collect();
+        (backlog, records)
+    }
+}
+
+struct Decision {
+    outcome: WriteOutcome,
+    logs: Vec<LogRecord>,
+    // Drop evicted payloads after the queue lock is released.
+    evicted: Vec<Entry>,
+}
+
+impl Decision {
+    const fn new(outcome: WriteOutcome) -> Self {
+        Self {
+            outcome,
+            logs: Vec::new(),
+            evicted: Vec::new(),
+        }
+    }
+
+    fn accepted(stats: &mut RunStats, row: &StoredRow, dropped: bool) -> Self {
+        let mut result = Self::new(WriteOutcome::Accepted);
+        result.credit(stats, row, dropped);
+        result
+    }
+
+    fn credit(&mut self, stats: &mut RunStats, row: &StoredRow, dropped: bool) {
+        let unattributed =
+            row.table.tenant_scope == TenantScope::TenantScoped && row.tenant.is_none();
+        self.logs
+            .extend(stats.accepted(&row.table, unattributed, dropped));
+    }
+
+    fn evict(&mut self, stats: &mut RunStats, evicted: Vec<Entry>) {
+        self.logs.extend(
+            evicted
+                .iter()
+                .filter_map(|e| stats.failure(&e.row.table, FailureKind::Evicted, 1)),
+        );
+        self.evicted = evicted;
+    }
 }
 
 pub(crate) struct Queue {
     state: Mutex<Waiting>,
     ready: Condvar,
-    capacity: usize,
+    bounds: Bounds,
     batch_bytes: usize,
+    logger: LogDispatcher,
 }
 
 impl Queue {
-    pub(crate) fn new(config: &Config) -> Self {
+    pub(crate) fn new(config: &Config, id: String, fake: bool, sink: Arc<dyn LogSink>) -> Self {
+        let stats = RunStats::new(id, (!fake).then_some(config.queue_capacity));
         Self {
-            state: Mutex::default(),
+            state: Mutex::new(Waiting {
+                backlog: Backlog::default(),
+                in_hand: InHand::default(),
+                stats,
+                shutdown: None,
+                ended: false,
+                stopped: false,
+            }),
             ready: Condvar::new(),
-            capacity: config.queue_capacity,
+            bounds: Bounds {
+                rows: config.queue_capacity,
+                bytes: config.queue_byte_limit,
+            },
             batch_bytes: config.file_max_size.min(8 * 1024 * 1024),
+            logger: LogDispatcher::new(sink),
         }
     }
 
-    pub(crate) fn closing(&self) -> bool {
-        lock(&self.state).shutdown.is_some()
-    }
-
-    pub(crate) fn offer(&self, mut row: StoredRow, size: usize) -> WriteOutcome {
+    pub(crate) fn open_table(&self, table: &TableDefinition) {
         let mut s = lock(&self.state);
-        if s.shutdown.is_some() {
-            return WriteOutcome::DiscardedClosing;
+        if !s.ended {
+            s.stats.open_table(table);
         }
-        if s.stopped {
-            return WriteOutcome::DiscardedWriterStopped;
-        }
-        if s.rows.len() >= self.capacity {
-            return WriteOutcome::RejectedQueueFull;
-        }
-        let Some(position) = s.position.checked_add(1) else {
-            return WriteOutcome::DiscardedWriterStopped;
-        };
-        s.position = position;
-        row.position = position;
-        s.rows.push_back((row, size));
-        self.ready.notify_one();
-        WriteOutcome::Accepted
     }
 
-    pub(crate) fn close(&self, shutdown: Shutdown) {
-        lock(&self.state).shutdown = Some(shutdown);
+    pub(crate) fn snapshot(&self) -> RunSnapshot {
+        lock(&self.state).snapshot()
+    }
+    pub(crate) fn closing(&self) -> bool {
+        !lock(&self.state).writable()
+    }
+
+    pub(crate) fn offer(&self, row: StoredRow, size: usize, dropped: bool) -> WriteOutcome {
+        let mut s = lock(&self.state);
+        let decision = s.accept(row, size, dropped, self.bounds);
+        self.logger.submit(decision.logs);
+        self.ready.notify_one();
+        drop(s);
+        decision.outcome
+    }
+
+    pub(crate) fn reject(&self, table: &TableDefinition, outcome: WriteOutcome) -> WriteOutcome {
+        let mut s = lock(&self.state);
+        let decision = s.reject(table, outcome);
+        self.logger.submit(decision.logs);
+        decision.outcome
+    }
+
+    pub(crate) fn close(&self, limit: Shutdown) {
+        lock(&self.state).shutdown = Some(limit);
         self.ready.notify_all();
     }
 
-    pub(crate) fn shutdown(&self) -> Option<Shutdown> {
-        lock(&self.state).shutdown
+    pub(crate) fn wait_for_shutdown(&self) -> Shutdown {
+        let mut s = lock(&self.state);
+        loop {
+            if let Some(limit) = s.shutdown {
+                return limit;
+            }
+            s = self
+                .ready
+                .wait(s)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
     }
 
     pub(crate) fn stop(&self) {
         let mut s = lock(&self.state);
+        if s.ended || s.elapsed() {
+            return;
+        }
         s.stopped = true;
-        let remaining = std::mem::take(&mut s.rows);
+        s.set_writer(WriterStatus::Stopped);
+        let (discarded, records) = s.lose_waiting(FailureKind::StoreFailed);
+        self.logger.submit(records);
+        self.ready.notify_all();
         drop(s);
-        drop(remaining);
+        drop(discarded);
     }
 
     pub(crate) fn batch(&self) -> Vec<StoredRow> {
         let s = lock(&self.state);
         let mut s = self
             .ready
-            .wait_while(s, |s| s.rows.is_empty() && s.shutdown.is_none())
+            .wait_while(s, |s| s.backlog.is_empty() && s.writable() && !s.stopped)
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if s.shutdown.is_some_and(|d| d.remaining().is_zero()) {
+        if s.ended || s.elapsed() || s.stopped {
             return Vec::new();
         }
-        let mut bytes = 0usize;
-        let mut batch = Vec::new();
-        // Bound the queue-lock interval even for tables with zero value bytes.
-        while batch.len() < 1024
-            && let Some((_, size)) = s.rows.front()
-        {
-            let next = bytes.saturating_add(*size);
-            if !batch.is_empty() && next > self.batch_bytes {
-                break;
-            }
-            if let Some((row, _)) = s.rows.pop_front() {
-                batch.push(row);
-            }
-            bytes = next;
+        let rows = s.backlog.batch(self.batch_bytes);
+        s.in_hand.record(&rows);
+        rows
+    }
+
+    pub(crate) fn complete(&self, stored: bool) {
+        let mut s = lock(&self.state);
+        self.logger.submit(s.complete(stored));
+    }
+
+    pub(crate) fn update_stats(&self, f: impl FnOnce(&mut RunStats) -> Vec<LogRecord>) {
+        let mut s = lock(&self.state);
+        if !s.ended && !s.elapsed() {
+            self.logger.submit(f(&mut s.stats));
         }
-        batch
+    }
+
+    pub(crate) fn finish(&self) {
+        let mut s = lock(&self.state);
+        if s.ended {
+            return;
+        }
+        s.ended = true;
+        let (discarded, mut records) = s.lose_waiting(FailureKind::Shutdown);
+        records.extend(s.stats.finish());
+        self.logger.submit(records);
+        self.ready.notify_all();
+        drop(s);
+        drop(discarded);
+    }
+
+    pub(crate) fn flush_logs(&self, limit: Shutdown) -> bool {
+        self.logger.flush(limit.remaining())
     }
 }
 
 #[cfg(test)]
+#[path = "queue_tests.rs"]
 #[expect(
     clippy::disallowed_macros,
     reason = "a failing test assertion should panic"
 )]
-mod tests {
-    use super::*;
-    use crate::TableDefinition;
-    use std::sync::Arc;
-    fn row() -> StoredRow {
-        StoredRow {
-            table: Arc::new(TableDefinition::time_series("jobs", "beats", vec![])),
-            position: 0,
-            observed_time: 0,
-            tenant: None,
-            values: vec![],
-        }
-    }
-    #[test]
-    fn take_batch_charges_bytes_and_leaves_later_positions_queued() {
-        let config = Config {
-            queue_capacity: 3,
-            file_max_size: 4,
-            ..Config::default()
-        };
-        let q = Queue::new(&config);
-        for size in [10, 2, 2] {
-            assert_eq!(q.offer(row(), size), WriteOutcome::Accepted);
-        }
-        assert_eq!(q.offer(row(), 0), WriteOutcome::RejectedQueueFull);
-        assert_eq!(
-            q.batch().iter().map(|r| r.position).collect::<Vec<_>>(),
-            [1]
-        );
-        q.close(Shutdown::new(Duration::from_secs(1)));
-        assert_eq!(q.offer(row(), 0), WriteOutcome::DiscardedClosing);
-        assert_eq!(
-            q.batch().iter().map(|r| r.position).collect::<Vec<_>>(),
-            [2, 3]
-        );
-        assert!(q.batch().is_empty());
-    }
-    #[test]
-    fn expired_shutdown_and_stopped_writer_take_no_more_rows() {
-        let q = Queue::new(&Config::default());
-        q.offer(row(), 0);
-        q.stop();
-        assert_eq!(q.offer(row(), 0), WriteOutcome::DiscardedWriterStopped);
-        q.close(Shutdown::new(Duration::ZERO));
-        assert!(q.batch().is_empty());
-    }
-}
+mod tests;

@@ -24,6 +24,28 @@ pub(crate) fn connection(path: &Path, mode: AccessMode) -> io::Result<Connection
 // These are the three WAL paths used by the pinned DuckDB storage manager.
 const LOG_SUFFIXES: [&str; 3] = ["wal", "wal.checkpoint", "wal.recovery"];
 
+fn file_bytes(path: &Path) -> u64 {
+    fs::symlink_metadata(path)
+        .ok()
+        .filter(fs::Metadata::is_file)
+        .map_or(0, |m| m.len())
+}
+
+/// Best-effort snapshot of this database, its logs and its temporary spill files.
+/// A checkpoint or deletion can remove a companion between directory and metadata reads.
+pub(crate) fn database_size(path: &Path) -> u64 {
+    let logs = LOG_SUFFIXES
+        .iter()
+        .map(|suffix| file_bytes(&path.with_added_extension(suffix)));
+    let spill = fs::read_dir(path.with_added_extension("tmp"))
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| file_bytes(&entry.path()));
+    logs.chain(spill)
+        .fold(file_bytes(path), u64::saturating_add)
+}
+
 fn has_log(path: &Path) -> io::Result<bool> {
     for suffix in LOG_SUFFIXES {
         if path.with_added_extension(suffix).try_exists()? {

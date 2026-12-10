@@ -1,3 +1,6 @@
+#[path = "value_json.rs"]
+mod json;
+
 /// Logical type declared for a column.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -46,9 +49,11 @@ impl CompactJson {
     /// Parse and encode JSON without inter-token whitespace.
     ///
     /// # Errors
-    /// Returns a parsing error for invalid input.
+    /// Rejects invalid JSON, integer tokens outside the signed 64-bit range,
+    /// non-finite numbers, and nesting beyond 128 containers. Omit the column
+    /// for an absent value. JSON null is allowed inside a container.
     pub fn parse(input: &str) -> Result<Self, serde_json::Error> {
-        serde_json::from_str::<serde_json::Value>(input).map(|v| Self(v.to_string()))
+        json::compact(input).map(Self)
     }
 
     /// The exact text stored in the file.
@@ -128,5 +133,114 @@ mod tests {
             assert_eq!(v.size_bytes(), size);
         }
         assert!(CompactJson::parse("{").is_err());
+    }
+}
+
+#[cfg(test)]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "a failing test assertion should panic"
+)]
+mod json_tests {
+    use super::*;
+
+    fn nest_array(depth: usize) -> String {
+        format!("{}0{}", "[".repeat(depth), "]".repeat(depth))
+    }
+
+    #[test]
+    fn json_depth_allows_128_containers_and_rejects_129() {
+        for depth in [1, 127, 128] {
+            let input = nest_array(depth);
+            assert_eq!(CompactJson::parse(&input).unwrap().as_str(), input);
+        }
+        assert!(CompactJson::parse(&nest_array(129)).is_err());
+        let input = format!("{}0{}", "{\"v\":".repeat(128), "}".repeat(128));
+        assert_eq!(CompactJson::parse(&input).unwrap().as_str(), input);
+    }
+
+    #[test]
+    fn reject_out_of_range_json_integers_before_the_parser_can_round_them() {
+        for token in [
+            "9223372036854775808",
+            "-9223372036854775809",
+            "18446744073709551616",
+            "-123456789012345678901234567890",
+            "1e9999",
+        ] {
+            let input = format!("{{\"nested\":[{token}]}}");
+            assert!(CompactJson::parse(&input).is_err(), "{token}");
+        }
+        for token in [
+            "-9223372036854775808",
+            "9223372036854775807",
+            "1.84e19",
+            "1.0",
+            "false",
+            r#""x\u00e9""#,
+        ] {
+            assert!(CompactJson::parse(token).is_ok(), "{token}");
+        }
+    }
+
+    #[test]
+    fn finite_json_float_preserves_its_nearest_binary64_value() {
+        for token in [
+            "2.0030397744267762e-253",
+            "1.7976931348623157e308",
+            "4.9406564584124654e-324",
+            "-1e-9999",
+            "-0.0",
+        ] {
+            let actual = CompactJson::parse(token).unwrap();
+            assert_eq!(
+                actual.as_str().parse::<f64>().unwrap().to_bits(),
+                token.parse::<f64>().unwrap().to_bits(),
+                "{token}"
+            );
+        }
+    }
+
+    #[test]
+    fn compact_json_preserves_nested_null_and_literal_strings() {
+        assert!(CompactJson::parse("null").is_err());
+        let input =
+            r#" { "\u00e9": [null, "9223372036854775808", "escaped\"-1234567890123456789012"] } "#;
+        assert_eq!(
+            CompactJson::parse(input).unwrap().as_str(),
+            r#"{"é":[null,"9223372036854775808","escaped\"-1234567890123456789012"]}"#
+        );
+    }
+
+    #[test]
+    fn reject_malformed_json_around_the_outermost_container() {
+        for text in [
+            "[",
+            "{",
+            "[1",
+            "[1,]",
+            "{\"a\":1,}",
+            "[1,2] x",
+            "{false:0}",
+            "{\"a\" 0}",
+            "{\"a\": }",
+            "[1 2]",
+            "[\u{b}]",
+            "1 2",
+            "\u{c} {}",
+            "{\"a\":01}",
+            "NaN",
+            "[-]",
+            "[-01]",
+            "[1e]",
+            "[1E+]",
+            "[1.E0]",
+            "[.5]",
+            "[1}",
+        ] {
+            assert!(CompactJson::parse(text).is_err(), "{text:?}");
+        }
+        assert_eq!(CompactJson::parse(" {}\n").unwrap().as_str(), "{}");
+        assert_eq!(CompactJson::parse("[ ]").unwrap().as_str(), "[]");
     }
 }
