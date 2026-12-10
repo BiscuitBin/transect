@@ -343,6 +343,20 @@
       "requires": []
     },
     {
+      "path": "decisions/0013-the-client-mvp.md",
+      "title": "Decision 0013: The client MVP",
+      "kind": "decision",
+      "audience": [
+        "contributor",
+        "maintainer",
+        "agent"
+      ],
+      "canonical_for": [
+        "decision_client_mvp"
+      ],
+      "requires": []
+    },
+    {
       "path": "how-to/work-with-the-specs.md",
       "title": "Work with the specifications",
       "kind": "how-to",

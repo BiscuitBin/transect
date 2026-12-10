@@ -22,16 +22,17 @@ links or imports. It has three parts, one per crate:
 - `transect`, the Rust client API that Rust hosts use;
 - `transectpy`, the Python client, published as the `transectpy` package.
 
-Today it is a scaffold. Each part exposes one thing, its version. Its quality gate, CI,
-handbook and agent contract are complete; the client's behaviour has not started. A
-proposed specification of that behaviour is under `docs/specs/`
-([Work with the specifications](../how-to/work-with-the-specs.md)); it is a proposal with
-open questions, and none of it is adopted.
+Its quality gate, CI, handbook and agent contract are complete. The specification of the
+client's behaviour is under `docs/specs/`
+([Work with the specifications](../how-to/work-with-the-specs.md)).
+[Decision 0013](../decisions/0013-the-client-mvp.md) adopts its MVP part and authorises
+the code that builds it; the rest is a proposal with open questions.
 
 ## What this repository does not do
 
-- It does not decide the client's design beyond the three crates. The open questions
-  are on the [open-decisions register](open-decisions.md) until a decision is recorded.
+- It does not decide the client's design beyond the MVP that decision 0013 adopts. The
+  open questions are on the [open-decisions register](open-decisions.md) until a
+  decision is recorded.
 - It does not provide a query engine, a server, or a command-line tool.
 - It does not support Windows ([decision 0007](../decisions/0007-supported-platforms.md)).
 

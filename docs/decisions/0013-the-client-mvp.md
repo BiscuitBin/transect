@@ -1,0 +1,260 @@
+---
+title: "Decision 0013: The client MVP"
+kind: "decision"
+audience: ["contributor", "maintainer", "agent"]
+canonical_for: ["decision_client_mvp"]
+requires: []
+---
+
+# Decision 0013: The client MVP
+
+## Status and authority
+
+This record adopts the MVP's part of the client specification and authorises the code
+that builds it, on the branch `mvp/build-the-client`. Its authority is the maintainer's
+instruction of 2026-12-09, verbatim:
+
+> I want you to go ahead and just implement the MVP. Don't ask me any questions. Just do
+> it. Do your best with the open questions from the remaining tickets. Just use your best
+> judgment. You can ask Neon (`agy`) for advice and review.
+
+Ticket 42 says a record like this adopts nothing until the maintainer approves its text in
+a recorded answer and it is merged to main. For this branch the instruction above replaces
+that approval: the maintainer asked for the MVP to be built without questions. Merging the
+branch to main still needs the maintainer's reading of this record. Until then main is
+unchanged.
+
+What tickets 41, 42 and 45 would have put to the maintainer was chosen by an agent instead.
+Every such choice below is marked **Agent-chosen**: it is Derived, and the maintainer has
+not reviewed it. Ticket 41's full review of the specification was not done. Tickets 41, 42
+and 45 stay open, as written, for the maintainer.
+
+## Context
+
+Tickets 34 to 40, 43 and 44 measured the storage candidates and put every question that
+blocked the MVP to the maintainer, except the layout's types and constraints (ticket 45)
+and the specification review (ticket 41). Their hand-backs, under
+`.scratch/client-spec/issues/`, hold each answer verbatim. This record names what those
+answers settle, and adds the few choices the build needs and no answer covers.
+
+## Decision
+
+### What the MVP is
+
+The first application is a Python background-task project. A parent process runs up to
+eight tasks, each in a separate process through subprocess calls, with no forked workers.
+The parent and every task write rows through Transect (maintainer, 2026-12-07).
+
+The MVP is done when rows are stored locally, pushed to a minimal test receiver and
+confirmed by it. The check that shows it is ticket 40's five cases: no loss, burst, killed
+task, receiver faults and disk limits. They pass in CI with 8 tasks of 5,000 rows and
+smaller limits, and once at sign-off with 8 tasks of 100,000 rows and the default limits.
+Ticket 43 adds its producer and component checks to cases 1 and 3.
+
+### What is adopted from the specification
+
+`docs/specs/transect-client.allium` is adopted as the behaviour of the Python client for the
+MVP: every rule, invariant, configuration default and surface in it (`Declaring`,
+`Establishing`, `Writing`, `Storing`, `FileMaintenance`, `HandOver`, `Diagnostics`,
+`RunDiagnostics`, `HostLog` and `FakeReporterRecords`), with these exceptions:
+
+- **Snapshot state tables** are not built: declaring one is refused loudly, as open
+  questions 4 and 5 say until they are decided.
+- **Rust hosts** are not supported. The `transect` crate is the Rust client API the binding
+  builds on, under decision 0003, and promises no Rust host anything yet. Open questions
+  37, 38 and 39 wait until a Rust host is supported.
+- **Forked workers** are not supported. Only the specification's refusal is built: a
+  confluence inherited by a forked child refuses every establish loudly
+  (`NoProductionRunInAForkedChild`, `InheritedConfluencesStayInert`, and open question 23
+  until it is decided).
+- **No signal handler** is installed. The documentation shows how a host turns `SIGTERM`
+  into a normal exit.
+
+A statement the specification marks "Derived" is built as written. The full review ticket
+41 owns was not done (above), so a Derived statement may still be wrong. One found wrong
+during the build is fixed in the specification and listed under "Found during the build".
+
+### Open questions
+
+- **"Until decided" behaviour kept for the MVP**, accepted by the maintainer (ticket 38): 9,
+  22, 23, 27, 28, 29, 33, 34 and 36.
+- **Deferred until after the MVP** (ticket 38): 4, 5, 13 and 31.
+- **Until a Rust host is supported**: 37 (its Rust half), 38 and 39.
+
+### The two register entries this record closes, for the MVP
+
+- **How the client reports its own failures.** Through the diagnostics snapshot and through
+  log records, as `Diagnostics`, `RunDiagnostics` and `HostLog` say. The core hands each
+  log record to the binding, which emits it through Python's `logging` (ticket 38). The
+  logger is named `transectpy` (**Agent-chosen**) and has no handler attached, not even a
+  `NullHandler`. Each record carries an event name, such as `transect.loss.onset` and
+  `transect.loss.total`, and the fields `namespace`, `name`, `kind`, `phase` and `count`
+  where they apply, as `extra` attributes (**Agent-chosen**).
+- **How the client behaves when the host forks.** Forking is unsupported. A forked child's
+  establish is refused loudly. The binding detects the fork with `os.register_at_fork`,
+  and the core compares the process id recorded when the confluence was created
+  (**Agent-chosen**).
+
+### The process model and the engine (ticket 39)
+
+- Each process has its own run, queue, data writer, database files and pusher. A host names
+  a root folder, and each production run has its own location in it, made from its run id.
+  A sweeping run, such as the parent's, also pushes what finished and killed runs left.
+- The local store is DuckDB, bundled: compiled from source into the extension module, so the
+  host's own DuckDB is untouched. Ticket 34 measured two DuckDBs in one process. The
+  comparison had recommended SQLite. The maintainer chose DuckDB for disk space, batched
+  writes, pushing whole database files, and Arrow.
+- DuckDB runs with `threads = 1` and a memory cap of 128 MiB. Extension autoloading and
+  autoinstalling are off, external access is off, and no persistent secret is read
+  (**Agent-chosen**, from ticket 39's Derived "few threads and a memory cap").
+- A file uses the default storage format of the bundled DuckDB. Ticket 44 found that the
+  first application's own `duckdb 1.2.2` cannot open such a file. The client never asks it
+  to: only the receiver opens pushed files, and the receiver's DuckDB is upgraded first
+  (ticket 40).
+
+### Python rows and values (ticket 38)
+
+Rows, keys and tenant paths are Python dicts, declared from `TypedDict` classes. Every value
+rule is ticket 38's table, unchanged: nothing is converted, and a value that does not fit
+makes the whole write `rejected_invalid`. Only a write through a closed handle raises,
+`ClientClosedError`, a subclass of `RuntimeError`.
+
+The Python names follow the placeholders of tickets 38 and 43 (**Agent-chosen** where they
+were placeholders): `Config`, `Confluence`, `Production(root, endpoint, producer, sweep,
+final_push)`, `Producer`, `Fake`, `establish()` yielding a `Run` with `.id`,
+`get_client(tenant=...)`, `time_series`, `keyed_state`, `ClientClosedError` and
+`DeclarationError`.
+
+### The pushed file: layout version 1
+
+This is tickets 40 and 43's layout. The types and constraints that ticket 45 owns are
+**Agent-chosen**: they keep tickets 40 and 43's Derived types unchanged.
+
+| Table | Columns, in DuckDB types |
+| --- | --- |
+| `transect.file` | `layout_version` INTEGER (1), `run_id` VARCHAR, `file_number` BIGINT; one row |
+| `transect.tables` | `namespace` VARCHAR, `name` VARCHAR, `definition` VARCHAR holding JSON text with every key present: `kind`, `component`, `tenant_scope`, `tenant_levels`, `columns`, `key` |
+| `transect.producers` | `run_id` VARCHAR, `service` VARCHAR, `host` VARCHAR, `process` VARCHAR, `pid` BIGINT, `parent_run_id` VARCHAR |
+| `<namespace>.<name>` | `_transect_run_id` VARCHAR, `_transect_position` BIGINT, `_transect_observed_time` TIMESTAMP (UTC, microseconds), `_transect_attribution` VARCHAR, `_transect_tenant` STRUCT of one VARCHAR per level (tenant-scoped tables only), then the declared columns |
+
+Declared columns map as: boolean BOOLEAN, integer BIGINT, float DOUBLE, text VARCHAR, bytes
+BLOB, timestamp TIMESTAMP (UTC, microseconds) and json VARCHAR holding compact JSON text.
+
+- **TIMESTAMP, not TIMESTAMPTZ.** TIMESTAMPTZ fits Iceberg better (ticket 44), but its
+  behaviour without the `icu` extension was not verified. It is the first change to weigh
+  after the MVP.
+- **No constraints** (**Agent-chosen**, following the maintainer's leaning: "should we or
+  should we not have foreign keys, indexes, primary keys, or any other such constraints? I
+  would lean towards no."). The file has no primary key, `UNIQUE`, foreign key, `CHECK`,
+  index or `NOT NULL`, so no constraint can fail a stored batch. The layout's never-NULL
+  rules stay contract rules, which the receiver checks: a file that breaks one has broken
+  producer data, and gets 500.
+- **One row for each keyed slot, without a key.** The data writer keeps, for the open file,
+  each slot's stored position. Within a batch, the highest position wins each slot. A row
+  that loses to a higher stored position is not stored (`StoreSupersededKeyedRow`).
+  Otherwise, in the batch's own transaction, the rows the winners replace are deleted by
+  `_transect_position`, and then the winners are inserted (**Agent-chosen**).
+- **Producer row first.** The producer row is inserted in the same transaction as the first
+  batch of data rows that a file stores, so no data row is committed before it (ticket 43).
+
+### The push (tickets 40 and 43)
+
+`POST <endpoint>/v1/runs/<run id>/files/<file number>`, with
+`Content-Type: application/vnd.transect.duckdb; version=1`, the file as the body and its
+`Content-Length`.
+
+- **200**, with `{"confirmed": true, "run_id": ..., "file": ...}`, confirms, both for a first
+  store and for a repeat.
+- **422**, with `{"refused": true, "run_id": ..., "file": ..., "reason": ...}`, refuses.
+- Everything else is an ordinary failure, retried with exponential backoff and jitter.
+
+The receiver does not compare a repeat's bytes; that is the contract. The test receiver
+records each push's SHA-256 and fails a test if a repeat's digest or rows differ. That
+exercises the claim, never verified, that a read-only open does not change a file
+(**Agent-chosen**).
+
+The client sends the request itself, as HTTP/1.1 over `std::net::TcpStream`:
+
+- one deadline for the whole attempt;
+- no `Expect` header and no redirects;
+- at most 64 KiB of the answer's body read;
+- the answer read even when sending the body fails early.
+
+So it needs no HTTP crate, and no TLS stack under decision 0005's ban on `openssl-sys`
+(**Agent-chosen**, answering ticket 40's "a small blocking HTTP/1.1 client with no TLS").
+
+### Choices no answer covers (**Agent-chosen**)
+
+- **Claims.** Each run location `root/<run id>/` holds a file named `claim`. A run holds an
+  exclusive `std::fs::File::try_lock` on it while it holds the claim. The lock ends with its
+  process, so a killed run holds nothing. Two opens conflict even within one process, so a
+  claim belongs to a run. Establish makes the folder with `create_dir` under a new UUIDv7,
+  then takes the lock. If a sweeping run took or removed the folder first, establish starts
+  again with a new id.
+- **Files** are named by their number, as `00000001.duckdb`, with DuckDB's `.wal` beside
+  them.
+- **A panic** while a batch is stored is caught, and the data writer counts as having died
+  (`DataWriterDiesUnexpectedly`). The crates keep `panic = "unwind"`, the default.
+
+### Crates and dependencies
+
+All behaviour is in `libtransect`. `transect` re-exports and translates the core for Rust
+callers. `transectpy` binds `transect` to Python, under decision 0003. Each dependency below
+carries its reason beside its range in the manifest, under decision 0005. Each lands with
+the code that first uses it, so `just deps-unused` passes throughout.
+
+| Crate | Where | Why |
+| --- | --- | --- |
+| `duckdb` `1.20001.0` (DuckDB v2.0.1), `default-features = false`, `bundled` | `libtransect` | The local store, compiled from source: no `download-lib`, no extension, no Arrow appender. Its caret range can move DuckDB, so `Cargo.lock` is the pin. |
+| `uuid`, feature `v7` | `libtransect` | Run ids. |
+| `serde_json` | `libtransect` | Definition JSON, json values in compact text, and the receiver's answer. |
+| `gethostname` | `libtransect` | The host name: `std::net::hostname` is nightly-only on the pinned toolchain, and unsafe code is forbidden (decision 0004). |
+| `fastrand` | `libtransect` | Jitter for the push wait. |
+| `python-duckdb` `==2.0.1`, conda-forge | pixi, tests only | The test receiver opens pushed files with it. Never a dependency of the wheel. |
+
+The process id needs no dependency: `std::process::id`. No Rust logging crate is added
+(ticket 38).
+
+### Platforms
+
+The MVP narrows decision 0007's intended targets to arm64 macOS and glibc Linux on x86_64
+and aarch64, and the wheel must import and store a row on plain `wolfi-base` with Python
+added (ticket 39). x86_64 macOS is not needed for the MVP, and both musl targets wait until
+after it. Decision 0007 is not changed: its gated platforms stand, and the release workflow
+is not edited here.
+
+## Consequences
+
+- DuckDB is compiled from C++ source in every Rust gate that builds the core: about a
+  minute each on an 18-CPU Mac, and much longer on a CI runner (ticket 34 measured 6.6
+  minutes with 4 jobs on Linux). `just check` builds it several times. The 30-minute CI
+  jobs are at risk. Nothing here changes them.
+- The wheel grows by about 19 MiB, and resolving DuckDB adds about 90 crates to the lock.
+- aarch64 Linux needs a C++17 cross-compiler or an ARM builder in the release workflow.
+  Neither aarch64 Linux nor `wolfi-base` is checked locally.
+- Two DuckDBs load in a host that imports its own (ticket 34 measured this, and found them
+  isolated).
+- Every Agent-chosen point above is the maintainer's to confirm or change.
+
+## Found during the build
+
+Nothing yet. Each point the build finds that contradicts the specification or this record
+is listed here, with what was done about it.
+
+## What would reopen this
+
+- The maintainer's reading of any Agent-chosen point, above all the layout's types (ticket
+  45), the logger and event names, and the claim lock.
+- A bundled-DuckDB behaviour that tickets 40 and 44 asked the build to check, failing in a
+  way the answers did not foresee.
+- Ticket 41's review, once done, finding a rule the MVP relies on wrong.
+- After the MVP: one database, one writer and one pusher for every process, encryption and
+  sign-in, OpenTelemetry trace and span ids, Rust hosts, and snapshot state.
+
+## Related pages
+
+- [Decision 0003: Crate layering](0003-crate-layering.md)
+- [Decision 0005: Dependency policy](0005-dependency-policy.md)
+- [Decision 0007: Supported platforms](0007-supported-platforms.md)
+- [Work with the specifications](../how-to/work-with-the-specs.md)
+- [Open decisions](../project/open-decisions.md)

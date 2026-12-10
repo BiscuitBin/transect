@@ -20,5 +20,6 @@ them all. Nothing has been released yet.
 - Release workflows for PyPI and crates.io, both started by one version tag, and run so
   far only as dry runs.
 - A proposed Allium specification of the client, `docs/specs/transect-client.allium`,
-  with its open questions, checked by two new gates. It is a proposal: no behaviour is
-  adopted or implemented.
+  with its open questions, checked by two new gates.
+- Decision 0013, which adopts the client's MVP from that specification and authorises
+  the code that builds it.

@@ -45,7 +45,7 @@ Where everything lives. Paths are relative to the repository root.
 | Path | What it is |
 | --- | --- |
 | `docs/` | This handbook; `docs/manifest.yml` registers every page. |
-| `docs/specs/` | The Allium specifications. `transect-client.allium` is a proposed specification of the client, not an adopted design; see [Work with the specifications](../how-to/work-with-the-specs.md). |
+| `docs/specs/` | The Allium specifications. `transect-client.allium` is the specification of the client, adopted for the MVP by [decision 0013](../decisions/0013-the-client-mvp.md); see [Work with the specifications](../how-to/work-with-the-specs.md). |
 | `AGENTS.md` | The canonical agent contract. `CLAUDE.md` and `.github/copilot-instructions.md` point to it; `.agents/skills/` holds the canonical skills, bridged by `.claude/skills/` and `.codex/skills/`, and beside them the Allium skills vendored from upstream, which `skills-lock.json` names ([decision 0011](../decisions/0011-vendored-allium-skills.md)). |
 | `README.md`, `CHANGELOG.md`, `SECURITY.md` | The entry files: what the project is, the single changelog, and how to report a vulnerability. |
 | `crates/*/README.md`, `crates/*/LICENSE` | Each crate's README and a copy of the root `LICENSE`, which the crate package and the wheel ship; `crates/transectpy/README.md` is the wheel's PyPI long description. |

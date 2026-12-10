@@ -15,9 +15,9 @@ Transect is an observability tool that captures information about an application
 runtime and its state, and publishes it so it can be queried.
 
 This repository holds Transect's in-application client: a Rust core, a Rust client API
-and a Python client. It is a scaffold: the client has no behaviour yet beyond reporting
-its version. A proposed specification of that behaviour is under `docs/specs/`; none of
-it is adopted or built.
+and a Python client. The specification of its behaviour is under `docs/specs/`, and
+[decision 0013](decisions/0013-the-client-mvp.md) adopts its MVP part and authorises the
+code that builds it.
 
 ## Start here
 

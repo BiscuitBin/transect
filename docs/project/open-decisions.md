@@ -15,14 +15,15 @@ decision.
 
 ## Product
 
-- How the client reports its own failures to the host application.
-- How the client behaves when the host application forks.
+No product entry is open for the MVP.
+[Decision 0013](../decisions/0013-the-client-mvp.md) closed the two that were here: the
+client reports its own failures through the diagnostics snapshot and Python `logging`,
+and a forked child's establish is refused loudly, because forking is unsupported.
 
-A proposed specification of the client is in `docs/specs/transect-client.allium`, with
-open questions of its own
-([Work with the specifications](../how-to/work-with-the-specs.md)). It proposes behaviour
-for both entries above and adopts none: an entry leaves this register only when a
-decision record answers it.
+The specification of the client, `docs/specs/transect-client.allium`, keeps open
+questions of its own
+([Work with the specifications](../how-to/work-with-the-specs.md)). Decision 0013 says
+which keep their "Until decided" behaviour for the MVP and which wait until after it.
 
 ## Development and CI
 

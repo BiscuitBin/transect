@@ -17,11 +17,12 @@ These words mean one thing here.
 | Host application | The program that links or imports the client. Not "the app" or "the user": the user is a person. |
 | Client | This repository's library, running inside the host application. Not "SDK" or "agent". |
 
-## Proposed domain terms
+## Domain terms
 
-The proposed client specification
-([Work with the specifications](../how-to/work-with-the-specs.md)) uses these. They are
-proposals, like the specification itself.
+The client specification
+([Work with the specifications](../how-to/work-with-the-specs.md)) uses these.
+[Decision 0013](../decisions/0013-the-client-mvp.md) adopts them for the MVP, with the
+specification.
 
 | Term | Meaning |
 | --- | --- |
