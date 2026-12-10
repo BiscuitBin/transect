@@ -21,7 +21,7 @@ fn attempt(m: &Maintenance) -> Attempt {
 fn transient_local_push_failure_preserves_committed_rows_until_retry_confirms() {
     let root = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
     let own = Arc::new(Claim::create(&root).unwrap());
-    let m = Maintenance::new(own.clone(), false, true);
+    let m = Maintenance::new(own.clone(), false, true, Arc::default());
     let cfg = Config::default();
     let q = Queue::new(&cfg, own.id.clone(), false, Arc::new(Silent));
     let table = Arc::new(crate::TableDefinition::time_series(
@@ -54,7 +54,7 @@ fn transient_local_push_failure_preserves_committed_rows_until_retry_confirms() 
     m.with_location(&own.id, |files| files.defer(1, Some(rows), emfile()));
     let no_push = |_: &PushFile| panic!("a file awaiting WAL recovery was sent");
     attempt(&m).run(&m, &q, &cfg, no_push);
-    push_line::end_wait();
+    m.line.end_wait();
     attempt(&m).run(&m, &q, &cfg, no_push);
     assert!(!path.with_added_extension("wal").exists());
     assert_eq!(store::count_rows(&path).unwrap(), 1);
@@ -72,7 +72,7 @@ fn transient_local_push_failure_preserves_committed_rows_until_retry_confirms() 
         0
     );
     assert_eq!(fs::read(&path).unwrap(), bytes);
-    push_line::end_wait();
+    m.line.end_wait();
     attempt(&m).run(&m, &q, &cfg, |_| Ok(Answer::Confirmed));
     let snapshot = q.snapshot();
     assert_eq!(snapshot.confirmed_position, 7);
@@ -86,7 +86,7 @@ fn mark_closed_file_unreadable_is_disabled_while_closing_without_final_push() {
     for swept in [false, true] {
         let root = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
         let own = Arc::new(Claim::create(&root).unwrap());
-        let m = Maintenance::new(own.clone(), swept, false);
+        let m = Maintenance::new(own.clone(), swept, false, Arc::default());
         let (sink, logs) = std::sync::mpsc::channel();
         let queue = Queue::new(
             &Config::default(),
@@ -152,7 +152,7 @@ impl OpenFixture {
     fn new(swept: bool) -> Self {
         let root = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
         let own = Arc::new(Claim::create(&root).unwrap());
-        let maintenance = Maintenance::new(own.clone(), swept, false);
+        let maintenance = Maintenance::new(own.clone(), swept, false, Arc::default());
         let config = Config::default();
         let queue = Queue::new(&config, own.id.clone(), false, Arc::new(Silent));
         let claim = if swept {
@@ -179,7 +179,7 @@ impl OpenFixture {
         attempt(&self.maintenance).run(&self.maintenance, &self.queue, &self.config, |_| {
             panic!("deferred file sent")
         });
-        push_line::end_wait();
+        self.maintenance.line.end_wait();
     }
 
     fn answer(&self, answer: Result<Outcome, Failure>) -> LineAction {
@@ -199,6 +199,27 @@ impl Drop for OpenFixture {
     fn drop(&mut self) {
         fs::remove_dir_all(&self.root).unwrap();
     }
+}
+
+#[test]
+fn independent_fixtures_can_push_while_another_has_a_request_in_flight() {
+    let own = OpenFixture::new(false);
+    let swept = OpenFixture::new(true);
+    for fixture in [&own, &swept] {
+        fixture
+            .maintenance
+            .with_location(&fixture.claim.id, |files| {
+                files.seal(
+                    1,
+                    FileRows {
+                        tables: BTreeMap::from([(("jobs".into(), "events".into()), 1)]),
+                        highest: 1,
+                    },
+                );
+            });
+    }
+    let _first = attempt(&own.maintenance);
+    let _second = attempt(&swept.maintenance);
 }
 
 #[test]

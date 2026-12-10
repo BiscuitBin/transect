@@ -168,7 +168,7 @@ impl crate::LogSink for Logs {
 fn delete_swept_file_at_limit_oldest_run_first_and_pass_busy_and_live_locations() {
     let root = Root::new();
     let own = Arc::new(Claim::create(&root.0).unwrap());
-    let m = Maintenance::new(own.clone(), true, true);
+    let m = Maintenance::new(own.clone(), true, true, Arc::default());
     let logs = Arc::new(Logs::default());
     let q = Queue::new(&Config::default(), own.id.clone(), false, logs.clone());
     let live = Claim::create(&root.0).unwrap();
@@ -220,7 +220,7 @@ fn check_swept_loss(q: &Queue, logs: &Logs, id: &str) {
 fn mark_unclosed_swept_file_unreadable_and_delete_empty_files_without_loss() {
     let root = Root::new();
     let own = Arc::new(Claim::create(&root.0).unwrap());
-    let m = Maintenance::new(own.clone(), true, true);
+    let m = Maintenance::new(own.clone(), true, true, Arc::default());
     let logs = Arc::new(Logs::default());
     let q = Queue::new(&Config::default(), own.id.clone(), false, logs.clone());
     let abandoned = Claim::create(&root.0).unwrap();
@@ -322,7 +322,7 @@ fn sweeper_recovers_open_file_after_the_writer_process_aborts() {
         false,
         Arc::new(Logs::default()),
     );
-    let m = Maintenance::new(own, true, true);
+    let m = Maintenance::new(own, true, true, Arc::default());
     scan(&m, &q, &root.0, u64::MAX);
     assert!(!file.with_added_extension("wal").exists());
     assert_eq!(store::inspect_file(&file).unwrap().highest, 11);

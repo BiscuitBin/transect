@@ -33,8 +33,10 @@ impl Maintenance {
         if !s.can_maintain(false) || s.locations.contains_key(&claim.id) {
             return false;
         }
-        s.locations
-            .insert(claim.id.clone(), Location::new(claim, true));
+        s.locations.insert(
+            claim.id.clone(),
+            Location::new(claim, true, self.line.join()),
+        );
         self.changed(&s);
         true
     }

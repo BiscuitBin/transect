@@ -14,7 +14,7 @@ fn an_uninspected_swept_file_protects_newer_files_in_its_run_and_later_runs() {
     let mut leftovers = [0, 1].map(|_| Arc::new(Claim::create(&root).unwrap()));
     leftovers.sort_by(|a, b| a.id.cmp(&b.id));
     let [older, newer] = leftovers;
-    let m = Maintenance::new(own.clone(), true, true);
+    let m = Maintenance::new(own.clone(), true, true, Arc::default());
     let queue = Queue::new(&Config::default(), own.id.clone(), false, Arc::new(Silent));
     assert!(m.register(older.clone()));
     assert!(m.register(newer.clone()));
@@ -55,7 +55,7 @@ fn late_open(succeeds: bool) {
     let root = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
     let own = Arc::new(Claim::create(&root).unwrap());
     let claim = Arc::new(Claim::create(&root).unwrap());
-    let m = Maintenance::new(own.clone(), true, false);
+    let m = Maintenance::new(own.clone(), true, false, Arc::default());
     let session = Session::new(
         &Config::default(),
         Arc::new(Silent),
@@ -100,7 +100,7 @@ fn root_pressure_rechecks_when_a_concurrent_confirmation_reclaims_enough_space()
     let root = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
     let own = Arc::new(Claim::create(&root).unwrap());
     let claim = Arc::new(Claim::create(&root).unwrap());
-    let m = Maintenance::new(own.clone(), true, true);
+    let m = Maintenance::new(own.clone(), true, true, Arc::default());
     let queue = Queue::new(&Config::default(), own.id.clone(), false, Arc::new(Silent));
     assert!(m.register(claim.clone()));
     let rows = || FileRows {
@@ -150,7 +150,7 @@ fn transient_swept_inspection_error_keeps_file_for_retry() {
     let root = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
     let own = Arc::new(Claim::create(&root).unwrap());
     let claim = Arc::new(Claim::create(&root).unwrap());
-    let m = Maintenance::new(own.clone(), true, true);
+    let m = Maintenance::new(own.clone(), true, true, Arc::default());
     let config = Config {
         retry_initial_wait: Duration::from_millis(1),
         ..Config::default()
@@ -194,7 +194,7 @@ fn initial_swept_inspection_finishes_while_closing_without_final_push() {
         let root = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
         let own = Arc::new(Claim::create(&root).unwrap());
         let claim = Arc::new(Claim::create(&root).unwrap());
-        let m = Maintenance::new(own.clone(), true, false);
+        let m = Maintenance::new(own.clone(), true, false, Arc::default());
         let q = Queue::new(&Config::default(), own.id.clone(), false, Arc::new(Silent));
         assert!(m.register(claim.clone()));
         fs::write(claim.file(1), [7]).unwrap();

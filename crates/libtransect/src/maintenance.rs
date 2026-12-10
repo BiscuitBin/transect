@@ -4,7 +4,7 @@ use crate::{
     Error,
     claim::Claim,
     files::Files,
-    push_line::{self, Ticket},
+    push_line::{Line, Ticket},
     queue::{Queue, Shutdown, lock},
     session::Session,
 };
@@ -28,12 +28,12 @@ struct Location {
 }
 
 impl Location {
-    fn new(claim: Arc<Claim>, inspecting: bool) -> Self {
+    fn new(claim: Arc<Claim>, inspecting: bool, ticket: Ticket) -> Self {
         Self {
             claim,
             inspecting,
             files: Files::default(),
-            ticket: Ticket::join(),
+            ticket,
         }
     }
 }
@@ -85,18 +85,25 @@ impl State {
 
 pub(crate) struct Maintenance {
     own: String,
+    line: Arc<Line>,
     shutdown: Arc<OnceLock<Shutdown>>,
     state: Mutex<State>,
     wake: Condvar,
 }
 
 impl Maintenance {
-    pub(crate) fn new(claim: Arc<Claim>, sweep: bool, final_push: bool) -> Arc<Self> {
+    pub(crate) fn new(
+        claim: Arc<Claim>,
+        sweep: bool,
+        final_push: bool,
+        line: Arc<Line>,
+    ) -> Arc<Self> {
         let own = claim.id.clone();
-        let locations = BTreeMap::from([(own.clone(), Location::new(claim, false))]);
+        let locations = BTreeMap::from([(own.clone(), Location::new(claim, false, line.join()))]);
         let shutdown = Arc::new(OnceLock::new());
         Arc::new(Self {
             own,
+            line,
             shutdown: Arc::clone(&shutdown),
             wake: Condvar::new(),
             state: Mutex::new(State {
@@ -122,14 +129,14 @@ impl Maintenance {
                 .ready(eligible && location.files.ready().is_some());
         }
         self.wake.notify_all();
-        push_line::notify();
+        self.line.notify();
     }
 
     fn closing_changed(&self, s: &mut State) {
         self.changed(s);
         if s.final_push == FinalPush::AwaitingDrain && s.shutdown.get().is_some() && s.can_push() {
             s.final_push = FinalPush::Drained;
-            push_line::end_wait();
+            self.line.end_wait();
         }
     }
 
@@ -261,7 +268,7 @@ mod tests {
     fn begin_closing_stops_writes_and_waits_for_delete_accounting_under_the_gate() {
         let root = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
         let claim = Arc::new(Claim::create(&root).unwrap());
-        let m = Maintenance::new(claim.clone(), false, false);
+        let m = Maintenance::new(claim.clone(), false, false, Arc::default());
         let s = Session::new(
             &Config::default(),
             Arc::new(Silent),

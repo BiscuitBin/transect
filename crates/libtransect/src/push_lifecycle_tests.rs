@@ -1,15 +1,16 @@
 use super::{accept, read_post};
-use crate::*;
+use crate::{push_line::Line, *};
 use std::{
     fs,
     io::Write,
     net::{TcpListener, TcpStream},
     path::Path,
+    sync::Arc,
     thread,
     time::{Duration, Instant},
 };
 
-fn start(root: &Path, listener: &TcpListener) -> (Confluence, Run, Table) {
+fn start(root: &Path, listener: &TcpListener, line: Arc<Line>) -> (Confluence, Run, Table) {
     let config = Config {
         file_max_size: 1,
         retry_initial_wait: Duration::from_millis(1),
@@ -26,7 +27,7 @@ fn start(root: &Path, listener: &TcpListener) -> (Confluence, Run, Table) {
         ProducerSettings::new("service"),
     );
     settings.final_push = Some(true);
-    let run = confluence.establish(&settings).unwrap();
+    let run = confluence.establish_on(&settings, || line).unwrap();
     (confluence, run, table)
 }
 
@@ -57,8 +58,9 @@ fn take(listener: &TcpListener, id: &str, n: u64) -> (TcpStream, Vec<u8>) {
 fn two_confluences_share_one_push_and_retry_in_claim_order_during_final_push() {
     let root = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let (a, arun, at) = start(&root, &listener);
-    let (b, brun, bt) = start(&root, &listener);
+    let line = Arc::default();
+    let (a, arun, at) = start(&root, &listener, Arc::clone(&line));
+    let (b, brun, bt) = start(&root, &listener, line);
     let aid = arun.id().to_owned();
     write(&a, &at);
     let (first, sent) = take(&listener, &aid, 1);
@@ -112,7 +114,7 @@ fn two_confluences_share_one_push_and_retry_in_claim_order_during_final_push() {
 fn fail_delete_file_allows_later_stores_and_reports_the_total_at_end() {
     let root = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
     let receiver = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let sink = std::sync::Arc::new(super::Records::default());
+    let sink = Arc::new(super::Records::default());
     let config = Config {
         file_max_size: 1,
         sweep_interval: Duration::from_millis(5),

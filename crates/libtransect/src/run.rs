@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::{
     Config, Error, FakeRecords, LogSink, Production, maintenance::Maintenance, push::Endpoint,
-    queue::Shutdown, session::Session, writer::Writer,
+    push_line::Line, queue::Shutdown, session::Session, writer::Writer,
 };
 
 /// Owns a production or fake establish. Ending or dropping the guard stops its run.
@@ -28,12 +28,13 @@ impl Run {
         config: &Config,
         sink: Arc<dyn LogSink>,
         settings: &Production,
+        line: Arc<Line>,
     ) -> Result<Self, Error> {
         let endpoint = Endpoint::parse(&settings.endpoint).map_err(Error::Endpoint)?;
         let writer = Writer::new(settings, *config)?;
         let claim = Arc::clone(&writer.claim);
         let final_push = settings.final_push.unwrap_or(settings.sweep);
-        let files = Maintenance::new(Arc::clone(&claim), settings.sweep, final_push);
+        let files = Maintenance::new(Arc::clone(&claim), settings.sweep, final_push, line);
         let session = Session::new(config, sink, claim.id.clone(), Some(Arc::clone(&files)));
         let mut settings = settings.clone();
         settings.root = claim

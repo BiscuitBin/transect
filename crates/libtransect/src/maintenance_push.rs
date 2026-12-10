@@ -3,7 +3,7 @@ use crate::{
     Config, file_error,
     files::{FileContext, Files, Next, OpenCheck},
     push::{Answer, Endpoint},
-    push_line::{self, Permit},
+    push_line::Permit,
     store::{self, FileRows},
 };
 use std::{
@@ -100,14 +100,14 @@ impl Maintenance {
     pub(crate) fn push_files(&self, queue: &Queue, endpoint: &Endpoint, config: &Config) {
         let mut last_retry = Instant::now();
         loop {
-            let change = push_line::generation();
+            let change = self.line.generation();
             if last_retry.elapsed() >= config.sweep_interval {
                 self.retry_finished(queue);
                 last_retry = Instant::now();
             }
             match self.next_push() {
                 Work::Stop => return,
-                Work::Wait => push_line::wait(
+                Work::Wait => self.line.wait(
                     change,
                     config.sweep_interval.saturating_sub(last_retry.elapsed()),
                 ),

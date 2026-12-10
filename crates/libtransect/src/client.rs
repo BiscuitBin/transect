@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
 use crate::{
     Config, Diagnostics, DiscardCounters, Error, LogSink, Production, RecordedWrite, Run,
-    TableDefinition, TenantPath, WriteValues, logging::Silent, queue::lock, session::Session,
+    TableDefinition, TenantPath, WriteValues, logging::Silent, push_line::Line, queue::lock,
+    session::Session,
 };
 
 static FORK_CHILD: AtomicBool = AtomicBool::new(false);
@@ -214,8 +215,21 @@ impl Confluence {
     /// # Errors
     /// Reports invalid settings, another run in force, a fork, or a storage or thread error.
     pub fn establish(&self, settings: &Production) -> Result<Run, Error> {
+        #[cfg(not(test))]
+        let line = Line::process;
+        #[cfg(test)]
+        let line = Arc::default;
+        self.establish_on(settings, line)
+    }
+
+    // Check for a fork before touching the process's lazy push coordinator.
+    pub(crate) fn establish_on(
+        &self,
+        settings: &Production,
+        line: impl FnOnce() -> Arc<Line>,
+    ) -> Result<Run, Error> {
         let _starting = self.0.begin(true)?;
-        let run = Run::start(&self.0.config, Arc::clone(&self.0.sink), settings)?;
+        let run = Run::start(&self.0.config, Arc::clone(&self.0.sink), settings, line())?;
         self.0.attach(&run.session);
         Ok(run)
     }

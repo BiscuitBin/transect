@@ -1,14 +1,12 @@
 //! Claims share one push and one retry wait across all confluences in a process.
 //! An idle claim keeps its place until it completes an attempt.
-use crate::{Config, queue::lock};
+use crate::Config;
 use std::collections::VecDeque;
-use std::sync::{Arc, Condvar, LazyLock, Mutex};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-static PROCESS: LazyLock<Arc<Line>> = LazyLock::new(Arc::default);
-
 #[derive(Default)]
-struct Line {
+pub(crate) struct Line {
     state: Mutex<State>,
     changed: Condvar,
 }
@@ -60,20 +58,51 @@ fn jitter(cap: Duration) -> Duration {
 }
 
 impl Line {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub(crate) fn process() -> Arc<Self> {
+        static PROCESS: LazyLock<Arc<Line>> = LazyLock::new(Arc::default);
+        Arc::clone(&PROCESS)
+    }
+
+    pub(crate) fn join(self: &Arc<Self>) -> Ticket {
+        let mut state = self.lock();
+        let id = state.next_id;
+        state.next_id = id.wrapping_add(1);
+        state.claims.push_back(Place { id, ready: false });
+        Ticket {
+            line: Arc::clone(self),
+            id,
+        }
+    }
+
+    /// Read before examining work. An intervening transition makes wait return immediately.
+    pub(crate) fn generation(&self) -> u64 {
+        self.lock().generation
+    }
+
+    pub(crate) fn notify(&self) {
+        self.changed(&mut self.lock());
+    }
+
     fn changed(&self, state: &mut State) {
         state.generation = state.generation.wrapping_add(1);
         self.changed.notify_all();
     }
 
-    fn end_wait(&self) {
-        let mut state = lock(&self.state);
+    pub(crate) fn end_wait(&self) {
+        let mut state = self.lock();
         if state.retry.waiting.take().is_some() {
             self.changed(&mut state);
         }
     }
 
-    fn wait(&self, observed: u64, timeout: Duration) {
-        let mut state = lock(&self.state);
+    pub(crate) fn wait(&self, observed: u64, timeout: Duration) {
+        let mut state = self.lock();
         if state.generation != observed {
             return;
         }
@@ -88,44 +117,14 @@ impl Line {
     }
 }
 
-/// Read before examining work. A transition in the meantime makes wait return immediately.
-pub(crate) fn generation() -> u64 {
-    lock(&PROCESS.state).generation
-}
-
-pub(crate) fn wait(observed: u64, timeout: Duration) {
-    PROCESS.wait(observed, timeout);
-}
-
-pub(crate) fn notify() {
-    PROCESS.changed(&mut lock(&PROCESS.state));
-}
-
-pub(crate) fn end_wait() {
-    PROCESS.end_wait();
-}
-
 pub(crate) struct Ticket {
     line: Arc<Line>,
     id: u64,
 }
 
 impl Ticket {
-    pub(crate) fn join() -> Self {
-        Self::on(Arc::clone(&PROCESS))
-    }
-
-    fn on(line: Arc<Line>) -> Self {
-        let mut state = lock(&line.state);
-        let id = state.next_id;
-        state.next_id = id.wrapping_add(1);
-        state.claims.push_back(Place { id, ready: false });
-        drop(state);
-        Self { line, id }
-    }
-
     pub(crate) fn ready(&self, ready: bool) {
-        let mut state = lock(&self.line.state);
+        let mut state = self.line.lock();
         if let Some(place) = state.claims.iter_mut().find(|p| p.id == self.id)
             && place.ready != ready
         {
@@ -135,7 +134,7 @@ impl Ticket {
     }
 
     pub(crate) fn try_begin(&self) -> Option<Permit> {
-        let mut state = lock(&self.line.state);
+        let mut state = self.line.lock();
         if state.in_flight.is_some()
             || state.retry.remaining(Instant::now()).is_some()
             || state.claims.iter().find(|p| p.ready)?.id != self.id
@@ -153,7 +152,7 @@ impl Ticket {
 
 impl Drop for Ticket {
     fn drop(&mut self) {
-        let mut state = lock(&self.line.state);
+        let mut state = self.line.lock();
         state.claims.retain(|p| p.id != self.id);
         self.line.changed(&mut state);
     }
@@ -177,7 +176,7 @@ impl Permit {
         now: Instant,
         random: impl FnOnce(Duration) -> Duration,
     ) {
-        let mut state = lock(&self.line.state);
+        let mut state = self.line.lock();
         if let Some(config) = failure {
             state.retry.fail(config, now, random);
         } else {
@@ -197,7 +196,7 @@ impl Permit {
 impl Drop for Permit {
     fn drop(&mut self) {
         if self.active {
-            let mut state = lock(&self.line.state);
+            let mut state = self.line.lock();
             state.in_flight = None;
             self.line.changed(&mut state);
         }

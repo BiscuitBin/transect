@@ -355,7 +355,7 @@ fn recovery_fixture() -> (Writer, Arc<Maintenance>, Queue, std::path::PathBuf) {
     let settings = Production::new(&root, "http://localhost", ProducerSettings::new("seal"));
     let writer = Writer::new(&settings, cfg).unwrap();
     let claim = &writer.claim;
-    let manifest = Maintenance::new(Arc::clone(claim), false, true);
+    let manifest = Maintenance::new(Arc::clone(claim), false, true, Arc::default());
     let queue = Queue::new(
         &cfg,
         claim.id.clone(),

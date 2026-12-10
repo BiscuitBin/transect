@@ -39,7 +39,7 @@ fn own_file_with_an_unreplayed_wal_loses_its_stored_rows() {
     let (root, writer) = claimed_file();
     let rows = torn_wal(&writer);
     let file = writer.claim.file(1);
-    let maintenance = Maintenance::new(Arc::clone(&writer.claim), false, true);
+    let maintenance = Maintenance::new(Arc::clone(&writer.claim), false, true, Arc::default());
     let queue = Queue::new(
         &writer.config,
         writer.claim.id.clone(),
@@ -70,7 +70,7 @@ fn an_inspection_finishing_after_shutdown_leaves_its_torn_wal_on_disk() {
     let (root, writer) = claimed_file();
     torn_wal(&writer);
     let own = Arc::new(Claim::create(&root).unwrap());
-    let maintenance = Maintenance::new(Arc::clone(&own), true, false);
+    let maintenance = Maintenance::new(Arc::clone(&own), true, false, Arc::default());
     let session = crate::session::Session::new(
         &writer.config,
         Arc::new(crate::logging::Silent),
