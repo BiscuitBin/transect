@@ -299,6 +299,18 @@ table's name is the field `table_name`. Strict mypy checks a row against its tab
 `TypedDict` when the row is built as `Row(...)` or annotated. A bare dict literal works
 at run time but may not be inferred.
 
+Slice 5 built the test receiver and ticket 40's five cases. They pass at CI scale in
+`just py-test`, and at sign-off scale in `just py-test --sign-off`, which takes about two
+minutes on this Mac.
+
+- The first sign-off run found that the slow-receiver case's own rows, of random and so
+  incompressible data, took a run past the default 100 MiB limit while a push was held
+  open. The client deleted the oldest file and counted all 270 of its rows as lost, as
+  the specification says. Case 4 expects no loss below the limits, so the fixture's data
+  was cut to about 51 MiB, which keeps the case below them.
+- Python's `duckdb` returns a TIMESTAMP outside the years `datetime` can hold as a
+  string. The receiver reads such values as epoch microseconds.
+
 Neon's review of slice 1 found nine defects, among them deletes after the run had ended,
 the HTTP deadline and framing, claim cleanup, and the JSON value rules. Slices 2 and 3
 fixed them. Each point the build finds that contradicts the specification or this record

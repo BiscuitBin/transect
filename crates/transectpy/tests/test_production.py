@@ -123,7 +123,7 @@ def test_final_push_stores_producer_and_typed_row(
         assert json.loads(definition)["component"] == {"name": "runner", "version": "2"}
         assert db.sql("""
             SELECT _transect_run_id, _transect_position, _transect_attribution, _transect_tenant,
-                   ok, amount, ratio, label, payload, "at", detail
+                ok, amount, ratio, label, payload, "at", detail
             FROM tasks.events
         """).fetchall() == [
             (
