@@ -21,11 +21,15 @@ libtransect (core)
 
 ## What exists
 
-Each crate exposes its version and nothing else. `libtransect::version()` reads the
-workspace version, `transect::version()` returns the core's, and the binding adds it to
-the native module as `__version__`, which the Python package re-exports. That chain is
-the whole of the client today, and it already exercises every layer: a Rust host and a
-Python host see the same value from the same core.
+The core provides the first production path. A confluence holds table declarations across
+runs. Its client handles validate rows and offer them to the current run's bounded queue.
+One writer owns the DuckDB connection and the claim on the run's location. It drains the
+queue in position order, checkpoints the file, and can send the closed file to the
+receiver when the host ends the run. The shutdown budget covers the drain and the push.
+
+The Rust client and Python binding currently expose the workspace version through
+`transect::version()` and `transectpy.__version__`. The core API is documented in
+the `libtransect` rustdoc.
 
 ## Related pages
 

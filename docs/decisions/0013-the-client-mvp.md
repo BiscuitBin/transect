@@ -107,9 +107,12 @@ during the build is fixed in the specification and listed under "Found during th
   host's own DuckDB is untouched. Ticket 34 measured two DuckDBs in one process. The
   comparison had recommended SQLite. The maintainer chose DuckDB for disk space, batched
   writes, pushing whole database files, and Arrow.
-- DuckDB runs with `threads = 1` and a memory cap of 128 MiB. Extension autoloading and
-  autoinstalling are off, external access is off, and no persistent secret is read
-  (**Agent-chosen**, from ticket 39's Derived "few threads and a memory cap").
+- DuckDB runs with `threads = 1`, `async_threads = 0` and a memory cap of 128 MiB.
+  Extension autoloading and autoinstalling are off, external access is off, and no
+  persistent secret is read (**Agent-chosen**, from ticket 39's Derived "few threads and a
+  memory cap"). The build measured that `threads = 1` alone leaves 74 threads with one
+  file open, and that `async_threads = 0` brings it to two. With external access off and
+  the cap in force, DuckDB still checkpointed a 30 MiB file and spilled to disk.
 - A file uses the default storage format of the bundled DuckDB. Ticket 44 found that the
   first application's own `duckdb 1.2.2` cannot open such a file. The client never asks it
   to: only the receiver opens pushed files, and the receiver's DuckDB is upgraded first
@@ -263,7 +266,24 @@ own briefs: the cost of writing a `STRUCT` without the Arrow appender, HTTP fram
 deadlines, the slot map staged until a commit succeeds, and concurrency traps in the
 specification.
 
-Nothing else yet. Each point the build finds that contradicts the specification or this record
+Slice 1 ran the bundled-DuckDB checks that tickets 40 and 44 asked for, in
+`crates/libtransect/src/checks.rs`:
+
+- A TIMESTAMP of `i64::MIN + 1` or `i64::MAX` microseconds reads back as an infinity,
+  so the client refuses both as `rejected_invalid`. Every other value round-trips.
+- `-0.0`, and text holding U+0000, in a column and in a tenant field, came back as
+  stored. Quoted SQL keywords worked as every kind of name, so no name needs reserving
+  beyond ticket 40's.
+- A read-only open to count rows left the file's SHA-256 unchanged and no `.wal`. An
+  unattributed row's tenant STRUCT read back as NULL.
+- `UNION ALL BY NAME` over two files filled an added or omitted column with NULL, and
+  merged two different sets of tenant levels into one STRUCT.
+- Replacing a keyed row by delete and insert in one transaction left one row per slot,
+  and a failure rolled both back.
+- After a process was aborted following a commit, the file and its `.wal` were recovered
+  with every committed row.
+- The row appender wrote STRUCT values inside the batch's transaction at about 260,000
+  rows a second in batches of 1,000, so the Arrow appender is not needed. Each point the build finds that contradicts the specification or this record
 is listed here, with what was done about it.
 
 ## What would reopen this

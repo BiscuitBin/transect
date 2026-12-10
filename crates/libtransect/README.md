@@ -7,8 +7,9 @@ runtime and its state, and publishes it so it can be queried.
 of the client will live. The `transect` Rust client API and the `transectpy` Python
 binding are built on it, never the reverse.
 
-The client is not implemented yet. Today the public API is one item, `version()`, which
-returns the version in the workspace manifest.
+Use a `Confluence` to declare time series tables and establish a production run. A
+client handle queues rows for the run's data writer. Ending the run closes its DuckDB
+file and optionally pushes it to the receiver.
 
 Run `just doc` from the repository root and open `target/doc/libtransect/index.html`
 for the API reference; the tested example lives in rustdoc. The handbook starts at
