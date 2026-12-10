@@ -26,26 +26,14 @@ assert snapshot is not None and snapshot["run_id"] == run.id
 ```
 
 With strict mypy, construct rows with their declared `TypedDict` or annotate a variable
-with that type. Ordinary dict literals also work at runtime. Use `NotRequired` for optional
-columns and `transectpy.Json` for JSON values. A keyed table takes two `TypedDict` classes,
-one for its key and one for its values. Its write takes those same two dictionaries. A
-tenant scope declares required `str` levels in order. A tenant supplied to a write
-replaces the path bound to its client.
+with that type. Ordinary dict literals also work at runtime.
 
-For production, pass `Production(root, endpoint, Producer("service"), final_push=True)`
-to `establish`. The run spools DuckDB files under the root and sends closed files to the
-HTTP endpoint. Leaving the block drains the writer and delivers its logs. Omitting
-`Producer.host` or `Producer.pid` detects the value at establish. Pass `None` to omit it.
-`Config` accepts keyword arguments. Counts and byte limits take positive integers.
-Durations take seconds as positive integers or finite floats, rounded to nanoseconds.
+In production, each run stores rows in local DuckDB files and sends closed files to
+an HTTP receiver. For producer settings, tenant paths, diagnostics and shutdown, see
+[Use the Python client](https://github.com/BiscuitBin/transect/blob/main/docs/how-to/use-the-python-client.md).
 
-Writes return `None`. Inspect `diagnostics()` for counts and `Fake.records` for individual
-outcomes. A closed handle counts its discard and raises `ClientClosedError`. Diagnostic
-instants and fake timestamp values are integer UTC microseconds. The standard Python
-logger `transectpy` emits structured records, including `event` and, on table losses,
-`namespace` and `table_name`.
-
-Requires CPython 3.11 or newer on Linux or macOS. The wheel uses the stable ABI
+Requires CPython 3.11 or newer. The client targets Apple silicon on macOS and glibc
+Linux on x86_64 and aarch64. The wheel uses the stable ABI
 (`abi3-py311`) and ships with a stub and `py.typed`.
 
 Repository: <https://github.com/BiscuitBin/transect>. Licensed under Apache-2.0. The

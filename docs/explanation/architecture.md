@@ -19,12 +19,13 @@ transect    (Rust client API)
 libtransect (core)
 ```
 
-## What exists
+## From a write to a closed file
 
-A confluence keeps its table declarations and client handles across runs. One production
-or fake run can be in force at a time. Each write resolves its tenant, validates the
-column values and returns an outcome. The confluence exposes lifetime discard counts
-alongside the latest run's snapshot of queued, stored, purged and lost rows.
+A confluence keeps its table declarations across runs. Each open client handle
+writes to the run in force on that confluence. Only one production or fake run can
+be in force at a time. The core resolves each row's tenant, validates its columns
+and returns a write outcome. The confluence exposes lifetime discard counts alongside
+the latest run's snapshot of queued, stored, purged and lost rows.
 
 A production run shares one queue across tables. Queue admission accounts for both
 rows and value bytes. One writer drains the queue in position order. Its DuckDB
@@ -32,14 +33,28 @@ transaction replaces superseded keyed rows for the same tenant and key within a
 file. The writer rotates files by age and size. It reclaims closed files at the
 run's disk limit and counts any unconfirmed rows it removes.
 
-A pusher sends closed files in sequence. All confluences in the process share one
-push slot and one retry wait. A sweeping run also claims leftover locations under
-its root, recovers their logs and sends their files under the original run IDs.
+Each file carries the run ID and producer, the file number, and definitions for the
+tables that have rows in it. Closing a file checkpoints DuckDB and checks that its
+write-ahead log is gone.
+
+## Delivery and recovery
+
+The pusher sends whole files over HTTP, oldest first within each run. A confirmation
+for the matching run ID and file number lets the client delete the local copy. All
+confluences in the process share one push slot and one retry wait.
+
+A sweeping run also claims leftover locations under its root, recovers their
+write-ahead logs and sends their files under the original run IDs.
 At the root limit it can reclaim files only from locations it has claimed for
-sweeping. With final pushing enabled, shutdown drains the queue, closes the
-writer and waits for delivery within one elapsed timeout. An operation still in
-progress keeps its claim. The snapshot counts unfinished writes as lost at the
-deadline, even if their transaction later commits.
+sweeping.
+
+Shutdown stops new writes, drains the queue and closes the open file. A final
+push uses the time left in the same shutdown budget. A delete already in progress
+can delay exit on a stalled disk. At the deadline a worker still storing or pushing
+keeps its claim. The snapshot counts unfinished writes as lost, even if their
+transaction later commits.
+
+## Host interfaces
 
 A fake run records writes and outcomes in memory. A host can retain its records after
 the run ends. Both kinds of run emit structured warnings on the first occurrence of a
@@ -59,3 +74,4 @@ core when a child inherited a confluence.
 
 - [Repository map](../project/repository-map.md)
 - [Glossary](../project/glossary.md)
+- [Use the Python client](../how-to/use-the-python-client.md)

@@ -67,7 +67,7 @@ Each of these is described on [Quality gates](quality-gates.md).
 | `deps-unused` | Unused dependencies, workspace and fuzz crate. |
 | `py-lint` | ruff check and format check, with its positive control. |
 | `py-typecheck` | mypy strict, with its positive control. |
-| `py-test` | pytest over the binding and the scripts. |
+| `py-test` | pytest over the binding and scripts, including the subprocess tests with a local HTTP receiver. Use `just py-test --sign-off` for the larger workload of eight tasks with 100,000 writes each. |
 | `py-stubtest` | The stub against the built module. |
 | `wheel-smoke` | Installs the wheel offline into a fresh venv and records a typed row on a fake reporter. |
 | `wheel-smoke-floor` | The same on the Python 3.11 floor interpreter. |

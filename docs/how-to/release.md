@@ -31,10 +31,10 @@ It runs on a `v<major>.<minor>.<patch>` tag push and on demand. A dispatch has o
   [decision 0007](../decisions/0007-supported-platforms.md)'s six targets (manylinux and
   musllinux on x86_64 and aarch64, macOS on x86_64 and arm64), built from the locked
   dependency set, plus the sdist. Each wheel is installed into a fresh Python 3.11
-  environment and import-smoked with `tests/fixtures/smoke/smoke.py`: on the runner, or
-  in a pinned `python:3.11` container (aarch64 under QEMU) where the runner cannot run
-  it. The sdist's contents are asserted, and every job runs `twine check --strict` on
-  what it built.
+  environment. The smoke test imports the package and writes a row with a fake reporter.
+  It runs on the runner or in a pinned `python:3.11` container (aarch64 under QEMU).
+  The sdist's contents are asserted, and every job runs `twine check --strict` on what
+  it built.
 - **`guards`.** Downloads the seven files and checks that the commit is on `main`, that a
   run started from a tag (pushed or dispatched) builds the commit the tag names and that
   the tag equals `[project] version`, that `CHANGELOG.md`

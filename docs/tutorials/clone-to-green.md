@@ -56,7 +56,8 @@ just py-develop
 .pixi/envs/default/bin/python -c 'import transectpy; print(transectpy.__version__)'
 ```
 
-It prints the workspace version, the only thing the client exposes today.
+The printed version identifies the client you just built. To write a row locally,
+follow [Use the Python client](../how-to/use-the-python-client.md).
 
 ## Related pages
 

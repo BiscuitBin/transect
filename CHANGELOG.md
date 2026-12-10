@@ -11,8 +11,10 @@ them all. Nothing has been released yet.
 
 ### Added
 
-- The three-crate foundation: the `libtransect` core, the `transect` Rust client API and
-  the `transectpy` PyO3 binding with its Python package, each exposing only its version.
+- The client MVP for Python hosts. Declare time series and keyed state tables from
+  `TypedDict` classes, capture writes with a fake reporter, or store them in DuckDB and
+  push closed files over HTTP. A parent can sweep files left by its tasks. Diagnostics
+  and structured log records report delivery progress and row loss.
 - The read-only `just check` gate on pinned tools, the hook gate, and CI on Linux and
   macOS.
 - Weekly advisory, fuzz and mutation-testing workflows, the Pages workflow and Renovate.
