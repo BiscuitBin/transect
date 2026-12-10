@@ -69,10 +69,17 @@ MVP: every rule, invariant, configuration default and surface in it (`Declaring`
   until it is decided).
 - **No signal handler** is installed. The documentation shows how a host turns `SIGTERM`
   into a normal exit.
+- **An unreadable file is narrowed.** Ticket 39's answer was that a file that cannot be
+  opened is logged, counted as unreadable and deleted. This record narrows that answer: a
+  file is unreadable only when it is damaged, or when an unrecognised error persists past
+  a bound ("Found during the build"). A transient error is retried instead. This changes
+  an answered point, so it is the maintainer's to confirm (**Agent-chosen**).
 
 A statement the specification marks "Derived" is built as written. The full review ticket
-41 owns was not done (above), so a Derived statement may still be wrong. One found wrong
-during the build is fixed in the specification and listed under "Found during the build".
+41 owns was not done (above), so a Derived statement may still be wrong. The build did not
+edit the specification. Where it found the specification silent or wrong, the choice it
+made is listed under "Found during the build", for ticket 41 to carry into the
+specification.
 
 ### Open questions
 
@@ -259,6 +266,9 @@ is not edited here.
 
 ## Found during the build
 
+This section lists each point the build found that the specification or this record did
+not foresee, and what was done about it.
+
 Neon (`agy`, `gemini-4-neon-xhigh`) advised on this record before any code was written.
 Its points on claims, closing and recovering, the producer row, logging from the core's
 threads and the log fields changed the text above. Its other points went into the build's
@@ -346,8 +356,9 @@ The reviews of the finished build led to these choices (**Agent-chosen**):
 
 Neon's review of slice 1 found nine defects, among them deletes after the run had ended,
 the HTTP deadline and framing, claim cleanup, and the JSON value rules. Slices 2 and 3
-fixed them. Each point the build finds that contradicts the specification or this record
-is listed here, with what was done about it.
+fixed them. Neon's review and a Claude code review of the finished build, and Neon's
+review of the fixes that followed, were triaged by separate Claude subagents. Two fix
+passes made the choices above and fixed the rest.
 
 ## What would reopen this
 
