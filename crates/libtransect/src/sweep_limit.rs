@@ -4,6 +4,7 @@
 use super::{Claim, Maintenance, lock};
 use crate::store::{self, FileRows};
 use crate::{
+    file_error,
     files::{FileContext, Files},
     queue::Queue,
     sweep::root_bytes,
@@ -33,6 +34,7 @@ impl Maintenance {
         let inspected = read(&claim.file(number));
         self.with_location(&claim.id, |files| match inspected {
             Ok(rows) => files.seal(number, rows),
+            Err(reason) if !file_error::unreadable(&reason) => files.defer(number, None, reason),
             Err(reason) => files.unreadable(
                 number,
                 &reason,

@@ -116,6 +116,28 @@ def case(tmp_path: Path, scale: int) -> Iterator[Case]:
         yield Case(tmp_path, receiver, scale)
 
 
+def _end_with_unavailable_receiver(case: Case, family: Family, index: int, *, slow: bool) -> Report:
+    budget = 1.0
+    config = replace(case.config, shutdown_timeout=budget)
+    run = family.start_task(index, config=config, final_push=True)
+    fault = case.receiver.fault("slow", (run, 1)) if slow else None
+    try:
+        family.write([index], case.scale)
+        family.wait_stored(index)
+        report = family.end(index)
+        assert budget <= report.end_elapsed <= budget + 0.5
+        assert list((case.root / run).glob("*.duckdb"))
+        if fault is None:
+            assert report.snapshot["production"]["push_failures"] > 0
+        else:
+            assert fault.entered.is_set()
+        return report
+    finally:
+        if fault is not None:
+            case.receiver.clear_fault((run, 1))
+            fault.release.set()
+
+
 def test_down_slow_and_lost_confirmation_lose_no_writes(case: Case) -> None:
     """A blocked push permits more writes and stores, bounded shutdown and later replay."""
     rx = case.receiver
@@ -132,6 +154,8 @@ def test_down_slow_and_lost_confirmation_lose_no_writes(case: Case) -> None:
         down = family.end(0)
         assert down.end_elapsed <= _SHUTDOWN
 
+        down_final = _end_with_unavailable_receiver(case, family, 3, slow=False)
+
         rx.up()
         slow_run = family.start_task(1, config=case.rotating)
         slow = rx.fault("slow", (slow_run, 1), once=True)
@@ -142,12 +166,15 @@ def test_down_slow_and_lost_confirmation_lose_no_writes(case: Case) -> None:
         held = family.end(1)
         assert held.end_elapsed <= _SHUTDOWN
         slow.release.set()
+        slow_final = _end_with_unavailable_receiver(case, family, 4, slow=True)
 
         run = family.start_task(2, final_push=True)
         lost_key = (run, 1)
         rx.fault("lose", lost_key, once=True)
         family.write([2], case.scale)
-        reports = [down, held, family.end(2), *case.other_tasks(family, 3), family.finish()]
+        reports = [down, held, family.end(2), down_final, slow_final]
+        reports.extend(case.other_tasks(family, 5))
+        reports.append(family.finish())
     reports.append(case.drain())
     attempts = [push for push in rx.pushes if push.key == lost_key]
     assert [(push.action, push.repeat) for push in attempts] == [("lose", False), ("ok", True)]

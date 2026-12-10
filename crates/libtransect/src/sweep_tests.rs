@@ -189,7 +189,7 @@ fn delete_swept_file_at_limit_oldest_run_first_and_pass_busy_and_live_locations(
     let deleted_bytes = store::database_size(&a.file(2)) + store::database_size(&b.file(1));
     drop((a, b));
     scan(&m, &q, &root.0, u64::MAX);
-    assert!(m.with_location(&aid, |f| f.begin(1)).unwrap());
+    assert!(m.with_location(&aid, |f| f.begin(1).is_some()).unwrap());
     m.enforce_root(&q, &root.0, root_bytes(&root.0) - deleted_bytes);
     assert!(ap.join("00000001.duckdb").is_file());
     assert!(!ap.join("00000002.duckdb").exists());

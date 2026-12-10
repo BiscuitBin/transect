@@ -94,7 +94,8 @@ pub(super) fn create_table(db: &Connection, table: &TableDefinition) -> duckdb::
 
 fn sql_value(value: Option<&Value>) -> SqlValue {
     match value {
-        None => SqlValue::Null,
+        // Row preparation refuses an oversized JSON value before enqueueing.
+        None | Some(Value::OversizeJson) => SqlValue::Null,
         Some(Value::Boolean(b)) => SqlValue::Boolean(*b),
         Some(Value::Integer(i)) => SqlValue::BigInt(*i),
         Some(Value::Float(f)) => SqlValue::Double(*f),

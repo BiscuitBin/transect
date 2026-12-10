@@ -10,7 +10,6 @@ use crate::{
 };
 use std::{
     collections::BTreeMap,
-    io,
     sync::{Arc, Condvar, Mutex, OnceLock},
 };
 
@@ -56,7 +55,7 @@ struct State {
     locations: BTreeMap<String, Location>,
     shutdown: Arc<OnceLock<Shutdown>>,
     ended: bool,
-    writer: Option<io::Result<()>>,
+    writer_finished: bool,
     final_push: FinalPush,
     final_sweep_done: bool,
 }
@@ -73,11 +72,11 @@ impl State {
     fn can_push(&self) -> bool {
         self.working()
             && (self.shutdown.get().is_none()
-                || (self.final_push.enabled() && self.writer.is_some()))
+                || (self.final_push.enabled() && self.writer_finished))
     }
 
     fn done(&self) -> bool {
-        self.writer.is_some()
+        self.writer_finished
             && (!self.final_push.enabled()
                 || (self.final_sweep_done
                     && self.locations.values().all(|loc| !loc.files.pending())))
@@ -103,7 +102,7 @@ impl Maintenance {
             state: Mutex::new(State {
                 shutdown,
                 ended: false,
-                writer: None,
+                writer_finished: false,
                 final_push: if final_push {
                     FinalPush::AwaitingDrain
                 } else {
@@ -159,14 +158,14 @@ impl Maintenance {
         Some(loc.files.size(&loc.claim))
     }
 
-    pub(crate) fn writer_finished(&self, claim: Arc<Claim>, result: io::Result<()>) {
+    pub(crate) fn writer_finished(&self, claim: Arc<Claim>) {
         let mut s = lock(&self.state);
         if s.ended {
             let _ = claim.remove_empty();
             return;
         }
         drop(claim);
-        s.writer = Some(result);
+        s.writer_finished = true;
         self.closing_changed(&mut s);
     }
 
@@ -187,7 +186,7 @@ impl Maintenance {
         if timed_out {
             Err(Error::ShutdownTimeout)
         } else {
-            s.writer.take().transpose().map(|_| ()).map_err(Error::from)
+            Ok(())
         }
     }
 
@@ -199,7 +198,7 @@ impl Maintenance {
                 stats.set_size(bytes);
                 Vec::new()
             });
-            if s.writer.is_some() && loc.files.empty() {
+            if s.writer_finished && loc.files.empty() {
                 let _ = loc.claim.remove_empty();
             }
         }
@@ -212,7 +211,7 @@ impl Maintenance {
     pub(crate) fn abort_start(&self, session: &Session) {
         let mut s = lock(&self.state);
         // Startup launches the writer last. A failed spawn leaves no writer.
-        s.writer = Some(Ok(()));
+        s.writer_finished = true;
         self.end_locked(&mut s, session);
     }
 }
@@ -274,7 +273,7 @@ mod tests {
             "ticks",
             vec![],
         ));
-        m.writer_finished(claim.clone(), Ok(()));
+        m.writer_finished(claim.clone());
         fs::write(claim.file(1), [7]).unwrap();
         thread::scope(|scope| {
             let (inside, entered) = mpsc::channel();

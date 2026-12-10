@@ -13,6 +13,10 @@ fn start(timeout: Duration, listener: Option<&TcpListener>) -> (Confluence, Run,
         ..Config::default()
     })
     .unwrap();
+    start_on(c, listener)
+}
+
+fn start_on(c: Confluence, listener: Option<&TcpListener>) -> (Confluence, Run, Table, PathBuf) {
     let table = c
         .declare(TableDefinition::keyed_state(
             "ops",
@@ -139,6 +143,58 @@ fn data_writer_dies_unexpectedly_discards_later_writes_and_seals_its_file() {
             counts.failures.lost_store_failed
         ),
         (3, 1, 2)
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn final_seal_panic_reports_stopped_writer_and_end_returns_normally() {
+    struct Capture(mpsc::Sender<LogRecord>);
+    impl LogSink for Capture {
+        fn record(&self, record: LogRecord) {
+            self.0.send(record).unwrap();
+        }
+    }
+
+    let (logs, received) = mpsc::channel();
+    let c = Confluence::with_sink(Config::default(), std::sync::Arc::new(Capture(logs))).unwrap();
+    let (c, run, t, root) = start_on(c, None);
+    assert_eq!(write(&c, &t), WriteOutcome::Accepted);
+    until(|| c.diagnostics().run.unwrap().stored_position == 1);
+    let id = run.id().to_owned();
+    run.faults.before_close(|_| panic!("close panic"));
+    run.end().unwrap();
+    let warning = received.try_recv().unwrap();
+    assert_eq!(warning.event, "transect.writer.stopped");
+    assert_eq!(warning.fields["source_run_id"], id);
+    let snapshot = c.diagnostics().run.unwrap();
+    let counts = snapshot.table("ops", "states").unwrap();
+    assert_eq!((counts.stored, counts.failures.lost_store_failed), (1, 0));
+    assert_eq!(
+        snapshot.production.unwrap().writer_status,
+        WriterStatus::Stopped
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn batch_panic_counts_the_loss_and_end_returns_normally() {
+    let (c, run, t, root) = start(Duration::from_secs(2), None);
+    run.faults.inject(|| panic!("store panic"));
+    assert_eq!(write(&c, &t), WriteOutcome::Accepted);
+    run.end().unwrap();
+    let snapshot = c.diagnostics().run.unwrap();
+    assert_eq!(
+        snapshot
+            .table("ops", "states")
+            .unwrap()
+            .failures
+            .lost_store_failed,
+        1
+    );
+    assert_eq!(
+        snapshot.production.unwrap().writer_status,
+        WriterStatus::Stopped
     );
     fs::remove_dir_all(root).unwrap();
 }

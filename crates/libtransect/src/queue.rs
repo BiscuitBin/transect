@@ -313,19 +313,27 @@ impl Queue {
         !lock(&self.state).writable()
     }
 
+    fn publish_logs(&self, state: MutexGuard<'_, Waiting>, records: Vec<LogRecord>) {
+        if !records.is_empty() {
+            // Enqueue in accounting order, but spawn outside the queue lock.
+            self.logger.enqueue(records);
+            drop(state);
+            self.logger.start();
+        }
+    }
+
     pub(crate) fn offer(&self, row: StoredRow, size: usize, dropped: bool) -> WriteOutcome {
         let mut s = lock(&self.state);
         let decision = s.accept(row, size, dropped, self.bounds);
-        self.logger.submit(decision.logs);
         self.ready.notify_one();
-        drop(s);
+        self.publish_logs(s, decision.logs);
         decision.outcome
     }
 
     pub(crate) fn reject(&self, table: &TableDefinition, outcome: WriteOutcome) -> WriteOutcome {
         let mut s = lock(&self.state);
         let decision = s.reject(table, outcome);
-        self.logger.submit(decision.logs);
+        self.publish_logs(s, decision.logs);
         decision.outcome
     }
 
@@ -342,9 +350,8 @@ impl Queue {
         s.stopped = true;
         s.set_writer(WriterStatus::Stopped);
         let (discarded, records) = s.lose_waiting(FailureKind::StoreFailed);
-        self.logger.submit(records);
         self.ready.notify_all();
-        drop(s);
+        self.publish_logs(s, records);
         drop(discarded);
     }
 
@@ -382,7 +389,8 @@ impl Queue {
 
     pub(crate) fn complete(&self, stored: bool) {
         let mut s = lock(&self.state);
-        self.logger.submit(s.complete(stored));
+        let records = s.complete(stored);
+        self.publish_logs(s, records);
     }
 
     /// The caller holds the run maintenance gate and has checked its deadline.
@@ -390,7 +398,8 @@ impl Queue {
     pub(crate) fn account(&self, f: impl FnOnce(&mut RunStats) -> Vec<LogRecord>) {
         let mut s = lock(&self.state);
         if !s.ended {
-            self.logger.submit(f(&mut s.stats));
+            let records = f(&mut s.stats);
+            self.publish_logs(s, records);
         }
     }
 
@@ -402,9 +411,8 @@ impl Queue {
         s.ended = true;
         let (discarded, mut records) = s.lose_waiting(FailureKind::Shutdown);
         records.extend(s.stats.finish());
-        self.logger.submit(records);
         self.ready.notify_all();
-        drop(s);
+        self.publish_logs(s, records);
         drop(discarded);
     }
 

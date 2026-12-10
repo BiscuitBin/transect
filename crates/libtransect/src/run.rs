@@ -85,9 +85,11 @@ impl Run {
 
     /// Stop accepting writes, settle outstanding work and report episode totals.
     ///
-    /// # Errors
-    /// Reports a writer failure or exhaustion of the elapsed shutdown budget.
+    /// A writer that died is reported in diagnostics and log records.
     /// A worker left in a store call retains its claim until it returns.
+    ///
+    /// # Errors
+    /// Returns [`Error::ShutdownTimeout`] if the elapsed shutdown budget runs out.
     pub fn end(mut self) -> Result<(), Error> {
         self.finish()
     }
@@ -104,7 +106,8 @@ impl Run {
             self.session.finish();
             Ok(())
         };
-        if !self.session.queue.flush_logs(limit) {
+        // A failed delivery-thread start also leaves logs pending, but returns promptly.
+        if !self.session.queue.flush_logs(limit) && limit.remaining().is_zero() {
             return Err(Error::ShutdownTimeout);
         }
         result
@@ -147,11 +150,14 @@ impl Workers {
             })?;
         }
         self.spawn("transect-writer", move |s, m, _| {
-            let result =
-                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| writer.work(&s.queue, m)))
-                    .map_err(|_| io::Error::other("data writer panicked"));
-            m.while_working(|| s.queue.stop());
-            m.writer_finished(writer.claim, result);
+            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| writer.work(&s.queue, m)))
+                .is_err()
+            {
+                writer.died(&s.queue, m);
+            } else {
+                m.while_working(|| s.queue.stop());
+            }
+            m.writer_finished(writer.claim);
         })
     }
 }

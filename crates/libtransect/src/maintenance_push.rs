@@ -1,9 +1,10 @@
 use super::{Claim, Maintenance, Queue, lock};
 use crate::{
-    Config,
-    files::FileContext,
-    push::{self, Answer, Endpoint},
+    Config, file_error,
+    files::{FileContext, Next},
+    push::{Answer, Endpoint},
     push_line::{self, Permit},
+    store::{self, FileRows},
 };
 use std::{
     io,
@@ -14,6 +15,12 @@ use std::{
 struct Attempt {
     file: PushFile,
     permit: Permit,
+    next: io::Result<Next>,
+}
+
+enum Outcome {
+    Recovered(Option<FileRows>),
+    Answered(Answer),
 }
 
 struct PushFile {
@@ -36,7 +43,9 @@ impl Maintenance {
                     change,
                     config.sweep_interval.saturating_sub(last_retry.elapsed()),
                 ),
-                Work::Send(attempt) => attempt.run(self, queue, endpoint, config),
+                Work::Send(attempt) => attempt.run(self, queue, config, |file| {
+                    file.send(endpoint, config.push_timeout)
+                }),
             }
         }
     }
@@ -52,10 +61,11 @@ impl Maintenance {
         for loc in s.locations.values_mut() {
             if let Some(number) = loc.files.ready()
                 && let Some(permit) = loc.ticket.try_begin()
-                && loc.files.begin(number)
+                && let Some(next) = loc.files.begin(number)
             {
                 loc.ticket.ready(false);
                 return Work::Send(Attempt {
+                    next,
                     file: PushFile {
                         claim: Arc::clone(&loc.claim),
                         number,
@@ -67,7 +77,7 @@ impl Maintenance {
         Work::Wait
     }
 
-    fn answer(&self, queue: &Queue, attempt: &PushFile, answer: io::Result<Answer>) {
+    fn answer(&self, queue: &Queue, attempt: &PushFile, answer: io::Result<Outcome>) {
         let mut s = lock(&self.state);
         if !s.working() {
             return;
@@ -75,6 +85,7 @@ impl Maintenance {
         let id = &attempt.claim.id;
         let swept = id != &self.own;
         let maintain = s.can_maintain(!swept);
+        let may_inspect = s.can_maintain(false);
         let Some(loc) = s.locations.get_mut(id) else {
             return;
         };
@@ -85,8 +96,16 @@ impl Maintenance {
         };
         let n = attempt.number;
         match answer {
-            Ok(answer) => loc.files.answered(n, answer, &ctx),
-            Err(error) if push::unreadable(&error) => loc.files.unreadable(n, &error, &ctx),
+            Ok(Outcome::Answered(answer)) => loc.files.answered(n, answer, &ctx),
+            Ok(Outcome::Recovered(rows)) if may_inspect => loc.files.recovered(n, rows),
+            Ok(Outcome::Recovered(_)) => loc.files.failed(n),
+            Err(error) if file_error::unreadable(&error) => {
+                if may_inspect {
+                    loc.files.unreadable(n, &error, &ctx);
+                } else {
+                    loc.files.failed(n);
+                }
+            }
             Err(error) => {
                 loc.files.failed(n);
                 attempt.report_failure(queue, &error);
@@ -136,14 +155,24 @@ enum Work {
 }
 
 impl Attempt {
-    fn run(self, maintenance: &Maintenance, queue: &Queue, endpoint: &Endpoint, config: &Config) {
-        let answer = self.file.send(endpoint, config.push_timeout);
-        let local_error = answer.as_ref().is_err_and(push::unreadable);
-        let failed = answer.is_err();
-        if local_error {
-            drop(self.permit);
-        } else {
-            self.permit.finish(failed, config);
+    fn run(
+        self,
+        maintenance: &Maintenance,
+        queue: &Queue,
+        config: &Config,
+        send: impl FnOnce(&PushFile) -> io::Result<Answer>,
+    ) {
+        let answer = self.next.and_then(|next| match next {
+            Next::Push => send(&self.file).map(Outcome::Answered),
+            Next::Inspect => store::inspect_file(&self.file.claim.file(self.file.number))
+                .map(|rows| Outcome::Recovered(Some(rows))),
+            Next::Recover => store::recover_file(&self.file.claim.file(self.file.number))
+                .map(|()| Outcome::Recovered(None)),
+        });
+        match &answer {
+            Err(error) if !file_error::unreadable(error) => self.permit.finish(true, config),
+            Ok(Outcome::Answered(_)) => self.permit.finish(false, config),
+            _ => drop(self.permit),
         }
         maintenance.answer(queue, &self.file, answer);
     }
@@ -183,3 +212,11 @@ impl PushFile {
         )
     }
 }
+
+#[cfg(test)]
+#[path = "maintenance_push_tests.rs"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "a failing test assertion should panic"
+)]
+mod tests;

@@ -130,6 +130,27 @@ def test_future_producers_and_latest_keyed_value_within_run(tmp_path: Path) -> N
         assert not rx.failures
 
 
+@pytest.mark.parametrize("unattributed", [False, True])
+def test_duplicate_keyed_slot_in_one_file_is_a_test_failure(
+    tmp_path: Path, *, unattributed: bool
+) -> None:
+    """Both a resolved tenant and NULL identify a single slot for the run and key."""
+    file = tmp_path / "slots.db"
+    _fixture(file)
+    with duckdb.connect(str(file)) as db:
+        if unattributed:
+            db.execute("""UPDATE "select"."group"
+                SET _transect_tenant=NULL, _transect_attribution='unattributed'""")
+        db.execute("""INSERT INTO "select"."group"
+            SELECT * REPLACE (8 AS _transect_position) FROM "select"."group" """)
+    with Receiver(tmp_path / "received") as rx:
+        assert _post(rx, file)[0] == HTTPStatus.OK
+        assert len(rx.failures) == 1
+        assert "duplicate keyed slot" in rx.failures[0]
+        assert _RUN in rx.failures[0]
+        assert "group" in rx.failures[0]
+
+
 @pytest.mark.parametrize(
     "statement",
     [

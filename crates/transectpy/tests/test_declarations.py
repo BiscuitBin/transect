@@ -144,7 +144,7 @@ def test_required_fields_and_key_values_are_separate() -> None:
     keyed = owner.keyed_state(Key, Row, name="settings", namespace="app", tenant=None)
     fake = transectpy.Fake()
     with owner.establish(fake), owner.get_client() as client:
-        client.write(table, JsonRow(data=None))
+        client.write(table, JsonRow(data=None))  # type: ignore[typeddict-item]  # Required JSON cannot be null.
         client.write(table, cast("JsonRow", {}))
         client.write(keyed, cast("Key", {}), cast("Row", {"number": 7, "message": "hi"}))
         client.write(keyed, cast("Key", {"number": 7, "message": "hi"}), cast("Row", {}))

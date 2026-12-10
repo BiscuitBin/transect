@@ -1,8 +1,13 @@
 //! Opening, inspecting, checkpointing and removing a claimed `DuckDB` file.
 
 use super::{FileRows, layout::identifier};
+use crate::file_error;
 use duckdb::{AccessMode, Config, Connection};
-use std::{fs, io, path::Path};
+use std::{
+    fs,
+    io::{self, Read},
+    path::Path,
+};
 
 fn config(mode: AccessMode) -> duckdb::Result<Config> {
     Config::default()
@@ -18,7 +23,7 @@ fn config(mode: AccessMode) -> duckdb::Result<Config> {
 
 pub(crate) fn connection(path: &Path, mode: AccessMode) -> io::Result<Connection> {
     let options = config(mode).map_err(io::Error::other)?;
-    Connection::open_with_flags(path, options).map_err(io::Error::other)
+    Connection::open_with_flags(path, options).map_err(file_error::database)
 }
 
 // These are the three WAL paths used by the pinned DuckDB storage manager.
@@ -54,10 +59,7 @@ fn has_log(path: &Path) -> io::Result<bool> {
         match fs::symlink_metadata(path.with_added_extension(suffix)) {
             Ok(m) if m.is_file() => found = true,
             Ok(_) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "invalid WAL path",
-                ));
+                return Err(file_error::invalid("invalid WAL path"));
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => (),
             Err(e) => return Err(e),
@@ -67,8 +69,10 @@ fn has_log(path: &Path) -> io::Result<bool> {
 }
 
 pub(super) fn checkpoint_and_close(db: Connection, path: &Path) -> io::Result<()> {
-    db.execute_batch("CHECKPOINT").map_err(io::Error::other)?;
-    db.close().map_err(|(_, error)| io::Error::other(error))?;
+    db.execute_batch("CHECKPOINT")
+        .map_err(file_error::database)?;
+    db.close()
+        .map_err(|(_, error)| file_error::database(error))?;
     if has_log(path)? {
         return Err(io::Error::other(
             "DuckDB left a WAL after checkpoint and close",
@@ -79,26 +83,28 @@ pub(super) fn checkpoint_and_close(db: Connection, path: &Path) -> io::Result<()
 
 /// Inspect under the claim. Only a crash log permits reopening a sealed file for writes.
 pub(crate) fn recover_file(path: &Path) -> io::Result<()> {
+    if needs_recovery(path).map_err(file_error::local)? {
+        checkpoint_and_close(connection(path, AccessMode::ReadWrite)?, path)
+            .map_err(file_error::local)?;
+    }
+    Ok(())
+}
+
+fn needs_recovery(path: &Path) -> io::Result<bool> {
     match fs::symlink_metadata(path.with_added_extension("tmp")) {
         Ok(m) if !m.is_dir() => {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "invalid spill directory",
-            ));
+            return Err(file_error::invalid("invalid spill directory"));
         }
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
         _ => (),
     }
     if !fs::symlink_metadata(path)?.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "invalid database path",
-        ));
+        return Err(file_error::invalid("invalid database path"));
     }
-    if has_log(path)? {
-        checkpoint_and_close(connection(path, AccessMode::ReadWrite)?, path)?;
-    }
-    Ok(())
+    // Read through std before the engine opens the database. This preserves
+    // errno for missing, short, inaccessible and resource-starved files.
+    fs::File::open(path)?.read_exact(&mut [0; 12])?;
+    has_log(path)
 }
 
 /// Count the physical rows in each swept table and read their highest position.
@@ -106,7 +112,7 @@ pub(crate) fn recover_file(path: &Path) -> io::Result<()> {
 pub(crate) fn inspect_file(path: &Path) -> io::Result<FileRows> {
     recover_file(path)?;
     let db = connection(path, AccessMode::ReadOnly)?;
-    inventory(&db).map_err(io::Error::other)
+    inventory(&db).map_err(file_error::database)
 }
 
 #[cfg(test)]

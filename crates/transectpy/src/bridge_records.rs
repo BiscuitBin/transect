@@ -30,6 +30,8 @@ fn fields<'py>(py: Python<'py>, values: &RowValues) -> PyResult<Bound<'py, PyDic
             Value::Float(f) => result.set_item(name, f)?,
             Value::Text(text) => result.set_item(name, text)?,
             Value::Bytes(bytes) => result.set_item(name, PyBytes::new(py, bytes))?,
+            // The fake archive supplies the original host input for this write.
+            Value::OversizeJson => (),
             Value::Json(json) => {
                 let decoded = py.import("json")?.call_method1("loads", (json.as_str(),))?;
                 result.set_item(name, decoded)?;

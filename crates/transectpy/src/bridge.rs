@@ -2,7 +2,7 @@
 //! runs detached, with all Python arguments translated beforehand.
 
 use pyo3::{
-    exceptions::{PyRuntimeError, PyTimeoutError, PyValueError},
+    exceptions::{PyRuntimeError, PyValueError},
     prelude::*,
     types::PyDict,
 };
@@ -23,7 +23,6 @@ fn exception(error: Error) -> PyErr {
         Error::Config(_) | Error::Declaration(_) | Error::Endpoint(_) | Error::Producer(_) => {
             PyValueError::new_err(message)
         }
-        Error::ShutdownTimeout => PyTimeoutError::new_err(message),
         Error::Io(e) => e.into(),
         _ => PyRuntimeError::new_err(message),
     }
@@ -35,14 +34,16 @@ fn validate_config(config: &Bound<'_, PyAny>) -> PyResult<()> {
 }
 
 #[pyclass(name = "_CoreConfluence", module = "transectpy._bridge", frozen)]
-struct CoreConfluence(Confluence);
+struct CoreConfluence(Confluence, usize);
 
 #[pymethods]
 impl CoreConfluence {
     #[new]
     fn new(config: &Bound<'_, PyAny>, channel: &LogChannel) -> PyResult<Self> {
-        Confluence::with_sink(input::config(config)?, channel.sink())
-            .map(Self)
+        let config = input::config(config)?;
+        let max_row_size = config.max_row_size;
+        Confluence::with_sink(config, channel.sink())
+            .map(|core| Self(core, max_row_size))
             .map_err(exception)
     }
 
@@ -66,7 +67,7 @@ impl CoreConfluence {
             || self.0.get_client(),
             |path| self.0.get_client_with_tenant(path),
         );
-        CoreClient(client)
+        CoreClient(client, self.1)
     }
 
     fn establish(&self, production: &Bound<'_, PyAny>) -> PyResult<CoreRun> {
@@ -99,40 +100,30 @@ impl CoreConfluence {
 struct CoreTable(Table);
 
 #[pyclass(name = "_CoreClient", module = "transectpy._bridge")]
-struct CoreClient(Client);
+struct CoreClient(Client, usize);
 
 #[pymethods]
 impl CoreClient {
+    #[getter]
+    const fn max_row_size(&self) -> usize {
+        self.1
+    }
+
     fn write(
         &self,
         table: Option<&CoreTable>,
         keys: Option<&Bound<'_, PyDict>>,
         values: Option<&Bound<'_, PyDict>>,
         tenant: &Bound<'_, PyAny>,
-    ) -> &'static str {
-        let py = tenant.py();
-        let Some(table) = table else {
-            return records::outcome(py.detach(|| self.0.write_without_table()));
-        };
-        let values = input::write_values(&table.0, keys, values);
-        let tenant = input::tenant(tenant);
-        records::outcome(py.detach(|| self.0.write_with(&table.0, values, tenant.as_ref())))
-    }
-
-    fn write_invalid(
-        &self,
-        table: Option<&CoreTable>,
-        tenant: &Bound<'_, PyAny>,
     ) -> (&'static str, Option<(String, usize)>) {
         let py = tenant.py();
-        let tenant = input::tenant(tenant);
-        let (outcome, receipt) = py.detach(|| {
-            self.0.write_for_host(
-                table.map(|t| &t.0),
-                transect::WriteValues::Invalid,
-                tenant.as_ref(),
-            )
+        let table = table.map(|t| &t.0);
+        let values = table.map_or(transect::WriteValues::Invalid, |t| {
+            input::write_values(t, keys, values)
         });
+        let tenant = input::tenant(tenant);
+        let (outcome, receipt) =
+            py.detach(|| self.0.write_for_host(table, values, tenant.as_ref()));
         (records::outcome(outcome), receipt)
     }
 
@@ -152,10 +143,13 @@ struct CoreRun {
 
 #[pymethods]
 impl CoreRun {
-    fn end(mut slf: PyRefMut<'_, Self>, py: Python<'_>) -> PyResult<()> {
+    fn end(mut slf: PyRefMut<'_, Self>, py: Python<'_>) {
         let run = slf.active.take();
         drop(slf);
-        run.map_or(Ok(()), |run| py.detach(|| run.end()).map_err(exception))
+        if let Some(run) = run {
+            // Ticket 39: reaching the limit ends the block. Losses remain in diagnostics.
+            let _ = py.detach(|| run.end());
+        }
     }
 }
 
@@ -180,7 +174,16 @@ impl Drop for CoreRun {
     }
 }
 
+/// Rust's compact float rendering can have a different length from Python's.
+#[pyfunction(name = "_json_float_size")]
+fn json_float_size(token: &str) -> PyResult<usize> {
+    transect::CompactJson::parse(token)
+        .map(|json| json.as_str().len())
+        .map_err(|error| PyValueError::new_err(error.to_string()))
+}
+
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(json_float_size, module)?)?;
     module.add_class::<CoreConfluence>()?;
     module.add_class::<CoreClient>()?;
     module.add_class::<CoreTable>()?;

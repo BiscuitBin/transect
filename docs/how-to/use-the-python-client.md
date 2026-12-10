@@ -188,9 +188,10 @@ Transect installs no signal handler. A host can register a `signal.signal` handl
 managers. Arrange for all tasks to finish before the parent's block exits, including
 on this shutdown path. Under Kubernetes, raise `shutdown_timeout` to leave room for
 the final sweep and push, while keeping it below the pod's termination grace period
-and allowing time for task shutdown. If the budget expires, block exit raises
-`TimeoutError`. Rows still queued or in an unfinished batch count as `lost_shutdown`.
-Closed files can be swept later if the root survives.
+and allowing time for task shutdown. When the budget expires, the block still exits
+normally, or propagates the host exception already leaving it. Rows still queued or in
+an unfinished batch count as `lost_shutdown`. Closed files can be swept later if the
+root survives.
 
 ## Read diagnostics and logs
 
@@ -220,7 +221,8 @@ Route `logging.getLogger("transectpy")` through the host's logging configuration
 Transect installs no handler. A table's first loss of a given kind produces a record
 at onset and a total at run end. A dropped tenant level produces a warning. Records
 carry an `event` and, where applicable, `namespace`, `table_name`, `kind` and `count`.
-The binding drains queued records before returning from the establish block.
+At block exit the binding waits for queued records to reach the host logger, up to
+the time left in `shutdown_timeout`. A slow handler can finish after the block exits.
 
 ## Set limits
 

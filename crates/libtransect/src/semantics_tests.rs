@@ -476,6 +476,29 @@ fn one_stored_value_per_slot_uses_the_resolved_tenant_then_the_declared_key() {
 }
 
 #[test]
+fn measured_oversize_json_checks_the_tenant_before_refusing_the_row() {
+    let confluence = Confluence::new(Config::default()).unwrap();
+    let mut definition = TableDefinition::time_series(
+        "ops",
+        "events",
+        vec![Column::new("data", ColumnType::Json, true)],
+    );
+    definition.tenant_scope = TenantScope::TenantScoped;
+    definition.tenant_levels = vec!["org".into()];
+    let table = confluence.declare(definition).unwrap();
+    let run = confluence.establish_fake(None).unwrap();
+    let client = confluence.get_client();
+    for (tenant, expected) in [
+        (TenantPath::Invalid, WriteOutcome::RejectedInvalid),
+        (path(&[("org", "west")]), WriteOutcome::RejectedOversize),
+    ] {
+        let values = WriteValues::TimeSeries([("data".into(), Value::OversizeJson)].into());
+        assert_eq!(client.write_with(&table, values, Some(&tenant)), expected);
+    }
+    run.end().unwrap();
+}
+
+#[test]
 fn top_level_json_null_omits_an_optional_column_and_refuses_a_required_one() {
     let c = Confluence::new(Config {
         max_row_size: 1,

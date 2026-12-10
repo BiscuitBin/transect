@@ -330,8 +330,7 @@ fn empty_open_file_stays_open_even_with_tiny_age_and_size_limits() {
     fs::remove_dir_all(root).unwrap();
 }
 
-#[test]
-fn failed_recovery_of_an_empty_file_counts_it_unreadable_and_removes_it() {
+fn recovery_fixture() -> (Writer, Arc<Maintenance>, Queue, std::path::PathBuf) {
     let root = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
     let cfg = Config::default();
     let settings = Production::new(&root, "http://localhost", ProducerSettings::new("seal"));
@@ -344,17 +343,50 @@ fn failed_recovery_of_an_empty_file_counts_it_unreadable_and_removes_it() {
         false,
         Arc::new(crate::logging::Silent),
     );
+    (writer, manifest, queue, root)
+}
+
+#[test]
+fn transient_recovery_failure_preserves_the_database_and_wal_for_retry() {
+    let (writer, manifest, queue, root) = recovery_fixture();
+    let file = writer.claim.file(1);
+    let wal = file.with_added_extension("wal");
+    fs::write(&file, b"database bytes").unwrap();
+    fs::write(&wal, b"committed bytes").unwrap();
     let work = Work {
         queue: &queue,
         maintenance: &manifest,
     };
-    let file = claim.file(1);
-    fs::write(&file, b"incomplete").unwrap();
     writer.publish(
         &work,
         1,
         store::FileRows::default(),
-        Err(io::Error::other("WAL could not be recovered")),
+        Err(io::Error::from_raw_os_error(24)),
+    );
+    assert_eq!(fs::read(&file).unwrap(), b"database bytes");
+    assert_eq!(fs::read(&wal).unwrap(), b"committed bytes");
+    assert_eq!(queue.snapshot().production.unwrap().unreadable_databases, 0);
+    assert_eq!(
+        manifest.with_location(&writer.claim.id, |files| files.ready()),
+        Some(Some(1))
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn failed_recovery_of_an_empty_file_counts_it_unreadable_and_removes_it() {
+    let (writer, manifest, queue, root) = recovery_fixture();
+    let file = writer.claim.file(1);
+    fs::write(&file, b"incomplete").unwrap();
+    let work = Work {
+        queue: &queue,
+        maintenance: &manifest,
+    };
+    writer.publish(
+        &work,
+        1,
+        store::FileRows::default(),
+        Err(store::inspect_file(&file).unwrap_err()),
     );
     assert!(!file.exists());
     let snapshot = queue.snapshot();

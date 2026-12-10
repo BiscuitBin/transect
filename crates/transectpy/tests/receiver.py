@@ -262,6 +262,10 @@ class Receiver:
             original = self._files.get(key)
             repeat = original is not None
             push = Push(key, digest, repeat, action)
+            if valid is not None:
+                self._failures.extend(
+                    f"{key}: duplicate keyed slot in {table}" for table in valid.duplicate_slots
+                )
             if valid is not None and repeat and digest != self._digests[key]:
                 self._failures.append(f"{key}: repeat SHA-256 differs from stored file")
             if valid is not None and not repeat and not isinstance(action, int):

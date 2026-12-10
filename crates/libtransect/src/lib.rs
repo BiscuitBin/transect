@@ -9,6 +9,7 @@ mod config;
 mod definition;
 mod diagnostics;
 mod error;
+mod file_error;
 mod files;
 mod logging;
 mod maintenance;

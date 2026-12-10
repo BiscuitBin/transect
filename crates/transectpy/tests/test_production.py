@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import socket
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from http.client import parse_headers
@@ -14,7 +15,7 @@ from uuid import UUID
 
 import duckdb
 import pytest
-from transectpy import Component, Confluence, Json, Producer, Production
+from transectpy import Component, Config, Confluence, Fake, Json, Producer, Production
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -168,3 +169,64 @@ def test_bad_production_settings_refused(
         conf.establish(Production(tmp_path, endpoint, producer)),
     ):
         pytest.fail("invalid establish entered")
+
+
+class _Tick(TypedDict):
+    number: int
+
+
+@pytest.mark.parametrize("body_exception", [None, SystemExit(0), ValueError("host failure")])
+def test_end_at_the_limit_preserves_the_block_outcome(
+    tmp_path: Path, body_exception: BaseException | None
+) -> None:
+    """The deadline leaves stored rows for a sweeper and preserves a host exception."""
+    budget = 0.3
+    tolerance = 0.5
+    confluence = Confluence(Config(shutdown_timeout=budget))
+    table = confluence.time_series(_Tick, namespace="ops", name="ticks", tenant=None)
+    with socket.socket() as unavailable:
+        unavailable.bind(("127.0.0.1", 0))
+        port = unavailable.getsockname()[1]
+        reporter = Production(tmp_path, f"http://127.0.0.1:{port}", Producer("svc"), sweep=True)
+        caught = None
+        try:
+            with confluence.establish(reporter), confluence.get_client() as client:
+                client.write(table, _Tick(number=1))
+                store_by = time.monotonic() + 3
+                while True:
+                    active = confluence.diagnostics()["run"]
+                    assert active is not None
+                    if active["stored_position"] == 1:
+                        break
+                    assert time.monotonic() < store_by
+                    time.sleep(0.001)
+                started = time.monotonic()
+                if body_exception is not None:
+                    raise body_exception
+        except (SystemExit, ValueError) as exc:
+            caught = exc
+        elapsed = time.monotonic() - started
+    assert caught is body_exception
+    assert budget <= elapsed < budget + tolerance
+    assert list(tmp_path.glob("*/*.duckdb"))
+    run = confluence.diagnostics()["run"]
+    assert run is not None
+    assert run["tables"]["ops", "ticks"]["stored"] == 1
+    assert run["confirmed_position"] == 0
+
+
+def test_cleanup_error_keeps_exception_already_leaving_the_block(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Even an interruption during cleanup leaves the original host exception in force."""
+
+    def interrupted(_deadline: float) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("transectpy._logging.drain", interrupted)
+    cause = ValueError("task failed")
+    error = SystemExit(23)
+    with pytest.raises(SystemExit) as caught, Confluence().establish(Fake()):
+        raise error from cause
+    assert caught.value is error
+    assert caught.value.__cause__ is cause

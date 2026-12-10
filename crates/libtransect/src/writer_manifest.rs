@@ -1,6 +1,7 @@
 //! Changes to the own location's manifest and space accounting under the run gate.
 use super::{Work, Writer};
 use crate::{
+    file_error,
     files::{FileContext, Files},
     queue::Queue,
     store::{self, FileRows, Store},
@@ -24,10 +25,16 @@ impl Writer {
         let path = self.claim.file(number);
         work.maintenance.with_location(&self.claim.id, |files| {
             let ctx = self.context(work.queue);
-            if path.exists() || store::database_size(&path) != 0 {
+            if matches!(path.try_exists(), Ok(false)) && store::database_size(&path) == 0 {
+                files.seal(number, FileRows::default());
+            } else if file_error::unreadable(error) {
                 files.unreadable(number, error, &ctx);
             } else {
-                files.seal(number, FileRows::default());
+                files.defer(
+                    number,
+                    None,
+                    io::Error::new(error.kind(), error.to_string()),
+                );
             }
             files.delete_finished(&ctx);
         });
@@ -48,10 +55,16 @@ impl Writer {
         recovery: io::Result<()>,
     ) {
         work.maintenance.with_location(&self.claim.id, |files| {
-            files.seal(number, rows);
             let ctx = self.context(work.queue);
-            if let Err(error) = recovery {
-                files.unreadable(number, &error, &ctx);
+            match recovery {
+                Err(error) if !file_error::unreadable(&error) => {
+                    files.defer(number, Some(rows), error);
+                }
+                Err(error) => {
+                    files.seal(number, rows);
+                    files.unreadable(number, &error, &ctx);
+                }
+                Ok(()) => files.seal(number, rows),
             }
             files.delete_finished(&ctx);
             self.trim(files, work.queue);

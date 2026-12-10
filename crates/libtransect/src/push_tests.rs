@@ -434,3 +434,24 @@ fn file_read_errors_mark_the_file_unreadable_but_an_expired_attempt_leaves_it_el
     assert_eq!(expired.kind(), io::ErrorKind::TimedOut);
     assert!(!unreadable(&expired));
 }
+#[test]
+fn only_local_errors_that_prove_file_damage_are_unreadable() {
+    for kind in [
+        io::ErrorKind::NotFound,
+        io::ErrorKind::NotADirectory,
+        io::ErrorKind::IsADirectory,
+        io::ErrorKind::UnexpectedEof,
+    ] {
+        assert!(unreadable(&file_error(kind.into())), "{kind:?}");
+        assert!(!unreadable(&kind.into()));
+    }
+    for error in [
+        io::Error::from_raw_os_error(24), // EMFILE on our supported platforms
+        io::Error::from_raw_os_error(23), // ENFILE
+        io::Error::from_raw_os_error(5),  // EIO
+        io::ErrorKind::OutOfMemory.into(),
+        io::ErrorKind::PermissionDenied.into(),
+    ] {
+        assert!(!unreadable(&file_error(error)));
+    }
+}

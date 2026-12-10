@@ -74,7 +74,6 @@ class Report:
     snapshot: Snapshot
     warnings: list[dict[str, Any]]
     end_elapsed: float
-    timed_out: bool
 
     def save(self, directory: Path, *, killed: bool = False) -> str:
         """Use a distinct name for the live snapshot taken just before SIGKILL."""
@@ -218,7 +217,6 @@ class Workload:
         elapsed: float,
         *,
         custom_host: bool,
-        timed_out: bool,
     ) -> Report:
         """Record what this process did independently of what the receiver saw."""
         snapshot = self.snapshot()
@@ -234,5 +232,4 @@ class Workload:
             snapshot,
             warnings,
             elapsed,
-            timed_out,
         )

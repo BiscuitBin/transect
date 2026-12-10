@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
+import time
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Generic, Self, TypeVar, cast, overload
 
 from . import _fake, _logging, _schema, _values
@@ -86,6 +88,7 @@ class Client:
         """Wrap the handle opened by Confluence.get_client()."""
         self._handle = handle
         self._capture = capture
+        self._max_row_size = handle.max_row_size
 
     def __enter__(self) -> Self:
         """Return this handle for writes in the block."""
@@ -133,17 +136,18 @@ class Client:
             decl = cast("_Table", table)._decl  # noqa: SLF001 -- a declared handle carries its native schema.
             handle = decl.handle
             if decl.keys is not None:
-                keys = _values.row(decl.keys, row)
+                keys = _values.row(decl.keys, row, self._max_row_size)
                 if keys is not None:
-                    translated = _values.row(decl.values, values)
+                    translated = _values.row(decl.values, values, self._max_row_size)
             elif values is _ABSENT:
-                translated = _values.row(decl.values, row)
+                translated = _values.row(decl.values, row, self._max_row_size)
         bound = _values.tenant(tenant)
-        if translated is None:
+        if translated is None or None in translated.values():
             arguments = (None, row) if values is _ABSENT else (row, values)
-            outcome = self._capture.invalid(self._handle, handle, bound, arguments)
+            write = partial(self._handle.write, handle, keys, translated, bound)
+            outcome = self._capture.write(write, arguments)
         else:
-            outcome = self._handle.write(handle, keys, translated, bound)
+            outcome, _ = self._handle.write(handle, keys, translated, bound)
         if outcome == "discarded_client_closed":
             msg = "client handle is closed"
             raise ClientClosedError(msg)
@@ -174,7 +178,9 @@ class Confluence:
 
     def __init__(self, config: Config | None = None) -> None:
         """Create a confluence using the given limits or the client's defaults."""
-        self._core = _CoreConfluence(Config() if config is None else config, _logging.channel())
+        config = Config() if config is None else config
+        self._core = _CoreConfluence(config, _logging.channel())
+        self._shutdown_timeout = config.shutdown_timeout
         self._capture = _fake.Capture()
         self._tables: dict[tuple[str, str], _Table] = {}
 
@@ -239,7 +245,7 @@ class Confluence:
 
     @contextmanager
     def establish(self, reporter: Production | Fake) -> Iterator[Run]:
-        """Establish one run. Leaving the block drains the writer and delivers its logs."""
+        """Establish one run and drain outstanding work within its shutdown budget."""
         if isinstance(reporter, Fake):
             guard = self._core.establish(None)
             reporter._archive = self._capture.archive(guard)  # noqa: SLF001 -- records remain accessible after exit.
@@ -248,15 +254,25 @@ class Confluence:
         else:
             msg = "reporter must be Production or Fake"
             raise TypeError(msg)
-        try:
-            yield Run(guard.id)
-        finally:
+
+        def finish() -> None:
+            deadline = time.monotonic() + self._shutdown_timeout
             try:
                 guard.end()
             finally:
                 if isinstance(reporter, Fake):
                     self._capture.finished(guard.id)
-                _logging.drain()
+                _logging.drain(deadline)
+
+        try:
+            yield Run(guard.id)
+        except BaseException:
+            # Cleanup must preserve the host's exception, traceback and explicit cause.
+            with suppress(BaseException):
+                finish()
+            raise
+        else:
+            finish()
 
     def get_client(self, tenant: Mapping[str, object] | None = None) -> Client:
         """Open a handle with an optional default tenant path for its writes."""

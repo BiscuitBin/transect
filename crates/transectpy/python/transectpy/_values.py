@@ -6,7 +6,9 @@ from __future__ import annotations
 import json
 import math
 from datetime import UTC, datetime, timedelta
-from typing import TypeAlias, TypeGuard, TypeVar
+from typing import NamedTuple, TypeAlias, TypeGuard, TypeVar, cast
+
+from ._bridge import _json_float_size
 
 _T = TypeVar("_T")
 _INVALID = object()
@@ -40,37 +42,143 @@ def _integer(value: int) -> int:
     return number
 
 
-def _json_value(value: object, ancestors: set[int]) -> object:
-    if value is None or type(value) is bool:
-        return value
-    if _actual(value, float):
-        return float.__float__(value)
-    if _text(value):
-        return str.__str__(value)
-    if _actual(value, int):
-        return _integer(value)
+class _Part(NamedTuple):
+    value: object
+    height: int = 0
 
-    marker = id(value)
-    if marker in ancestors or len(ancestors) >= _MAX_JSON_DEPTH:
-        msg = "circular JSON or nesting deeper than 128"
-        raise ValueError(msg)
-    ancestors.add(marker)
-    if _actual(value, list):
-        result: object = [_json_value(item, ancestors) for item in list.__iter__(value)]
-    elif _actual(value, dict):
-        result = {_json_key(key): _json_value(item, ancestors) for key, item in dict.items(value)}
-    else:
+
+class _Json:
+    """Validate the host graph, keeping shared children shared in the normalized value."""
+
+    def __init__(self) -> None:
+        self.active: set[int] = set()
+        self.memo: dict[int, tuple[object, _Part]] = {}
+
+    @staticmethod
+    def _scalar(value: object) -> _Part:
+        if value is None or type(value) is bool:
+            return _Part(value)
+        if _actual(value, int):
+            return _Part(_integer(value))
+        if _actual(value, float):
+            real = float.__float__(value)
+            if math.isfinite(real):
+                return _Part(real)
         msg = "value cannot be represented in JSON"
         raise ValueError(msg)
-    ancestors.remove(marker)
-    return result
+
+    def part(self, value: object) -> _Part:
+        """Return each distinct string or container once and check depth at every reference."""
+        if not (_actual(value, str) or _actual(value, list) or _actual(value, dict)):
+            return self._scalar(value)
+        marker = id(value)
+        cached = self.memo.get(marker)
+        if cached is not None:
+            self._check_depth(cached[1].height)
+            return cached[1]
+        if _actual(value, str):
+            text = str.__str__(value)
+            for start in range(0, len(text), 4096):
+                text[
+                    start : start + 4096
+                ].encode()  # Reject surrogates anywhere, even past the limit.
+            result = _Part(text)
+        else:
+            self._check_depth(1)
+            if marker in self.active:
+                msg = "circular JSON"
+                raise ValueError(msg)
+            self.active.add(marker)
+            result = self._container(cast("list[object] | dict[object, object]", value))
+            self.active.remove(marker)
+        self.memo[marker] = (value, result)
+        return result
+
+    def _check_depth(self, height: int) -> None:
+        if len(self.active) + height > _MAX_JSON_DEPTH:
+            msg = "JSON nesting deeper than 128"
+            raise ValueError(msg)
+
+    def _container(self, value: list[object] | dict[object, object]) -> _Part:
+        height = 1
+        if _actual(value, list):
+            items: list[object] = []
+            for item in list.__iter__(value):
+                part = self.part(item)
+                height = max(height, part.height + 1)
+                items.append(part.value)
+            return _Part(items, height)
+        fields: dict[object, object] = {}
+        for key, item in dict.items(cast("dict[object, object]", value)):
+            if not _actual(key, str):
+                msg = "JSON object key must be UTF-8 text"
+                raise ValueError(msg)
+            name = self.part(key)
+            part = self.part(item)
+            height = max(height, part.height + 1)
+            fields[name.value] = part.value
+        return _Part(fields, height)
 
 
-def _json_key(value: object) -> str:
-    if _text(value):
-        return str.__str__(value)
-    msg = "JSON object key must be UTF-8 text"
-    raise ValueError(msg)
+class _OversizeError(Exception):
+    """The known-valid value already exceeds the byte budget."""
+
+
+class _JsonSize:
+    """Measure only normalized entries, stopping at the first byte past the budget."""
+
+    def __init__(self, limit: int) -> None:
+        self.remaining = limit
+        self.memo: dict[int, int] = {}
+
+    def _charge(self, size: int) -> None:
+        self.remaining -= size
+        if self.remaining < 0:
+            raise _OversizeError
+
+    def measure(self, value: object) -> None:
+        """Reuse the expanded size at each reference without expanding the object."""
+        if isinstance(value, (str, dict, list)):
+            marker = id(value)
+            if marker in self.memo:
+                self._charge(self.memo[marker])
+                return
+            before = self.remaining
+            self._measure_part(value)
+            self.memo[marker] = before - self.remaining
+        elif isinstance(value, float):
+            self._charge(_json_float_size(repr(value)))
+        else:
+            # None, False, True and integers have equal repr and compact JSON lengths.
+            self._charge(len(repr(value)))
+
+    def _measure_part(self, value: str | list[object] | dict[object, object]) -> None:
+        if isinstance(value, str):
+            self._charge(2 + len(value))  # Quotes and at least one byte per character.
+            for start in range(0, len(value), 4096):
+                chunk = value[start : start + 4096]
+                quoted = json.dumps(chunk, ensure_ascii=False).encode()
+                self._charge(len(quoted) - 2 - len(chunk))
+            return
+        self._charge(2 + max(0, len(value) - 1))  # Brackets or braces, plus commas.
+        if isinstance(value, dict):
+            self._charge(len(value))  # Colons.
+            for key, item in value.items():
+                self.measure(key)
+                self.measure(item)
+        else:
+            for item in value:
+                self.measure(item)
+
+
+def _json(value: object, limit: int) -> str | None:
+    normalized = _Json().part(value).value
+    try:
+        _JsonSize(limit).measure(normalized)
+    except _OversizeError:
+        # Host None omits the column. A retained None marks oversized, valid JSON.
+        return None
+    return json.dumps(normalized, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
 
 
 def _timestamp(value: datetime) -> object:
@@ -88,7 +196,7 @@ def _timestamp(value: datetime) -> object:
         raise ValueError(msg) from error
 
 
-def _value(kind: str, value: object) -> object:
+def _value(kind: str, value: object, limit: int) -> object:
     match kind:
         case "boolean" if _actual(value, bool):
             return value
@@ -103,18 +211,13 @@ def _value(kind: str, value: object) -> object:
         case "bytes" if _actual(value, bytes):
             return bytes.__bytes__(value)
         case "json":
-            value = json.dumps(
-                _json_value(value, set()),
-                ensure_ascii=False,
-                allow_nan=False,
-                separators=(",", ":"),
-            )
+            value = _json(value, limit)
         case _:
             return _INVALID
     return value
 
 
-def row(kinds: dict[str, str], supplied: object) -> dict[str, object] | None:
+def row(kinds: dict[str, str], supplied: object, limit: int) -> dict[str, object] | None:
     """Translate one value dictionary; a malformed argument reaches the core as invalid."""
     if not _actual(supplied, dict):
         return None
@@ -124,10 +227,10 @@ def row(kinds: dict[str, str], supplied: object) -> dict[str, object] | None:
             if not _actual(key, str) or (name := str.__str__(key)) not in kinds:
                 return None
             if value is not None:
-                translated[name] = _value(kinds[name], value)
+                translated[name] = _value(kinds[name], value, limit)
                 if translated[name] is _INVALID:
                     return None
-    except (ValueError, RuntimeError):
+    except (ValueError, RuntimeError, MemoryError):
         return None
     return translated
 

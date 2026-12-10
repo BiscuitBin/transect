@@ -67,8 +67,8 @@ the core's write decision. The binding releases the GIL during blocking core ope
 
 The binding's native log sink sends structured records to a bounded channel. A Python
 daemon thread delivers them to the host's `transectpy` logger. Leaving an establish
-block drains queued records before returning to the host. An after-fork hook tells the
-core when a child inherited a confluence.
+block waits for the daemon to drain queued records within the remaining shutdown
+budget. An after-fork hook tells the core when a child inherited a confluence.
 
 ## Related pages
 

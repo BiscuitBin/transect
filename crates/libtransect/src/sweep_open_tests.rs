@@ -46,7 +46,7 @@ fn late_open(succeeds: bool) {
         })
     };
     opening.recv_timeout(limit).unwrap();
-    m.writer_finished(own, Ok(()));
+    m.writer_finished(own);
     m.close(&session, Shutdown::new(limit)).unwrap();
     assert!(held.try_lock().is_err());
     let original = session.snapshot();
@@ -85,7 +85,7 @@ fn root_pressure_rechecks_when_a_concurrent_confirmation_reclaims_enough_space()
                     queue: &queue,
                     swept: true,
                 };
-                assert!(files.begin(1));
+                assert!(files.begin(1).is_some());
                 files.answered(1, crate::push::Answer::Confirmed, &ctx);
                 assert!(files.delete_finished(&ctx));
             })
@@ -105,5 +105,48 @@ fn root_pressure_rechecks_when_a_concurrent_confirmation_reclaims_enough_space()
         root_bytes(&root)
     });
     assert!(!claim.file(2).exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn transient_swept_inspection_error_keeps_file_for_retry() {
+    let root = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
+    let own = Arc::new(Claim::create(&root).unwrap());
+    let claim = Arc::new(Claim::create(&root).unwrap());
+    let m = Maintenance::new(own.clone(), true, true);
+    let config = Config {
+        retry_initial_wait: Duration::from_millis(1),
+        ..Config::default()
+    };
+    let session = Session::new(&config, Arc::new(Silent), own.id.clone(), Some(m.clone()));
+    let queue = &session.queue;
+    let path = claim.file(1);
+    drop(store::connection(&path, duckdb::AccessMode::ReadWrite).unwrap());
+    let bytes = fs::read(&path).unwrap();
+    assert!(m.register(claim.clone()));
+    m.inspect_swept_using(queue, &claim, 1, |_| Err(io::Error::from_raw_os_error(24)));
+    m.enforce_root(queue, &root, 0);
+    assert_eq!(queue.snapshot().production.unwrap().unreadable_databases, 0);
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    assert_eq!(
+        m.with_location(&claim.id, |files| files.ready()),
+        Some(Some(1))
+    );
+    // A clean retry identifies the empty database. Sending it to the dead
+    // endpoint would keep the run waiting until shutdown expired.
+    m.writer_finished(own);
+    m.after_scan(true, Duration::ZERO);
+    let endpoint = crate::push::Endpoint::parse("http://127.0.0.1:1").unwrap();
+    thread::scope(|scope| {
+        scope.spawn(|| m.push_files(queue, &endpoint, &config));
+        m.close(&session, Shutdown::new(Duration::from_secs(2)))
+            .unwrap();
+    });
+    let snapshot = queue.snapshot().production.unwrap();
+    assert_eq!(
+        (snapshot.push_failures, snapshot.unreadable_databases),
+        (1, 0)
+    );
+    assert!(!path.exists());
     fs::remove_dir_all(root).unwrap();
 }

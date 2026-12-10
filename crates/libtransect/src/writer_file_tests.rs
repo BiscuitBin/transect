@@ -35,17 +35,17 @@ fn oldest_file_blocks_later_push_until_confirmed_or_refused() {
     files.seal(2, rows(3, 9));
     assert_eq!(files.ready(), None);
     files.seal(1, rows(2, 4));
-    assert!(!files.begin(2));
-    assert!(files.begin(1));
+    assert!(files.begin(2).is_none());
+    assert!(files.begin(1).is_some());
     assert_eq!(files.ready(), None);
     files.failed(1);
     assert_eq!(files.ready(), Some(1));
-    assert!(files.begin(1));
+    assert!(files.begin(1).is_some());
     files.answered(1, Answer::Confirmed, &ctx);
     assert_eq!(files.ready(), Some(2));
     assert_eq!(queue.snapshot().confirmed_position, 4);
     assert_eq!(queue.snapshot().table("jobs", "first").unwrap().purged, 0);
-    assert!(files.begin(2));
+    assert!(files.begin(2).is_some());
     files.answered(2, Answer::Refused("schema drift".into()), &ctx);
     assert!(files.delete_finished(&ctx));
     assert!(files.empty());
@@ -71,7 +71,7 @@ fn mark_closed_file_unreadable_counts_once_and_passes_over_failed_delete() {
     let reason = io::Error::other("damaged");
     files.unreadable(1, &reason, &ctx);
     files.unreadable(1, &reason, &ctx);
-    assert!(files.begin(2));
+    assert!(files.begin(2).is_some());
     assert!(files.evict(&ctx)); // 1 cannot be deleted, 2 is busy, so 3 goes.
     assert!(!files.evict(&ctx));
     assert_eq!(queue.snapshot().production.unwrap().unreadable_databases, 1);
@@ -117,10 +117,10 @@ fn swept_rows_are_counted_only_when_refused_or_at_root_limit() {
     files.seal(1, rows(2, 2));
     files.seal(2, rows(5, 7));
     files.seal(3, rows(1, 8));
-    assert!(files.begin(1));
+    assert!(files.begin(1).is_some());
     files.answered(1, Answer::Confirmed, &ctx);
     assert_eq!(queue.snapshot().confirmed_position, 0);
-    assert!(files.begin(2));
+    assert!(files.begin(2).is_some());
     files.answered(2, Answer::Refused("refused".into()), &ctx);
     fs::create_dir(claim.file(2)).unwrap();
     assert!(files.delete_finished(&ctx));

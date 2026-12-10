@@ -81,6 +81,10 @@ pub enum Value {
     Timestamp(i64),
     /// Parsed, compact JSON text.
     Json(CompactJson),
+    /// A host-validated JSON value whose compact encoding exceeds this confluence's row limit.
+    /// A host can supply this in place of materializing the text. Other columns and the
+    /// tenant still undergo ordinary validation before the row is refused.
+    OversizeJson,
 }
 
 impl Value {
@@ -93,6 +97,7 @@ impl Value {
             Self::Text(s) => s.len(),
             Self::Bytes(b) => b.len(),
             Self::Json(j) => j.as_str().len(),
+            Self::OversizeJson => usize::MAX,
         }
     }
 
@@ -102,7 +107,7 @@ impl Value {
             | (Self::Integer(_), ColumnType::Integer)
             | (Self::Text(_), ColumnType::Text)
             | (Self::Bytes(_), ColumnType::Bytes)
-            | (Self::Json(_), ColumnType::Json) => true,
+            | (Self::Json(_) | Self::OversizeJson, ColumnType::Json) => true,
             (Self::Float(f), ColumnType::Float) => f.is_finite(),
             (Self::Timestamp(t), ColumnType::Timestamp) => *t != i64::MIN + 1 && *t != i64::MAX,
             _ => false,
@@ -129,6 +134,7 @@ mod tests {
             (Value::Bytes(vec![0; 3]), 3),
             (Value::Timestamp(-1), 8),
             (Value::Json(json), 10),
+            (Value::OversizeJson, usize::MAX),
         ] {
             assert_eq!(v.size_bytes(), size);
         }

@@ -8,9 +8,10 @@ import threading
 from typing import TYPE_CHECKING, TypeAlias, cast
 
 if TYPE_CHECKING:
-    from ._bridge import _CoreClient, _CoreFakeRecords, _CoreRun, _CoreTable
+    from collections.abc import Callable
+
+    from ._bridge import _CoreFakeRecords, _CoreRun
     from ._types import RecordedWrite
-    from ._values import Tenant
 
 _Fields: TypeAlias = dict[object, object] | None
 _Inputs: TypeAlias = dict[int, tuple[object, object]]
@@ -91,18 +92,16 @@ class Capture:
                     self._inputs = {}
                     self._id = None
 
-    def invalid(
+    def write(
         self,
-        client: _CoreClient,
-        table: _CoreTable | None,
-        tenant: Tenant,
+        submit: Callable[[], tuple[str, tuple[str, int] | None]],
         inputs: tuple[object, object],
     ) -> str:
         """Report the write to Rust and preserve dictionaries only for a fake receipt."""
         if self._origin != os.getpid():
-            return client.write_invalid(table, tenant)[0]
+            return submit()[0]
         with self._lock:
-            outcome, receipt = client.write_invalid(table, tenant)
+            outcome, receipt = submit()
             if receipt is None:
                 return outcome
             run_id, index = receipt

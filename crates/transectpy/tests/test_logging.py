@@ -8,6 +8,7 @@ import subprocess
 import sys
 import textwrap
 import threading
+import time
 from typing import TypedDict
 
 import pytest
@@ -60,6 +61,47 @@ def test_host_log_drains_episode_at_end(caplog: pytest.LogCaptureFixture) -> Non
     assert [f["count"] for f in fields] == [1, 2]
     assert [f["phase"] for f in fields] == ["onset", "total"]
     assert all(f["namespace"] == "logs" and f["table_name"] == "rows" for f in fields)
+
+
+@pytest.mark.parametrize("inflight", [False, True])
+def test_blocked_host_handler_cannot_hold_the_end(*, inflight: bool) -> None:
+    """Bound exit with a stuck onset or with a handler first blocked by the total."""
+    entered = threading.Event()
+    onset_seen = threading.Event()
+    release = threading.Event()
+    total_seen = threading.Event()
+
+    class Hold(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            onset = vars(record)["event"] == "transect.loss.onset"
+            if onset:
+                onset_seen.set()
+            if inflight == onset:
+                entered.set()
+                release.wait(timeout=2)
+            if not onset:
+                total_seen.set()
+
+    budget = 0.15
+    conf = Confluence(Config(max_row_size=1, shutdown_timeout=budget))
+    table = conf.time_series(Row, namespace="logs", name="rows", tenant=None)
+    logger = logging.getLogger("transectpy")
+    handler = Hold()
+    logger.addHandler(handler)
+    try:
+        with conf.establish(Fake()), conf.get_client() as client:
+            client.write(table, Row(value="long"))
+            assert onset_seen.wait(timeout=2)
+            start = time.monotonic()
+        elapsed = time.monotonic() - start
+        assert entered.is_set()
+        assert elapsed < budget + 0.5
+        assert not total_seen.is_set()
+        release.set()
+        assert total_seen.wait(timeout=2)
+    finally:
+        release.set()
+        logger.removeHandler(handler)
 
 
 @pytest.mark.parametrize("inflight", [False, True])

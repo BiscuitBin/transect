@@ -35,6 +35,44 @@ fn counts(queue: &Queue, name: &str) -> crate::diagnostics::TableCounters {
 }
 
 #[test]
+fn log_thread_starts_after_the_queue_lock_is_released() {
+    let queue = Arc::new(q(1, 1, 1));
+    let probe = Arc::downgrade(&queue);
+    let (started, observed) = std::sync::mpsc::channel();
+    queue.logger.before_spawn(move || {
+        let queue = probe.upgrade().unwrap();
+        started.send(queue.state.try_lock().is_ok()).unwrap();
+        Ok(())
+    });
+    add(&queue, "writers", 1);
+    assert_eq!(
+        queue.offer(row("writers"), 1, false),
+        WriteOutcome::RejectedQueueFull
+    );
+    assert!(observed.try_recv().unwrap());
+}
+
+#[test]
+fn end_does_not_report_a_timeout_when_the_log_thread_cannot_start() {
+    let config = Config {
+        shutdown_timeout: Duration::from_secs(1),
+        ..Config::default()
+    };
+    let run = crate::Run::fake(&config, Arc::new(Silent));
+    run.session
+        .queue
+        .logger
+        .before_spawn(|| Err(std::io::ErrorKind::WouldBlock.into()));
+    let table = TableDefinition::time_series("jobs", "writers", vec![]);
+    run.session
+        .queue
+        .reject(&table, WriteOutcome::RejectedInvalid);
+    let start = Instant::now();
+    run.end().unwrap();
+    assert!(start.elapsed() < Duration::from_millis(250));
+}
+
+#[test]
 fn refuse_row_when_queue_full_checks_every_limit_before_any_eviction() {
     let queue = q(3, 12, 12);
     add(&queue, "writers", 2);

@@ -1,7 +1,7 @@
 #[cfg(test)]
 use crate::queue::lock;
 use crate::{
-    Config, Error, Producer, Production,
+    Config, Error, LogLevel, LogRecord, Producer, Production,
     claim::Claim,
     maintenance::Maintenance,
     queue::Queue,
@@ -72,9 +72,23 @@ impl Writer {
         let mut current = Current::default();
         let result = catch_unwind(AssertUnwindSafe(|| self.drain(&work, &mut current)));
         if result.is_err() {
-            maintenance.while_working(|| queue.stop());
+            self.died(queue, maintenance);
         }
         self.seal(&work, &mut current);
+    }
+
+    pub(crate) fn died(&self, queue: &Queue, maintenance: &Maintenance) {
+        maintenance.while_working(|| {
+            queue.stop();
+            queue.account(|_| {
+                vec![LogRecord {
+                    level: LogLevel::Warning,
+                    event: "transect.writer.stopped",
+                    message: "The data writer stopped unexpectedly.".into(),
+                    fields: [("source_run_id".into(), self.claim.id.clone().into())].into(),
+                }]
+            });
+        });
     }
 
     fn drain(&self, work: &Work<'_>, current: &mut Current) {
@@ -137,16 +151,21 @@ impl Writer {
         let number = current.number;
         current.rotation = Rotation::default();
         let rows = store.inventory();
-        #[cfg(test)]
-        self.faults.closing(store.test_connection());
-        let closed = store.close();
-        let recovery = if closed.is_err() {
+        let closed = catch_unwind(AssertUnwindSafe(|| {
+            #[cfg(test)]
+            self.faults.closing(store.test_connection());
+            store.close()
+        }));
+        if closed.is_err() {
+            self.died(work.queue, work.maintenance);
+        }
+        let recovery = if matches!(closed, Ok(Ok(()))) {
+            Ok(())
+        } else {
             if !work.queue.working() || (work.queue.closing() && !self.final_push) {
                 return;
             }
             store::recover_file(&self.claim.file(number))
-        } else {
-            Ok(())
         };
         self.publish(work, number, rows, recovery);
     }

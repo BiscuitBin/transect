@@ -152,6 +152,8 @@ fn value(kind: ColumnType, obj: &Bound<'_, PyAny>) -> Option<Value> {
         ColumnType::Float => Value::Float(obj.extract().ok()?),
         ColumnType::Text => Value::Text(obj.extract().ok()?),
         ColumnType::Bytes => Value::Bytes(obj.extract().ok()?),
+        // The binding omits absent columns. A retained None marks measured JSON.
+        ColumnType::Json if obj.is_none() => Value::OversizeJson,
         ColumnType::Json => Value::Json(CompactJson::parse(obj.extract().ok()?).ok()?),
         _ => return None,
     })

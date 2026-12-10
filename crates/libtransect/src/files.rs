@@ -34,14 +34,35 @@ enum Finish {
     Unreadable,
 }
 
+/// Re-inspect a file under its claim before it can be sent or evicted.
+/// The initial error goes through the same retry wait as a failed transfer.
+#[derive(Clone, Copy, Default)]
+pub(crate) enum Next {
+    #[default]
+    Push,
+    Inspect,
+    Recover,
+}
+
 #[derive(Default)]
 struct Entry {
     state: State,
+    next: Next,
+    error: Option<io::Error>,
     rows: FileRows,
     delete_failed: bool,
 }
 
 impl Entry {
+    fn sealed(&mut self) {
+        self.next = Next::Push;
+        self.state = if self.rows.tables.values().all(|n| *n == 0) {
+            State::Finished(Finish::Empty)
+        } else {
+            State::Ready
+        };
+    }
+
     const fn finished(&self) -> bool {
         matches!(self.state, State::Finished(_))
     }
@@ -71,18 +92,36 @@ impl Files {
     }
 
     pub(crate) fn seal(&mut self, number: i64, rows: FileRows) {
-        let state = if rows.tables.values().all(|n| *n == 0) {
-            State::Finished(Finish::Empty)
-        } else {
-            State::Ready
-        };
         let entry = self.0.entry(number).or_default();
         if matches!(entry.state, State::Open) {
-            *entry = Entry {
-                state,
-                rows,
+            entry.rows = rows;
+            entry.sealed();
+        }
+    }
+
+    pub(crate) fn defer(&mut self, number: i64, inventory: Option<FileRows>, error: io::Error) {
+        self.0.insert(
+            number,
+            Entry {
+                state: State::Ready,
+                next: if inventory.is_some() {
+                    Next::Recover
+                } else {
+                    Next::Inspect
+                },
+                rows: inventory.unwrap_or_default(),
+                error: Some(error),
                 delete_failed: false,
-            };
+            },
+        );
+    }
+
+    pub(crate) fn recovered(&mut self, number: i64, inventory: Option<FileRows>) {
+        if let Some(entry) = self.0.get_mut(&number) {
+            if let Some(rows) = inventory {
+                entry.rows = rows;
+            }
+            entry.sealed();
         }
     }
 
@@ -91,14 +130,13 @@ impl Files {
         matches!(entry.state, State::Ready).then_some(*number)
     }
 
-    pub(crate) fn begin(&mut self, number: i64) -> bool {
+    pub(crate) fn begin(&mut self, number: i64) -> Option<io::Result<Next>> {
         if self.ready() != Some(number) {
-            return false;
+            return None;
         }
-        if let Some(entry) = self.0.get_mut(&number) {
-            entry.state = State::Pushing;
-        }
-        true
+        let entry = self.0.get_mut(&number)?;
+        entry.state = State::Pushing;
+        Some(entry.error.take().map_or(Ok(entry.next), Err))
     }
 
     pub(crate) fn failed(&mut self, number: i64) {
@@ -181,7 +219,7 @@ impl Files {
             let eligible = if finished {
                 entry.finished()
             } else {
-                matches!(entry.state, State::Ready)
+                matches!(entry.state, State::Ready) && matches!(entry.next, Next::Push)
             };
             (eligible && !entry.delete_failed).then_some(*number)
         })

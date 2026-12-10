@@ -12,12 +12,12 @@ _JSON_MARKER = object()
 # A forward reference bound to this module still resolves when a caller imports
 # just the package and annotates a field with the qualified name transectpy.Json.
 if typing.TYPE_CHECKING:
-    _Child: TypeAlias = "Json"
+    _Child: TypeAlias = "Json | None"
 else:
-    _Child = ForwardRef("Json", module=__name__)
+    _Child = ForwardRef("Json | None", module=__name__)
 
 Json: TypeAlias = Annotated[
-    dict[str, _Child] | list[_Child] | str | int | float | bool | None, _JSON_MARKER
+    dict[str, _Child] | list[_Child] | str | int | float | bool, _JSON_MARKER
 ]
 Column: TypeAlias = tuple[str, str, bool]
 _KINDS: dict[object, str] = {

@@ -311,6 +311,26 @@ minutes on this Mac.
 - Python's `duckdb` returns a TIMESTAMP outside the years `datetime` can hold as a
   string. The receiver reads such values as epoch microseconds.
 
+The reviews of the finished build led to these choices (**Agent-chosen**):
+
+- **Ending a run never raises for a timeout or a dead writer.** At the shutdown limit,
+  rows not yet stored are counted as `lost_shutdown`, logged and shown in the snapshot,
+  as `ShutdownLimitExpires` says, and the `with` block returns normally. A writer that
+  died is reported the same way. An exception already leaving the block is never
+  replaced. The Rust `end()` still says whether the limit passed.
+- **Only damage makes a file unreadable.** A file counts as unreadable, and is deleted,
+  only for one of three causes:
+  - it is missing or truncated;
+  - DuckDB reports it as not a database, corrupt, or not deserialisable;
+  - its read-only open fails that way.
+
+  Any other error is an ordinary failure and is retried, so a host briefly short of file
+  descriptors never loses a good file. These include EMFILE, ENOMEM, EIO and a DuckDB
+  message the client does not recognise. The cost: a damaged file with an unrecognised
+  message waits until a disk limit deletes it, and its rows are counted then.
+- **The log drain at the end** waits only until the run's shutdown limit, so a stuck log
+  handler cannot hold the block open.
+
 Neon's review of slice 1 found nine defects, among them deletes after the run had ended,
 the HTTP deadline and framing, claim cleanup, and the JSON value rules. Slices 2 and 3
 fixed them. Each point the build finds that contradicts the specification or this record

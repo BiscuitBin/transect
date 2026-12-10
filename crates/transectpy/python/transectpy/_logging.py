@@ -9,6 +9,7 @@ import logging
 import os
 import sys
 import threading
+import time
 
 from ._bridge import _after_fork_in_child, _LogChannel
 
@@ -19,9 +20,9 @@ class _Delivery:
     def __init__(self) -> None:
         self.inbox: _LogChannel | None = None
         self.worker: threading.Thread | None = None
-        self.lifecycle = threading.Lock()
-        # A host handler can itself end a run, recursively draining the inbox.
-        self.emitting = threading.RLock()
+        self.lifecycle = threading.Condition()
+        self.requested = 0
+        self.drained = 0
         self.stopped = False
 
     def channel(self) -> _LogChannel:
@@ -42,18 +43,14 @@ class _Delivery:
             return
         while not self.stopped and not sys.is_finalizing():
             inbox.wait()
-            self.drain()
-
-    def drain(self) -> None:
-        # A later host exit hook cannot wait for an in-flight handler that
-        # might itself need that hook to finish. The inbox is disconnected.
-        if self.stopped or sys.is_finalizing():
-            return
-        with self.emitting:
-            while self.inbox is not None and not self.stopped and not sys.is_finalizing():
-                record = self.inbox.take()
+            # Acknowledge only requests made before this pass begins. A request
+            # racing the last take() wakes us for another pass.
+            with self.lifecycle:
+                requested = self.requested
+            while not self.stopped and not sys.is_finalizing():
+                record = inbox.take()
                 if record is None:
-                    return
+                    break
                 level, event, message, fields = record
                 extra = {key: json.loads(value) for key, value in fields.items()}
                 # Python reserves LogRecord.name for the logger's own name.
@@ -64,10 +61,28 @@ class _Delivery:
                     _logger.log(level, message, extra=extra)
                 except Exception as error:  # noqa: BLE001 -- host handlers cannot disable delivery.
                     sys.excepthook(type(error), error, error.__traceback__)
+            with self.lifecycle:
+                self.drained = requested
+                self.lifecycle.notify_all()
+
+    def drain(self, deadline: float) -> None:
+        # An exit inside a host handler is already on the delivery thread.
+        # Its records are next in the same FIFO once the handler returns.
+        if self.stopped or threading.current_thread() is self.worker or sys.is_finalizing():
+            return
+        with self.lifecycle:
+            if self.stopped or self.inbox is None or time.monotonic() >= deadline:
+                return
+            self.requested += 1
+            requested = self.requested
+            self.inbox.notify()
+            remaining = min(threading.TIMEOUT_MAX, max(0.0, deadline - time.monotonic()))
+            self.lifecycle.wait_for(lambda: self.drained >= requested or self.stopped, remaining)
 
     def stop(self) -> None:
         with self.lifecycle:
             self.stopped = True
+            self.lifecycle.notify_all()
             if self.inbox is not None:
                 self.inbox.stop()
             worker = self.worker
@@ -105,6 +120,6 @@ def channel() -> _LogChannel:
     return _process.delivery.channel()
 
 
-def drain() -> None:
-    """Deliver every queued record before returning to the establish caller."""
-    _process.delivery.drain()
+def drain(deadline: float) -> None:
+    """Wait for the daemon to deliver queued records within the shutdown budget."""
+    _process.delivery.drain(deadline)

@@ -148,6 +148,7 @@ class ReceivedFile:
     path: Path
     producers: dict[str, Producer]
     definitions: dict[TableName, Definition]
+    duplicate_slots: tuple[TableName, ...]
 
     def rows(self, *, keyed_only: bool = False, ordered: bool = False) -> Iterator[ReceivedRow]:
         """Read projected values in bounded batches; skip time series for keyed lookups."""
@@ -208,6 +209,7 @@ def inspect_file(path: Path, key: FileKey) -> ReceivedFile:
             ).fetchall()
         }
         catalog = db.execute("SELECT current_database()").fetchall()[0][0]
+        duplicates = []
         for table, definition in definitions.items():
             # Bind every declared field now. DuckDB projects only the run id for this scan.
             select = _select(catalog, table, definition)
@@ -215,4 +217,15 @@ def inspect_file(path: Path, key: FileKey) -> ReceivedFile:
             if any(run not in producers for (run,) in db.execute(query).fetchall()):
                 msg = f"{table} has a row with no matching producer"
                 raise ValueError(msg)
-    return ReceivedFile(path, producers, definitions)
+            if definition["kind"] == "keyed_state":
+                slot = ["_transect_run_id", *definition["key"]]
+                if definition["tenant_scope"] == "tenant_scoped":
+                    slot.append("_transect_tenant")
+                group = ", ".join(map(_quote, slot))
+                duplicate = (
+                    f"SELECT 1 FROM {_qualified(catalog, table)} "  # noqa: S608 -- quoted identifiers
+                    f"GROUP BY {group} HAVING count(*) > 1 LIMIT 1"
+                )
+                if db.execute(duplicate).fetchone():
+                    duplicates.append(table)
+    return ReceivedFile(path, producers, definitions, tuple(duplicates))

@@ -121,17 +121,16 @@ def test_burst(tmp_path: Path, scale: int, *, short: bool) -> None:
         missing = compare(receiver, reports, shutdown=short)
         assert sum(map(len, missing.values())) < scale * len(_TASKS)
         if short:
-            timed_out = [
+            with_shutdown_loss = [
                 r
                 for r in reports
                 if any(
                     table["failures"]["lost_shutdown"] for table in r.snapshot["tables"].values()
                 )
             ]
-            assert timed_out
+            assert with_shutdown_loss
             # Allow scheduler and Python logging latency around a microsecond core deadline.
-            assert all(report.end_elapsed < _END_TOLERANCE for report in timed_out)
-            assert all(report.timed_out for report in timed_out)
+            assert all(report.end_elapsed < _END_TOLERANCE for report in with_shutdown_loss)
 
 
 def test_killed_task(tmp_path: Path, scale: int) -> None:

@@ -46,9 +46,11 @@ impl LogChannel {
         }
     }
 
-    // Waiting takes no record out of the queue. Dispatch and the caller's
-    // end-of-establish drain serialize in Python, so neither hides an in-flight
-    // record from the other.
+    // A drain request can wake the daemon even when the queue is empty.
+    fn notify(&self) {
+        let _ = self.sender.wake.try_send(());
+    }
+
     fn wait(&self, py: Python<'_>) {
         py.detach(|| {
             let _ = self
@@ -85,7 +87,7 @@ impl LogChannel {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .take();
-        let _ = self.sender.wake.try_send(());
+        self.notify();
     }
 }
 

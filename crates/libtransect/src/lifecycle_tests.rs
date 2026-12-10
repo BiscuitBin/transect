@@ -8,6 +8,15 @@ use std::time::Duration;
 
 #[test]
 fn final_push_confirms_a_closed_layout_one_file() {
+    confirm_final_push(false);
+}
+
+#[test]
+fn final_push_recovers_and_confirms_committed_rows_after_a_close_panic() {
+    confirm_final_push(true);
+}
+
+fn confirm_final_push(close_panics: bool) {
     let root = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let endpoint = format!("http://{}/collect/", listener.local_addr().unwrap());
@@ -22,6 +31,9 @@ fn final_push_confirms_a_closed_layout_one_file() {
     let mut prod = Production::new(&root, endpoint, ProducerSettings::new("tasks"));
     prod.sweep = true;
     let run = c.establish(&prod).unwrap();
+    if close_panics {
+        run.faults.before_close(|_| panic!("final seal"));
+    }
     assert!(run.fake_records().is_none());
     let id = run.id().to_owned();
     let path = root.join(&id);

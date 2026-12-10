@@ -117,7 +117,6 @@ class _Process:
                     self.warnings.records,
                     0,
                     custom_host=self.custom,
-                    timed_out=False,
                 )
                 return {"run_id": self.run_id, "report": report.save(self.directory, killed=True)}
             case "write_end":
@@ -127,19 +126,14 @@ class _Process:
             case _:
                 raise AssertionError(cmd)
         assert not self.tasks, "end each task before ending its parent"
-        timed_out = False
         started = time.monotonic()
-        try:
-            self.stack.close()
-        except TimeoutError:
-            timed_out = True
+        self.stack.close()
         elapsed = time.monotonic() - started
         report = self.work.report(
             self.parent_id,
             self.warnings.records,
             elapsed,
             custom_host=self.custom,
-            timed_out=timed_out,
         )
         return {"report": report.save(self.directory)}
 

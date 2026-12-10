@@ -5,6 +5,9 @@ mod response;
 #[path = "push_socket.rs"]
 mod socket;
 
+use crate::file_error::local as file_error;
+#[cfg(test)]
+use crate::file_error::unreadable;
 use response::{ResponseStream, read_answer};
 use socket::{Deadline, Socket};
 use std::fs::File;
@@ -17,30 +20,6 @@ use std::time::{Duration, Instant};
 pub(crate) enum Answer {
     Confirmed,
     Refused(String),
-}
-
-// The caller can distinguish a damaged or missing source file from a failed transfer.
-#[derive(Debug)]
-struct FileError(io::Error);
-
-impl std::fmt::Display for FileError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.0.fmt(f)
-    }
-}
-
-impl std::error::Error for FileError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(&self.0)
-    }
-}
-
-fn file_error(error: io::Error) -> io::Error {
-    io::Error::new(error.kind(), FileError(error))
-}
-
-pub(crate) fn unreadable(error: &io::Error) -> bool {
-    matches!(error.get_ref(), Some(cause) if cause.is::<FileError>())
 }
 
 #[derive(Debug, Clone)]

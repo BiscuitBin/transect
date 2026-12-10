@@ -1,9 +1,5 @@
 use std::collections::BTreeMap;
-use std::sync::{
-    Arc, Condvar, Mutex, OnceLock,
-    atomic::{AtomicBool, Ordering},
-    mpsc,
-};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 /// Severity supplied to the host's logger.
@@ -56,14 +52,30 @@ impl LogDispatcher {
         }
     }
 
-    pub(crate) fn submit(&self, records: impl IntoIterator<Item = LogRecord>) {
-        for record in records {
-            let delivery = self.delivery.get_or_init(Delivery::new);
-            if let Some(sender) = crate::queue::lock(&delivery.sender).as_ref() {
+    pub(crate) fn enqueue(&self, records: impl IntoIterator<Item = LogRecord>) {
+        let delivery = self.delivery.get_or_init(Delivery::new);
+        if let Some(sender) = crate::queue::lock(&delivery.sender).as_ref() {
+            for record in records {
                 let _ = sender.send(record);
             }
+        }
+    }
+
+    pub(crate) fn start(&self) {
+        if let Some(delivery) = self.delivery.get() {
             delivery.start(&self.sink);
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn before_spawn(
+        &self,
+        hook: impl Fn() -> std::io::Result<()> + Send + Sync + 'static,
+    ) {
+        self.delivery.get_or_init(|| Delivery {
+            before_spawn: Some(Box::new(hook)),
+            ..Delivery::new()
+        });
     }
 
     // The queue is sealed before flush. Closing the sender lets the worker
@@ -74,16 +86,17 @@ impl LogDispatcher {
             return true;
         };
         crate::queue::lock(&delivery.sender).take();
-        delivery.start(&self.sink);
-        delivery.done.wait(timeout.saturating_sub(start.elapsed()))
+        delivery.start(&self.sink) && delivery.done.wait(timeout.saturating_sub(start.elapsed()))
     }
 }
 
 struct Delivery {
     sender: Mutex<Option<mpsc::Sender<LogRecord>>>,
     receiver: Arc<Mutex<mpsc::Receiver<LogRecord>>>,
-    started: AtomicBool,
+    started: Mutex<bool>,
     done: Arc<Completion>,
+    #[cfg(test)]
+    before_spawn: Option<Box<dyn Fn() -> std::io::Result<()> + Send + Sync>>,
 }
 
 impl Delivery {
@@ -92,29 +105,39 @@ impl Delivery {
         Self {
             sender: Mutex::new(Some(sender)),
             receiver: Arc::new(Mutex::new(receiver)),
-            started: AtomicBool::new(false),
+            started: Mutex::new(false),
             done: Arc::default(),
+            #[cfg(test)]
+            before_spawn: None,
         }
     }
 
-    fn start(&self, sink: &Arc<dyn LogSink>) {
-        if self.started.swap(true, Ordering::AcqRel) {
-            return;
+    fn start(&self, sink: &Arc<dyn LogSink>) -> bool {
+        // A flush racing the first spawn must see its actual result.
+        let mut started = crate::queue::lock(&self.started);
+        if *started {
+            return true;
+        }
+        // Keep the inbox if the OS cannot start a thread. The next record or
+        // shutdown flush tries again with all queued records still in order.
+        *started = self.spawn(sink).is_ok();
+        *started
+    }
+
+    fn spawn(&self, sink: &Arc<dyn LogSink>) -> std::io::Result<std::thread::JoinHandle<()>> {
+        #[cfg(test)]
+        if let Some(hook) = &self.before_spawn {
+            hook()?;
         }
         let inbox = Arc::clone(&self.receiver);
         let sink = Arc::clone(sink);
         let done = Arc::clone(&self.done);
-        let worker = std::thread::Builder::new()
+        std::thread::Builder::new()
             .name("transect-log".into())
             .spawn(move || {
                 deliver(&inbox, sink.as_ref());
                 done.finish();
-            });
-        // Keep the inbox if the OS cannot start a thread. The next record or
-        // shutdown flush tries again with all queued records still in order.
-        if worker.is_err() {
-            self.started.store(false, Ordering::Release);
-        }
+            })
     }
 }
 
@@ -181,15 +204,32 @@ mod tests {
     }
 
     #[test]
+    fn failed_log_thread_start_returns_without_spending_the_shutdown_budget() {
+        let logger = LogDispatcher::new(Arc::new(Silent));
+        logger.before_spawn(|| Err(std::io::ErrorKind::WouldBlock.into()));
+        logger.enqueue([LogRecord {
+            level: LogLevel::Warning,
+            event: "test.onset",
+            message: "onset".into(),
+            fields: BTreeMap::new(),
+        }]);
+        logger.start();
+        let start = Instant::now();
+        assert!(!logger.flush(Duration::from_secs(1)));
+        assert!(start.elapsed() < Duration::from_millis(250));
+    }
+
+    #[test]
     fn a_blocked_sink_preserves_order_and_cannot_hold_the_shutdown_deadline() {
         let (sink, got, release) = blocking_sink();
         let logger = LogDispatcher::new(sink);
-        logger.submit(["onset", "total"].map(|m| LogRecord {
+        logger.enqueue(["onset", "total"].map(|m| LogRecord {
             level: LogLevel::Warning,
             event: "test",
             message: m.into(),
             fields: BTreeMap::new(),
         }));
+        logger.start();
         assert_eq!(
             got.recv_timeout(Duration::from_secs(2)).unwrap().message,
             "onset"
