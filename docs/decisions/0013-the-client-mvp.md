@@ -88,8 +88,11 @@ during the build is fixed in the specification and listed under "Found during th
   log record to the binding, which emits it through Python's `logging` (ticket 38). The
   logger is named `transectpy` (**Agent-chosen**) and has no handler attached, not even a
   `NullHandler`. Each record carries an event name, such as `transect.loss.onset` and
-  `transect.loss.total`, and the fields `namespace`, `name`, `kind`, `phase` and `count`
-  where they apply, as `extra` attributes (**Agent-chosen**).
+  `transect.loss.total`, and the fields `namespace`, `name`, `kind`, `phase`, `count`,
+  `source_run_id`, `file_number`, `tables`, `reason` and `rows_lost` where they apply, as
+  `extra` attributes (**Agent-chosen**). The core's threads never call into Python: they
+  queue each record, and a Python thread of the binding emits it. Records still queued
+  once the interpreter has begun to finalise are dropped (**Agent-chosen**).
 - **How the client behaves when the host forks.** Forking is unsupported. A forked child's
   establish is refused loudly. The binding detects the fork with `os.register_at_fork`,
   and the core compares the process id recorded when the confluence was created
@@ -154,8 +157,16 @@ BLOB, timestamp TIMESTAMP (UTC, microseconds) and json VARCHAR holding compact J
   that loses to a higher stored position is not stored (`StoreSupersededKeyedRow`).
   Otherwise, in the batch's own transaction, the rows the winners replace are deleted by
   `_transect_position`, and then the winners are inserted (**Agent-chosen**).
-- **Producer row first.** The producer row is inserted in the same transaction as the first
-  batch of data rows that a file stores, so no data row is committed before it (ticket 43).
+- **Producer row first.** `transect.file` and `transect.producers` are written and
+  committed when a file is opened, before any data row, so no data row is committed before
+  its producer row (ticket 43). A file that holds only those is never pushed, only deleted
+  (ticket 40). A data table, and its row in `transect.tables`, are created in the
+  transaction of the first batch that stores a row of it (**Agent-chosen**).
+- **Closing and recovering.** A file is closed with an explicit `CHECKPOINT`, whose result
+  is checked, and is closed only when no `.wal` is left beside it. A file with a `.wal` is
+  recovered the same way under the claim. A file without one is opened read-only, so its
+  bytes never change after it is closed. Deleting a file also deletes DuckDB's companion
+  files beside it (**Agent-chosen**).
 
 ### The push (tickets 40 and 43)
 
@@ -188,9 +199,16 @@ So it needs no HTTP crate, and no TLS stack under decision 0005's ban on `openss
 - **Claims.** Each run location `root/<run id>/` holds a file named `claim`. A run holds an
   exclusive `std::fs::File::try_lock` on it while it holds the claim. The lock ends with its
   process, so a killed run holds nothing. Two opens conflict even within one process, so a
-  claim belongs to a run. Establish makes the folder with `create_dir` under a new UUIDv7,
-  then takes the lock. If a sweeping run took or removed the folder first, establish starts
-  again with a new id.
+  claim belongs to a run.
+  - Establish makes the location under a hidden staging name, `root/.<run id>.new/`, then
+    creates and locks its `claim`, and renames the folder to `root/<run id>/`. So no other
+    run ever sees the location unclaimed. A lock only counts once the locked file is still
+    the one at the claim's path, compared by device and inode.
+  - Removing a location means renaming it to `root/.<run id>.gone/` under the claim, and
+    then deleting it. A sweeping run may finish removing a hidden folder whose claim it can
+    lock.
+  - Neon's review before the build found the race this avoids: a lock on a claim file that
+    another run had unlinked.
 - **Files** are named by their number, as `00000001.duckdb`, with DuckDB's `.wal` beside
   them.
 - **A panic** while a batch is stored is caught, and the data writer counts as having died
@@ -238,7 +256,14 @@ is not edited here.
 
 ## Found during the build
 
-Nothing yet. Each point the build finds that contradicts the specification or this record
+Neon (`agy`, `gemini-4-neon-xhigh`) advised on this record before any code was written.
+Its points on claims, closing and recovering, the producer row, logging from the core's
+threads and the log fields changed the text above. Its other points went into the build's
+own briefs: the cost of writing a `STRUCT` without the Arrow appender, HTTP framing and
+deadlines, the slot map staged until a commit succeeds, and concurrency traps in the
+specification.
+
+Nothing else yet. Each point the build finds that contradicts the specification or this record
 is listed here, with what was done about it.
 
 ## What would reopen this
