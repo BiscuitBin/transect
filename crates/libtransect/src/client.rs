@@ -336,6 +336,58 @@ impl Client {
         values: WriteValues,
         tenant: Option<&TenantPath>,
     ) -> WriteOutcome {
+        self.dispatch(Some(table), values, tenant).0
+    }
+
+    /// Count an attempted host write whose table argument was not a table.
+    /// A fake run records this discard with an absent table.
+    ///
+    /// ```
+    /// use libtransect::{Config, Confluence, WriteOutcome};
+    /// let c = Confluence::new(Config::default())?;
+    /// let run = c.establish_fake(None)?;
+    /// assert_eq!(c.get_client().write_without_table(), WriteOutcome::DiscardedForeignTable);
+    /// assert!(run.fake_records().unwrap().snapshot()[0].table.is_none());
+    /// # Ok::<(), libtransect::Error>(())
+    /// ```
+    #[must_use]
+    pub fn write_without_table(&self) -> WriteOutcome {
+        self.dispatch(None, WriteValues::Invalid, None).0
+    }
+
+    /// Submit a host write and identify its record if a fake reporter captured it.
+    /// The run id and zero-based index let the binding attach host arguments
+    /// that cannot be represented in Rust, even when writes occur concurrently.
+    ///
+    /// ```
+    /// use libtransect::{Config, Confluence, WriteOutcome, WriteValues};
+    /// let c = Confluence::new(Config::default())?;
+    /// let run = c.establish_fake(None)?;
+    /// let (outcome, receipt) = c.get_client().write_for_host(None, WriteValues::Invalid, None);
+    /// assert_eq!(outcome, WriteOutcome::DiscardedForeignTable);
+    /// assert_eq!(receipt, Some((run.id().to_owned(), 0)));
+    /// # Ok::<(), libtransect::Error>(())
+    /// ```
+    #[must_use]
+    pub fn write_for_host(
+        &self,
+        table: Option<&Table>,
+        values: WriteValues,
+        tenant: Option<&TenantPath>,
+    ) -> (WriteOutcome, Option<(String, usize)>) {
+        let (outcome, record) = self.dispatch(table, values, tenant);
+        (
+            outcome,
+            record.map(|(session, index)| (session.id.clone(), index)),
+        )
+    }
+
+    fn dispatch(
+        &self,
+        table: Option<&Table>,
+        values: WriteValues,
+        tenant: Option<&TenantPath>,
+    ) -> (WriteOutcome, Option<(Arc<Session>, usize)>) {
         let shared = &self.confluence.0;
         let idle = if self.closed {
             WriteOutcome::DiscardedClientClosed
@@ -344,30 +396,31 @@ impl Client {
         };
         if shared.inherited() {
             shared.discards.in_process(std::process::id()).count(idle);
-            return idle;
+            return (idle, None);
         }
-        let outcome = shared.current().map_or(idle, |session| {
-            self.attempt(&session, table, values, tenant)
+        let (outcome, record) = shared.current().map_or((idle, None), |session| {
+            let (outcome, index) = self.attempt(&session, table, values, tenant);
+            (outcome, index.map(|index| (session, index)))
         });
         shared.discards.count(outcome);
-        outcome
+        (outcome, record)
     }
 
     fn attempt(
         &self,
         session: &Session,
-        table: &Table,
+        table: Option<&Table>,
         values: WriteValues,
         tenant: Option<&TenantPath>,
-    ) -> WriteOutcome {
+    ) -> (WriteOutcome, Option<usize>) {
         let original = session.records.as_ref().map(|_| values.clone());
         let candidate = if self.closed {
             Err(WriteOutcome::DiscardedClientClosed)
         } else if session.queue.closing() {
             Err(WriteOutcome::DiscardedClosing)
-        } else if !Weak::ptr_eq(&table.owner, &Arc::downgrade(&self.confluence.0)) {
-            Err(WriteOutcome::DiscardedForeignTable)
-        } else {
+        } else if let Some(table) =
+            table.filter(|t| Weak::ptr_eq(&t.owner, &Arc::downgrade(&self.confluence.0)))
+        {
             crate::row::prepare(
                 &table.definition,
                 values,
@@ -375,31 +428,38 @@ impl Client {
                 tenant,
                 self.confluence.0.config.max_row_size,
             )
+        } else {
+            Err(WriteOutcome::DiscardedForeignTable)
         };
-        let record = original
-            .map(|v| RecordedWrite::candidate(&table.definition, v, candidate.as_ref().ok()));
+        let record = original.map(|v| {
+            RecordedWrite::candidate(table.map(|t| &t.definition), v, candidate.as_ref().ok())
+        });
         let mut records = session.records.as_ref().map(crate::FakeRecords::lock);
         if session.ended() {
-            return if self.closed {
+            let idle = if self.closed {
                 WriteOutcome::DiscardedClientClosed
             } else {
                 WriteOutcome::DiscardedNotEstablished
             };
+            return (idle, None);
         }
-        let outcome = match candidate {
-            Ok(prepared) => session
+        let outcome = match (candidate, table) {
+            (Ok(prepared), _) => session
                 .queue
                 .offer(prepared.row, prepared.size, prepared.dropped),
-            Err(result @ (WriteOutcome::RejectedOversize | WriteOutcome::RejectedInvalid)) => {
-                session.queue.reject(&table.definition, result)
-            }
-            Err(result) => result,
+            (
+                Err(result @ (WriteOutcome::RejectedOversize | WriteOutcome::RejectedInvalid)),
+                Some(table),
+            ) => session.queue.reject(&table.definition, result),
+            (Err(result), _) => result,
         };
-        if let (Some(records), Some(mut record)) = (&mut records, record) {
+        let index = records.as_mut().zip(record).map(|(records, mut record)| {
             record.decide(outcome);
+            let index = records.len();
             records.push(Arc::new(record));
-        }
-        outcome
+            index
+        });
+        (outcome, index)
     }
 }
 

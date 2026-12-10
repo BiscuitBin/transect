@@ -88,7 +88,7 @@ during the build is fixed in the specification and listed under "Found during th
   log record to the binding, which emits it through Python's `logging` (ticket 38). The
   logger is named `transectpy` (**Agent-chosen**) and has no handler attached, not even a
   `NullHandler`. Each record carries an event name, such as `transect.loss.onset` and
-  `transect.loss.total`, and the fields `namespace`, `name`, `kind`, `phase`, `count`,
+  `transect.loss.total`, and the fields `namespace`, `table_name`, `kind`, `phase`, `count`,
   `source_run_id`, `file_number`, `tables`, `reason` and `rows_lost` where they apply, as
   `extra` attributes (**Agent-chosen**). The core's threads never call into Python: they
   queue each record, and a Python thread of the binding emits it. Records still queued
@@ -293,6 +293,11 @@ Slice 3 left two timing limits, both accepted for the MVP:
 - **A stalled delete.** The end of establish waits for a delete already in progress, as
   the specification says. On a stalled disk that wait can carry the end past its limit.
   Nothing else does.
+
+Slice 4 found that Python's `logging` reserves a record's `name` for the logger, so the
+table's name is the field `table_name`. Strict mypy checks a row against its table's
+`TypedDict` when the row is built as `Row(...)` or annotated. A bare dict literal works
+at run time but may not be inferred.
 
 Neon's review of slice 1 found nine defects, among them deletes after the run had ended,
 the HTTP deadline and framing, claim cleanup, and the JSON value rules. Slices 2 and 3

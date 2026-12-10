@@ -179,7 +179,10 @@ fn write_fake_candidates(c: &Confluence, table: &Table) {
 
 fn assert_recorded_tenants(records: &[RecordedWrite]) {
     assert_eq!(records.len(), 5);
-    assert_eq!(records[0].table.component, scoped().component);
+    assert_eq!(
+        records[0].table.as_ref().unwrap().component,
+        scoped().component
+    );
     assert_eq!(
         records[0].tenant,
         [("org".into(), " A ".into()), ("account".into(), "B".into())]
@@ -509,4 +512,66 @@ fn top_level_json_null_omits_an_optional_column_and_refuses_a_required_one() {
     assert!(missing);
     drop(db);
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn non_table_writes_follow_discard_precedence_and_have_no_table_in_fake_records() {
+    let c = Confluence::new(Config::default()).unwrap();
+    let mut client = c.get_client();
+    assert_eq!(
+        client.write_without_table(),
+        WriteOutcome::DiscardedNotEstablished
+    );
+    let run = c.establish_fake(None).unwrap();
+    let archive = run.fake_records().unwrap();
+    assert_eq!(
+        client.write_without_table(),
+        WriteOutcome::DiscardedForeignTable
+    );
+    run.session
+        .queue
+        .close(queue::Shutdown::new(std::time::Duration::from_secs(1)));
+    assert_eq!(client.write_without_table(), WriteOutcome::DiscardedClosing);
+    client.close();
+    assert_eq!(
+        client.write_without_table(),
+        WriteOutcome::DiscardedClientClosed
+    );
+    run.end().unwrap();
+    let records = archive.snapshot();
+    assert_eq!(records.len(), 3);
+    assert!(records.iter().all(|record| record.table.is_none()));
+    assert_eq!(records[0].outcome, WriteOutcome::DiscardedForeignTable);
+    assert_eq!(records[1].outcome, WriteOutcome::DiscardedClosing);
+    assert_eq!(records[2].outcome, WriteOutcome::DiscardedClientClosed);
+    assert_eq!(c.diagnostics().discards.discarded_foreign_table, 1);
+}
+
+#[test]
+fn fake_write_receipt_identifies_the_captured_run_and_index() {
+    let c = Confluence::new(Config::default()).unwrap();
+    let table = c
+        .declare(TableDefinition::time_series("ops", "events", vec![]))
+        .unwrap();
+    let client = c.get_client();
+    assert_eq!(
+        client.write_for_host(Some(&table), WriteValues::Invalid, None),
+        (WriteOutcome::DiscardedNotEstablished, None)
+    );
+    for _ in 0..2 {
+        let run = c.establish_fake(None).unwrap();
+        let records = run.fake_records().unwrap();
+        assert_eq!(
+            client.write(&table, RowValues::new()),
+            WriteOutcome::Accepted
+        );
+        let (outcome, receipt) = client.write_for_host(Some(&table), WriteValues::Invalid, None);
+        assert_eq!(outcome, WriteOutcome::RejectedInvalid);
+        assert_eq!(receipt, Some((run.id().to_owned(), 1)));
+        assert_eq!(records.snapshot()[1].outcome, outcome);
+        let (outcome, receipt) = client.write_for_host(None, WriteValues::Invalid, None);
+        assert_eq!(outcome, WriteOutcome::DiscardedForeignTable);
+        assert_eq!(receipt, Some((run.id().to_owned(), 2)));
+        run.end().unwrap();
+    }
 }

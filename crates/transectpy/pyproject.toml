@@ -7,7 +7,7 @@ name = "transectpy"
 # Static, not dynamic: the wheel's version is written here and in the workspace
 # Cargo.toml, and `just version-check` holds the two equal.
 version = "0.1.0"
-description = "The Python client of Transect: a scaffold with no implementation yet"
+description = "Transect's typed Python client for application time series and keyed state"
 # The PyPI long description, which describes only what the wheel does.
 readme = "README.md"
 requires-python = ">=3.11"

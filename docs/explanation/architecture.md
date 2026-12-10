@@ -45,9 +45,15 @@ A fake run records writes and outcomes in memory. A host can retain its records 
 the run ends. Both kinds of run emit structured warnings on the first occurrence of a
 failure for a table and report its total at the end.
 
-The Rust client and Python binding currently expose the workspace version through
-`transect::version()` and `transectpy.__version__`. The core API is documented in
-the `libtransect` rustdoc.
+The Rust facade re-exports the core types. The Python package resolves a host's
+`TypedDict` declarations, translates Python values and wraps the facade's handles in
+context managers. A Python write returns `None`. Diagnostics and fake records expose
+the core's write decision. The binding releases the GIL during blocking core operations.
+
+The binding's native log sink sends structured records to a bounded channel. A Python
+daemon thread delivers them to the host's `transectpy` logger. Leaving an establish
+block drains queued records before returning to the host. An after-fork hook tells the
+core when a child inherited a confluence.
 
 ## Related pages
 

@@ -1,0 +1,125 @@
+# Copyright 2026 Steven Cutting
+"""Core warning episodes reach the host's logging configuration."""
+
+from __future__ import annotations
+
+import logging
+import subprocess
+import sys
+import textwrap
+import threading
+from typing import TypedDict
+
+import pytest
+from transectpy import Config, Confluence, Fake
+
+
+class Row(TypedDict):
+    """A row whose text can exceed the configured byte limit."""
+
+    value: str
+
+
+class Observed(logging.Handler):
+    """Signal when the handler ran on the delivery daemon."""
+
+    def __init__(self) -> None:
+        """Allocate the signal before installing the handler."""
+        super().__init__()
+        self.on_daemon = threading.Event()
+        self.inner = Confluence()
+
+    def emit(self, record: logging.LogRecord) -> None:
+        """Record delivery before the establish block ends."""
+        if record.name == "transectpy" and threading.current_thread().daemon:
+            # A host handler can reenter end-of-establish while delivery is in flight.
+            with self.inner.establish(Fake()) as nested:
+                assert nested.id
+            self.on_daemon.set()
+
+
+def test_host_log_drains_episode_at_end(caplog: pytest.LogCaptureFixture) -> None:
+    """Onset arrives on the daemon, and the total is visible immediately on exit."""
+    conf = Confluence(Config(max_row_size=1))
+    table = conf.time_series(Row, namespace="logs", name="rows", tenant=None)
+    observer = Observed()
+    logger = logging.getLogger("transectpy")
+    assert logger.handlers == []
+    logger.addHandler(observer)
+    try:
+        with conf.establish(Fake()), conf.get_client() as client:
+            client.write(table, Row(value="long"))
+            assert observer.on_daemon.wait(timeout=3)
+            client.write(table, Row(value="also long"))
+    finally:
+        logger.removeHandler(observer)
+    records = [rec for rec in caplog.records if rec.name == "transectpy"]
+    assert [rec.levelno for rec in records] == [logging.WARNING, logging.WARNING]
+    fields = [vars(rec) for rec in records]
+    assert [f["event"] for f in fields] == ["transect.loss.onset", "transect.loss.total"]
+    assert [f["count"] for f in fields] == [1, 2]
+    assert [f["phase"] for f in fields] == ["onset", "total"]
+    assert all(f["namespace"] == "logs" and f["table_name"] == "rows" for f in fields)
+
+
+@pytest.mark.parametrize("inflight", [False, True])
+def test_exit_stops_daemon_and_drops_late_records(*, inflight: bool) -> None:
+    """A host exit hook can run after delivery stops without waking a thread."""
+    program = """
+        import atexit
+        import logging
+        import os
+        import sys
+        import threading
+        from typing import TypedDict
+
+        def daemon_alive():
+            return any(t.name == "transectpy-log" for t in threading.enumerate())
+
+        inflight = sys.argv[1] == "True"
+        entered, resume = threading.Event(), threading.Event()
+
+        class Hold(logging.Handler):
+            def emit(self, record):
+                entered.set()
+                resume.wait()
+
+        def late_host_hook():
+            if not inflight and daemon_alive():
+                os._exit(10)
+            if inflight:
+                # This exit must complete even while a host handler awaits this hook.
+                try:
+                    pending.__exit__(None, None, None)
+                finally:
+                    resume.set()
+            with conf.establish(Fake()), conf.get_client() as client:
+                client.write(table, {"value": "over limit"})
+            if not inflight and daemon_alive():
+                os._exit(11)
+
+        atexit.register(late_host_hook)
+        from transectpy import Config, Confluence, Fake
+
+        class Row(TypedDict):
+            value: str
+
+        assert not daemon_alive()
+        conf = Confluence(Config(max_row_size=1))
+        table = conf.time_series(Row, namespace="logs", name="rows", tenant=None)
+        assert daemon_alive()
+        if inflight:
+            logging.getLogger("transectpy").addHandler(Hold())
+            pending = conf.establish(Fake())
+            pending.__enter__()
+            with conf.get_client() as client:
+                client.write(table, {"value": "over limit"})
+            assert entered.wait(timeout=2)
+    """
+    finished = subprocess.run(  # noqa: S603 -- run this fixed fixture with the test interpreter.
+        [sys.executable, "-c", textwrap.dedent(program), str(inflight)],
+        check=True,
+        capture_output=True,
+        timeout=5,
+    )
+    assert finished.stderr == b""

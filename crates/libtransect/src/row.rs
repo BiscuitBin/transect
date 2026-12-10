@@ -61,8 +61,8 @@ pub enum Attribution {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct RecordedWrite {
-    /// Table definition, including the component that declared it.
-    pub table: Arc<TableDefinition>,
+    /// Table definition and declaring component, absent for a non-table argument.
+    pub table: Option<Arc<TableDefinition>>,
     /// The supplied key and values.
     pub values: WriteValues,
     /// How the core handled this write.
@@ -136,24 +136,24 @@ pub(crate) struct Prepared {
 
 impl RecordedWrite {
     pub(crate) fn candidate(
-        table: &Arc<TableDefinition>,
+        table: Option<&Arc<TableDefinition>>,
         values: WriteValues,
         prepared: Option<&Prepared>,
     ) -> Self {
         let path = prepared.and_then(|p| p.row.tenant.as_deref());
-        let attribution = prepared.map(|_| match (table.tenant_scope, path) {
+        let attribution = prepared.map(|p| match (p.row.table.tenant_scope, path) {
             (TenantScope::TenantFree, _) => Attribution::Untenanted,
             (_, None) => Attribution::Unattributed,
             (_, Some(_)) => Attribution::Attributed,
         });
         Self {
-            table: Arc::clone(table),
+            table: table.cloned(),
             values,
             outcome: WriteOutcome::Accepted,
             attribution,
             tenant: table
-                .tenant_levels
-                .iter()
+                .into_iter()
+                .flat_map(|t| &t.tenant_levels)
                 .cloned()
                 .zip(path.unwrap_or_default().iter().cloned())
                 .collect(),

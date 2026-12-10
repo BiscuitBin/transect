@@ -384,6 +384,11 @@ check-links-online:
 py-develop:
     CONDA_PREFIX="{{ justfile_directory() }}/.pixi/envs/default" maturin develop --uv --manifest-path crates/transectpy/Cargo.toml
 
+# Apply the Python fixers to a work in progress, including new, unstaged files.
+py-format *paths=".":
+    ruff format "$@"
+    ruff check --fix "$@"
+
 # Gate: ruff over every Python file ruff.toml names; --show-files must list
 # the package, or an exclude has emptied the gate (ruff exits 0 on no files);
 # then the positive control: the fixture must fail with exit status 1

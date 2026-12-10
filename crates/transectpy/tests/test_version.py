@@ -1,5 +1,5 @@
 # Copyright 2026 Steven Cutting
-"""The package imports and reports the workspace version, and nothing else."""
+"""The package imports and reports the workspace version and the declared public surface."""
 
 import importlib.metadata
 import tomllib
@@ -40,8 +40,10 @@ def test_the_distribution_metadata_agrees() -> None:
     assert importlib.metadata.version("transectpy") == workspace_version()
 
 
-def test_nothing_but_the_version_is_public() -> None:
-    """No API beyond the version has leaked into either module."""
-    assert transectpy.__all__ == ["__version__"]
-    assert [name for name in dir(transectpy) if not name.startswith("_")] == []
-    assert [name for name in dir(native) if not name.startswith("_")] == []
+def test_package_exports_the_native_public_api() -> None:
+    """The package and extension expose the same objects as the canonical stub."""
+    assert transectpy.__all__ == native.__all__
+    for module in (native, transectpy):
+        public = {name for name in dir(module) if not name.startswith("_")}
+        assert public | {"__version__"} == set(transectpy.__all__)
+    assert all(getattr(native, name) is getattr(transectpy, name) for name in native.__all__)
