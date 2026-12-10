@@ -1,6 +1,6 @@
 //! Opening, inspecting, checkpointing and removing a claimed `DuckDB` file.
 
-use super::layout::identifier;
+use super::{FileRows, layout::identifier};
 use duckdb::{AccessMode, Config, Connection};
 use std::{fs, io, path::Path};
 
@@ -31,28 +31,39 @@ fn file_bytes(path: &Path) -> u64 {
         .map_or(0, |m| m.len())
 }
 
-/// Best-effort snapshot of this database, its logs and its temporary spill files.
-/// A checkpoint or deletion can remove a companion between directory and metadata reads.
-pub(crate) fn database_size(path: &Path) -> u64 {
-    let logs = LOG_SUFFIXES
+pub(crate) fn rotation_size(path: &Path) -> u64 {
+    LOG_SUFFIXES
         .iter()
-        .map(|suffix| file_bytes(&path.with_added_extension(suffix)));
-    let spill = fs::read_dir(path.with_added_extension("tmp"))
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .map(|entry| file_bytes(&entry.path()));
-    logs.chain(spill)
+        .map(|suffix| file_bytes(&path.with_added_extension(suffix)))
         .fold(file_bytes(path), u64::saturating_add)
 }
 
+/// Best-effort snapshot of this database, its logs and its temporary spill files.
+/// A checkpoint or deletion can remove a companion between directory and metadata reads.
+pub(crate) fn database_size(path: &Path) -> u64 {
+    let entries = spill_files(&path.with_added_extension("tmp")).unwrap_or_default();
+    entries
+        .iter()
+        .map(|p| file_bytes(p))
+        .fold(rotation_size(path), u64::saturating_add)
+}
+
 fn has_log(path: &Path) -> io::Result<bool> {
+    let mut found = false;
     for suffix in LOG_SUFFIXES {
-        if path.with_added_extension(suffix).try_exists()? {
-            return Ok(true);
+        match fs::symlink_metadata(path.with_added_extension(suffix)) {
+            Ok(m) if m.is_file() => found = true,
+            Ok(_) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "invalid WAL path",
+                ));
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+            Err(e) => return Err(e),
         }
     }
-    Ok(false)
+    Ok(found)
 }
 
 pub(super) fn checkpoint_and_close(db: Connection, path: &Path) -> io::Result<()> {
@@ -67,37 +78,129 @@ pub(super) fn checkpoint_and_close(db: Connection, path: &Path) -> io::Result<()
 }
 
 /// Inspect under the claim. Only a crash log permits reopening a sealed file for writes.
-pub(crate) fn count_rows(path: &Path) -> io::Result<u64> {
+pub(crate) fn recover_file(path: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(path.with_added_extension("tmp")) {
+        Ok(m) if !m.is_dir() => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "invalid spill directory",
+            ));
+        }
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => (),
+    }
+    if !fs::symlink_metadata(path)?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid database path",
+        ));
+    }
     if has_log(path)? {
-        fs::metadata(path)?;
         checkpoint_and_close(connection(path, AccessMode::ReadWrite)?, path)?;
     }
-    let db = connection(path, AccessMode::ReadOnly)?;
-    count_data_rows(&db).map_err(io::Error::other)
+    Ok(())
 }
 
-fn count_data_rows(db: &Connection) -> duckdb::Result<u64> {
+/// Count the physical rows in each swept table and read their highest position.
+/// No row from the dead writer's queue or superseded keyed slot is counted.
+pub(crate) fn inspect_file(path: &Path) -> io::Result<FileRows> {
+    recover_file(path)?;
+    let db = connection(path, AccessMode::ReadOnly)?;
+    inventory(&db).map_err(io::Error::other)
+}
+
+#[cfg(test)]
+pub(crate) fn count_rows(path: &Path) -> io::Result<u64> {
+    Ok(inspect_file(path)?.tables.values().sum())
+}
+
+fn inventory(db: &Connection) -> duckdb::Result<FileRows> {
     let manifest: bool = db.query_row(
         "SELECT EXISTS (SELECT 1 FROM duckdb_tables() WHERE schema_name = 'transect' AND table_name = 'tables')",
         [], |row| row.get(0),
     )?;
+    let mut rows = FileRows::default();
     if !manifest {
-        return Ok(0);
+        return Ok(rows);
     }
     let mut stmt = db.prepare(r#"SELECT "namespace", "name" FROM "transect"."tables""#)?;
     let tables = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
-    let mut total = 0_u64;
     for pair in tables {
         let (namespace, name) = pair?;
         let sql = format!(
-            "SELECT count(*) FROM {}.{}",
+            r#"SELECT count(*), max("_transect_position") FROM {}.{}"#,
             identifier(&namespace),
             identifier(&name)
         );
-        let count: u64 = db.query_row(&sql, [], |r| r.get(0))?;
-        total = total.saturating_add(count);
+        let (count, high): (u64, Option<i64>) =
+            db.query_row(&sql, [], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        if count > 0 {
+            rows.tables.insert((namespace, name), count);
+            rows.highest = rows.highest.max(high.unwrap_or_default());
+        }
     }
-    Ok(total)
+    Ok(rows)
+}
+
+// DuckDB names spill files duckdb_temp_<pid>_<instance>_{owner,block-*,storage_*}.
+// Older bundled files used the same storage name without the owner prefix.
+fn spill_name(name: &str) -> bool {
+    let Some(tail) = name.strip_prefix("duckdb_temp_") else {
+        return false;
+    };
+    let owned = tail.split_once('_').and_then(|(pid, tail)| {
+        let (instance, name) = tail.split_once('_')?;
+        (digits(pid) && digits(instance)).then_some(name)
+    });
+    let rest = owned.unwrap_or(tail);
+    if rest == "owner" {
+        return owned.is_some();
+    }
+    if let Some(block) = rest
+        .strip_prefix("block-")
+        .and_then(|s| s.strip_suffix(".block"))
+    {
+        return digits(block);
+    }
+    let Some((size, seq)) = rest
+        .strip_prefix("storage_")
+        .and_then(|s| s.strip_suffix(".tmp"))
+        .and_then(|s| s.rsplit_once('-'))
+    else {
+        return false;
+    };
+    !size.is_empty() && size.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') && digits(seq)
+}
+
+fn digits(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn spill_files(dir: &Path) -> io::Result<Vec<std::path::PathBuf>> {
+    if !fs::symlink_metadata(dir)?.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut files = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        if entry.file_type()?.is_file() && entry.file_name().to_str().is_some_and(spill_name) {
+            files.push(entry.path());
+        }
+    }
+    Ok(files)
+}
+
+fn remove_spill(dir: &Path) -> io::Result<()> {
+    if !fs::symlink_metadata(dir)?.is_dir() {
+        return Ok(());
+    }
+    for file in spill_files(dir)? {
+        ignore_missing(fs::remove_file(file))?;
+    }
+    match fs::remove_dir(dir) {
+        Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty => Ok(()),
+        other => other,
+    }
 }
 
 fn ignore_missing(result: io::Result<()>) -> io::Result<()> {
@@ -107,11 +210,27 @@ fn ignore_missing(result: io::Result<()>) -> io::Result<()> {
     }
 }
 
+// A link in a claimed location is foreign even when its name resembles a log.
+fn unlink_regular(path: &Path) -> io::Result<()> {
+    let kind = fs::symlink_metadata(path)?;
+    if kind.is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::IsADirectory,
+            "directory occupies a database file path",
+        ));
+    }
+    if kind.is_file() {
+        fs::remove_file(path)?;
+    }
+    Ok(())
+}
+
 /// Keep the main file discoverable until companion cleanup has succeeded.
 pub(crate) fn remove_files(path: &Path) -> io::Result<()> {
     for suffix in LOG_SUFFIXES {
-        ignore_missing(fs::remove_file(path.with_added_extension(suffix)))?;
+        ignore_missing(unlink_regular(&path.with_added_extension(suffix)))?;
     }
-    ignore_missing(fs::remove_dir_all(path.with_added_extension("tmp")))?;
-    ignore_missing(fs::remove_file(path))
+    let tmp = path.with_added_extension("tmp");
+    ignore_missing(remove_spill(&tmp))?;
+    ignore_missing(unlink_regular(path))
 }

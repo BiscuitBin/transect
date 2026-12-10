@@ -22,6 +22,7 @@ workspace = true
 # Each dependency's reason is beside its range in the workspace manifest.
 [dependencies]
 duckdb = { workspace = true }
+fastrand = { workspace = true }
 gethostname = { workspace = true }
 serde_json = { workspace = true }
 uuid = { workspace = true }

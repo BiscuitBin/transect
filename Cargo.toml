@@ -136,6 +136,9 @@ duckdb = { version = "1.20001.0", default-features = false, features = ["bundled
 # `std::net::hostname` is nightly-only on the pinned toolchain, and unsafe code is
 # forbidden (decision 0004).
 gethostname = "1.1.0"
+# Jitter for the push wait (decision 0013): a small, dependency-free PRNG; the
+# jitter needs no cryptographic strength.
+fastrand = "2.5.0"
 # Compact JSON text for the definition in transect.tables and the json column
 # type, and parsing the receiver's answer (decision 0013).
 serde_json = "1.0.157"

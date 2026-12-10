@@ -471,3 +471,42 @@ fn one_stored_value_per_slot_uses_the_resolved_tenant_then_the_declared_key() {
     drop(db);
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn top_level_json_null_omits_an_optional_column_and_refuses_a_required_one() {
+    let c = Confluence::new(Config {
+        max_row_size: 1,
+        ..Config::default()
+    })
+    .unwrap();
+    let root = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
+    let settings = Production::new(&root, "http://localhost", ProducerSettings::new("test"));
+    let run = c.establish(&settings).unwrap();
+    let file = root.join(run.id()).join("00000001.duckdb");
+    for (name, required, outcome) in [
+        ("optional", false, WriteOutcome::Accepted),
+        ("required", true, WriteOutcome::RejectedInvalid),
+    ] {
+        let table = c
+            .declare(TableDefinition::time_series(
+                "ops",
+                name,
+                vec![Column::new("data", ColumnType::Json, required)],
+            ))
+            .unwrap();
+        let json = Value::Json(CompactJson::parse(" null ").unwrap());
+        assert_eq!(
+            c.get_client()
+                .write(&table, RowValues::from([("data".into(), json)])),
+            outcome
+        );
+    }
+    run.end().unwrap();
+    let db = store::connection(&file, duckdb::AccessMode::ReadOnly).unwrap();
+    let missing: bool = db
+        .query_row("SELECT data IS NULL FROM ops.optional", [], |r| r.get(0))
+        .unwrap();
+    assert!(missing);
+    drop(db);
+    std::fs::remove_dir_all(root).unwrap();
+}

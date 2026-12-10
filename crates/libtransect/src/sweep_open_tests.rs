@@ -1,0 +1,109 @@
+use super::*;
+use crate::{Config, logging::Silent, queue::Shutdown, session::Session};
+use std::{
+    fs,
+    sync::{Arc, mpsc},
+    thread,
+    time::Duration,
+};
+
+#[test]
+fn ignore_late_open_success_and_late_unreadable_hold_the_claim_until_the_worker_returns() {
+    for succeeds in [false, true] {
+        late_open(succeeds);
+    }
+}
+
+fn late_open(succeeds: bool) {
+    let root = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
+    let own = Arc::new(Claim::create(&root).unwrap());
+    let claim = Arc::new(Claim::create(&root).unwrap());
+    let m = Maintenance::new(own.clone(), true, false);
+    let session = Session::new(
+        &Config::default(),
+        Arc::new(Silent),
+        own.id.clone(),
+        Some(m.clone()),
+    );
+    let file = claim.file(1);
+    fs::write(&file, b"unclosed").unwrap();
+    assert!(m.register(Arc::clone(&claim)));
+    let (started, opening) = mpsc::channel();
+    let (unblock, paused) = mpsc::channel();
+    let held = fs::File::open(claim.path.join("claim")).unwrap();
+    let limit = Duration::from_secs(1);
+    let reader = {
+        let m = Arc::clone(&m);
+        let session = Arc::clone(&session);
+        thread::spawn(move || {
+            m.inspect_swept_using(&session.queue, &claim, 1, |_| {
+                started.send(()).unwrap();
+                paused.recv_timeout(limit).unwrap();
+                succeeds
+                    .then(FileRows::default)
+                    .ok_or_else(|| io::Error::other("torn"))
+            });
+        })
+    };
+    opening.recv_timeout(limit).unwrap();
+    m.writer_finished(own, Ok(()));
+    m.close(&session, Shutdown::new(limit)).unwrap();
+    assert!(held.try_lock().is_err());
+    let original = session.snapshot();
+    unblock.send(()).unwrap();
+    reader.join().unwrap();
+    held.try_lock().unwrap();
+    assert_eq!(session.snapshot(), original);
+    assert!(file.exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn root_pressure_rechecks_when_a_concurrent_confirmation_reclaims_enough_space() {
+    let root = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
+    let own = Arc::new(Claim::create(&root).unwrap());
+    let claim = Arc::new(Claim::create(&root).unwrap());
+    let m = Maintenance::new(own.clone(), true, true);
+    let queue = Queue::new(&Config::default(), own.id.clone(), false, Arc::new(Silent));
+    assert!(m.register(claim.clone()));
+    let rows = || FileRows {
+        tables: std::collections::BTreeMap::from([(("jobs".into(), "events".into()), 1)]),
+        highest: 1,
+    };
+    for n in [1, 2] {
+        fs::write(claim.file(n), [7; 16]).unwrap();
+        m.with_location(&claim.id, |files| files.seal(n, rows()))
+            .unwrap();
+    }
+    let mut confirming = true;
+    m.enforce_root_measuring(&queue, 16, || {
+        let bytes = root_bytes(&root);
+        if std::mem::take(&mut confirming) {
+            m.with_location(&claim.id, |files| {
+                let ctx = FileContext {
+                    claim: &claim,
+                    queue: &queue,
+                    swept: true,
+                };
+                assert!(files.begin(1));
+                files.answered(1, crate::push::Answer::Confirmed, &ctx);
+                assert!(files.delete_finished(&ctx));
+            })
+            .unwrap();
+        }
+        bytes
+    });
+    assert!(claim.file(2).exists());
+    assert_eq!(queue.snapshot().production.unwrap().swept_rows_lost, 0);
+
+    // A frequent retry wake with no delete must still let pressure make progress.
+    let mut samples = 0;
+    m.enforce_root_measuring(&queue, 0, || {
+        samples += 1;
+        assert!(samples <= 2);
+        m.with_location(&claim.id, |_| ());
+        root_bytes(&root)
+    });
+    assert!(!claim.file(2).exists());
+    fs::remove_dir_all(root).unwrap();
+}

@@ -81,6 +81,12 @@ impl RunStats {
             .then(|| self.onset((&table.0, &table.1), FailureKind::AfterStore))
     }
 
+    pub(crate) const fn set_size(&mut self, bytes: u64) {
+        if let Some(prod) = &mut self.snapshot.production {
+            prod.local_database_size = bytes;
+        }
+    }
+
     pub(crate) fn push_failed(&mut self) -> Option<LogRecord> {
         let prod = self.snapshot.production.as_mut()?;
         prod.push_status = PushStatus::Failing;

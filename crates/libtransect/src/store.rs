@@ -16,7 +16,11 @@ use duckdb::{AccessMode, Connection};
 
 use crate::{Producer, TableDefinition, Value};
 use files::checkpoint_and_close;
-pub(crate) use files::{connection, count_rows, database_size, remove_files};
+#[cfg(test)]
+pub(crate) use files::count_rows;
+pub(crate) use files::{
+    connection, database_size, inspect_file, recover_file, remove_files, rotation_size,
+};
 use layout::{create_table, init_file};
 use slots::{Changes, StoredTable};
 
@@ -142,10 +146,16 @@ fn group_tables(batch: &[StoredRow]) -> Groups<'_> {
 }
 
 /// Counts the physically retained rows, excluding superseded keyed writes.
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub(crate) struct FileRows {
     pub(crate) tables: BTreeMap<(String, String), u64>,
     pub(crate) highest: i64,
+}
+
+impl FileRows {
+    pub(crate) fn total(&self) -> u64 {
+        self.tables.values().copied().fold(0, u64::saturating_add)
+    }
 }
 
 #[cfg(test)]

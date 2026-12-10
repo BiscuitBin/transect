@@ -19,6 +19,30 @@ pub(crate) enum Answer {
     Refused(String),
 }
 
+// The caller can distinguish a damaged or missing source file from a failed transfer.
+#[derive(Debug)]
+struct FileError(io::Error);
+
+impl std::fmt::Display for FileError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl std::error::Error for FileError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.0)
+    }
+}
+
+fn file_error(error: io::Error) -> io::Error {
+    io::Error::new(error.kind(), FileError(error))
+}
+
+pub(crate) fn unreadable(error: &io::Error) -> bool {
+    matches!(error.get_ref(), Some(cause) if cause.is::<FileError>())
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct Endpoint {
     authority: String,
@@ -111,8 +135,8 @@ impl Endpoint {
         })
     }
 
-    // DNS may block. Resolve on the pushing thread before starting the socket
-    // budget. When ending a run its caller separately bounds its wait for us.
+    // DNS is charged to the attempt. The operating system's resolver cannot
+    // be interrupted, so the run can leave its pushing thread behind.
     pub(crate) fn push(
         &self,
         path: &Path,
@@ -120,22 +144,38 @@ impl Endpoint {
         timeout: Duration,
         shutdown_deadline: Option<Instant>,
     ) -> io::Result<Answer> {
-        Deadline::new(timeout, shutdown_deadline).remaining()?;
-        let addresses = (self.host.as_str(), self.port).to_socket_addrs()?;
         let deadline = Deadline::new(timeout, shutdown_deadline);
-        deadline.remaining()?;
-        let mut file = File::open(path)?;
-        deadline.remaining()?;
-        let size = file.metadata()?.len();
+        self.push_to(
+            path,
+            (run_id, file_number),
+            deadline,
+            (self.host.as_str(), self.port),
+        )
+    }
+
+    fn push_to(
+        &self,
+        path: &Path,
+        (run_id, file_number): (&str, u64),
+        deadline: Deadline,
+        receiver: impl ToSocketAddrs,
+    ) -> io::Result<Answer> {
+        let addresses = deadline.retry(|_| receiver.to_socket_addrs())?;
+        let mut file = deadline.retry(|_| File::open(path).map_err(file_error))?;
+        let size = deadline
+            .retry(|_| file.metadata().map_err(file_error))?
+            .len();
         let headers = format!(
             "POST {}/v1/runs/{run_id}/files/{file_number} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/vnd.transect.duckdb; version=1\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n",
             self.prefix, self.authority
         );
         let mut socket = Socket::connect(addresses, deadline)?;
         socket.write_all(headers.as_bytes())?;
-        let answer = send_body(&mut socket, &mut file, run_id, file_number)?;
-        deadline.remaining()?;
-        Ok(answer)
+        let mut body = socket::FileBody {
+            file: &mut file,
+            deadline,
+        };
+        send_body(&mut socket, &mut body, size, run_id, file_number)
     }
 }
 
@@ -144,14 +184,25 @@ impl Endpoint {
 fn send_body(
     peer: &mut (impl ResponseStream + Write),
     file: &mut impl Read,
+    size: u64,
     run_id: &str,
     number: u64,
 ) -> io::Result<Answer> {
-    let sent = io::copy(file, peer);
-    read_answer(peer, run_id, number).or_else(|err| {
-        sent?;
-        Err(err)
-    })
+    let mut body = file.take(size);
+    let mut buf = [0; 8192];
+    while body.limit() != 0 {
+        let n = match body.read(&mut buf) {
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            result => result?,
+        };
+        if n == 0 {
+            return Err(file_error(io::ErrorKind::UnexpectedEof.into()));
+        }
+        if let Err(write_error) = peer.write_all(buf.get(..n).ok_or(io::ErrorKind::InvalidData)?) {
+            return read_answer(peer, run_id, number).map_err(|_| write_error);
+        }
+    }
+    read_answer(peer, run_id, number)
 }
 
 #[cfg(test)]

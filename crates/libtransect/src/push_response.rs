@@ -92,10 +92,14 @@ impl Framing {
         }
     }
 
-    fn body(&self, reader: &mut BufReader<&mut impl ResponseStream>) -> io::Result<Vec<u8>> {
+    fn body(
+        &self,
+        reader: &mut BufReader<&mut impl ResponseStream>,
+        budget: &mut usize,
+    ) -> io::Result<Vec<u8>> {
         let mut body = Vec::new();
         match *self {
-            Self::Chunked => read_chunks(reader, &mut body)?,
+            Self::Chunked => read_chunks(reader, &mut body, budget)?,
             Self::Fixed(n) => append_exact(reader, &mut body, n)?,
             Self::UntilEof => {
                 body.extend_from_slice(reader.buffer());
@@ -133,17 +137,29 @@ fn append_exact(reader: &mut impl Read, body: &mut Vec<u8>, size: usize) -> io::
     reader.read_exact(body.get_mut(start..).ok_or_else(invalid)?)
 }
 
-fn read_chunks(reader: &mut impl BufRead, body: &mut Vec<u8>) -> io::Result<()> {
+fn read_chunks(
+    reader: &mut impl BufRead,
+    body: &mut Vec<u8>,
+    budget: &mut usize,
+) -> io::Result<()> {
     loop {
-        let mut budget = MAX_HEADERS;
-        let size_line = line(reader, &mut budget)?;
-        let digits = size_line.split(|&b| b == b';').next().ok_or_else(invalid)?;
+        let size_line = line(reader, budget)?;
+        let mut pieces = size_line.splitn(2, |&b| b == b';');
+        let mut digits = pieces.next().ok_or_else(invalid)?;
+        if pieces.next().is_some() {
+            let end = digits
+                .iter()
+                .rposition(|b| !matches!(b, b' ' | b'\t'))
+                .map_or(0, |i| i + 1);
+            digits = digits.get(..end).ok_or_else(invalid)?;
+        }
         let size = bounded_number(digits, 16)?;
         if size == 0 {
-            Framing::read(reader, &mut budget)?;
+            Framing::read(reader, budget)?;
             return Ok(());
         }
         append_exact(reader, body, size)?;
+        *budget = budget.checked_sub(2).ok_or_else(invalid)?;
         let mut separator = [0; 2];
         reader.read_exact(&mut separator)?;
         if separator != *b"\r\n" {
@@ -163,8 +179,10 @@ pub(super) fn read_answer(
         let code = status(&line(&mut reader, &mut budget)?)?;
         let framing = Framing::read(&mut reader, &mut budget)?;
         match code {
-            100..=199 => {}
-            200 | 422 => return classify(code, &framing.body(&mut reader)?, run_id, file),
+            100 | 102..=199 => {}
+            200 | 422 => {
+                return classify(code, &framing.body(&mut reader, &mut budget)?, run_id, file);
+            }
             _ => return Err(io::Error::other(format!("receiver returned HTTP {code}"))),
         }
     }

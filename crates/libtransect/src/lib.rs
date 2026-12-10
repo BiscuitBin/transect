@@ -1,7 +1,7 @@
 //! The core of Transect's in-application client.
 //!
 //! Declare tables on a shared confluence. Its production run owns the writer,
-//! the claimed directory and the final hand-over of its closed database.
+//! its claimed directory and the hand-over of its closed databases.
 
 mod claim;
 mod client;
@@ -9,14 +9,18 @@ mod config;
 mod definition;
 mod diagnostics;
 mod error;
+mod files;
 mod logging;
+mod maintenance;
 mod producer;
 mod push;
+mod push_line;
 mod queue;
 mod row;
 mod run;
 mod session;
 mod store;
+mod sweep;
 mod value;
 mod writer;
 

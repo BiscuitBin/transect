@@ -227,12 +227,14 @@ fn reads_a_refusal_even_when_body_write_breaks_early() {
     let wire = format!("HTTP/1.0 422 No\r\n\r\n{REFUSED}").into_bytes();
     let mut peer = EarlyResponse(Cursor::new(wire));
     assert_eq!(
-        send_body(&mut peer, &mut body, "r", 7).unwrap(),
+        send_body(&mut peer, &mut body, 8192, "r", 7).unwrap(),
         Answer::Refused("über".into())
     );
     body.set_position(0);
     assert_eq!(
-        send_body(&mut peer, &mut body, "r", 7).unwrap_err().kind(),
+        send_body(&mut peer, &mut body, 8192, "r", 7)
+            .unwrap_err()
+            .kind(),
         io::ErrorKind::BrokenPipe
     );
 }
@@ -284,4 +286,151 @@ fn closed_receiver_and_missing_file_stay_ordinary_failures() {
             .push(&missing, ("r", 7), Duration::from_secs(2), None)
             .is_err()
     );
+}
+
+#[test]
+fn switching_protocols_is_the_final_status_even_if_a_second_response_follows() {
+    let wire =
+        format!("HTTP/1.1 101 Switching Protocols\r\n\r\nHTTP/1.1 200 OK\r\n\r\n{CONFIRMED}");
+    assert!(response(wire.as_bytes()).is_err());
+}
+
+#[test]
+fn spaces_and_tabs_before_a_chunk_extension_are_accepted() {
+    let wire = format!(
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{:x} \t;id=1\r\n{CONFIRMED}\r\n0\r\n\r\n",
+        CONFIRMED.len()
+    );
+    assert_eq!(response(wire.as_bytes()).unwrap(), Answer::Confirmed);
+}
+
+#[test]
+fn headers_chunk_lines_and_trailers_spend_one_metadata_budget() {
+    let fill = "a".repeat(16 * 1024);
+    let wire = format!(
+        "HTTP/1.1 103 Hints\r\nX: {fill}\r\n\r\nHTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nX: {fill}\r\n\r\n{:x};x={fill}\r\n{CONFIRMED}\r\n0\r\nX: {fill}\r\n\r\n",
+        CONFIRMED.len()
+    );
+    assert!(response(wire.as_bytes()).is_err());
+}
+
+#[test]
+fn local_read_failure_and_short_files_do_not_read_a_receivers_answer() {
+    struct Broken;
+    impl Read for Broken {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(io::Error::other("local read failed"))
+        }
+    }
+
+    struct Exchange(Cursor<Vec<u8>>, Vec<u8>);
+    impl Read for Exchange {
+        fn read(&mut self, dest: &mut [u8]) -> io::Result<usize> {
+            self.0.read(dest)
+        }
+    }
+    impl ResponseStream for Exchange {
+        fn at_eof(&mut self) -> io::Result<bool> {
+            self.0.at_eof()
+        }
+    }
+    impl Write for Exchange {
+        fn write(&mut self, src: &[u8]) -> io::Result<usize> {
+            self.1.write(src)
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let wire = format!("HTTP/1.1 200 OK\r\n\r\n{CONFIRMED}").into_bytes();
+    let mut peer = Exchange(Cursor::new(wire), Vec::new());
+    let error = send_body(&mut peer, &mut Broken, 8, "r", 7).unwrap_err();
+    assert_eq!(error.to_string(), "local read failed");
+    assert_eq!(peer.0.position(), 0);
+    let error = send_body(&mut peer, &mut io::empty(), 8, "r", 7).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof);
+    assert!(unreadable(&error));
+    assert_eq!(peer.0.position(), 0);
+    let mut longer = Cursor::new(b"123456");
+    assert_eq!(
+        send_body(&mut peer, &mut longer, 2, "r", 7).unwrap(),
+        Answer::Confirmed
+    );
+    assert_eq!(longer.position(), 2);
+    assert_eq!(peer.1, b"12");
+}
+
+#[test]
+fn push_timeout_charges_resolution_and_stops_before_opening_the_file() {
+    struct SlowAddress;
+    impl ToSocketAddrs for SlowAddress {
+        type Iter = std::iter::Empty<std::net::SocketAddr>;
+        fn to_socket_addrs(&self) -> io::Result<Self::Iter> {
+            let (_sender, never) = std::sync::mpsc::channel::<()>();
+            let _ = never.recv_timeout(Duration::from_millis(25));
+            Ok(std::iter::empty())
+        }
+    }
+    let endpoint = Endpoint::parse("http://localhost").unwrap();
+    let deadline = Deadline::new(Duration::from_millis(10), None);
+    let err = endpoint
+        .push_to(Path::new("absent"), ("r", 7), deadline, SlowAddress)
+        .unwrap_err();
+    assert_eq!(err.kind(), io::ErrorKind::TimedOut);
+}
+
+#[test]
+fn stalled_upload_reads_the_response_while_the_receiver_keeps_the_socket_open() {
+    let path = std::env::temp_dir().join(format!("transect-upload-{}", uuid::Uuid::now_v7()));
+    File::create_new(&path)
+        .unwrap()
+        .set_len(64 * 1024 * 1024)
+        .unwrap();
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let endpoint = Endpoint::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+    let (release, keep_open) = std::sync::mpsc::channel::<()>();
+    let receiver = thread::spawn(move || {
+        let (mut peer, _) = listener.accept().unwrap();
+        write!(
+            peer,
+            "HTTP/1.1 422 No\r\nContent-Length: {}\r\n\r\n{REFUSED}",
+            REFUSED.len()
+        )
+        .unwrap();
+        let _ = keep_open.recv_timeout(Duration::from_secs(2));
+    });
+    let result = endpoint.push(&path, ("r", 7), Duration::from_secs(1), None);
+    drop(release);
+    receiver.join().unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(result.unwrap(), Answer::Refused("über".into()));
+}
+
+#[test]
+fn missing_and_short_files_are_unreadable_but_network_failures_are_ordinary() {
+    let unavailable = Endpoint::parse("http://127.0.0.1:0").unwrap();
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    let err = unavailable
+        .push(&path.join("absent"), ("r", 7), Duration::from_secs(1), None)
+        .unwrap_err();
+    assert!(unreadable(&err));
+    let err = unavailable
+        .push(&path, ("r", 7), Duration::from_secs(1), None)
+        .unwrap_err();
+    assert!(!unreadable(&err));
+    assert!(!unreadable(&response(b"not http").unwrap_err()));
+}
+
+#[test]
+fn file_read_errors_mark_the_file_unreadable_but_an_expired_attempt_leaves_it_eligible() {
+    let mut directory = File::open(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let mut body = socket::FileBody {
+        file: &mut directory,
+        deadline: Deadline::new(Duration::from_secs(1), None),
+    };
+    assert!(unreadable(&body.read(&mut [0]).unwrap_err()));
+    body.deadline = Deadline::new(Duration::ZERO, None);
+    let expired = body.read(&mut [0]).unwrap_err();
+    assert_eq!(expired.kind(), io::ErrorKind::TimedOut);
+    assert!(!unreadable(&expired));
 }

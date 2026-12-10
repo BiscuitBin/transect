@@ -20,9 +20,6 @@ pub(super) fn compact(input: &str) -> Result<String> {
     if !cursor.0.is_empty() {
         return Err(invalid("trailing JSON characters"));
     }
-    if value.is_null() {
-        return Err(invalid("omit the column for a top-level null"));
-    }
     Ok(value.to_string())
 }
 

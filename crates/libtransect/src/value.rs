@@ -50,8 +50,8 @@ impl CompactJson {
     ///
     /// # Errors
     /// Rejects invalid JSON, integer tokens outside the signed 64-bit range,
-    /// non-finite numbers, and nesting beyond 128 containers. Omit the column
-    /// for an absent value. JSON null is allowed inside a container.
+    /// non-finite numbers, and nesting beyond 128 containers. A top-level
+    /// null omits a JSON column when the row is prepared.
     pub fn parse(input: &str) -> Result<Self, serde_json::Error> {
         json::compact(input).map(Self)
     }
@@ -203,7 +203,7 @@ mod json_tests {
 
     #[test]
     fn compact_json_preserves_nested_null_and_literal_strings() {
-        assert!(CompactJson::parse("null").is_err());
+        assert_eq!(CompactJson::parse("null").unwrap().as_str(), "null");
         let input =
             r#" { "\u00e9": [null, "9223372036854775808", "escaped\"-1234567890123456789012"] } "#;
         assert_eq!(

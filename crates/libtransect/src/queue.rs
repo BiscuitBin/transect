@@ -7,7 +7,7 @@ use crate::{
 use std::collections::BTreeMap;
 use std::sync::{
     Arc, Condvar, Mutex, MutexGuard,
-    atomic::{AtomicI64, Ordering},
+    atomic::{AtomicI64, AtomicU64, Ordering},
 };
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -67,9 +67,6 @@ impl Shutdown {
     }
     pub(crate) fn remaining(self) -> Duration {
         self.limit.saturating_sub(self.started.elapsed())
-    }
-    pub(crate) fn deadline(self) -> Option<Instant> {
-        self.started.checked_add(self.limit)
     }
 }
 
@@ -257,6 +254,8 @@ impl Decision {
 }
 
 pub(crate) struct Queue {
+    // File workers increment this under the run gate after a successful deletion.
+    files_removed: AtomicU64,
     state: Mutex<Waiting>,
     ready: Condvar,
     bounds: Bounds,
@@ -268,6 +267,7 @@ impl Queue {
     pub(crate) fn new(config: &Config, id: String, fake: bool, sink: Arc<dyn LogSink>) -> Self {
         let stats = RunStats::new(id, (!fake).then_some(config.queue_capacity));
         Self {
+            files_removed: AtomicU64::new(0),
             state: Mutex::new(Waiting {
                 backlog: Backlog::default(),
                 in_hand: InHand::default(),
@@ -286,6 +286,14 @@ impl Queue {
         }
     }
 
+    pub(crate) fn file_removed(&self) {
+        self.files_removed.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn files_removed(&self) -> u64 {
+        self.files_removed.load(Ordering::Relaxed)
+    }
+
     pub(crate) fn open_table(&self, table: &TableDefinition) {
         let mut s = lock(&self.state);
         if !s.ended {
@@ -296,6 +304,11 @@ impl Queue {
     pub(crate) fn snapshot(&self) -> RunSnapshot {
         lock(&self.state).snapshot()
     }
+    pub(crate) fn working(&self) -> bool {
+        let s = lock(&self.state);
+        !s.ended && !s.elapsed()
+    }
+
     pub(crate) fn closing(&self) -> bool {
         !lock(&self.state).writable()
     }
@@ -321,19 +334,6 @@ impl Queue {
         self.ready.notify_all();
     }
 
-    pub(crate) fn wait_for_shutdown(&self) -> Shutdown {
-        let mut s = lock(&self.state);
-        loop {
-            if let Some(limit) = s.shutdown {
-                return limit;
-            }
-            s = self
-                .ready
-                .wait(s)
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-        }
-    }
-
     pub(crate) fn stop(&self) {
         let mut s = lock(&self.state);
         if s.ended || s.elapsed() {
@@ -348,18 +348,36 @@ impl Queue {
         drop(discarded);
     }
 
+    #[cfg(test)]
     pub(crate) fn batch(&self) -> Vec<StoredRow> {
-        let s = lock(&self.state);
-        let mut s = self
-            .ready
-            .wait_while(s, |s| s.backlog.is_empty() && s.writable() && !s.stopped)
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.batch_until(None).unwrap_or_default()
+    }
+
+    /// None wakes the writer for a file-age deadline. An empty batch stops it.
+    pub(crate) fn batch_until(&self, deadline: Option<Instant>) -> Option<Vec<StoredRow>> {
+        let mut s = lock(&self.state);
+        let idle = |s: &mut Waiting| s.backlog.is_empty() && s.writable() && !s.stopped;
+        if let Some(deadline) = deadline {
+            let (guard, _) = self
+                .ready
+                .wait_timeout_while(s, deadline.saturating_duration_since(Instant::now()), idle)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            s = guard;
+            if s.writable() && !s.stopped && Instant::now() >= deadline {
+                return None;
+            }
+        } else {
+            s = self
+                .ready
+                .wait_while(s, idle)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
         if s.ended || s.elapsed() || s.stopped {
-            return Vec::new();
+            return Some(Vec::new());
         }
         let rows = s.backlog.batch(self.batch_bytes);
         s.in_hand.record(&rows);
-        rows
+        Some(rows)
     }
 
     pub(crate) fn complete(&self, stored: bool) {
@@ -367,9 +385,11 @@ impl Queue {
         self.logger.submit(s.complete(stored));
     }
 
-    pub(crate) fn update_stats(&self, f: impl FnOnce(&mut RunStats) -> Vec<LogRecord>) {
+    /// The caller holds the run maintenance gate and has checked its deadline.
+    /// A delete that started before the deadline accounts for its rows atomically.
+    pub(crate) fn account(&self, f: impl FnOnce(&mut RunStats) -> Vec<LogRecord>) {
         let mut s = lock(&self.state);
-        if !s.ended && !s.elapsed() {
+        if !s.ended {
             self.logger.submit(f(&mut s.stats));
         }
     }

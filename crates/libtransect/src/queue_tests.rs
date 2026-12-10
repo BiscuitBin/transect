@@ -324,3 +324,14 @@ fn counters_match_the_rows_across_concurrent_writers_and_every_loss_is_counted_o
     }
     assert_eq!(snapshot.stored_position, snapshot.last_position);
 }
+
+#[test]
+fn observed_time_clamps_extreme_wall_clock_readings_to_finite_duckdb_timestamps() {
+    let last = AtomicI64::new(i64::MIN);
+    let offset = Duration::from_micros(u64::MAX);
+    let low = read_clock(&last, UNIX_EPOCH - offset);
+    assert!(crate::Value::Timestamp(low).fits(crate::ColumnType::Timestamp));
+    let high = read_clock(&last, UNIX_EPOCH + offset);
+    assert_eq!(high, i64::MAX - 1);
+    assert_eq!(read_clock(&last, UNIX_EPOCH - offset), high);
+}

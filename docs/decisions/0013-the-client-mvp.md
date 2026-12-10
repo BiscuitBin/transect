@@ -283,7 +283,20 @@ Slice 1 ran the bundled-DuckDB checks that tickets 40 and 44 asked for, in
 - After a process was aborted following a commit, the file and its `.wal` were recovered
   with every committed row.
 - The row appender wrote STRUCT values inside the batch's transaction at about 260,000
-  rows a second in batches of 1,000, so the Arrow appender is not needed. Each point the build finds that contradicts the specification or this record
+  rows a second in batches of 1,000, so the Arrow appender is not needed.
+
+Slice 3 left two timing limits, both accepted for the MVP:
+
+- **DNS.** Resolving the receiver's name has no timeout in the standard library. Its
+  time counts against the push attempt, but a resolver that hangs can carry one attempt
+  past `push_timeout`.
+- **A stalled delete.** The end of establish waits for a delete already in progress, as
+  the specification says. On a stalled disk that wait can carry the end past its limit.
+  Nothing else does.
+
+Neon's review of slice 1 found nine defects, among them deletes after the run had ended,
+the HTTP deadline and framing, claim cleanup, and the JSON value rules. Slices 2 and 3
+fixed them. Each point the build finds that contradicts the specification or this record
 is listed here, with what was done about it.
 
 ## What would reopen this

@@ -190,3 +190,64 @@ fn fork_copies_confluence_with_fresh_discard_counters_on_each_fork() {
         DiscardCounters::default()
     );
 }
+
+#[test]
+fn detached_store_does_not_keep_a_host_process_alive() {
+    const PROBE: &str = "TRANSECT_TEST_DETACHED_STORE_ROOT";
+    if let Some(root) = std::env::var_os(PROBE) {
+        let c = Confluence::new(Config {
+            shutdown_timeout: Duration::from_millis(10),
+            ..Config::default()
+        })
+        .unwrap();
+        let table = c
+            .declare(TableDefinition::time_series("jobs", "ticks", vec![]))
+            .unwrap();
+        let run = c
+            .establish(&Production::new(
+                root,
+                "http://localhost",
+                ProducerSettings::new("detach"),
+            ))
+            .unwrap();
+        let (entered, blocked) = mpsc::channel();
+        run.faults.inject(move || {
+            entered.send(()).unwrap();
+            loop {
+                thread::park();
+            }
+        });
+        assert_eq!(
+            c.get_client().write(&table, BTreeMap::new()),
+            WriteOutcome::Accepted
+        );
+        blocked.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(matches!(run.end(), Err(Error::ShutdownTimeout)));
+        return;
+    }
+    let root = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "client::shutdown_tests::detached_store_does_not_keep_a_host_process_alive",
+        ])
+        .env(PROBE, &root)
+        .spawn()
+        .unwrap();
+    let end = Instant::now() + Duration::from_secs(3);
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if Instant::now() >= end {
+            child.kill().unwrap();
+            break child.wait().unwrap();
+        }
+        thread::park_timeout(Duration::from_millis(1));
+    };
+    assert!(
+        status.success() && root.read_dir().unwrap().count() > 0,
+        "{status}"
+    );
+    fs::remove_dir_all(root).unwrap();
+}

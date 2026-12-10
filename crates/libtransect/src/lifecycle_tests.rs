@@ -125,9 +125,16 @@ fn check_answer(refuse: bool) {
         format!("http://{}", listener.local_addr().unwrap()),
         ProducerSettings::new("sender"),
     );
-    prod.final_push = Some(true);
+    prod.final_push = Some(refuse);
     let sink = std::sync::Arc::new(Records::default());
-    let c = Confluence::with_sink(Config::default(), sink.clone()).unwrap();
+    let c = Confluence::with_sink(
+        Config {
+            file_max_size: 1,
+            ..Config::default()
+        },
+        sink.clone(),
+    )
+    .unwrap();
     let table = c
         .declare(TableDefinition::time_series("ops", "ticks", vec![]))
         .unwrap();
@@ -141,8 +148,23 @@ fn check_answer(refuse: bool) {
         c.get_client().write(&table, BTreeMap::new()),
         WriteOutcome::Accepted
     );
-    run.end().unwrap();
     server.join().unwrap();
+    if !refuse {
+        let end = std::time::Instant::now() + Duration::from_secs(2);
+        while c
+            .diagnostics()
+            .run
+            .unwrap()
+            .production
+            .unwrap()
+            .push_failures
+            == 0
+        {
+            assert!(std::time::Instant::now() < end);
+            std::thread::yield_now();
+        }
+    }
+    run.end().unwrap();
     check_push_result(&c, &sink, &location, refuse);
     fs::remove_dir_all(root).unwrap();
 }
@@ -160,21 +182,14 @@ fn check_push_result(c: &Confluence, sink: &Records, location: &std::path::Path,
         assert_eq!(records.len(), 3);
         check_refusal_warning(location, &records);
     } else {
-        assert_eq!(
-            (prod.push_status, prod.push_failures),
-            (PushStatus::Failing, 1)
-        );
+        assert_eq!(prod.push_status, PushStatus::Failing);
+        assert!(prod.push_failures >= 1);
         assert_eq!(records.len(), 2);
         assert!(records.iter().all(|r| r.event == "transect.push.failed"));
         assert_eq!(records[0].fields["phase"], "onset");
         assert_eq!(records[1].fields["phase"], "total");
-        let file = location.join("00000001.duckdb");
-        assert_eq!(store::count_rows(&file).unwrap(), 1);
-        assert!(!file.with_added_extension("wal").exists());
-        fs::File::open(location.join("claim"))
-            .unwrap()
-            .try_lock()
-            .unwrap();
+        assert_eq!(records[1].fields["count"], prod.push_failures);
+        check_retained_file(location);
     }
 }
 
@@ -298,4 +313,107 @@ fn accept(listener: &TcpListener) -> std::net::TcpStream {
             Err(e) => panic!("receiver did not accept a push: {e}"),
         }
     }
+}
+
+#[test]
+fn ignore_late_confirmation_without_final_push_and_hold_claim_until_reply() {
+    late_push(false, 200);
+}
+
+#[test]
+fn ignore_late_refusal_after_shutdown_limit_expires() {
+    late_push(true, 422);
+}
+
+#[test]
+fn ignore_late_push_failure_after_shutdown_limit_expires() {
+    late_push(true, 500);
+}
+
+fn late_push(final_push: bool, status: u16) {
+    use std::{
+        fs::{File, TryLockError},
+        sync::mpsc,
+        time::Instant,
+    };
+    let root = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let mut settings = Production::new(
+        &root,
+        format!("http://{}", listener.local_addr().unwrap()),
+        ProducerSettings::new("late"),
+    );
+    settings.final_push = Some(final_push);
+    let c = Confluence::new(Config {
+        file_max_size: 1,
+        shutdown_timeout: Duration::from_millis(50),
+        ..Config::default()
+    })
+    .unwrap();
+    let table = c
+        .declare(TableDefinition::time_series("ops", "ticks", vec![]))
+        .unwrap();
+    let run = c.establish(&settings).unwrap();
+    let id = run.id().to_owned();
+    let path = root.join(&id);
+    let claim = File::open(path.join("claim")).unwrap();
+    let (posted, arrived) = mpsc::channel();
+    let (release, wait) = mpsc::channel();
+    let server = std::thread::spawn(move || delayed_answer(&listener, &id, status, &posted, &wait));
+    assert_eq!(
+        c.get_client().write(&table, RowValues::new()),
+        WriteOutcome::Accepted
+    );
+    arrived.recv_timeout(Duration::from_secs(3)).unwrap();
+    let result = run.end();
+    if final_push {
+        assert!(matches!(result, Err(Error::ShutdownTimeout)));
+    } else {
+        result.unwrap();
+    }
+    let frozen = c.diagnostics();
+    assert!(matches!(claim.try_lock(), Err(TryLockError::WouldBlock)));
+    release.send(()).unwrap();
+    server.join().unwrap();
+    let limit = Instant::now() + Duration::from_secs(2);
+    while claim.try_lock().is_err() {
+        assert!(Instant::now() < limit);
+        std::thread::yield_now();
+    }
+    assert!(path.join("00000001.duckdb").exists());
+    assert_eq!(c.diagnostics(), frozen);
+    fs::remove_dir_all(root).unwrap();
+}
+
+fn delayed_answer(
+    listener: &TcpListener,
+    id: &str,
+    status: u16,
+    posted: &std::sync::mpsc::Sender<()>,
+    wait: &std::sync::mpsc::Receiver<()>,
+) {
+    let mut socket = accept(listener);
+    read_post(&socket, &format!("/v1/runs/{id}/files/1"));
+    posted.send(()).unwrap();
+    wait.recv_timeout(Duration::from_secs(2)).unwrap();
+    let body =
+        serde_json::json!({"confirmed":true,"refused":true,"reason":"late","run_id":id,"file":1});
+    let _ = write!(
+        socket,
+        "HTTP/1.1 {status} Done\r\nContent-Length: {}\r\n\r\n{body}",
+        body.to_string().len()
+    );
+}
+
+#[path = "push_lifecycle_tests.rs"]
+mod process;
+
+fn check_retained_file(location: &std::path::Path) {
+    let file = location.join("00000001.duckdb");
+    assert_eq!(store::count_rows(&file).unwrap(), 1);
+    assert!(!file.with_added_extension("wal").exists());
+    fs::File::open(location.join("claim"))
+        .unwrap()
+        .try_lock()
+        .unwrap();
 }

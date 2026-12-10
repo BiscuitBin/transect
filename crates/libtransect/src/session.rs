@@ -55,18 +55,18 @@ pub(crate) struct Session {
     pub(crate) queue: Queue,
     pub(crate) records: Option<FakeRecords>,
     ended: AtomicBool,
-    file: Option<std::path::PathBuf>,
+    pub(crate) maintenance: Option<Arc<crate::maintenance::Maintenance>>,
 }
 impl Session {
     pub(crate) fn new(
         config: &Config,
         sink: Arc<dyn LogSink>,
         id: String,
-        file: Option<std::path::PathBuf>,
+        maintenance: Option<Arc<crate::maintenance::Maintenance>>,
     ) -> Arc<Self> {
-        let fake = file.is_none();
+        let fake = maintenance.is_none();
         Arc::new(Self {
-            file,
+            maintenance,
             queue: Queue::new(config, id.clone(), fake, sink),
             id,
             records: fake.then(|| FakeRecords {
@@ -78,10 +78,10 @@ impl Session {
     }
     pub(crate) fn snapshot(&self) -> crate::RunSnapshot {
         let mut snapshot = self.queue.snapshot();
-        if let (Some(file), Some(prod)) = (&self.file, &mut snapshot.production)
-            && !self.ended()
+        if let Some(prod) = &mut snapshot.production
+            && let Some(size) = self.maintenance.as_ref().and_then(|m| m.local_bytes())
         {
-            prod.local_database_size = crate::store::database_size(file);
+            prod.local_database_size = size;
         }
         snapshot
     }

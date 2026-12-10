@@ -14,61 +14,149 @@ pub(crate) struct Claim {
 }
 
 impl Claim {
-    pub(crate) fn first_file(&self) -> PathBuf {
-        self.path.join("00000001.duckdb")
+    pub(crate) fn file(&self, number: i64) -> PathBuf {
+        self.path.join(format!("{number:08}.duckdb"))
     }
 
     pub(crate) fn create(root: &Path) -> io::Result<Self> {
+        Self::create_with(root, crate::queue::new_run_id)
+    }
+
+    fn create_with(root: &Path, mut fresh_id: impl FnMut() -> String) -> io::Result<Self> {
         root.components()
             .next()
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "empty root"))?;
         fs::create_dir_all(root)?;
         // The host can change its working directory during the run.
         let root = fs::canonicalize(root)?;
-        let fresh = || Self::publish(&root, crate::queue::new_run_id());
-        let mut result = fresh();
-        while result
-            .as_ref()
-            .is_err_and(|e| lost_claim(e) && root.is_dir())
-        {
-            result = fresh();
-        }
-        result
+        let attempt = || Self::publish(&root, fresh_id());
+        retry_publication(attempt, &root)
     }
 
     fn publish(root: &Path, id: String) -> io::Result<Self> {
         let staged = root.join(format!(".{id}.new"));
         let path = root.join(&id);
         fs::create_dir(&staged)?;
-        let file = staged.join("claim");
-        let lock = File::options()
-            .create_new(true)
-            .write(true)
-            .read(true)
-            .open(&file)?;
-        lock.try_lock()?;
-        verify_file(&lock, &file)?;
-        if path.try_exists()? {
-            return Err(io::ErrorKind::AlreadyExists.into());
-        }
-        fs::rename(staged, &path)?;
+        let locked = || -> io::Result<File> {
+            let file = staged.join("claim");
+            let lock = File::options()
+                .create_new(true)
+                .read(true)
+                .write(true)
+                .open(&file)?;
+            lock.try_lock()?;
+            verify_file(&lock, &file)?;
+            if path.try_exists()? {
+                return Err(io::ErrorKind::AlreadyExists.into());
+            }
+            fs::rename(&staged, &path)?;
+            Ok(lock)
+        };
+        let lock = locked().inspect_err(|_| {
+            let _ = Self::clean_hidden(&staged);
+        })?;
         verify_file(&lock, &path.join("claim"))?;
         Ok(Self { id, path, lock })
+    }
+
+    pub(crate) fn acquire(path: &Path, id: String) -> io::Result<Self> {
+        if !fs::symlink_metadata(path)?.is_dir() {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let file = path.join("claim");
+        let lock = match open_claim(&file) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                let created = File::options()
+                    .read(true)
+                    .write(true)
+                    .create_new(true)
+                    .open(&file)?;
+                created.try_lock()?;
+                verify_file(&created, &file)?;
+                created
+            }
+            other => other?,
+        };
+        Ok(Self {
+            path: path.into(),
+            id,
+            lock,
+        })
+    }
+
+    pub(crate) fn clean_hidden(path: &Path) -> io::Result<()> {
+        if !fs::symlink_metadata(path)?.is_dir() {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let file = path.join("claim");
+        match open_claim(&file) {
+            Ok(lock) => {
+                if only_claim(path)? {
+                    verify_file(&lock, &file)?;
+                    fs::remove_file(file)?;
+                    fs::remove_dir(path)?;
+                }
+                Ok(())
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                // remove_dir checks emptiness atomically with removal. A publisher
+                // can have installed its claim since we looked.
+                match fs::remove_dir(path) {
+                    Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty => Ok(()),
+                    other => other,
+                }
+            }
+            Err(e) => Err(e),
+        }
     }
 
     // Keep the lock through the rename, the unlink and removal of the empty directory.
     pub(crate) fn remove_empty(&self) -> io::Result<()> {
         verify_file(&self.lock, &self.path.join("claim"))?;
-        for entry in fs::read_dir(&self.path)? {
-            if entry?.file_name() != "claim" {
-                return Ok(());
-            }
+        if !only_claim(&self.path)? {
+            return Ok(());
         }
         let gone = self.path.with_file_name(format!(".{}.gone", self.id));
         fs::rename(&self.path, &gone)?;
         fs::remove_file(gone.join("claim"))?;
         fs::remove_dir(gone)
     }
+}
+
+fn retry_publication(
+    mut attempt: impl FnMut() -> io::Result<Claim>,
+    root: &Path,
+) -> io::Result<Claim> {
+    let mut result = attempt();
+    for _ in 1..16 {
+        if !result
+            .as_ref()
+            .is_err_and(|e| lost_claim(e) && root.is_dir())
+        {
+            break;
+        }
+        result = attempt();
+    }
+    result
+}
+
+fn open_claim(path: &Path) -> io::Result<File> {
+    if !fs::symlink_metadata(path)?.is_file() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let file = File::options().read(true).write(true).open(path)?;
+    file.try_lock()?;
+    verify_file(&file, path)?;
+    Ok(file)
+}
+
+fn only_claim(path: &Path) -> io::Result<bool> {
+    for entry in fs::read_dir(path)? {
+        if entry?.file_name() != "claim" {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 fn lost_claim(error: &io::Error) -> bool {
@@ -129,3 +217,11 @@ mod tests {
         fs::remove_dir(root).unwrap();
     }
 }
+
+#[cfg(test)]
+#[path = "sweep_claim_tests.rs"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "a failing test assertion should panic"
+)]
+mod sweep_tests;

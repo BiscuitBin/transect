@@ -1,134 +1,156 @@
+#[cfg(test)]
+use crate::queue::lock;
 use crate::{
     Config, Error, Producer, Production,
     claim::Claim,
-    push::Endpoint,
-    queue::{Queue, Shutdown, lock},
-    store::{FileRows, Store, StoredRow},
+    maintenance::Maintenance,
+    queue::Queue,
+    store::{self, Store, StoredRow},
 };
 use std::io;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(test)]
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
-#[path = "writer_file.rs"]
-mod file;
+#[path = "writer_manifest.rs"]
+mod manifest;
 
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
-enum FileState {
-    Absent,
-    Open,
-    Closed,
-    NeedsRecovery,
-    Pushing,
-    Deleted,
+#[derive(Default)]
+struct Rotation {
+    at: Option<Instant>,
+}
+
+impl Rotation {
+    fn stored(&mut self, now: Instant, age: Duration, sample: impl FnOnce() -> f64) {
+        if self.at.is_none() {
+            let seconds = age.as_secs_f64() * (0.8 + sample() * 0.4);
+            let spread = Duration::try_from_secs_f64(seconds).unwrap_or(Duration::MAX);
+            self.at = now.checked_add(spread);
+        }
+    }
+}
+
+#[derive(Default)]
+struct Current {
+    number: i64,
+    store: Option<Store>,
+    rotation: Rotation,
+}
+
+struct Work<'a> {
+    queue: &'a Queue,
+    maintenance: &'a Maintenance,
 }
 
 pub(crate) struct Writer {
     pub(crate) claim: Arc<Claim>,
     producer: Producer,
-    endpoint: Endpoint,
     final_push: bool,
     config: Config,
-    file_state: Mutex<FileState>,
     #[cfg(test)]
     pub(crate) faults: Arc<StoreFault>,
 }
 
 impl Writer {
     pub(crate) fn new(settings: &Production, config: Config) -> Result<Self, Error> {
-        let endpoint = Endpoint::parse(&settings.endpoint).map_err(Error::Endpoint)?;
         let producer = settings.producer.resolve()?;
         let claim = Arc::new(Claim::create(&settings.root)?);
         Ok(Self {
             claim,
             producer,
-            endpoint,
             final_push: settings.final_push.unwrap_or(settings.sweep),
             config,
-            file_state: Mutex::new(FileState::Absent),
             #[cfg(test)]
             faults: Arc::default(),
         })
     }
 
-    pub(crate) fn work(&self, queue: &Queue) -> io::Result<()> {
-        let file = self.claim.first_file();
-        let db = self.drain(queue, &file);
-        let inventory = db.map(|db| self.seal(queue, &file, db));
-        // After a writer death the file is already sealed. The guard still owns
-        // the run and can request final hand-over when the host ends it.
-        let limit = queue.wait_for_shutdown();
-        self.finish_file(queue, &file, limit, inventory.as_ref());
-        self.release_location(limit)
-    }
-
-    fn release_location(&self, limit: Shutdown) -> io::Result<()> {
-        if limit.remaining().is_zero() {
-            return Ok(());
-        }
-        self.claim.remove_empty()
-    }
-
-    fn drain(&self, queue: &Queue, file: &Path) -> Option<Store> {
-        let mut db = None;
-        let result = catch_unwind(AssertUnwindSafe(|| {
-            self.store_batches(queue, file, &mut db);
-        }));
+    pub(crate) fn work(&self, queue: &Queue, maintenance: &Maintenance) {
+        let work = Work { queue, maintenance };
+        let mut current = Current::default();
+        let result = catch_unwind(AssertUnwindSafe(|| self.drain(&work, &mut current)));
         if result.is_err() {
-            queue.stop();
+            maintenance.while_working(|| queue.stop());
         }
-        db
+        self.seal(&work, &mut current);
     }
 
-    fn store_batches(&self, queue: &Queue, file: &Path, db: &mut Option<Store>) {
-        let batches = std::iter::repeat_with(|| queue.batch()).take_while(|b| !b.is_empty());
-        for batch in batches {
-            let wrote = self.store(queue, file, db, &batch);
-            // Settle the transaction before touching the filesystem for diagnostics.
-            queue.complete(wrote.is_ok());
-            Self::measure_size(queue, file);
+    fn drain(&self, work: &Work<'_>, current: &mut Current) {
+        loop {
+            if current.rotation.at.is_some_and(|at| at <= Instant::now()) {
+                self.seal(work, current);
+            }
+            let Some(batch) = work.queue.batch_until(current.rotation.at) else {
+                continue;
+            };
+            if batch.is_empty() {
+                return;
+            }
+            let stored = self.store(work, current, &batch).is_ok();
+            // Settle the transaction before the size checks touch the filesystem.
+            work.maintenance
+                .while_working(|| work.queue.complete(stored));
+            if stored {
+                self.after_batch(work, current);
+            }
         }
     }
 
-    fn seal(&self, queue: &Queue, file: &Path, db: Store) -> FileRows {
-        let rows = db.inventory();
-        #[cfg(test)]
-        self.faults.closing(db.test_connection());
-        *lock(&self.file_state) = match db.close() {
-            Ok(()) => FileState::Closed,
-            // The connection has been dropped. A WAL left by the failed
-            // CHECKPOINT will be recovered under this claim before hand-over.
-            Err(_) => FileState::NeedsRecovery,
-        };
-        Self::measure_size(queue, file);
-        rows
-    }
-
-    fn store(
-        &self,
-        queue: &Queue,
-        path: &Path,
-        db: &mut Option<Store>,
-        rows: &[StoredRow],
-    ) -> io::Result<()> {
-        let open = if let Some(open) = db {
+    fn store(&self, work: &Work<'_>, current: &mut Current, batch: &[StoredRow]) -> io::Result<()> {
+        let database = if let Some(open) = &mut current.store {
             open
         } else {
-            db.insert(self.open(queue, path)?)
+            let number = current
+                .number
+                .checked_add(1)
+                .ok_or_else(|| io::Error::other("file number exhausted"))?;
+            current.number = number;
+            current.store.insert(self.open(work, number)?)
         };
         #[cfg(test)]
         self.faults.fire()?;
-        open.write(rows)
+        database.write(batch)?;
+        current
+            .rotation
+            .stored(Instant::now(), self.config.file_max_age, fastrand::f64);
+        Ok(())
     }
 
-    fn open(&self, queue: &Queue, path: &Path) -> io::Result<Store> {
-        let open = Store::open(path, &self.claim.id, 1, &self.producer)?;
-        *lock(&self.file_state) = FileState::Open;
-        Self::measure_size(queue, path);
-        Ok(open)
+    fn after_batch(&self, work: &Work<'_>, current: &mut Current) {
+        if store::rotation_size(&self.claim.file(current.number))
+            >= self.config.file_max_size as u64
+        {
+            self.seal(work, current);
+            return;
+        }
+        if self.needs_space(work) {
+            self.seal(work, current);
+        }
+    }
+
+    fn seal(&self, work: &Work<'_>, current: &mut Current) {
+        let Some(store) = current.store.take() else {
+            return;
+        };
+        let number = current.number;
+        current.rotation = Rotation::default();
+        let rows = store.inventory();
+        #[cfg(test)]
+        self.faults.closing(store.test_connection());
+        let closed = store.close();
+        let recovery = if closed.is_err() {
+            if !work.queue.working() || (work.queue.closing() && !self.final_push) {
+                return;
+            }
+            store::recover_file(&self.claim.file(number))
+        } else {
+            Ok(())
+        };
+        self.publish(work, number, rows, recovery);
     }
 }
-
 #[cfg(test)]
 type Hook = Box<dyn FnOnce() -> io::Result<()> + Send>;
 
@@ -173,3 +195,11 @@ impl StoreFault {
     reason = "a failing test assertion should panic"
 )]
 mod fault_tests;
+
+#[cfg(test)]
+#[path = "writer_rotation_tests.rs"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "a failing test assertion should panic"
+)]
+mod rotation_tests;

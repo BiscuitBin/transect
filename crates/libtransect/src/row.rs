@@ -186,7 +186,10 @@ pub(crate) fn prepare(
         .fold(0_usize, |n, s| n.saturating_add(s.len()));
     let mut values = Vec::with_capacity(table.columns.len());
     for col in &table.columns {
-        let v = input.remove(&col.name);
+        let v = input.remove(&col.name).filter(|v| {
+            !(col.column_type == crate::ColumnType::Json
+                && matches!(v, Value::Json(j) if j.as_str() == "null"))
+        });
         match &v {
             Some(val) if val.fits(col.column_type) => size = size.saturating_add(val.size_bytes()),
             None if !col.required => (),
