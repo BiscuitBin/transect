@@ -16,11 +16,12 @@ use duckdb::{AccessMode, Connection};
 
 use crate::{Producer, TableDefinition, Value};
 use files::checkpoint_and_close;
-#[cfg(test)]
-pub(crate) use files::count_rows;
 pub(crate) use files::{
-    connection, database_size, inspect_file, recover_file, remove_files, rotation_size,
+    connection, database_size, inspect_with, recover_file, remove_files, remove_unreplayed_log,
+    rotation_size,
 };
+#[cfg(test)]
+pub(crate) use files::{count_rows, inspect_file};
 use layout::{create_table, init_file};
 use slots::{Changes, StoredTable};
 

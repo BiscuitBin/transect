@@ -318,16 +318,29 @@ The reviews of the finished build led to these choices (**Agent-chosen**):
   as `ShutdownLimitExpires` says, and the `with` block returns normally. A writer that
   died is reported the same way. An exception already leaving the block is never
   replaced. The Rust `end()` still says whether the limit passed.
-- **Only damage makes a file unreadable.** A file counts as unreadable, and is deleted,
-  only for one of three causes:
-  - it is missing or truncated;
-  - DuckDB reports it as not a database, corrupt, or not deserialisable;
-  - its read-only open fails that way.
+- **Only damage makes a file unreadable, with a bound.** A file counts as unreadable, and
+  is deleted, in two cases:
+  - **Damage.** It is missing or truncated, DuckDB reports it with one of the damage
+    messages observed on the bundled v2.0.1, or its read-only open fails that way.
+  - **A persistent unrecognised error.** An open, recovery or inspection that fails with
+    an error not known to be damage is an ordinary failure and is retried. Once it has
+    failed at least five times, over at least ten minutes since the first failure, the
+    file counts as unreadable.
 
-  Any other error is an ordinary failure and is retried, so a host briefly short of file
-  descriptors never loses a good file. These include EMFILE, ENOMEM, EIO and a DuckDB
-  message the client does not recognise. The cost: a damaged file with an unrecognised
-  message waits until a disk limit deletes it, and its rows are counted then.
+  Known resource shortages, such as EMFILE or ENOMEM, and transfer failures are always
+  retried. So a host briefly short of file descriptors never loses a good file, and a
+  damaged file cannot hold its run's later files back for ever.
+
+  The cost: an unrecognised error that persists past both bounds can lose a readable
+  file. Counting a file's rows does not check every data block, so a damaged block can
+  go unnoticed until the receiver reads it.
+- **A log DuckDB keeps without replaying it.** DuckDB leaves in place a `.wal` whose first
+  entry it cannot read, and replays none of it. How the client settles it depends on
+  whose file it is:
+  - **A swept file:** the log is removed, and the rows are counted from the file as it
+    is.
+  - **One of the run's own files:** the run cannot know that every row it stored
+    survived, so it counts the file as unreadable, with all its stored rows lost.
 - **The log drain at the end** waits only until the run's shutdown limit, so a stuck log
   handler cannot hold the block open.
 

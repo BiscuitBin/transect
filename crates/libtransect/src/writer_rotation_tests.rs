@@ -152,10 +152,25 @@ fn file_rotates_by_age_while_no_new_batch_is_arriving() {
 
 #[test]
 fn failed_open_does_not_strand_the_file_number_or_later_rows() {
+    check_failed_open(|_, path| fs::write(path, b"not a database").unwrap());
+}
+
+#[test]
+fn failed_initialization_removes_the_empty_file_without_a_push_failure() {
+    check_failed_open(|run, path| {
+        let path = path.to_owned();
+        run.faults.after_open(move || {
+            assert!(path.is_file());
+            Err(io::ErrorKind::StorageFull.into())
+        });
+    });
+}
+
+fn check_failed_open(setup: impl FnOnce(&crate::Run, &std::path::Path)) {
     let (c, run, table, root) = start(Config::default());
     let location = root.join(run.id());
     let broken = location.join("00000001.duckdb");
-    fs::write(&broken, b"not a database").unwrap();
+    setup(&run, &broken);
     assert_eq!(
         c.get_client().write(&table, BTreeMap::new()),
         WriteOutcome::Accepted
@@ -175,7 +190,11 @@ fn failed_open_does_not_strand_the_file_number_or_later_rows() {
         WriteOutcome::Accepted
     );
     run.end().unwrap();
+    let diagnostics = c.diagnostics().run.unwrap().production.unwrap();
+    assert_eq!(diagnostics.unreadable_databases, 0);
+    assert_eq!(diagnostics.push_failures, 0);
     assert!(!broken.exists());
+    assert!(!broken.with_added_extension("wal").exists());
     assert_eq!(
         store::count_rows(&location.join("00000002.duckdb")).unwrap(),
         1
@@ -369,6 +388,40 @@ fn transient_recovery_failure_preserves_the_database_and_wal_for_retry() {
     assert_eq!(
         manifest.with_location(&writer.claim.id, |files| files.ready()),
         Some(Some(1))
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn run_limit_evicts_the_oldest_file_awaiting_recovery_using_its_stored_counts() {
+    let (mut writer, manifest, queue, root) = recovery_fixture();
+    let first = writer.claim.file(1);
+    let second = writer.claim.file(2);
+    fs::write(&first, b"old database").unwrap();
+    fs::write(&second, b"new").unwrap();
+    queue.open_table(&TableDefinition::time_series("jobs", "ticks", vec![]));
+    let work = Work {
+        queue: &queue,
+        maintenance: &manifest,
+    };
+    let rows = |count, highest| store::FileRows {
+        tables: BTreeMap::from([(("jobs".into(), "ticks".into()), count)]),
+        highest,
+    };
+    writer.publish(&work, 1, rows(3, 3), Err(io::Error::other("unrecognised")));
+    writer.publish(&work, 2, rows(1, 4), Ok(()));
+    writer.config.run_disk_limit = 3;
+    assert!(!writer.needs_space(&work));
+    assert!(!first.exists());
+    assert_eq!(fs::read(second).unwrap(), b"new");
+    assert_eq!(
+        queue
+            .snapshot()
+            .table("jobs", "ticks")
+            .unwrap()
+            .failures
+            .lost_after_store,
+        3
     );
     fs::remove_dir_all(root).unwrap();
 }

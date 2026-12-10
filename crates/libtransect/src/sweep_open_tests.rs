@@ -1,11 +1,48 @@
 use super::*;
-use crate::{Config, logging::Silent, queue::Shutdown, session::Session};
+use crate::{Config, logging::Silent, queue::Shutdown, session::Session, store};
 use std::{
     fs,
     sync::{Arc, mpsc},
     thread,
     time::Duration,
 };
+
+#[test]
+fn an_uninspected_swept_file_protects_newer_files_in_its_run_and_later_runs() {
+    let root = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
+    let own = Arc::new(Claim::create(&root).unwrap());
+    let mut leftovers = [0, 1].map(|_| Arc::new(Claim::create(&root).unwrap()));
+    leftovers.sort_by(|a, b| a.id.cmp(&b.id));
+    let [older, newer] = leftovers;
+    let m = Maintenance::new(own.clone(), true, true);
+    let queue = Queue::new(&Config::default(), own.id.clone(), false, Arc::new(Silent));
+    assert!(m.register(older.clone()));
+    assert!(m.register(newer.clone()));
+    fs::write(older.file(1), [1; 16]).unwrap();
+    m.inspect_swept_using(&queue, &older, 1, |_| Err(io::Error::from_raw_os_error(24)));
+    for (claim, number) in [(&older, 2), (&newer, 1)] {
+        fs::write(claim.file(number), [2; 16]).unwrap();
+        m.with_location(&claim.id, |files| {
+            files.seal(
+                number,
+                FileRows {
+                    tables: std::collections::BTreeMap::from([(
+                        ("jobs".into(), "events".into()),
+                        1,
+                    )]),
+                    highest: 1,
+                },
+            );
+        })
+        .unwrap();
+    }
+    m.enforce_root(&queue, &root, 0);
+    assert!(older.file(1).exists());
+    assert!(older.file(2).exists());
+    assert!(newer.file(1).exists());
+    assert_eq!(queue.snapshot().production.unwrap().swept_rows_lost, 0);
+    fs::remove_dir_all(root).unwrap();
+}
 
 #[test]
 fn ignore_late_open_success_and_late_unreadable_hold_the_claim_until_the_worker_returns() {
@@ -149,4 +186,43 @@ fn transient_swept_inspection_error_keeps_file_for_retry() {
     );
     assert!(!path.exists());
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn initial_swept_inspection_finishes_while_closing_without_final_push() {
+    for readable in [true, false] {
+        let root = std::env::temp_dir().join(uuid::Uuid::now_v7().to_string());
+        let own = Arc::new(Claim::create(&root).unwrap());
+        let claim = Arc::new(Claim::create(&root).unwrap());
+        let m = Maintenance::new(own.clone(), true, false);
+        let q = Queue::new(&Config::default(), own.id.clone(), false, Arc::new(Silent));
+        assert!(m.register(claim.clone()));
+        fs::write(claim.file(1), [7]).unwrap();
+        m.inspect_swept_using(&q, &claim, 1, |_| {
+            m.shutdown
+                .set(Shutdown::new(Duration::from_secs(5)))
+                .unwrap();
+            if readable {
+                Ok(FileRows {
+                    tables: std::collections::BTreeMap::from([(
+                        ("jobs".into(), "events".into()),
+                        3,
+                    )]),
+                    highest: 3,
+                })
+            } else {
+                Err(file_error::invalid("unreadable"))
+            }
+        });
+        assert_eq!(
+            q.snapshot().production.unwrap().unreadable_databases,
+            u64::from(!readable)
+        );
+        assert_eq!(
+            lock(&m.state).locations[&claim.id].files.ready(),
+            readable.then_some(1)
+        );
+        assert!(claim.file(1).exists());
+        fs::remove_dir_all(root).unwrap();
+    }
 }

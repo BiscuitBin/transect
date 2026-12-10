@@ -69,10 +69,7 @@ fn has_log(path: &Path) -> io::Result<bool> {
 }
 
 pub(super) fn checkpoint_and_close(db: Connection, path: &Path) -> io::Result<()> {
-    db.execute_batch("CHECKPOINT")
-        .map_err(file_error::database)?;
-    db.close()
-        .map_err(|(_, error)| file_error::database(error))?;
+    checkpoint(db)?;
     if has_log(path)? {
         return Err(io::Error::other(
             "DuckDB left a WAL after checkpoint and close",
@@ -81,11 +78,35 @@ pub(super) fn checkpoint_and_close(db: Connection, path: &Path) -> io::Result<()
     Ok(())
 }
 
-/// Inspect under the claim. Only a crash log permits reopening a sealed file for writes.
+fn checkpoint(db: Connection) -> io::Result<()> {
+    db.execute_batch("CHECKPOINT")
+        .map_err(file_error::database)?;
+    db.close().map_err(|(_, error)| file_error::database(error))
+}
+
+/// An own file can use its writer's row counts only if its log replayed completely.
 pub(crate) fn recover_file(path: &Path) -> io::Result<()> {
-    if needs_recovery(path).map_err(file_error::local)? {
-        checkpoint_and_close(connection(path, AccessMode::ReadWrite)?, path)
-            .map_err(file_error::local)?;
+    recover(path, |_| {
+        Err(file_error::invalid(
+            "DuckDB could not replay the file's log",
+        ))
+    })
+    .map_err(file_error::local)
+}
+
+fn recover(path: &Path, unreplayed: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
+    if !needs_recovery(path)? {
+        return Ok(());
+    }
+    checkpoint(connection(path, AccessMode::ReadWrite)?)?;
+    // A torn first entry can leave the main WAL untouched. Only a sweeper
+    // inventories the recovered database before using its row counts.
+    let wal = path.with_added_extension("wal");
+    if wal.try_exists()? {
+        unreplayed(&wal)?;
+    }
+    if has_log(path)? {
+        return Err(io::Error::other("DuckDB left a log after recovery"));
     }
     Ok(())
 }
@@ -107,12 +128,23 @@ fn needs_recovery(path: &Path) -> io::Result<bool> {
     has_log(path)
 }
 
-/// Count the physical rows in each swept table and read their highest position.
-/// No row from the dead writer's queue or superseded keyed slot is counted.
+#[cfg(test)]
 pub(crate) fn inspect_file(path: &Path) -> io::Result<FileRows> {
-    recover_file(path)?;
+    inspect_with(path, remove_unreplayed_log)
+}
+
+/// Inventory physical rows after settling any unreplayed main WAL under the run gate.
+pub(crate) fn inspect_with(
+    path: &Path,
+    unreplayed: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<FileRows> {
+    recover(path, unreplayed).map_err(file_error::local)?;
     let db = connection(path, AccessMode::ReadOnly)?;
     inventory(&db).map_err(file_error::database)
+}
+
+pub(crate) fn remove_unreplayed_log(wal: &Path) -> io::Result<()> {
+    ignore_missing(unlink_regular(wal))
 }
 
 #[cfg(test)]

@@ -256,13 +256,18 @@ class Confluence:
             raise TypeError(msg)
 
         def finish() -> None:
-            deadline = time.monotonic() + self._shutdown_timeout
+            deadline = None
             try:
-                guard.end()
+                deadline = time.monotonic() + self._shutdown_timeout
             finally:
-                if isinstance(reporter, Fake):
-                    self._capture.finished(guard.id)
-                _logging.drain(deadline)
+                # A second signal can interrupt the clock while the host is unwinding.
+                try:
+                    guard.end()
+                finally:
+                    if isinstance(reporter, Fake):
+                        self._capture.finished(guard.id)
+                    if deadline is not None:
+                        _logging.drain(deadline)
 
         try:
             yield Run(guard.id)

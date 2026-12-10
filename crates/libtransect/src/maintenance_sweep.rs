@@ -1,7 +1,19 @@
 use super::{Claim, Location, Maintenance, lock};
-use std::{sync::Arc, time::Duration};
+use crate::store;
+use std::{io, path::Path, sync::Arc, time::Duration};
 
 impl Maintenance {
+    pub(super) fn inspect_file(&self, path: &Path) -> io::Result<store::FileRows> {
+        store::inspect_with(path, |wal| self.remove_unreplayed_log(wal))
+    }
+
+    pub(crate) fn remove_unreplayed_log(&self, wal: &Path) -> io::Result<()> {
+        // The engine open may have outlasted the run. Serialize only the
+        // explicit unlink with the end of establish.
+        self.while_working(|| store::remove_unreplayed_log(wal))
+            .unwrap_or_else(|| Err(io::Error::other("run ended during WAL recovery")))
+    }
+
     pub(crate) fn sweep_phase(&self) -> Option<bool> {
         let s = lock(&self.state);
         s.can_maintain(false).then_some(s.shutdown.get().is_some())

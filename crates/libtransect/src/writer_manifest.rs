@@ -4,7 +4,7 @@ use crate::{
     file_error,
     files::{FileContext, Files},
     queue::Queue,
-    store::{self, FileRows, Store},
+    store::{FileRows, Store},
 };
 use std::io;
 
@@ -15,29 +15,16 @@ impl Writer {
             .ok_or_else(|| io::Error::other("run ended before opening database"))?;
         let path = self.claim.file(number);
         let opened = Store::open(&path, &self.claim.id, number, &self.producer);
-        if let Err(error) = &opened {
-            self.failed_open(work, number, error);
+        #[cfg(test)]
+        let opened = opened.and_then(|store| self.faults.opened(store));
+        if opened.is_err() {
+            work.maintenance.with_location(&self.claim.id, |files| {
+                // No batch reached this fresh file number.
+                files.seal(number, FileRows::default());
+                files.delete_finished(&self.context(work.queue));
+            });
         }
         opened
-    }
-
-    fn failed_open(&self, work: &Work<'_>, number: i64, error: &io::Error) {
-        let path = self.claim.file(number);
-        work.maintenance.with_location(&self.claim.id, |files| {
-            let ctx = self.context(work.queue);
-            if matches!(path.try_exists(), Ok(false)) && store::database_size(&path) == 0 {
-                files.seal(number, FileRows::default());
-            } else if file_error::unreadable(error) {
-                files.unreadable(number, error, &ctx);
-            } else {
-                files.defer(
-                    number,
-                    None,
-                    io::Error::new(error.kind(), error.to_string()),
-                );
-            }
-            files.delete_finished(&ctx);
-        });
     }
 
     pub(super) fn needs_space(&self, work: &Work<'_>) -> bool {

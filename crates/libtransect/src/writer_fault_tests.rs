@@ -147,15 +147,16 @@ fn data_writer_dies_unexpectedly_discards_later_writes_and_seals_its_file() {
     fs::remove_dir_all(root).unwrap();
 }
 
+struct Capture(mpsc::Sender<LogRecord>);
+
+impl LogSink for Capture {
+    fn record(&self, record: LogRecord) {
+        self.0.send(record).unwrap();
+    }
+}
+
 #[test]
 fn final_seal_panic_reports_stopped_writer_and_end_returns_normally() {
-    struct Capture(mpsc::Sender<LogRecord>);
-    impl LogSink for Capture {
-        fn record(&self, record: LogRecord) {
-            self.0.send(record).unwrap();
-        }
-    }
-
     let (logs, received) = mpsc::channel();
     let c = Confluence::with_sink(Config::default(), std::sync::Arc::new(Capture(logs))).unwrap();
     let (c, run, t, root) = start_on(c, None);
@@ -174,6 +175,23 @@ fn final_seal_panic_reports_stopped_writer_and_end_returns_normally() {
         snapshot.production.unwrap().writer_status,
         WriterStatus::Stopped
     );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn panics_in_both_batch_and_close_log_the_writer_stop_once() {
+    let (logs, received) = mpsc::channel();
+    let c = Confluence::with_sink(Config::default(), std::sync::Arc::new(Capture(logs))).unwrap();
+    let (c, run, t, root) = start_on(c, None);
+    run.faults.inject(|| panic!("store panic"));
+    run.faults.before_close(|_| panic!("close panic"));
+    assert_eq!(write(&c, &t), WriteOutcome::Accepted);
+    run.end().unwrap();
+    let stopped = received
+        .try_iter()
+        .filter(|record| record.event == "transect.writer.stopped")
+        .count();
+    assert_eq!(stopped, 1);
     fs::remove_dir_all(root).unwrap();
 }
 

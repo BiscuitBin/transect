@@ -7,7 +7,11 @@ use crate::{
     queue::{Queue, now_micros},
     store::{self, FileRows},
 };
-use std::{collections::BTreeMap, io};
+use std::{
+    collections::BTreeMap,
+    io,
+    time::{Duration, Instant},
+};
 
 #[path = "writer_file.rs"]
 mod accounting;
@@ -44,10 +48,33 @@ pub(crate) enum Next {
     Recover,
 }
 
+const OPEN_FAILURE_LIMIT: u32 = 5;
+const OPEN_FAILURE_AGE: Duration = Duration::from_secs(600);
+
+/// Unrecognised open failures must meet both thresholds before inventory is abandoned.
+#[derive(Clone, Copy)]
+pub(crate) struct OpenCheck {
+    pub(crate) now: Instant,
+    pub(crate) attempts: u32,
+    pub(crate) age: Duration,
+}
+
+impl OpenCheck {
+    pub(crate) fn now() -> Self {
+        Self {
+            now: Instant::now(),
+            attempts: OPEN_FAILURE_LIMIT,
+            age: OPEN_FAILURE_AGE,
+        }
+    }
+}
+
 #[derive(Default)]
 struct Entry {
     state: State,
     next: Next,
+    failures: u32,
+    first_failure: Option<Instant>,
     error: Option<io::Error>,
     rows: FileRows,
     delete_failed: bool,
@@ -110,6 +137,10 @@ impl Files {
                     Next::Inspect
                 },
                 rows: inventory.unwrap_or_default(),
+                // Remember when the open failed, even if its ticket waits a long
+                // time before the initial error is reported to the push line.
+                first_failure: (!crate::file_error::shortage(&error)).then(Instant::now),
+                failures: 0,
                 error: Some(error),
                 delete_failed: false,
             },
@@ -137,6 +168,18 @@ impl Files {
         let entry = self.0.get_mut(&number)?;
         entry.state = State::Pushing;
         Some(entry.error.take().map_or(Ok(entry.next), Err))
+    }
+
+    pub(crate) fn exhausted(&mut self, number: i64, error: &io::Error, check: OpenCheck) -> bool {
+        let Some(entry) = self.0.get_mut(&number) else {
+            return false;
+        };
+        if crate::file_error::shortage(error) {
+            return false;
+        }
+        let first = *entry.first_failure.get_or_insert(check.now);
+        entry.failures = entry.failures.saturating_add(1);
+        entry.failures >= check.attempts && check.now.saturating_duration_since(first) >= check.age
     }
 
     pub(crate) fn failed(&mut self, number: i64) {
@@ -215,13 +258,21 @@ impl Files {
     }
 
     fn deletable(&self, finished: bool) -> Option<i64> {
+        if finished {
+            return self.0.iter().find_map(|(number, entry)| {
+                (entry.finished() && !entry.delete_failed).then_some(*number)
+            });
+        }
+        // A deferred own file has its writer's counts. A swept file still
+        // awaiting inspection holds its place until its rows can be counted.
+        let (number, next) = self.oldest_at_limit()?;
+        (!matches!(next, Next::Inspect)).then_some(number)
+    }
+
+    pub(crate) fn oldest_at_limit(&self) -> Option<(i64, Next)> {
         self.0.iter().find_map(|(number, entry)| {
-            let eligible = if finished {
-                entry.finished()
-            } else {
-                matches!(entry.state, State::Ready) && matches!(entry.next, Next::Push)
-            };
-            (eligible && !entry.delete_failed).then_some(*number)
+            (matches!(entry.state, State::Ready) && !entry.delete_failed)
+                .then_some((*number, entry.next))
         })
     }
 

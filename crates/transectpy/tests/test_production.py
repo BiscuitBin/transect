@@ -10,6 +10,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from http.client import parse_headers
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, TypedDict
 from uuid import UUID
 
@@ -230,3 +231,38 @@ def test_cleanup_error_keeps_exception_already_leaving_the_block(
         raise error from cause
     assert caught.value is error
     assert caught.value.__cause__ is cause
+
+
+def test_interrupted_deadline_still_ends_the_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A host keeping its exception alive can immediately establish another run."""
+    interruption = KeyboardInterrupt()
+
+    def interrupt() -> float:
+        raise interruption
+
+    conf = Confluence()
+    original = SystemExit(23)
+    with monkeypatch.context() as patch:
+        patch.setattr("transectpy._api.time", SimpleNamespace(monotonic=interrupt))
+        with pytest.raises(SystemExit) as caught, conf.establish(Fake()):
+            raise original
+    with conf.establish(Fake()) as next_run:
+        assert caught.value is original
+        assert next_run.id
+
+
+def test_normal_block_exit_counts_queued_rows_lost_at_shutdown(tmp_path: Path) -> None:
+    """Single-row files keep the writer busy past the short shutdown limit."""
+    conf = Confluence(Config(file_max_size=1, shutdown_timeout=0.000_001))
+    table = conf.time_series(_Tick, namespace="ops", name="ticks", tenant=None)
+    reporter = Production(tmp_path, "http://127.0.0.1:1", Producer("svc"))
+    total = 256
+    with conf.establish(reporter), conf.get_client() as client:
+        for n in range(total):
+            client.write(table, _Tick(number=n))
+    run = conf.diagnostics()["run"]
+    assert run is not None
+    counts = run["tables"]["ops", "ticks"]
+    lost = counts["failures"]["lost_shutdown"]
+    assert lost > 0
+    assert counts["accepted"] == counts["stored"] + lost == total

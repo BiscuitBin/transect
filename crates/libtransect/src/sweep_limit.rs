@@ -2,7 +2,7 @@
 //! locations contribute to the measured size but never enter the victim list.
 
 use super::{Claim, Maintenance, lock};
-use crate::store::{self, FileRows};
+use crate::store::FileRows;
 use crate::{
     file_error,
     files::{FileContext, Files},
@@ -13,7 +13,7 @@ use std::{io, path::Path};
 
 impl Maintenance {
     pub(crate) fn inspect_swept(&self, queue: &Queue, claim: &Claim, number: i64) {
-        self.inspect_swept_using(queue, claim, number, store::inspect_file);
+        self.inspect_swept_using(queue, claim, number, |path| self.inspect_file(path));
     }
 
     fn inspect_swept_using(
@@ -32,7 +32,15 @@ impl Maintenance {
             return;
         }
         let inspected = read(&claim.file(number));
-        self.with_location(&claim.id, |files| match inspected {
+        let mut state = lock(&self.state);
+        if !state.working() {
+            return;
+        }
+        let Some(location) = state.locations.get_mut(&claim.id) else {
+            return;
+        };
+        let files = &mut location.files;
+        match inspected {
             Ok(rows) => files.seal(number, rows),
             Err(reason) if !file_error::unreadable(&reason) => files.defer(number, None, reason),
             Err(reason) => files.unreadable(
@@ -44,7 +52,8 @@ impl Maintenance {
                     swept: true,
                 },
             ),
-        });
+        }
+        self.changed(&state);
     }
 
     pub(crate) fn enforce_root(&self, queue: &Queue, root: &Path, limit: u64) {
@@ -85,14 +94,22 @@ impl Maintenance {
         if queue.files_removed() != removed {
             return true;
         }
-        let deleted = state.locations.iter_mut().any(|(id, location)| {
-            id != &self.own
-                && location.files.evict(&FileContext {
-                    claim: &location.claim,
-                    queue,
-                    swept: true,
-                })
-        });
+        let mut deleted = false;
+        // Location keys are canonical UUIDv7s in oldest-first order.
+        for (_, location) in state
+            .locations
+            .iter_mut()
+            .filter(|(id, _)| *id != &self.own)
+        {
+            deleted = location.files.evict(&FileContext {
+                claim: &location.claim,
+                queue,
+                swept: true,
+            });
+            if deleted || location.files.oldest_at_limit().is_some() {
+                break;
+            }
+        }
         self.changed(&state);
         deleted
     }

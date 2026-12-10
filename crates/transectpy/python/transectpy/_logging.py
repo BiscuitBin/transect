@@ -38,6 +38,13 @@ class _Delivery:
             return self.inbox
 
     def deliver(self) -> None:
+        try:
+            self._deliver()
+        finally:
+            # Wake callers draining the queue even if the host's exception hook exits.
+            self.stop()
+
+    def _deliver(self) -> None:
         inbox = self.inbox
         if inbox is None:
             return
@@ -59,7 +66,7 @@ class _Delivery:
                 extra["event"] = event
                 try:
                     _logger.log(level, message, extra=extra)
-                except Exception as error:  # noqa: BLE001 -- host handlers cannot disable delivery.
+                except BaseException as error:  # noqa: BLE001 -- host handlers cannot disable delivery.
                     sys.excepthook(type(error), error, error.__traceback__)
             with self.lifecycle:
                 self.drained = requested

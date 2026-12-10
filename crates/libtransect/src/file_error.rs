@@ -25,6 +25,32 @@ pub(crate) fn unreadable(error: &io::Error) -> bool {
     matches!(error.get_ref(), Some(cause) if cause.is::<Unreadable>())
 }
 
+/// `DuckDB` can erase errno when it reports an OS shortage while opening a file.
+pub(crate) fn shortage(error: &io::Error) -> bool {
+    if matches!(error.raw_os_error(), Some(4 | 12 | 23 | 24 | 28))
+        || matches!(
+            error.kind(),
+            io::ErrorKind::OutOfMemory
+                | io::ErrorKind::StorageFull
+                | io::ErrorKind::Interrupted
+                | io::ErrorKind::WouldBlock
+        )
+    {
+        return true;
+    }
+    let message = error.to_string();
+    message.starts_with("Out of Memory Error:")
+        || [
+            "Too many open files",
+            "Could not get working directory!",
+            "Cannot allocate memory",
+            "No space left on device",
+            "Resource temporarily unavailable",
+        ]
+        .iter()
+        .any(|shortage| message.contains(shortage))
+}
+
 pub(crate) fn local(error: io::Error) -> io::Error {
     match error.kind() {
         io::ErrorKind::NotFound
@@ -59,6 +85,25 @@ pub(crate) fn database(error: duckdb::Error) -> io::Error {
     }
 }
 
+fn replay_diagnosis(detail: &str) -> &str {
+    let Some(replay) = detail.strip_prefix("Failure while replaying WAL file \"") else {
+        return detail;
+    };
+    // DuckDB inserts the path verbatim. Multiple closing delimiters make
+    // the diagnosis ambiguous, so use the ordinary retry policy.
+    match replay.split_once("\": ") {
+        Some((path, cause))
+            if [".wal", ".wal.checkpoint", ".wal.recovery"]
+                .iter()
+                .any(|suffix| path.ends_with(suffix))
+                && !cause.contains("\": ") =>
+        {
+            cause
+        }
+        _ => "",
+    }
+}
+
 fn database_damage(message: &str) -> bool {
     let (kind, detail) = message.split_once(": ").unwrap_or_default();
     match kind {
@@ -68,11 +113,14 @@ fn database_damage(message: &str) -> bool {
         | "Binder Error"
         | "Conversion Error" => true,
         "IO Error" => {
+            let detail = replay_diagnosis(detail);
             detail.ends_with("not a valid DuckDB database file!")
                 || [
                     "Trying to read a database file with storage version number ",
                     "Could not read enough bytes from file ",
                     "Failed to read WAL of version ",
+                    "Failed to decode LEB128 integer: data may be corrupt",
+                    "Data corruption detected,",
                     "Failed to read WAL: the WAL is marked as encrypted",
                     "WAL does not match database file.",
                     "This WAL was created for this database file, but the WAL checkpoint iteration",
@@ -93,23 +141,65 @@ mod tests {
     use super::*;
 
     #[test]
+    fn operating_system_and_duckdb_resource_shortages_are_exempt_from_the_open_bound() {
+        for number in [4, 12, 23, 24, 28] {
+            assert!(shortage(&io::Error::from_raw_os_error(number)));
+        }
+        for kind in [
+            io::ErrorKind::OutOfMemory,
+            io::ErrorKind::StorageFull,
+            io::ErrorKind::Interrupted,
+            io::ErrorKind::WouldBlock,
+        ] {
+            assert!(shortage(&kind.into()));
+        }
+        for message in [
+            "IO Error: Could not open file: Too many open files",
+            "IO Error: Could not get working directory!",
+            "IO Error: Cannot allocate memory",
+            "IO Error: No space left on device",
+            "IO Error: Resource temporarily unavailable",
+            "Out of Memory Error: failed to allocate a block",
+        ] {
+            assert!(shortage(&io::Error::other(message)));
+        }
+        assert!(!shortage(&io::Error::other("unrecognised")));
+    }
+
+    #[test]
     fn a_duckdb_open_or_read_error_must_diagnose_database_damage_to_delete() {
         for message in [
             "IO Error: Cannot open file \"00000001.duckdb.wal\": Too many open files",
-            "IO Error: Could not read from file \"00000001.duckdb\": Input/output error",
+            "IO Error: Failure while replaying WAL file \"/r/1.duckdb.wal\": Could not read from file \"/r/1.duckdb.wal\": Input/output error",
+            "IO Error: Could not get working directory!",
             "Out of Memory Error: failed to allocate data",
             "unknown engine failure",
         ] {
             assert!(!database_damage(message), "{message}");
         }
         for message in [
-            "IO Error: The file is not a valid DuckDB database file!",
+            "IO Error: The file \"/r/1.duckdb\" exists, but it is not a valid DuckDB database file!",
             "IO Error: Could not read enough bytes from file \"00000001.duckdb\": attempted to read 4096 bytes from location 0",
-            "Data Corruption Error: Corrupt database file: checksum mismatch",
+            "Data Corruption Error: Failure while replaying WAL file \"/r/1.duckdb.wal\": Corrupt WAL file: entry at byte position 725 computed checksum 1 does not match stored checksum 2",
             "Serialization Error: Corrupt WAL file: found an empty entry",
-            "IO Error: WAL does not match database file.",
+            "IO Error: Failure while replaying WAL file \"/r: x/1.duckdb.wal\": WAL does not match database file.",
+            "IO Error: Failure while replaying WAL file \"/r/1.duckdb.wal\": Failed to decode LEB128 integer: data may be corrupt",
+            "IO Error: Data corruption detected, read of length_in_bytes (16) would exceed buffer capacity",
         ] {
             assert!(database_damage(message), "{message}");
+        }
+    }
+
+    #[test]
+    fn an_ambiguous_quoted_wal_path_cannot_turn_an_io_error_into_damage() {
+        for path in [
+            "/r\": Data corruption detected, directory/1.duckdb.wal",
+            "/r.wal\": WAL does not match database file./1.duckdb.wal",
+        ] {
+            let message = format!(
+                "IO Error: Failure while replaying WAL file \"{path}\": Could not read from file \"{path}\": Input/output error"
+            );
+            assert!(!database_damage(&message), "{message}");
         }
     }
 }

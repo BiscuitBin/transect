@@ -63,6 +63,75 @@ def test_host_log_drains_episode_at_end(caplog: pytest.LogCaptureFixture) -> Non
     assert all(f["namespace"] == "logs" and f["table_name"] == "rows" for f in fields)
 
 
+def test_system_exit_in_host_handler_preserves_delivery_and_prompt_exit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The next record reaches the host even when the first handler call exits."""
+    events: list[str] = []
+    errors: list[BaseException] = []
+
+    class ExitOnce(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            events.append(vars(record)["event"])
+            if len(events) == 1:
+                raise SystemExit(23)
+
+    monkeypatch.setattr(sys, "excepthook", lambda _kind, error, _tb: errors.append(error))
+    logger = logging.getLogger("transectpy")
+    handler = ExitOnce()
+    logger.addHandler(handler)
+    try:
+        conf = Confluence(Config(max_row_size=1, shutdown_timeout=5))
+        table = conf.time_series(Row, namespace="logs", name="rows", tenant=None)
+        with conf.establish(Fake()), conf.get_client() as client:
+            client.write(table, Row(value="long"))
+        assert events == ["transect.loss.onset", "transect.loss.total"]
+        assert len(errors) == 1
+        assert isinstance(errors[0], SystemExit)
+        with conf.establish(Fake()):
+            start = time.monotonic()
+        assert time.monotonic() - start < 1
+    finally:
+        logger.removeHandler(handler)
+
+
+def test_exit_wakes_drains_when_log_delivery_terminates() -> None:
+    """Even the host's exception hook can terminate the daemon during a drain."""
+    program = """
+        import logging
+        import sys
+        import time
+        from typing import TypedDict
+        from transectpy import Config, Confluence, Fake
+
+        class Row(TypedDict):
+            value: str
+
+        class Raise(logging.Handler):
+            def emit(self, record):
+                raise RuntimeError("handler failed")
+
+        def terminate(*args):
+            sys.excepthook = sys.__excepthook__
+            raise SystemExit
+
+        logging.getLogger("transectpy").addHandler(Raise())
+        sys.excepthook = terminate
+        conf = Confluence(Config(max_row_size=1, shutdown_timeout=5))
+        table = conf.time_series(Row, namespace="logs", name="rows", tenant=None)
+        with conf.establish(Fake()), conf.get_client() as client:
+            client.write(table, {"value": "long"})
+            start = time.monotonic()
+        assert time.monotonic() - start < 1
+        with conf.establish(Fake()):
+            start = time.monotonic()
+        assert time.monotonic() - start < 1
+    """
+    subprocess.run(  # noqa: S603 -- isolate a deliberately terminated delivery daemon.
+        [sys.executable, "-c", textwrap.dedent(program)], check=True, timeout=8
+    )
+
+
 @pytest.mark.parametrize("inflight", [False, True])
 def test_blocked_host_handler_cannot_hold_the_end(*, inflight: bool) -> None:
     """Bound exit with a stuck onset or with a handler first blocked by the total."""

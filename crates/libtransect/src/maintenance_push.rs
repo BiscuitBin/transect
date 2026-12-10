@@ -1,7 +1,7 @@
-use super::{Claim, Maintenance, Queue, lock};
+use super::{Claim, Maintenance, Queue, State, lock};
 use crate::{
     Config, file_error,
-    files::{FileContext, Next},
+    files::{FileContext, Files, Next, OpenCheck},
     push::{Answer, Endpoint},
     push_line::{self, Permit},
     store::{self, FileRows},
@@ -21,6 +21,74 @@ struct Attempt {
 enum Outcome {
     Recovered(Option<FileRows>),
     Answered(Answer),
+}
+
+enum Failure {
+    Open(io::Error, OpenCheck),
+    Push(io::Error),
+}
+
+impl Failure {
+    fn opening(error: io::Error) -> Self {
+        Self::Open(error, OpenCheck::now())
+    }
+
+    const fn error(&self) -> &io::Error {
+        match self {
+            Self::Open(error, _) | Self::Push(error) => error,
+        }
+    }
+
+    fn unreadable(&self, files: &mut Files, number: i64) -> bool {
+        file_error::unreadable(self.error())
+            || matches!(self, Self::Open(error, check) if files.exhausted(number, error, *check))
+    }
+
+    fn settle(
+        &self,
+        file: &PushFile,
+        files: &mut Files,
+        ctx: &FileContext<'_>,
+        may_mark_push: bool,
+    ) -> LineAction {
+        if !self.unreadable(files, file.number) {
+            files.failed(file.number);
+            file.report_failure(ctx.queue, self.error());
+            return LineAction::Backoff;
+        }
+        if may_mark_push || matches!(self, Self::Open(..)) {
+            files.unreadable(file.number, self.error(), ctx);
+        } else {
+            files.failed(file.number);
+        }
+        LineAction::Release
+    }
+}
+
+/// Only a completed request or an ordinary failure changes the process retry wait.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum LineAction {
+    Release,
+    Backoff,
+    Reset,
+}
+
+impl LineAction {
+    fn finish(self, permit: Permit, config: &Config) {
+        match self {
+            Self::Release => drop(permit),
+            Self::Backoff => permit.finish(true, config),
+            Self::Reset => permit.finish(false, config),
+        }
+    }
+
+    fn late(answer: &Result<Outcome, Failure>) -> Self {
+        match answer {
+            Err(failure) if !file_error::unreadable(failure.error()) => Self::Backoff,
+            Ok(Outcome::Answered(_)) => Self::Reset,
+            _ => Self::Release,
+        }
+    }
 }
 
 struct PushFile {
@@ -77,17 +145,22 @@ impl Maintenance {
         Work::Wait
     }
 
-    fn answer(&self, queue: &Queue, attempt: &PushFile, answer: io::Result<Outcome>) {
-        let mut s = lock(&self.state);
+    fn answer(
+        &self,
+        s: &mut State,
+        queue: &Queue,
+        attempt: &PushFile,
+        answer: Result<Outcome, Failure>,
+    ) -> LineAction {
         if !s.working() {
-            return;
+            return LineAction::late(&answer);
         }
         let id = &attempt.claim.id;
         let swept = id != &self.own;
         let maintain = s.can_maintain(!swept);
-        let may_inspect = s.can_maintain(false);
+        let may_mark_push = s.can_maintain(false);
         let Some(loc) = s.locations.get_mut(id) else {
-            return;
+            return LineAction::late(&answer);
         };
         let ctx = FileContext {
             claim: &attempt.claim,
@@ -95,27 +168,23 @@ impl Maintenance {
             swept,
         };
         let n = attempt.number;
-        match answer {
-            Ok(Outcome::Answered(answer)) => loc.files.answered(n, answer, &ctx),
-            Ok(Outcome::Recovered(rows)) if may_inspect => loc.files.recovered(n, rows),
-            Ok(Outcome::Recovered(_)) => loc.files.failed(n),
-            Err(error) if file_error::unreadable(&error) => {
-                if may_inspect {
-                    loc.files.unreadable(n, &error, &ctx);
-                } else {
-                    loc.files.failed(n);
-                }
+        let action = match answer {
+            Ok(Outcome::Answered(answer)) => {
+                loc.files.answered(n, answer, &ctx);
+                LineAction::Reset
             }
-            Err(error) => {
-                loc.files.failed(n);
-                attempt.report_failure(queue, &error);
+            Ok(Outcome::Recovered(rows)) => {
+                loc.files.recovered(n, rows);
+                LineAction::Release
             }
-        }
+            Err(failure) => failure.settle(attempt, &mut loc.files, &ctx, may_mark_push),
+        };
         if maintain {
             loc.files.delete_finished(&ctx);
             s.release_empty(id, &self.own);
         }
-        self.changed(&s);
+        self.changed(s);
+        action
     }
 
     fn retry_finished(&self, queue: &Queue) {
@@ -162,19 +231,25 @@ impl Attempt {
         config: &Config,
         send: impl FnOnce(&PushFile) -> io::Result<Answer>,
     ) {
-        let answer = self.next.and_then(|next| match next {
-            Next::Push => send(&self.file).map(Outcome::Answered),
-            Next::Inspect => store::inspect_file(&self.file.claim.file(self.file.number))
-                .map(|rows| Outcome::Recovered(Some(rows))),
-            Next::Recover => store::recover_file(&self.file.claim.file(self.file.number))
-                .map(|()| Outcome::Recovered(None)),
-        });
-        match &answer {
-            Err(error) if !file_error::unreadable(error) => self.permit.finish(true, config),
-            Ok(Outcome::Answered(_)) => self.permit.finish(false, config),
-            _ => drop(self.permit),
-        }
-        maintenance.answer(queue, &self.file, answer);
+        let answer = self
+            .next
+            .map_err(Failure::opening)
+            .and_then(|next| match next {
+                Next::Push => send(&self.file)
+                    .map(Outcome::Answered)
+                    .map_err(Failure::Push),
+                Next::Inspect => maintenance
+                    .inspect_file(&self.file.claim.file(self.file.number))
+                    .map(|rows| Outcome::Recovered(Some(rows)))
+                    .map_err(Failure::opening),
+                Next::Recover => store::recover_file(&self.file.claim.file(self.file.number))
+                    .map(|()| Outcome::Recovered(None))
+                    .map_err(Failure::opening),
+            });
+        let mut state = lock(&maintenance.state);
+        maintenance
+            .answer(&mut state, queue, &self.file, answer)
+            .finish(self.permit, config);
     }
 }
 

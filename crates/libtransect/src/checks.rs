@@ -23,6 +23,9 @@ use crate::{
     store::{self, Store, StoredRow},
 };
 
+#[path = "checks_corruption_tests.rs"]
+mod corruption_tests;
+
 struct Location(PathBuf);
 
 impl Location {
@@ -112,7 +115,7 @@ fn store_one(
     db.close().unwrap();
 }
 
-fn basic_file(path: &Path) -> Store {
+pub(crate) fn basic_file(path: &Path) -> Store {
     let table = definition(
         "ops",
         "events",

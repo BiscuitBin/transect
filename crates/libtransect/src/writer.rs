@@ -12,6 +12,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 #[cfg(test)]
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 #[path = "writer_manifest.rs"]
@@ -48,6 +49,7 @@ pub(crate) struct Writer {
     pub(crate) claim: Arc<Claim>,
     producer: Producer,
     final_push: bool,
+    stopped: AtomicBool,
     config: Config,
     #[cfg(test)]
     pub(crate) faults: Arc<StoreFault>,
@@ -61,6 +63,7 @@ impl Writer {
             claim,
             producer,
             final_push: settings.final_push.unwrap_or(settings.sweep),
+            stopped: AtomicBool::new(false),
             config,
             #[cfg(test)]
             faults: Arc::default(),
@@ -78,6 +81,9 @@ impl Writer {
     }
 
     pub(crate) fn died(&self, queue: &Queue, maintenance: &Maintenance) {
+        if self.stopped.swap(true, Ordering::Relaxed) {
+            return;
+        }
         maintenance.while_working(|| {
             queue.stop();
             queue.account(|_| {
@@ -183,12 +189,23 @@ pub(crate) struct StoreFault(Mutex<Hooks>);
 #[cfg(test)]
 #[derive(Default)]
 struct Hooks {
+    opening: Option<Hook>,
     storing: Option<Hook>,
     closing: Option<CloseHook>,
 }
 
 #[cfg(test)]
 impl StoreFault {
+    pub(crate) fn after_open(&self, hook: impl FnOnce() -> io::Result<()> + Send + 'static) {
+        lock(&self.0).opening = Some(Box::new(hook));
+    }
+    fn opened(&self, store: Store) -> io::Result<Store> {
+        let hook = lock(&self.0).opening.take();
+        if let Some(hook) = hook {
+            hook()?;
+        }
+        Ok(store)
+    }
     pub(crate) fn inject(&self, hook: impl FnOnce() -> io::Result<()> + Send + 'static) {
         lock(&self.0).storing = Some(Box::new(hook));
     }
@@ -222,3 +239,11 @@ mod fault_tests;
     reason = "a failing test assertion should panic"
 )]
 mod rotation_tests;
+
+#[cfg(test)]
+#[path = "writer_recovery_tests.rs"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "a failing test assertion should panic"
+)]
+mod recovery_tests;
