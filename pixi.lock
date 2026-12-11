@@ -27,7 +27,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-insta-1.49.0-hf19af3b_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-llvm-cov-0.9.1-h8569b68_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-mutants-27.1.0-hf19af3b_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-nextest-0.9.150-hf19af3b_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-nextest-0.9.152-hf19af3b_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-shear-1.13.4-hb17b654_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/just-1.59.0-hf19af3b_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/ld_impl_linux-64-2.46.1-default_hbd61a6d_103.conda
@@ -99,7 +99,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-insta-1.49.0-hc2d82ec_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-llvm-cov-0.9.1-h14c297a_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-mutants-27.1.0-hc2d82ec_0.conda
-      - conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-nextest-0.9.150-ha19a7bb_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-nextest-0.9.152-ha19a7bb_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-shear-1.13.4-h6fdd925_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/just-1.59.0-hc2d82ec_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/libcxx-23.1.5-h55c6f16_0.conda
@@ -158,7 +158,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/ast-serialize?source=hash-mapping
+  - pkg:pypi/ast-serialize?source=compressed-mapping
   run_exports: {}
   size: 1154166
   timestamp: 1792226506979
@@ -246,9 +246,9 @@ packages:
   run_exports: {}
   size: 2347122
   timestamp: 1792759447917
-- conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-nextest-0.9.150-hf19af3b_0.conda
-  sha256: 53c9fab72697fb1ca9fd472f394977e323d7465352dc3ec2bd5cfd94f43185e8
-  md5: b1da7554779ef5675ef0f033706b7a09
+- conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-nextest-0.9.152-hf19af3b_0.conda
+  sha256: 4d2efbaa8ffdae9b0ca39152dcf44af46d71844e7354ec1acb4fb101350cfc13
+  md5: 31f22d0f5d15a11fd78cbb1e478e124a
   depends:
   - libgcc >=15
   - __glibc >=2.17,<3.0.a0
@@ -258,8 +258,8 @@ packages:
   license_family: MIT
   purls: []
   run_exports: {}
-  size: 7188357
-  timestamp: 1793063564722
+  size: 7342921
+  timestamp: 1794638131010
 - conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-shear-1.13.4-hb17b654_0.conda
   sha256: 94373c16f026c1dad2d2442d54c7bef629fc04a75b77f45080ddb6141cb92364
   md5: 74e875c25c2dafc75c7cf91eb845876d
@@ -472,7 +472,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/maturin?source=compressed-mapping
+  - pkg:pypi/maturin?source=hash-mapping
   run_exports: {}
   size: 9501102
   timestamp: 1793288991288
@@ -1001,9 +1001,9 @@ packages:
   run_exports: {}
   size: 2148566
   timestamp: 1792759505288
-- conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-nextest-0.9.150-ha19a7bb_0.conda
-  sha256: acce8be92b6b4fc9ee14ada2e48672a1817d535f3e933c08a3d34504af52bef8
-  md5: 2da0a4b0e31a0b1e3b6a377a855b64a9
+- conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-nextest-0.9.152-ha19a7bb_0.conda
+  sha256: 606bf5bc6b3929568d575c761d82b334624d32064c4a210704975def24e87e65
+  md5: eb275358a981687c7071a127d008358b
   depends:
   - __osx >=11.0
   constrains:
@@ -1012,8 +1012,8 @@ packages:
   license_family: MIT
   purls: []
   run_exports: {}
-  size: 6556539
-  timestamp: 1793063599904
+  size: 6702806
+  timestamp: 1794638155146
 - conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-shear-1.13.4-h6fdd925_0.conda
   sha256: bc43853bd72ad986c67b52a98fcaa942add93e3e3d058f2a12069e8186cce246
   md5: f006168454197a1447532fd8e284984b
