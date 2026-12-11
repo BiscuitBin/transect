@@ -48,7 +48,7 @@ pytest = "==9.1.1"
 # Python lint and formatting gate.
 ruff = "==0.17.2"
 # Static type checking and runtime stubtest.
-mypy = "==2.4.0"
+mypy = "==2.4.1"
 
 [tool.pixi.pypi-dependencies]
 biscuit-games-tooling = { git = "https://github.com/steven-cutting/biscuit_games_tooling", tag = "v0.3.0" }
