@@ -24,7 +24,7 @@ requires-pixi = ">=0.86.0"
 python = "==3.14.10"
 just = "==1.59.0"
 # The hook runner for both hook configurations.
-prek = "==0.5.7"
+prek = "==0.6.1"
 # For tools.txt and tools-source.txt only: cargo-hack and rustqual are not on conda-forge.
 cargo-binstall = "==1.26.1"
 cargo-nextest = "==0.9.150"
