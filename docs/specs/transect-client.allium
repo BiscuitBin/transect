@@ -64,13 +64,17 @@
 --
 -- Excludes
 --   The collector's internals, publishing, projection and object storage.
---   HTTP wire details (request path, content type, JSON bodies), the
---   versioned SQL layout inside each closed database file (including
---   transect.producers, _transect_run_id and the definition JSON's component
---   key) and the test receiver; those belong to the hand-backs of ticket 40
---   (.scratch/client-spec/issues/40-decide-the-hand-over-and-the-test-receiver.md)
---   and ticket 43
---   (.scratch/client-spec/issues/43-decide-what-a-push-says-about-its-producer.md).
+--   HTTP wire details (request method and path, status codes, content type,
+--   JSON bodies), the versioned SQL layout inside each closed database file
+--   (including transect.producers, _transect_run_id, the definition JSON's
+--   component key, the column types and the absence of SQL constraints), how
+--   a receiver compares a repeat's bytes, and the test receiver; those belong
+--   to the hand-backs of ticket 40
+--   (.scratch/client-spec/issues/40-decide-the-hand-over-and-the-test-receiver.md),
+--   ticket 43
+--   (.scratch/client-spec/issues/43-decide-what-a-push-says-about-its-producer.md)
+--   and ticket 45
+--   (.scratch/client-spec/issues/45-decide-the-file-layouts-types-and-constraints.md).
 --   Encryption and sign-in on the hand-over (none in the MVP).
 --   OpenTelemetry integration, and trace and span ids (after the MVP).
 --   A registry of producers, and anything the collector adds.
@@ -169,13 +173,14 @@
 --   sum over its declared column values and stored tenant values, counting
 --   boolean as 1, integer, float and timestamp as 8, text and stored tenant
 --   values as their UTF-8 byte length, bytes as their length, json as the
---   UTF-8 byte length of its compact text (Derived: no spaces between tokens
---   and non-ASCII characters written as themselves, and the same compact text
---   is stored), and an absent value as 0. Transect's own fields are not
---   counted. Derived: only the tenant values the row stores count (no dropped
---   or ignored levels); measuring may stop once max_row_size is passed, and
---   fits need check a shared json value only once: neither may hang on one
---   (NeverFailsNeverBlocks).
+--   UTF-8 byte length of its compact text, with every object's keys sorted
+--   (ticket 45; Derived: sorted by code point, no spaces between tokens,
+--   non-ASCII characters written as themselves, one serializer for every
+--   json value, and the same compact text is stored), and an absent value
+--   as 0. Transect's own fields are not counted. Derived: only the tenant
+--   values the row stores count (no dropped or ignored levels); measuring
+--   may stop once max_row_size is passed, and fits need check a shared json
+--   value only once: neither may hang on one (NeverFailsNeverBlocks).
 --   total_bytes(rows) is the sum of byte_size across `rows`, or 0 when there
 --   are none.
 --   same_key(definition, a, b) says whether two rows of a keyed table carry
@@ -2328,8 +2333,12 @@ rule IgnoreLateRefusal {
 }
 
 -- Every other push outcome is an ordinary failure, such as a network error,
--- push_timeout, or a file with broken producer data (Derived: what counts as
--- broken belongs to the layout in the ticket 43 hand-back; Derived: also
+-- push_timeout, or a file with broken producer data or, by ticket 45, a
+-- NULL in a never-NULL column or two rows for one keyed slot (Derived:
+-- another broken rule of the layout too, and what counts as broken belongs
+-- to the layout in the hand-backs of tickets 43 and 45; Derived: the
+-- receiver checks a file's contents only before it stores the file, so a
+-- repeat is answered as ThreeOutcomes says; Derived: also
 -- another status, an unknown format, a storage format or an inner run id or
 -- file number the receiver cannot accept, a malformed or mismatched reply,
 -- and a redirect). The file is kept and tried again after the process waits a
@@ -3488,11 +3497,15 @@ surface Storing {
         -- the first stored batch, is left to the build), and Transect's own
         -- columns are not counted in a row's size. The file uses the storage
         -- format of the DuckDB bundled in the client; the collector is
-        -- upgraded first to read it. The layout details belong to the
-        -- hand-backs of ticket 40
-        -- (.scratch/client-spec/issues/40-decide-the-hand-over-and-the-test-receiver.md)
-        -- and ticket 43
-        -- (.scratch/client-spec/issues/43-decide-what-a-push-says-about-its-producer.md).
+        -- upgraded first to read it. The file declares no SQL constraint or
+        -- index (ticket 45), so none can fail a stored batch; the client
+        -- keeps the layout's rules itself, one row for each keyed slot among
+        -- them. The layout details belong to the hand-backs of ticket 40
+        -- (.scratch/client-spec/issues/40-decide-the-hand-over-and-the-test-receiver.md),
+        -- ticket 43
+        -- (.scratch/client-spec/issues/43-decide-what-a-push-says-about-its-producer.md)
+        -- and ticket 45, which settles their types and constraints
+        -- (.scratch/client-spec/issues/45-decide-the-file-layouts-types-and-constraints.md).
 
     @guidance
         -- In Rust the handling of one batch must contain panics as well as
@@ -3606,11 +3619,14 @@ surface FileMaintenance {
 -- The collector, to which the client pushes one closed database file at a
 -- time over plain HTTP (no encryption or sign-in in the MVP). What a push
 -- carries and its three kinds of answer are modelled here; HTTP wire details
--- (path, content type, JSON bodies), the versioned SQL layout inside each
--- file and the test receiver belong to the hand-backs of ticket 40
--- (.scratch/client-spec/issues/40-decide-the-hand-over-and-the-test-receiver.md)
--- and ticket 43
--- (.scratch/client-spec/issues/43-decide-what-a-push-says-about-its-producer.md).
+-- (method, path, status codes, content type, JSON bodies), the versioned SQL
+-- layout inside each file and the test receiver belong to the hand-backs of
+-- ticket 40
+-- (.scratch/client-spec/issues/40-decide-the-hand-over-and-the-test-receiver.md),
+-- ticket 43
+-- (.scratch/client-spec/issues/43-decide-what-a-push-says-about-its-producer.md)
+-- and ticket 45
+-- (.scratch/client-spec/issues/45-decide-the-file-layouts-types-and-constraints.md).
 surface HandOver {
     facing collector: Collector
     context claim: Claim where is_active and is_pushing
@@ -3677,32 +3693,47 @@ surface HandOver {
         -- Every push attempt has one of three outcomes on the client's side:
         -- confirmation (only after the receiver has safely stored the whole
         -- file, naming the run id and file number; repeats are recognised by
-        -- run id and file number, not stored again, and confirmed again;
-        -- Derived: without comparing bytes); permanent refusal (naming the
-        -- run id, file number and a reason: the run's next file goes, the
+        -- run id and file number and not stored again, and a repeat whose
+        -- bytes match the stored file's is confirmed again: by ticket 45 a
+        -- receiver compares them while it still holds the stored file's
+        -- hash, and confirms a repeat whose hash it no longer holds without
+        -- comparing); permanent refusal (naming the run id, file number and
+        -- a reason, and by ticket 45 the answer to a repeat whose bytes
+        -- differ from the stored file's: the run's next file goes, the
         -- file is deleted, and its rows are counted once as lost with one
         -- WARNING giving the reason; Derived: the reason is cut at 200
         -- characters, and the count and the WARNING come when the file is
         -- deleted); or ordinary failure (every other outcome, including a
         -- network error and push_timeout): the file is kept and retried
         -- after the process's backoff wait until confirmed, refused or
-        -- deleted at a disk limit. For a file with broken producer data the
-        -- receiver must answer an ordinary error, never a refusal, so nothing
-        -- is deleted (Derived: what counts as broken belongs to the layout in
-        -- the ticket 43 hand-back). Derived: the receiver answers the same
+        -- deleted at a disk limit. For a file with broken producer data or,
+        -- by ticket 45, a NULL in a never-NULL column or two rows for one
+        -- keyed slot, the receiver must answer an ordinary error, never a
+        -- refusal, so nothing is deleted (Derived: another broken rule of
+        -- the layout too, and what counts as broken belongs to the layout in
+        -- the hand-backs of tickets 43 and 45; Derived: the receiver checks
+        -- a file's contents, for these and for the storage format and inner
+        -- run id and file number below, only before it stores the file, so
+        -- a repeat of a stored file, in a format it knows, is answered as
+        -- above, broken or not). Derived: the receiver answers the same
         -- ordinary error for a file whose storage format it cannot read or
         -- whose inner run id or file number differs; it answers a format
         -- version it does not know, such as one from a newer client, with
         -- its own unknown-format answer, which the client also treats as an
-        -- ordinary failure (the status codes are in the ticket 40 hand-back);
-        -- a newer receiver keeps reading every older layout version. Derived:
-        -- the client itself classes a redirect, which it does not follow, and
-        -- any other status or body as an ordinary failure.
+        -- ordinary failure (the status codes are in the hand-backs of
+        -- tickets 40 and 45); a newer receiver keeps reading every older
+        -- layout version. Derived: the client itself classes a redirect,
+        -- which it does not follow, and any other status or body as an
+        -- ordinary failure.
 
     @guarantee AtLeastOnce
         -- A file and its rows may be handed over more than once. Every repeat
         -- sends the same run id, file number and rows with the same
         -- positions, so a repeat is recognisable by run id and file number.
+        -- Derived: it sends the same bytes too, since a closed file is never
+        -- written again and a file with a log is recovered once, in place,
+        -- before its first push; ticket 45's research found that reading a
+        -- closed file leaves its bytes unchanged.
 
     @guarantee NoLowerPositionLater
         -- Within a run, files go oldest first and a row stored in a later

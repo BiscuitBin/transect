@@ -97,6 +97,17 @@ The specification holds each decision, and ticket 43's hand-back the answers, th
 - Establish returns the run, and the host reads its id from it for its log events. A task logs its own run id, and may pass the parent's in its producer settings.
 - A receiver answers 500 to a file whose producer data is broken. Such a file is kept and retried until it is confirmed, refused or removed at a disk limit.
 
+### What ticket 45 decided (2026-12-10)
+
+The specification holds each rule that changed. Ticket 45's hand-back holds the answers, the layout table that replaces the ones in tickets 40 and 43, the request, a worked example and a union example. Where older text in this file differs, these replace it.
+
+- The pushed file stays layout version 1 and declares no SQL constraint or index. Run ids are UUID. Observed times and declared timestamps are TIMESTAMPTZ. The attribution stays VARCHAR, and the integers stay signed. Each tenant level is a column of its own, `_transect_tenant_<level>`, in place of `_transect_tenant`.
+- Declared json values and each table's definition are VARCHAR holding compact JSON text, with every object's keys sorted, one JSON encoding for the whole file. Nothing in the file is VARIANT, because AWS's and GCP's managed Iceberg do not support it. The collector may convert to VARIANT itself, for example for DuckLake.
+- A push is `PUT <endpoint>/v1/runs/<run id>/files/<file number>`. A first store answers 201 and a repeat 200, each with the confirmation body, and the client confirms on either.
+- Every receiver compares a repeat's SHA-256 with the stored file's. One that differs is refused with 422, so the file is dropped and its rows are counted lost. The real collector may keep only recent hashes, but never forgets that a file was stored; it confirms a repeat whose hash it no longer holds without comparing.
+- `transect.tables` gains no run id or file number. A reader that unions files takes them from each file's `transect.file`.
+- At the maintainer's request, a remote run measured the write path and read the prior art on repeat checks. Ticket 45's research file holds its findings.
+
 ### Order and ownership
 
 | Ticket | Delivers | Blocked by | Open questions it owns |
@@ -163,7 +174,7 @@ Anything no primary source confirmed is marked "Unverified". A claim that turns 
 
 ## Research files
 
-One file per ticket that may cite another system, under `research/` beside this file. A file is created by the agent that works its ticket and does not exist before then. Tickets 09 and 11 cite no other system and have none. Tickets 38, 40 to 43 and 45 cite only the files already here and have none. The files of tickets 34 to 37 hold measurements, in the form `STORAGE-MEASUREMENTS.md` gives, and ticket 39's compares them. A proposal ticket writes its file only if the proposal cites a comparable.
+One file per ticket that may cite another system, under `research/` beside this file. A file is created by the agent that works its ticket and does not exist before then. Tickets 09 and 11 cite no other system and have none. Tickets 38 and 40 to 43 cite only the files already here and have none. Ticket 45 was to have none too, but during its dialogs the maintainer asked for a remote run to measure the write path and to read the prior art on repeat checks, so its file holds those. The files of tickets 34 to 37 hold measurements, in the form `STORAGE-MEASUREMENTS.md` gives, and ticket 39's compares them. A proposal ticket writes its file only if the proposal cites a comparable.
 
 | Ticket | Research file |
 | --- | --- |
@@ -200,6 +211,7 @@ One file per ticket that may cite another system, under `research/` beside this 
 | 37 | `research/37-apache-arrow-as-the-local-store.md` |
 | 39 | `research/39-comparing-the-storage-candidates.md` |
 | 44 | `research/44-the-file-layouts-types-and-constraints.md` |
+| 45 | `research/45-the-layouts-write-path-and-repeat-checks.md` |
 
 A research file opens with the ticket it belongs to, the dates the sources were read and who authorised the web research. It then gives one section per comparable with the fields above, a section for the comparables that chose otherwise, and last what the findings bear on in the specification. That last section reports. It decides nothing.
 
