@@ -46,7 +46,7 @@ uv = "==0.13.7"
 # Binding behaviour tests.
 pytest = "==9.1.1"
 # Python lint and formatting gate.
-ruff = "==0.17.2"
+ruff = "==0.17.7"
 # Static type checking and runtime stubtest.
 mypy = "==2.4.0"
 
