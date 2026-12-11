@@ -28,7 +28,7 @@ prek = "==0.5.7"
 # For tools.txt and tools-source.txt only: cargo-hack and rustqual are not on conda-forge.
 cargo-binstall = "==1.26.1"
 cargo-nextest = "==0.9.150"
-cargo-llvm-cov = "==0.9.1"
+cargo-llvm-cov = "==0.9.4"
 taplo = "==0.10.0"
 cargo-deny = "==0.20.2"
 cargo-insta = "==1.49.0"
