@@ -137,13 +137,13 @@ repos:
         types: [text]
 
   - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: 341e2a331ba578029e66c2e01183e7a6b5ca9ab4 # v0.24.0
+    rev: d4df4cec471ce155946474590d7b95920f623ccb # v0.24.2
     hooks:
       - id: markdownlint-cli2
         name: markdownlint
 
   - repo: https://github.com/crate-ci/typos
-    rev: 7f9d0819ca1c008ade73f4b41fa9d258d48f605b # v1.51.1
+    rev: 530a344fe896d73d3051f14d9985d10463c95fba # v1.53.0
     hooks:
       - id: typos
         # Upstream's hook passes --write-changes, so a misspelling found here
