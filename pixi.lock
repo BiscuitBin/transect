@@ -22,7 +22,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/ast-serialize-0.13.1-py311hf77984d_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/bzip2-1.0.8-hda65f42_10.conda
-      - conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-binstall-1.26.1-hf473dc7_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-binstall-1.29.0-hf473dc7_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-deny-0.20.2-hb17b654_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-insta-1.49.0-hf19af3b_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-llvm-cov-0.9.1-h8569b68_0.conda
@@ -94,7 +94,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/ast-serialize-0.13.1-py311hfcb3ee1_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/bzip2-1.0.8-h4e30115_10.conda
-      - conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-binstall-1.26.1-h050915a_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-binstall-1.29.0-hf967bd7_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-deny-0.20.2-h6fdd925_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-insta-1.49.0-hc2d82ec_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-llvm-cov-0.9.1-h14c297a_0.conda
@@ -158,7 +158,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/ast-serialize?source=hash-mapping
+  - pkg:pypi/ast-serialize?source=compressed-mapping
   run_exports: {}
   size: 1154166
   timestamp: 1792226506979
@@ -176,21 +176,21 @@ packages:
     - bzip2 >=1.0.8,<2.0a0
   size: 257808
   timestamp: 1785906269155
-- conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-binstall-1.26.1-hf473dc7_0.conda
-  sha256: c809759ba5bc84fb72549b182c1d2efdb3b1291108c8bc5d087c8a4a1d31c71a
-  md5: 09fcf50ee328e2d9df177aa1bfc57b6b
+- conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-binstall-1.29.0-hf473dc7_0.conda
+  sha256: c6d2239cbc8fd30a8620f286fbb5ad7b2108c7fe71f5d23f0d913d6660fa3304
+  md5: 7f851158b5931c16fad5e34365c9a2a6
   depends:
-  - libgcc >=15
   - __glibc >=2.17,<3.0.a0
   - libstdcxx >=15
+  - libgcc >=15
   constrains:
   - __glibc >=2.17
   license: GPL-3.0-only
   license_family: GPL
   purls: []
   run_exports: {}
-  size: 6937547
-  timestamp: 1792870832437
+  size: 4798992
+  timestamp: 1795894158366
 - conda: https://conda.anaconda.org/conda-forge/linux-64/cargo-deny-0.20.2-hb17b654_0.conda
   sha256: 98d4e0adbb07cff3891078d411c7b7871508c03c1830ba9be2e8c835529bc36a
   md5: 0b977c2b9739d1c0cc3e6b0621934191
@@ -472,7 +472,7 @@ packages:
   license: MIT
   license_family: MIT
   purls:
-  - pkg:pypi/maturin?source=compressed-mapping
+  - pkg:pypi/maturin?source=hash-mapping
   run_exports: {}
   size: 9501102
   timestamp: 1793288991288
@@ -936,20 +936,20 @@ packages:
     - bzip2 >=1.0.8,<2.0a0
   size: 124965
   timestamp: 1785906749812
-- conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-binstall-1.26.1-h050915a_0.conda
-  sha256: 366e44cfb303b48bedccb62d8df7e5a082b58a13bb9afb99618f612b811c8973
-  md5: 2507ee928bea8523aa594c1b049c28b6
+- conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-binstall-1.29.0-hf967bd7_0.conda
+  sha256: 1f7e1de9fbde0f40ce0ff5b1b2c6203830da319258b222d6b38b3010afa5dc2f
+  md5: ad48e1227fc90d64042b7974a3745a2e
   depends:
-  - libcxx >=21
   - __osx >=11.0
+  - libcxx >=22
   constrains:
   - __osx >=11.0
   license: GPL-3.0-only
   license_family: GPL
   purls: []
   run_exports: {}
-  size: 6076375
-  timestamp: 1792870851990
+  size: 4351351
+  timestamp: 1795894170188
 - conda: https://conda.anaconda.org/conda-forge/osx-arm64/cargo-deny-0.20.2-h6fdd925_0.conda
   sha256: a203c9ae4a5381a34ac3c49263e468eb8d74c76456d2fce82e5e5bc1b457b4a2
   md5: 871cae6343e8d8cede5914a3cd4939be
