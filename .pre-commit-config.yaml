@@ -128,7 +128,7 @@ repos:
   # hook's files to several processes at once. A `rev` pins the checker like
   # every other third-party hook here, built once before any file is read.
   - repo: https://github.com/editorconfig-checker/editorconfig-checker
-    rev: 8d927e9944e58ac188c2d3a705a432157983113f # v3.11.3
+    rev: 0adfdb012938ada0cf563a40f2fceaf9466290ca # v4.0.2
     hooks:
       # Upstream declares no `types`, which would widen this to every file in
       # the repository. Text is what this gate reads.
