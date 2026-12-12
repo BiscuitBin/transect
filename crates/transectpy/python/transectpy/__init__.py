@@ -1,6 +1,40 @@
 # Copyright 2026 Steven Cutting
-"""Transect's Python client: a scaffold whose only content is its version."""
+"""Declare typed tables, record application rows and inspect Transect runs."""
 
-from transectpy._transectpy import __version__
+from transectpy._transectpy import (
+    Client,
+    ClientClosedError,
+    Component,
+    Config,
+    Confluence,
+    DeclarationError,
+    Diagnostics,
+    Fake,
+    Json,
+    KeyedTable,
+    Producer,
+    Production,
+    RecordedWrite,
+    Run,
+    Table,
+    __version__,
+)
 
-__all__ = ["__version__"]
+__all__ = [
+    "Client",
+    "ClientClosedError",
+    "Component",
+    "Config",
+    "Confluence",
+    "DeclarationError",
+    "Diagnostics",
+    "Fake",
+    "Json",
+    "KeyedTable",
+    "Producer",
+    "Production",
+    "RecordedWrite",
+    "Run",
+    "Table",
+    "__version__",
+]

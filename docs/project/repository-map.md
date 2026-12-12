@@ -14,9 +14,9 @@ Where everything lives. Paths are relative to the repository root.
 
 | Path | What it is |
 | --- | --- |
-| `crates/libtransect/` | The core crate. `src/lib.rs` holds `version()`; `benches/version.rs` is the divan benchmark. |
-| `crates/transect/` | The Rust client API crate; `src/lib.rs` holds `version()`. |
-| `crates/transectpy/` | The PyO3 binding crate (`src/lib.rs`), its maturin manifest (`pyproject.toml`), the Python package under `python/transectpy/` (with the hand-written stub `_transectpy.pyi` and `py.typed`), and the Python tests under `tests/`. |
+| `crates/libtransect/` | The client core. Modules under `src/` implement declaration, runs, the queue, DuckDB storage, pushing, sweeping and diagnostics. Rust tests sit beside the code. |
+| `crates/transect/` | The Rust facade. `src/lib.rs` re-exports the core API used by the binding. |
+| `crates/transectpy/` | The PyO3 binding under `src/`, its maturin manifest (`pyproject.toml`) and the Python package under `python/transectpy/` with its canonical stub `_transectpy.pyi` and `py.typed`. The pytest suite under `tests/` includes the HTTP test receiver and the parent and task subprocess checks. |
 | `fuzz/` | The fuzz crate, outside the workspace, with its own `Cargo.lock` and the `smoke` target. |
 | `scripts/` | `initialize.sh`, `version_check.py` and `check_agents.py`. |
 | `tests/` | The scripts' tests (`tests/scripts/`), the lint and type-check positive-control fixtures (`tests/fixtures/py-lint-violation/`) and the installed-wheel smoke (`tests/fixtures/smoke/`). |
@@ -45,7 +45,7 @@ Where everything lives. Paths are relative to the repository root.
 | Path | What it is |
 | --- | --- |
 | `docs/` | This handbook; `docs/manifest.yml` registers every page. |
-| `docs/specs/` | The Allium specifications. `transect-client.allium` is a proposed specification of the client, not an adopted design; see [Work with the specifications](../how-to/work-with-the-specs.md). |
+| `docs/specs/` | The Allium specifications. `transect-client.allium` is the specification of the client, adopted for the MVP by [decision 0013](../decisions/0013-the-client-mvp.md); see [Work with the specifications](../how-to/work-with-the-specs.md). |
 | `AGENTS.md` | The canonical agent contract. `CLAUDE.md` and `.github/copilot-instructions.md` point to it; `.agents/skills/` holds the canonical skills, bridged by `.claude/skills/` and `.codex/skills/`, and beside them the Allium skills vendored from upstream, which `skills-lock.json` names ([decision 0011](../decisions/0011-vendored-allium-skills.md)). |
 | `README.md`, `CHANGELOG.md`, `SECURITY.md` | The entry files: what the project is, the single changelog, and how to report a vulnerability. |
 | `crates/*/README.md`, `crates/*/LICENSE` | Each crate's README and a copy of the root `LICENSE`, which the crate package and the wheel ship; `crates/transectpy/README.md` is the wheel's PyPI long description. |

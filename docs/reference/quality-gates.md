@@ -32,9 +32,9 @@ worktree, stops the run. On success it prints
 | 14 | `deps-unused` | No dependency is unused. | `rust`, Linux |
 | 15 | `py-lint` | ruff passes, and its positive control fails. | `python`, both platforms |
 | 16 | `py-typecheck` | mypy strict passes, and its positive control fails. | `python`, both platforms |
-| 17 | `py-test` | The Python tests pass against a develop build. | `python`, both platforms |
+| 17 | `py-test` | The Python tests pass against a develop build. Subprocess tests compare writes, counters and the files the test receiver gets. | `python`, both platforms |
 | 18 | `py-stubtest` | The stub matches the built module. | `python`, both platforms |
-| 19 | `wheel-smoke` | Exactly one `cp311-abi3` wheel installs offline and imports. | `python`, both platforms |
+| 19 | `wheel-smoke` | Exactly one `cp311-abi3` wheel installs offline and records a typed row with a fake reporter. | `python`, both platforms |
 | 20 | `wheel-smoke-floor` | The same wheel works on CPython 3.11. | `python` and `wheel-smoke-py311`, both platforms |
 | 21 | `version-check` | One version everywhere ([decision 0006](../decisions/0006-single-version.md)). | `python`, both platforms |
 | 22 | `check-docs` | The documents lint clean and the handbook contract holds. | `documents` |

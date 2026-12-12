@@ -5,10 +5,12 @@
 -- hand-over of closed database files to a collector
 --
 -- Status
---   Proposed. This module was elicited from the maintainer between
---   2026-11-15 and 2026-11-17. Nothing in it is an adopted decision: the
---   decision records under docs/decisions/ hold what is adopted, and
---   docs/project/open-decisions.md is the register of what is not. A
+--   Adopted for the MVP by decision 0013
+--   (docs/decisions/0013-the-client-mvp.md), with the exceptions it names;
+--   beyond the MVP, a proposal. This module was elicited from the maintainer
+--   between 2026-11-15 and 2026-11-17. The decision records under
+--   docs/decisions/ hold what is adopted, and docs/project/open-decisions.md
+--   is the register of what is not. A
 --   statement marked "Derived" follows from the maintainer's answers but was
 --   never put to them directly. Every statement marked so before 2026-11-26
 --   was put to the maintainer on 2026-11-24 or 2026-11-25 and its marker is

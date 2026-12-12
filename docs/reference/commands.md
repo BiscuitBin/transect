@@ -36,6 +36,7 @@ every other recipe runs offline once `just initialize` has run.
 | `test-doc` | Runs the doctests. |
 | `format` | Formats Rust (workspace and fuzz crate) and TOML. |
 | `fix` | Runs every fixer in `.pre-commit-fix.yaml`, then clippy's fixes, then `lint`. |
+| `py-format [paths...]` | Formats Python and applies Ruff's safe fixes, including to unstaged files. |
 | `py-develop` | Builds the extension in place into the pixi environment. |
 | `bench` | Runs the benchmarks; never a gate. |
 | `fuzz-replay <target> <input>` | Replays one saved failing input against a fuzz target; never a gate. |
@@ -66,9 +67,9 @@ Each of these is described on [Quality gates](quality-gates.md).
 | `deps-unused` | Unused dependencies, workspace and fuzz crate. |
 | `py-lint` | ruff check and format check, with its positive control. |
 | `py-typecheck` | mypy strict, with its positive control. |
-| `py-test` | pytest over the binding and the scripts. |
+| `py-test` | pytest over the binding and scripts, including the subprocess tests with a local HTTP receiver. Use `just py-test --sign-off` for the larger workload of eight tasks with 100,000 writes each. |
 | `py-stubtest` | The stub against the built module. |
-| `wheel-smoke` | Installs the wheel offline into a fresh venv and imports it. |
+| `wheel-smoke` | Installs the wheel offline into a fresh venv and records a typed row on a fake reporter. |
 | `wheel-smoke-floor` | The same on the Python 3.11 floor interpreter. |
 | `version-check` | One version everywhere. |
 | `check-docs` | Markdown lint, typos, the offline link check and the handbook validator. |

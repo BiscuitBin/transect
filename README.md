@@ -6,7 +6,7 @@ runtime and its state, and publishes it so it can be queried.
 This repository holds Transect's in-application client: the library a host application
 links or imports. It has three crates:
 
-- `libtransect`, the core, where every behaviour of the client will live;
+- `libtransect`, the core that manages runs, stores rows and pushes files;
 - `transect`, the Rust client API;
 - `transectpy`, the Python client, built as the `transectpy` wheel.
 
@@ -14,14 +14,12 @@ It provides no query engine, server or command-line tool.
 
 ## Status
 
-This is a scaffold. Each crate exposes one thing, its version, and nothing is published
-to crates.io or PyPI. The client's design is not decided yet; its open questions are on
-the [open-decisions register](docs/project/open-decisions.md), and a proposed
-specification, not yet adopted, is under `docs/specs/`. The quality gate, CI,
-handbook and agent contract are in place; the client's behaviour has not started.
+The client MVP is implemented. Python hosts can write time series and keyed state
+to local DuckDB files for delivery over HTTP, or capture writes in memory for tests.
+Nothing is published to crates.io or PyPI. The MVP scope is recorded in
+[decision 0013](docs/decisions/0013-the-client-mvp.md).
 
-Linux and macOS are supported; Windows is not
-([decision 0007](docs/decisions/0007-supported-platforms.md)).
+The client targets Apple silicon on macOS and glibc Linux on x86_64 and aarch64.
 
 ## Quick start
 
@@ -39,6 +37,7 @@ just check
 
 ## Documentation
 
+- To instrument an application, start with [Use the Python client](docs/how-to/use-the-python-client.md).
 - The handbook starts at [docs/README.md](docs/README.md).
 - The Rust API reference is built locally: `just doc`, then open
   `target/doc/libtransect/index.html` or `target/doc/transect/index.html`. The Pages

@@ -17,17 +17,18 @@ These words mean one thing here.
 | Host application | The program that links or imports the client. Not "the app" or "the user": the user is a person. |
 | Client | This repository's library, running inside the host application. Not "SDK" or "agent". |
 
-## Proposed domain terms
+## Domain terms
 
-The proposed client specification
-([Work with the specifications](../how-to/work-with-the-specs.md)) uses these. They are
-proposals, like the specification itself.
+The client specification
+([Work with the specifications](../how-to/work-with-the-specs.md)) uses these.
+[Decision 0013](../decisions/0013-the-client-mvp.md) adopts them for the MVP, with the
+specification.
 
 | Term | Meaning |
 | --- | --- |
-| Table | A set of typed columns, declared before any row is written. It is one of three kinds. |
+| Table | A set of typed columns, declared before any row is written. The client accepts time series and keyed state tables. |
 | Time series table | A table that appends rows. |
-| Keyed state table | A table that holds the latest value per key within each database file. Values in different files are all sent, and the receiver keeps the one with the higher position within the run. Application code cannot remove an entry, only replace it. |
+| Keyed state table | A table that holds the latest value for a tenant path and key within each database file. Unattributed rows form their own group. Values in different files are all sent, and the receiver keeps the one with the higher position for that slot within the run. The only update a host can make to an existing slot is to replace its value. |
 | Snapshot state table | A table whose contents a completed capture replaces whole. Declaring one is refused loudly until snapshot capture is decided. |
 | Namespace | A name that groups tables. |
 | Component | The optional library or component (a required name and an optional version) that declared a table. A third-party library sets it itself without the host's help. |

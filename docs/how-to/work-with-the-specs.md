@@ -14,10 +14,12 @@ from declaring a table to handing stored rows to a collector.
 
 ## What the module is, and is not
 
-The module is a proposal. It was elicited from the maintainer between 2026-11-15 and
-2026-11-17, and its header says so. It is not a decision record, and nothing in it is
-adopted: the client's design is still on the
-[open-decisions register](../project/open-decisions.md), and no code implements it.
+The module was elicited from the maintainer between 2026-11-15 and 2026-11-17, and its
+header says so. It is not a decision record.
+[Decision 0013](../decisions/0013-the-client-mvp.md) adopts it as the behaviour of the
+client's MVP, with the exceptions that record names, and authorises the code that
+builds it. Beyond the MVP it is a proposal: what the record does not adopt is still
+undecided.
 
 Three kinds of statement sit in it, and they carry different weight:
 

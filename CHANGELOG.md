@@ -11,8 +11,10 @@ them all. Nothing has been released yet.
 
 ### Added
 
-- The three-crate foundation: the `libtransect` core, the `transect` Rust client API and
-  the `transectpy` PyO3 binding with its Python package, each exposing only its version.
+- The client MVP for Python hosts. Declare time series and keyed state tables from
+  `TypedDict` classes, capture writes with a fake reporter, or store them in DuckDB and
+  push closed files over HTTP. A parent can sweep files left by its tasks. Diagnostics
+  and structured log records report delivery progress and row loss.
 - The read-only `just check` gate on pinned tools, the hook gate, and CI on Linux and
   macOS.
 - Weekly advisory, fuzz and mutation-testing workflows, the Pages workflow and Renovate.
@@ -20,5 +22,6 @@ them all. Nothing has been released yet.
 - Release workflows for PyPI and crates.io, both started by one version tag, and run so
   far only as dry runs.
 - A proposed Allium specification of the client, `docs/specs/transect-client.allium`,
-  with its open questions, checked by two new gates. It is a proposal: no behaviour is
-  adopted or implemented.
+  with its open questions, checked by two new gates.
+- Decision 0013, which adopts the client's MVP from that specification and authorises
+  the code that builds it.

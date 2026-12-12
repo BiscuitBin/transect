@@ -1,7 +1,29 @@
-//! The Rust client API of Transect's in-application client.
+//! Transect's Rust facade. The Python binding uses these types to declare tables,
+//! establish runs, submit rows and inspect diagnostics. All run state lives in the core.
 //!
-//! The client is not implemented yet, so this crate holds one item: its version,
-//! which is the core's, because every crate shares the workspace version.
+//! ```
+//! use transect::{Column, ColumnType, Config, Confluence, TableDefinition, Value, WriteOutcome};
+//! let client = Confluence::new(Config::default())?;
+//! let table = client.declare(TableDefinition::time_series("app", "events", vec![
+//!     Column::new("count", ColumnType::Integer, true),
+//! ]))?;
+//! let run = client.establish_fake(None)?;
+//! let row = [("count".to_owned(), Value::Integer(7))].into();
+//! assert_eq!(client.get_client().write(&table, row), WriteOutcome::Accepted);
+//! run.end()?;
+//! let snapshot = client.diagnostics().run.unwrap();
+//! assert_eq!(snapshot.table("app", "events").unwrap().accepted, 1);
+//! # Ok::<(), transect::Error>(())
+//! ```
+
+#[doc(inline)]
+pub use libtransect::{
+    Attribution, Client, Column, ColumnType, CompactJson, Component, Config, Confluence,
+    Diagnostics, DiscardCounters, Error, FailureCounts, FakeRecords, Host, LogLevel, LogRecord,
+    LogSink, ProducerSettings, Production, ProductionDiagnostics, PushStatus, RecordedWrite,
+    RowValues, Run, RunSnapshot, Table, TableCounters, TableDefinition, TableKind, TenantPath,
+    TenantScope, TenantValue, Value, WriteOutcome, WriteValues, WriterStatus, after_fork_in_child,
+};
 
 /// The version of the client, which is the version of the core it is built on.
 ///

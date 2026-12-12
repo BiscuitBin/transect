@@ -384,6 +384,11 @@ check-links-online:
 py-develop:
     CONDA_PREFIX="{{ justfile_directory() }}/.pixi/envs/default" maturin develop --uv --manifest-path crates/transectpy/Cargo.toml
 
+# Apply the Python fixers to a work in progress, including new, unstaged files.
+py-format *paths=".":
+    ruff format "$@"
+    ruff check --fix "$@"
+
 # Gate: ruff over every Python file ruff.toml names; --show-files must list
 # the package, or an exclude has emptied the gate (ruff exits 0 on no files);
 # then the positive control: the fixture must fail with exit status 1
@@ -408,9 +413,10 @@ py-typecheck:
     status=0; mypy --no-error-summary tests/fixtures/py-lint-violation/mypy.py || status=$?; [ "$status" -eq 1 ] || { printf '%s\n' 'py-typecheck: the positive control did not fire' >&2; exit 1; }
 
 # Gate: the binding's behaviour tests against the extension py-develop built,
-# and the repository scripts' tests.
-py-test: py-develop
-    python -m pytest crates/transectpy/tests tests/scripts
+# and the repository scripts' tests. Pass --sign-off for 100,000 writes per
+# task, or give pytest a specific test path for a focused run.
+py-test *args: py-develop
+    case "${1:-}" in ''|-*) set -- crates/transectpy/tests tests/scripts "$@" ;; esac; python -m pytest "$@"
 
 # Gate: the stub file describes the built module exactly. The allowlist must
 # stay short; an entry hides a discrepancy. stubtest ignores `__version__`, so

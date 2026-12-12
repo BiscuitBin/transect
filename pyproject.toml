@@ -49,6 +49,10 @@ pytest = "==9.1.1"
 ruff = "==0.17.2"
 # Static type checking and runtime stubtest.
 mypy = "==2.4.0"
+# Test-only: the test receiver opens each pushed file with it (decision 0013, ticket
+# 40). It is never a dependency of the wheel. 2.0.1 reads the storage format the
+# bundled DuckDB v2.0.1 writes.
+python-duckdb = "==2.0.1"
 
 [tool.pixi.pypi-dependencies]
 biscuit-games-tooling = { git = "https://github.com/steven-cutting/biscuit_games_tooling", tag = "v0.3.0" }
