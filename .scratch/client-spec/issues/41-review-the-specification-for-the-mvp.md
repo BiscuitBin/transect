@@ -1,6 +1,6 @@
 # 41: Review the specification for the MVP
 
-**Status:** handed back on 2026-12-13 (UTC): the maintainer's answers recorded and carried into the specification, reviewed in two rounds at each of two key moments, no code; not pushed
+**Status:** handed back on 2026-12-13 (UTC): the maintainer's answers recorded and carried into the specification, reviewed in two rounds at the first key moment and three at the second, no code; not pushed
 
 **Blocked by:** tickets 38, 39, 40, 43 and 45, and through them 34 to 37 and 44. The maintainer requires this ticket: it is not skipped because those tickets reviewed their own changes.
 
@@ -316,6 +316,17 @@ Do you confirm them?
 - Answer: "Confirm all (Recommended)"
 - The option's description: Leaves the three as they are, without their "Derived" marker. Each follows from an answer you gave: text only, "" and None mean missing, and nothing raises at run time.
 
+#### Dialog answered 2026-12-13 07:07 UTC
+
+**Empty file.** The extra review of ticket 41 found a rare case that no answer of yours covers. Each database file needs Transect's own tables, and nothing says when they are made. If they are made together with the first batch and that store fails badly, the file holds no rows and no tables. Normally the run recovers that file and deletes it. If the run ends before the delete, a later run pushes it, gets 500 every time, and the first run's later files wait behind it until the root's disk limit removes it. Their rows can then be lost: counted if that limit deletes them, uncounted if the disk goes with the container.
+
+Measured with DuckDB 2.0.1: I could make such a file only by forcing DuckDB's checkpoint to fail. At its default settings, no first batch tried (up to about 7.9 MB) started a checkpoint. A really full disk was not tried.
+
+It blocks nothing today, but it can lose rows, and the hand-back wrongly called it an accepted cost. In ticket 43 you settled that a file that keeps getting 500 waits for a disk limit, not that the client may leave such a file. What should the client do?
+
+- Answer: "Make tables at opening (Recommended)"
+- The option's description: Leaves: "Opening a file makes it and commits to it, in one transaction and before any batch, the layout's tables and the file's row in transect.file. If any of that fails, the opening has failed", so the batch is dropped and counted, as you chose for a file that cannot be opened. Such a file can then no longer hold up later ones. Costs one more commit per file; no difference was measured on this Mac (9.6 ms both ways). A process killed just before that commit still leaves a file without tables, but with no rows and nothing behind it; the build must recognise it.
+
 ### What the answers settle
 
 | Dialog | Answer | Where the specification holds it, and what it replaces |
@@ -349,6 +360,7 @@ Do you confirm them?
 | Small ones, 2 to 4; Three small | Typed an answer to line 1 only, so a later dialog asked for the rest: "Confirm all (Recommended)" | `SuppliedLevel`, `Table.write_drops_tenant`, `fits` |
 | Small ones, 1; File's age; Queue order | "Turns, for both (Recommended)" | `Claim.is_first_leftover_in_line`, `DeleteSweptFileAtLimit`, `DiskLimits`. The order by run id is gone |
 | Open leftover | "Only if needed (Recommended)" | `BeginOpenFile`, `BeginDeletingFile`, `is_ready_to_push_for`, `SweepingIsolation` |
+| Empty file | "Make tables at opening (Recommended)" | `OpenDatabaseFile`'s comment, `VersionedFileLayout`. The sentence on such a file is gone from `SweepingIsolation` |
 
 ### Every recorded answer that bears on the client
 
@@ -766,12 +778,13 @@ Looked for and not found in the specification as ticket 45 left it: two rules fo
 ### How it ran
 
 - **Agent and capacity.** The ticket recommends Fable 5.2 (`claude-fable-5-2`). Its usage limit was reached, and the maintainer chose Claude Code with Opus 5.5 (`claude-opus-5-5`) at xhigh effort, in one fresh session that had worked none of tickets 38 to 40, 43 or 45, watched by an orchestrating session. They also asked for good use of Antigravity's Neon and Carbon and of Codex's Astra, to save Claude capacity. So Carbon extracted the answers of tickets 01, 02 and 11 to 19 and Neon those of 20, 25 and 26, both read-only and fenced. A script then checked all 200 of their quotations against the tickets, and found each one word for word. The specification, tickets 38 to 45 and the context file were read here. Claude subagents did only the triage.
-- **Dialogs.** Eleven dialogs put 35 questions, on 2026-12-12 and 2026-12-13 UTC. The dialog tool has no preview field, so each option's description opens with the text it leaves. Some answers were questions back or new instructions, and each was answered, put again or carried: "Failed store", "Stuck delete", "Open file", "Finer times", both "Small ones" and "File's age". The last dialog, "Three small", came after the second review, which objected that three statements had been taken as confirmed by silence.
+- **Dialogs.** Twelve dialogs put 36 questions, on 2026-12-12 and 2026-12-13 UTC. The dialog tool has no preview field, so each option's description opens with the text it leaves. Some answers were questions back or new instructions, and each was answered, put again or carried: "Failed store", "Stuck delete", "Open file", "Finer times", both "Small ones" and "File's age". "Three small" came after the second review, which objected that three statements had been taken as confirmed by silence. The last, "Empty file", came after the extra review round, which objected that a cost was called accepted though no answer accepts it.
 - **Measured for the dialogs.** Small throwaway scripts, not committed, with the DuckDB 2.0.1 Python package and no network, on Apple silicon macOS. The brief does not mention running code. The standing note on measured claims asks for it, and `AGENTS.md` keeps it out of commits.
   - An automatic checkpoint was made to fail with DuckDB's own debug setting. Every later statement then failed, `select 1` too, until the file was reopened. An 8 KB batch was in the file afterwards; batches of 160 KB and 800 KB were not.
   - The system was made to refuse writes past a size, standing in for a full disk. Batches failed, `select 1` still worked, the same file took batches once the limit was lifted, and it held exactly the batches reported as stored.
   - A file for one batch of 100 rows took about 10 ms and 0.5 MiB. Opening a file, counting its rows and closing it took about 7 ms, at 0.5 and at 23.5 MiB.
   - One push after another to a small local receiver that hashes, syncs and opens each file took 8 ms at 0.5 MiB and 25 ms at 23.5 MiB. That is loopback, with ordinary syncs, so a real collector will be slower.
+  - For "Empty file", with small stand-in tables. With a checkpoint forced to fail on a file's first batch, and the tables made in the same transaction, batches of 20,000 and 110,000 rows left no tables and no rows; a batch of 100 rows was there whole. With the tables committed first, they were there each time. At DuckDB's default checkpoint size, no first batch tried (up to 7.9 MB of values) started a checkpoint. Opening a file and storing 1,000 rows took 9.6 ms with one commit and with two. A process killed before its first commit left a file with no log and no tables. The triager of the last review round measured those last two and ran the rest again, with the same results.
   - `pandas.Timestamp` 2.2.3 is a `datetime` and holds nanoseconds, and reading its fields gives the time cut to the microsecond.
 - **Advice before the first dialog.** On the three storing questions and the stuck delete, Astra and Neon each gave neutral advice, as a standing note asks for unclear decisions. They agreed on the first two and differed on the other two, and the dialogs said so.
 - **The network.** `just initialize` and `just install-allium` ran as authorised. This session read no web page. The reviewers could read it, read-only. Nothing was pushed, posted or filed.
@@ -781,7 +794,7 @@ Looked for and not found in the specification as ticket 45 left it: two rules fo
 
 **For ticket 42, the decision record**
 
-- What the build decides, within what the rules state: the kind of lock on a location, and that a subprocess does not keep its parent's lock, that a second run in one process respects it, and that no claim is taken on a folder being removed; file names on disk; that a database file and its DuckDB log are deleted together; and what a failed opening leaves on disk.
+- What the build decides, within what the rules state: the kind of lock on a location, and that a subprocess does not keep its parent's lock, that a second run in one process respects it, and that no claim is taken on a folder being removed; file names on disk; that a database file and its DuckDB log are deleted together; what a failed opening leaves on disk, if the next file does not use it again; in which order a file and its log are deleted, since a file left without its log may lack its tables; and how a file killed before its tables were committed, which has no log yet (measured with DuckDB 2.0.1), is told from one closed cleanly.
 - Also for the build: which thread recovers a run's own file that still has a log, when the run does not sweep or its data writer has died; whether a file is opened at the start or when a batch first needs it, and what a failed early opening does; whether "real bytes on disk" means a file's length or its allocated blocks; and what a Python `write()` with no argument at all does.
 - DuckDB's threads, memory and checkpoint size. The checkpoint size decides how often the failure behind "Failed store" can happen: read in DuckDB's source, not run, it is when a file's log passes 16 MiB.
 - What the Python documentation must say: a swept file goes to the sweeper's endpoint; times are cut to the microsecond; a write called wrongly shows only in a counter; a closed handle raises even with no run.
@@ -790,11 +803,11 @@ Looked for and not found in the specification as ticket 45 left it: two rules fo
 
 **Open points**
 
-- **Derived statements the MVP depends on stay unconfirmed.** The maintainer chose to see "Only the risky ones", so the acceptance line on them is met for those and not for the rest. 214 lines of the specification still carry the marker.
+- **Derived statements the MVP depends on stay unconfirmed.** The maintainer chose to see "Only the risky ones", so the acceptance line on them is met for those and not for the rest. 215 lines of the specification still carry the marker.
 - **New Derived statements**, which fill in what the answers leave open:
   - a run makes one delete at a time;
   - a late delete of a confirmed file purges nothing, and its run's counters do not move;
-  - while a file closed for the disk limit waits for its push attempt, or a delete is running, no further file is closed for it;
+  - while a file closed for the disk limit waits for its push attempt, or one of the run's own files is being deleted, no further file is closed for the limit;
   - a file is empty when nothing is on disk, while a run's counters and `confirmed_position` follow the run's own record;
   - a tenant key that is not text, with a value of "" or None, is not counted as dropped;
   - a leftover closed cleanly with no data rows is pushed, since nobody opened it, and a receiver stores and confirms it;
@@ -804,16 +817,16 @@ Looked for and not found in the specification as ticket 45 left it: two rules fo
   - a working file could still hold a failed batch, since only two kinds of failure were tried, so the client looks before it deletes a file as empty;
   - the durable batch of a killed process is delivered with its file, and changes no status or counter;
   - an open file with no rows stays open even above a limit;
-  - a file closed cleanly holds the layout's own tables and its row in `transect.file`, with or without data rows;
   - a failed delete is tried again at a later check, so one check never tries a file twice;
   - if opening a swept file to count its rows is still running at the shutdown limit, no delete follows it;
   - a stuck delete's rows go where a finished delete would have counted them;
   - a leftover whose next file must be recovered first holds up no other run's at the root's limit;
-  - a file that can no longer be read while it is being pushed ends that attempt as an ordinary failure, and is then found unreadable.
+  - a file that can no longer be read while it is being pushed ends that attempt as an ordinary failure, and is then found unreadable;
+  - an open file that holds only rows of a failed store has no age, and the size on disk is checked after each batch, stored or failed, where tickets 39 and 40 said each stored batch;
+  - a leftover whose log a late opening removed may be pushed as it is, without being opened again.
 - **Accepted costs**, so that nobody reports them as defects:
   - a file damaged after it was closed cleanly is retried until a disk limit removes it, and its run's later files wait;
   - while the receiver is down, a file closed for the disk limit can hold the disk above it without bound;
-  - a file with no rows and none of the layout's tables, recovered by a run that then did not delete it, is pushed by a later one and gets 500 until a disk limit removes it; nothing is lost with it;
   - while its process lives, a count of lost rows can be too high, never too low.
 - **Not run:** DuckDB on a disk that is really full, and a delete that hangs. The first was stood in for, as "How it ran" says.
 
@@ -822,11 +835,11 @@ Looked for and not found in the specification as ticket 45 left it: two rules fo
 Two key moments, as the ticket asks: the gap list and the trace before anything was fixed, and the whole change before hand-back.
 
 - **Reviewers.** Conformance: Codex with Astra (`gpt-6-astra`, high effort, read-only, web search). Breakage: Antigravity with Neon (`gemini-4-neon-high`, default mode, fenced). Each worked on its own copy, whose hashes were the same before and after. At the first key moment each wrote its own trace before it opened the author's.
-- **Triage.** Claude Code subagents on Opus 5.5 (`claude-opus-5-5`), which had neither written nor reviewed the work: one for the first key moment, another for the second. The one that judged the first also proposed wordings and questions, and Neon reviewed those in round 2.
-- **Rounds.** Round 2 of the first key moment went to Neon alone, to keep what was left of Codex's weekly allowance for the second. The author's answer table for tickets 01, 02 and 11 to 19 was finished after the first round had started, so the gaps it added (G11, G12, S9 to S11) were seen first in round 2.
-- **What no reviewer has seen.** Two rounds are the most a key moment allows. The fixes for the last rows below, "Hand-back, 2", were proposed by the triager, read here and passed by both checkers, but no reviewer has read them. They are `FinishOpeningSealedFile`, the guards of `CloseOpenFile` and `FailCloseOpenFile`, `needs_to_close_open_file_at_limit`, `DatabaseFile.highest_position` and the stuck rows in `DataWriterDiesUnexpectedly`.
+- **Triage.** Claude Code subagents on Opus 5.5 (`claude-opus-5-5`), which had neither written nor reviewed the work: one for the first key moment, another for the first two rounds of the second, and a third for its last round. The one that judged the first also proposed wordings and questions, and Neon reviewed those in round 2.
+- **Rounds.** Round 2 of the first key moment went to Neon alone, to keep what was left of Codex's weekly allowance for the second. The author's answer table for tickets 01, 02 and 11 to 19 was finished after the first round had started, so the gaps it added (G11, G12, S9 to S11) were seen first in round 2. The second key moment had a third round, which the maintainer asked for after the first hand-back: Neon alone, on only what had changed since round 2's reviewers read the work.
+- **What no reviewer has seen.** The fixes for the rows "Hand-back, 3" below, and the text of the answer "Empty file". The triager proposed or checked each, they were read here, and they passed both checkers. They change one line in the rules, the last check in `FinishOpeningSealedFile`. The rest is comments and guarantees: `file_age_reached`, `OpenDatabaseFile`, `StoreBatch`, `FailBatch`, `CloseOpenFile`, `FinishOpeningSealedFile`, `FileClosing`, `VersionedFileLayout`, `DiskLimits`, `SweepingIsolation` and the guidance of `FileMaintenance`.
 - **Ids.** A is Astra and N is Neon. In the first key moment's rows, "Stays Derived" means that the maintainer chose not to be asked about it.
-- **Records.** Codex sessions: `01a26784` (gaps), `01a26793` (advice), `01a26c23` and `01a26d63` (hand-back). Antigravity conversations: `9412dafa` and `f3be344e` (gaps), `d65b4544` (advice), `36494060` and `f6b42d73` (hand-back), and `f1adf9d5` and `d9be1efd` for the extractions.
+- **Records.** Codex sessions: `01a26784` (gaps), `01a26793` (advice), `01a26c23` and `01a26d63` (hand-back). Antigravity conversations: `9412dafa` and `f3be344e` (gaps), `d65b4544` (advice), `36494060`, `f6b42d73` and `39c8f9cd` (hand-back), and `f1adf9d5` and `d9be1efd` for the extractions.
 
 | Key moment | Round | Id | Reviewer | Finding | Verdict | Resolution |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -932,8 +945,8 @@ Two key moments, as the ticket asks: the gap list and the trace before anything 
 | Hand-back | 1 | A-S1, N-S2, N7d | Both | `KeepWorkingFile` assumes that a working file does not hold the failed batch | Valid | The condition is gone, and the comment says that only two kinds of failure were tried |
 | Hand-back | 1 | A-S2 | Astra | A hang while a swept file is opened to be counted is not represented | Valid in part | Stated in `BeginDeletingFile`, as Derived |
 | Hand-back | 1 | N1 | Neon | A run can end before it counts a stuck delete | Valid, high | `Run.shutdown_limit_counted` orders the two rules |
-| Hand-back | 1 | N3 | Neon | An empty leftover may lack `transect.producers` and get 500 for ever | Valid | `VersionedFileLayout` says what a cleanly closed file holds, as Derived. What is left is an accepted cost, below |
-| Hand-back | 1 | N4a | Neon | The limit closes a second file while the first is being pushed | Valid | `needs_to_close_open_file_at_limit` waits until the attempt has ended, and since round 2 until no delete is running |
+| Hand-back | 1 | N3 | Neon | An empty leftover may lack `transect.producers` and get 500 for ever | Valid | `VersionedFileLayout` says what a file holds. Settled in round 3, by "Empty file" |
+| Hand-back | 1 | N4a | Neon | The limit closes a second file while the first is being pushed | Valid | `needs_to_close_open_file_at_limit` waits until the attempt has ended, and since round 2 until none of the run's own files is being deleted |
 | Hand-back | 1 | N4b | Neon | The limit closes an empty open file | Valid | `CloseOpenFile` and `FailCloseOpenFile` need a row on disk for the limit too, since round 2 |
 | Hand-back | 1 | N5 | Neon | Counts depend on a fact the client cannot see | Valid in part | As A1: an older value keeps its status |
 | Hand-back | 1 | N6 | Neon | An unrecovered leftover holds up the others at the root's limit | Valid in part | `is_first_leftover_in_line` looks at files that can be deleted |
@@ -945,23 +958,30 @@ Two key moments, as the ticket asks: the gap list and the trace before anything 
 | Hand-back | 1 | N-S1 | Neon | The checker was not run on the copy | Invalid as a defect | Both checks are under "Gates" |
 | Hand-back | 1 | N-S3 | Neon | Not every older quotation was read again | Valid in part | A script matched all 200 extracted quotations; see "How it ran" |
 | Hand-back | 2 | A1, N2 | Both | A killed run's durable batch is lost if an earlier run could not open the file | Valid | `FinishOpeningSealedFile` uses `batch_landed` as `SweeperRecoversOpenFile` does |
-| Hand-back | 2 | A2, N5 | Both | A working file with only failed-but-landed rows never closes for size or the limit | Valid | `CloseOpenFile` and `FailCloseOpenFile` ask for a row on disk, and `DatabaseFile` says what "empty" means |
-| Hand-back | 2 | N1 | Neon | While a run deletes its only closed file, its open file may close for the limit | Valid | `needs_to_close_open_file_at_limit` waits for a running delete |
-| Hand-back | 2 | N3a | Neon | A recovered file without Transect's tables can be pushed later and gets 500 for ever | Valid | Stated in `SweepingIsolation`, as Derived, and under "Accepted costs" |
-| Hand-back | 2 | N3b | Neon | `IgnoreLateOpenSuccess` says that nothing changes, but the log is gone | Valid in part | Its comment says so. No row is lost |
+| Hand-back | 2 | A2, N5 | Both | A working file with only failed-but-landed rows never closes for size or the limit | Valid | `CloseOpenFile` and `FailCloseOpenFile` ask for a row on disk, and `DatabaseFile` says what "empty" means. Since round 3 the size is checked after each batch, stored or failed |
+| Hand-back | 2 | N1 | Neon | While a run deletes its only closed file, its open file may close for the limit | Valid | `needs_to_close_open_file_at_limit` waits while one of the run's own files is being deleted |
+| Hand-back | 2 | N3a | Neon | A recovered file without Transect's tables can be pushed later and gets 500 for ever | Valid | Stated as a cost then. Asked in "Empty file" since round 3: the tables are made when a file is opened, so no such file holds up later ones |
+| Hand-back | 2 | N3b | Neon | `IgnoreLateOpenSuccess` says that nothing changes, but the log is gone | Valid in part | Its comment says so. No row of that file is lost; if it has no rows and no tables, N3a applies |
 | Hand-back | 2 | N4 | Neon | A writer that dies drops a stuck batch that had landed | Valid | `DataWriterDiesUnexpectedly` lands it |
 | Hand-back | 2 | N6a, N6b | Neon | Two markers are missing or too narrow | Valid | Restored on `swept_rows_lost`, widened on `lost_after_store` |
 | Hand-back | 2 | N6c | Neon | The list of new Derived statements misses two | Valid | Added |
-| Hand-back | 2 | T1 | The triager | `confirmed_position` can follow a row the run does not know is on disk | Valid | `highest_position` follows the run's own record, as before this ticket |
+| Hand-back | 2 | T1 | The triager | `confirmed_position` can follow a row the run does not know is on disk | Valid | `highest_position` reads the rows the run stored. Before this ticket it read `on_disk_rows`, which held the same rows whenever a file could be confirmed |
 | Hand-back | 2 | T2, T3 | The triager | A comment on closing was wrong, and nothing said what "empty" means | Valid | Both corrected |
 | Hand-back | 2 | N-S1 | Neon | The gates were not run on the copy | Invalid as a defect | They are under "Gates" |
 | Hand-back | 2 | A-S, N-S2 | Both | The quotations were not checked again, nor (Astra) the measurements | Valid in part | A limit of the review |
+| Hand-back | 3 | 1 | Neon | The cost of a file without Transect's tables was called accepted, though no answer accepts it, and its run's later files can be lost | Valid | Asked in "Empty file". The option chosen, making the tables when the file is opened, is the author's, and the triager checked it. A file with those tables, no rows and no producer row breaks no rule of the layout (tickets 43 and 45), so a receiver stores and confirms it (`HandOver`). Out of scope: that the process slows down, which is ticket 43's "Stuck file". Invalid: that its removal at the limit is not specified |
+| Hand-back | 3 | 2 | Neon | A file with only rows of a failed store can stay open past both limits, and three texts disagree on it | Valid | The size is checked after each batch, stored or failed, as Derived. `file_age_reached`, `FileClosing` and `FailBatch` corrected, and a marker added in `CloseOpenFile` |
+| Hand-back | 3 | 3 | Neon | `FinishOpeningSealedFile` reads the file before a batch has landed in it | Valid, no harm found | Its last check asks for `batch_landed` too |
+| Hand-back | 3 | 4 | Neon | Four statements here are incomplete or too broad | Valid; the one on N3b in part | Corrected |
+| Hand-back | 3 | S1 | Neon | The gates were not run on the copy | Invalid as a defect | They are under "Gates" |
+| Hand-back | 3 | S2 | Neon | Whether `highest_position` is as before this ticket | Valid | Row T1 above corrected |
+| Hand-back | 3 | T4 | The triager | A process killed before a file's first commit leaves a file with no log, which looks closed cleanly | Out of scope | Nothing waits behind it and it holds no rows. On ticket 42's list, above |
 
 ### Gates
 
 - Baseline: `just check` on the untouched worktree at `0902c4d` ended "All checks passed and the worktree is unchanged."
 - After the work: `just check-specs` and `just analyse-specs` report "no diagnostics and no findings", and `just check` ended "All checks passed and the worktree is unchanged."
 - `just initialize` and `just install-allium` succeeded before the baseline, as authorised. A fresh worktree needs both.
-- A pass does not prove meaning: the checker is lenient. Every rule the trace uses was read again after the first version of the change, and the rules the two later rounds of fixes touched were read again after each.
+- A pass does not prove meaning: the checker is lenient. Every rule the trace uses was read again after the first version of the change, and the rules the later rounds of fixes touched were read again after each.
 - The register keeps its two Product entries, and the handbook's count is 15 open questions, which is what the specification holds.
 - No code was added. `ai_tmp/`, which holds the reviews, the triage and the working files, is ignored and not committed.

@@ -112,7 +112,7 @@ The specification holds each rule that changed. Ticket 45's hand-back holds the 
 
 The specification holds each decision, and ticket 41's hand-back the answers, the trace of the first application and the gaps. Where older text in this file differs, these replace it.
 
-- After a failed store, the data writer tests the open file with a trivial query. It changes to a new file only if that fails. If a new file cannot be opened, the batch that needed it is dropped and counted, like any failed store.
+- After a failed store, the data writer tests the open file with a trivial query. It changes to a new file only if that fails. If a new file cannot be opened, the batch that needed it is dropped and counted, like any failed store. Opening a file commits the layout's tables and the file's row in `transect.file`, in one transaction and before any batch.
 - A batch whose store reported an error counts as lost, and may still be delivered if it reached the disk. At the shutdown limit, the rows of an undelivered file whose delete has not returned count as lost too. Counts can be too high, never too low.
 - Pushing, deleting and sweeping go on after the data writer has died. This replaces what ticket 11 confirmed, that nothing is purged then.
 - A run judges for itself whether a file can be read, its own files and leftovers alike. A later run may push one that an earlier run could not open.

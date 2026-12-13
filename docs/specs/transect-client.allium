@@ -233,7 +233,8 @@
 --   databases across all locations under root, live runs included.
 --   file_age_reached(file, limit) (Derived) says whether elapsed monotonic
 --   time since `file`'s first stored row has reached `limit` spread at random
---   by up to 20% either way for that file.
+--   by up to 20% either way for that file, and is false if no row was ever
+--   stored in it.
 --   elapsed_since_closing(run) is the elapsed time since establish began to
 --   end for run, measured on a monotonic timer and not the client's clock
 --   `now`, which can stand still (Derived).
@@ -1978,8 +1979,10 @@ rule FakeReporterRecordsWrite {
 -- is no promise on how long a row waits. It holds one batch at a time, and
 -- keeps draining the queue during closing until the shutdown limit fires.
 -- Opening a new database file when no file is open yet (first batch of the
--- run, or after the previous open file was closed). Opening one can fail, as
--- on a full disk: DropBatchWithoutFile.
+-- run, or after the previous open file was closed). Opening one makes the
+-- file and commits to it, in one transaction and before any batch, the
+-- layout's tables and the file's row in `transect.file` (ticket 41). If any of
+-- that fails, as on a full disk, the opening has failed: DropBatchWithoutFile.
 rule OpenDatabaseFile {
     when: DataWriterOpensFile(writer)
     requires: writer.status in {running, failing}
@@ -2051,8 +2054,8 @@ rule TakeRow {
         row.file = file
 }
 
--- Derived: after each stored batch the run checks its size on disk
--- (DiskLimits says what it must then do).
+-- Derived: after each batch, stored or failed, the run checks its size on
+-- disk (DiskLimits says what it must then do).
 rule StoreBatch {
     when: DataWriterStoresBatch(writer)
     requires: writer.status = running
@@ -2130,9 +2133,10 @@ rule ReplaceKeyedValue {
 --
 -- A batch whose store reported an error is counted once as lost, whether or
 -- not it reached the disk, and may still be delivered if it did. reached_disk
--- says which it was. It is a fact about the disk that the client cannot see
--- and does not act on. The failure leaves the open file in doubt until the
--- data writer has tested it (KeepWorkingFile, CloseUnusableFile).
+-- says which it was, and the run's counts do not depend on it. Derived: the
+-- run looks for such a batch only when it must know whether the file is empty
+-- (DatabaseFile.on_disk_rows). The failure leaves the open file in doubt until
+-- the data writer has tested it (KeepWorkingFile, CloseUnusableFile).
 rule FailBatch {
     when: DataWriterFailsToStore(writer, reached_disk)
     requires: writer.status = running
@@ -2263,17 +2267,17 @@ rule FailStuckRow {
 -- deletion. While working, a file that holds rows closes file_max_age after
 -- its first stored row (5 minutes default, spread at random by up to 20%
 -- either way for each file; Derived) or when file_size_on_disk reaches
--- file_max_size (25 MiB default, checked after each stored batch; Derived),
--- whichever comes first. It also closes when a run above run_disk_limit has no
--- sealed file it can delete. Derived: an open file that holds no rows is left
--- open, even above a limit, and one that holds only rows of a failed store has
--- no age, but closes on size and for the limit. Any open file closes at the
--- end of establish once the queue has drained, and after a stuck write
--- finishes and before the writer stops. A file closed for the disk limit gets
--- one push attempt, in its ordinary turn, before it may be deleted for that
--- limit. Closing is one step: until it is done the writer has not stopped, so
--- the claim is kept (Derived). Clean close leaves no DuckDB log beside the
--- file (has_log = false).
+-- file_max_size (25 MiB default, checked after each batch, stored or failed;
+-- Derived), whichever comes first. It also closes when a run above
+-- run_disk_limit has no sealed file it can delete. Derived: an open file that
+-- holds no rows is left open, even above a limit, and one that holds only rows
+-- of a failed store has no age, but closes on size and for the limit. Derived:
+-- any open file closes at the end of establish once the queue has drained, and
+-- after a stuck write finishes and before the writer stops. A file closed for
+-- the disk limit gets one push attempt, in its ordinary turn, before it may be
+-- deleted for that limit. Closing is one step: until it is done the writer has
+-- not stopped, so the claim is kept (Derived). Clean close leaves no DuckDB
+-- log beside the file (has_log = false).
 rule CloseOpenFile {
     when: DataWriterClosesFile(writer)
     let file = writer.run.current_file
@@ -2653,7 +2657,8 @@ rule LandUnfinishedRow {
 -- DuckDB log beside it. If it opens and holds no data rows (even if it holds a
 -- producer row) it is finished and deleted without a push, a warning or a
 -- count. A killed run's file that an earlier run could not open is sealed too,
--- so batch_landed counts here as in SweeperRecoversOpenFile.
+-- so batch_landed counts here as in SweeperRecoversOpenFile. Those rows land
+-- only after this rule (see Rules), so its last check asks for it too.
 rule FinishOpeningSealedFile {
     when: RunFinishesOpeningFile(run, claim, file, batch_landed)
     requires: claim.holder = run
@@ -2669,7 +2674,7 @@ rule FinishOpeningSealedFile {
         if batch_landed:
             for row in file.unfinished_rows:
                 UnfinishedRowLanded(row: row)
-        if file.on_disk_rows.count = 0:
+        if not batch_landed and file.on_disk_rows.count = 0:
             file.delete_failed_by = null
 }
 
@@ -3826,10 +3831,12 @@ surface Storing {
         -- While working, an open file with data rows closes after
         -- file_max_age (5 minutes default; Derived: elapsed monotonic time
         -- from its first stored row, spread at random by up to 20% either
-        -- way for each file) or when the file and its DuckDB log reach
-        -- file_max_size (25 MiB default; Derived: checked after each stored
-        -- batch), whichever comes first. An open file with no data rows is
-        -- left open (even if it already holds a producer row; Derived).
+        -- way for each file, so a file that holds only rows of a failed store
+        -- has no age) or when the file and its DuckDB log reach
+        -- file_max_size (25 MiB default; Derived: checked after each batch,
+        -- stored or failed), whichever comes first. An open file with no data
+        -- rows is left open (even if it already holds a producer row;
+        -- Derived).
 
     @guarantee BatchByteCap
         -- Derived: a batch holds at most 8 MiB of value bytes, or
@@ -3842,17 +3849,17 @@ surface Storing {
         -- client (replaces the earlier PrivateOnDiskForm). Derived: the
         -- layout stays version 1, no data row is committed to a file before
         -- its run's producer row (how the client keeps this, at open or in
-        -- the first stored batch, is left to the build), a file closed cleanly
-        -- holds every table of the schema `transect` that the layout
+        -- the first stored batch, is left to the build), and Transect's own
+        -- columns are not counted in a row's size. From its opening on, a
+        -- file holds every table of the schema `transect` that the layout
         -- requires, and its row in `transect.file`, with or without data
-        -- rows, since a leftover may be pushed without being opened, and
-        -- Transect's own columns are not counted in a row's size. The file
-        -- uses the storage format of the DuckDB bundled in the client; the
-        -- collector is upgraded first to read it. The file declares no SQL
-        -- constraint or index (ticket 45), so none can fail a stored batch;
-        -- the client keeps the layout's rules itself, one row for each keyed
-        -- slot among them. The layout details belong to the hand-backs of
-        -- ticket 40
+        -- rows, since a leftover may be pushed without being opened
+        -- (ticket 41). The file uses the storage format of the DuckDB bundled
+        -- in the client; the collector is upgraded first to read it. The file
+        -- declares no SQL constraint or index (ticket 45), so none can fail a
+        -- stored batch; the client keeps the layout's rules itself, one row
+        -- for each keyed slot among them. The layout details belong to the
+        -- hand-backs of ticket 40
         -- (.scratch/client-spec/issues/40-decide-the-hand-over-and-the-test-receiver.md),
         -- ticket 43
         -- (.scratch/client-spec/issues/43-decide-what-a-push-says-about-its-producer.md)
@@ -3919,11 +3926,11 @@ surface FileMaintenance {
         -- Each live run keeps its own location to run_disk_limit (100 MiB
         -- default), and each sweeping run keeps its root to root_disk_limit
         -- (1,000 MiB default), both counted in real bytes on disk. Derived:
-        -- a live run must check after each stored batch, and a sweeping run
-        -- each time it sweeps; and while over a limit, a run deletes its
-        -- finished files (confirmed, refused, unreadable or empty) before
-        -- any other, passing over any finished file it failed to delete (and
-        -- any file being pushed or opened).
+        -- a live run must check after each batch, stored or failed, and a
+        -- sweeping run each time it sweeps; and while over a limit, a run
+        -- deletes its finished files (confirmed, refused, unreadable or
+        -- empty) before any other, passing over any finished file it failed
+        -- to delete (and any file being pushed or opened).
         --
         -- Then the next unfinished closed file goes. A run's own go oldest
         -- first. Leftovers go in the order they would be pushed: runs take
@@ -3960,10 +3967,7 @@ surface FileMaintenance {
         -- its rows just before it is deleted as lost. A cleanly closed one is
         -- pushed as it is, so one damaged since is found by the receiver: it
         -- is retried, and its run's later files wait, until a disk limit
-        -- removes it. Derived: the same goes for a file with no rows and
-        -- none of the layout's tables, recovered after a failure or a kill by
-        -- a run that then did not delete it; nothing is lost with it. A
-        -- sweeping run pushes to its own endpoint, whatever
+        -- removes it. A sweeping run pushes to its own endpoint, whatever
         -- endpoint the run that produced the file was given, and the
         -- documentation says so. The file names the run that produced it and
         -- that run's producer, never the sweeper's. The sweeping run
@@ -3979,10 +3983,10 @@ surface FileMaintenance {
         -- makes anything else wait for it (Derived).
 
     @guidance
-        -- The data writer enforces run_disk_limit after each stored batch.
-        -- In a sweeping run, one more thread looks for leftovers, opens them
-        -- and enforces root_disk_limit, so both limits and sweep_interval go
-        -- on while a push is in progress (Derived).
+        -- The data writer enforces run_disk_limit after each batch, stored or
+        -- failed. In a sweeping run, one more thread looks for leftovers,
+        -- opens them and enforces root_disk_limit, so both limits and
+        -- sweep_interval go on while a push is in progress (Derived).
 }
 
 -- The collector, to which the client pushes one closed database file at a
