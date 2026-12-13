@@ -1,6 +1,6 @@
 # 42: Draft the MVP decision record
 
-**Status:** waiting on ticket 41
+**Status:** ready once ticket 41 is merged: ticket 41 is handed back
 
 **Blocked by:** ticket 41. This is the last ticket before MVP planning.
 

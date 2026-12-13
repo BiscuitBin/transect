@@ -34,7 +34,7 @@ proposals, like the specification itself.
 | Tenant | An ordered path of named levels (non-empty UTF-8 text values) a row may be attributed to. A table is tenant-scoped or tenant-free. |
 | Tenant levels | The ordered list of level names a tenant-scoped table declares; an attributed row stores their values in the table's declared order. A tenant-free table declares none. |
 | Unattributed | A row of a tenant-scoped table written with no tenant path bound, an empty path, or any declared level missing (or empty). It is kept with no levels stored and never given to any tenant. |
-| Dropped tenant | An extra tenant level, not counting one whose value is empty or absent (such as Python's `None`), that an accepted write named and its table does not declare (including any such level named for a tenant-free table). The row is kept without it, and the write is counted and logged. |
+| Dropped tenant | An extra tenant level, not counting one whose value is empty or absent (such as Python's `None`), that an accepted write named and its table does not declare (including any such level named for a tenant-free table, and a key that is not text). The row is kept without it, and the write is counted and logged. |
 | Confluence | The object, created at global scope, that tables are declared against. |
 | Establish | The block that gives a confluence a reporter for its duration, returning the run so the host can read its run id. |
 | Reporter | What establish supplies: the production reporter (which names a root folder, a receiver endpoint, producer settings, whether to sweep and whether to make a final push), or a fake reporter in tests (which carries none of them). |
@@ -45,13 +45,14 @@ proposals, like the specification itself.
 | Location | One production run's folder inside its root, named by its run id. |
 | Claim | A run's exclusive right to open, push or delete what is in a location. It belongs to the run, not its process, and outlasts the run while work in progress stops; a dead process's claim holds nothing. |
 | Database file | One local DuckDB file in a run's location: open while the data writer stores into it, closed on age or size, which seals it for pushing, and deleted whole once confirmed, refused, unreadable, empty or removed at a disk limit. |
-| Sweeping run | A production run established to claim unclaimed leftover locations under its root, push their files under their own run ids, delete confirmed, refused, unreadable or empty files and enforce the root disk limit. |
+| Sweeping run | A production run established to claim unclaimed leftover locations under its root, push their files to its own endpoint under their own run ids, delete confirmed, refused, unreadable or empty files and enforce the root disk limit. |
 | Client handle | What `get_client` gives application code for one unit of work. Not "the client", which is the library. |
 | Local ingest queue | The bounded queue (by rows and value bytes), shared across all tables of a data writer, that a write is offered to. When adding a row would pass either limit, a write from a table that already holds most (or is tied) in the unit of a passed limit is refused; otherwise oldest queued rows of the other table holding most are evicted until the new row fits. |
 | Data writer | The one thread of a production run that stores queued rows oldest first into its open database file. |
-| Local databases | The database files in a run's location where its stored rows live until a collector confirms or refuses them, or a disk limit removes them. Stored rows survive their process being killed, but are not promised to survive power loss. |
+| Local databases | The database files in a run's location where its stored rows live until their file is deleted: once confirmed, refused, unreadable or empty, or at a disk limit. Stored rows survive their process being killed, but are not promised to survive power loss. |
 | Collector | The service that is handed stored rows. It is outside this repository. |
 | Hand-over | What a collector is pushed: one closed database file over HTTP, carrying its format version, run id, file number, the producer of each run with data rows in it, definitions of the tables with rows in it (including each table's optional component) and those rows, each naming the run that produced it. |
+| Slot | One key of a keyed state table within one tenant marking: an equal resolved tenant path, or unattributed, or untenanted. Within one database file, a newer value replaces an older one for the same slot. |
 | Position | A row's place in its run, from a counter that only increases. |
 | Observed time | When the client accepted a row, from its own clock; for a keyed value, when its latest write was accepted. Application code does not supply it. |
 

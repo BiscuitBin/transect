@@ -58,7 +58,7 @@ The specification holds each decision, and ticket 38's hand-back the answers. Wh
 - One shared queue limit per data writer, 10,000 rows by default. When it is full, the fullest table loses its oldest queued row. If the table being written to is itself the fullest, or tied for it, the new row is refused.
 - The MVP has time series and keyed state tables, and Python hosts only.
 - Tickets 39 and 40 now own open question 21, and the default maximum row size in open question 16.
-- Open questions 38 and 39 wait until a host other than Python is supported.
+- Open questions 38 and 39 wait until a host other than Python is supported. Ticket 41 has since settled 39.
 
 ### What ticket 39 decided (2026-12-08)
 
@@ -107,6 +107,24 @@ The specification holds each rule that changed. Ticket 45's hand-back holds the 
 - Every receiver compares a repeat's SHA-256 with the stored file's. One that differs is refused with 422, so the file is dropped and its rows are counted lost. The real collector may keep only recent hashes, but never forgets that a file was stored; it confirms a repeat whose hash it no longer holds without comparing.
 - `transect.tables` gains no run id or file number. A reader that unions files takes them from each file's `transect.file`.
 - At the maintainer's request, a remote run measured the write path and read the prior art on repeat checks. Ticket 45's research file holds its findings.
+
+### What ticket 41 decided (2026-12-12)
+
+The specification holds each decision, and ticket 41's hand-back the answers, the trace of the first application and the gaps. Where older text in this file differs, these replace it.
+
+- After a failed store, the data writer tests the open file with a trivial query. It changes to a new file only if that fails. If a new file cannot be opened, the batch that needed it is dropped and counted, like any failed store.
+- A batch whose store reported an error counts as lost, and may still be delivered if it reached the disk. At the shutdown limit, the rows of an undelivered file whose delete has not returned count as lost too. Counts can be too high, never too low.
+- Pushing, deleting and sweeping go on after the data writer has died. This replaces what ticket 11 confirmed, that nothing is purged then.
+- A run judges for itself whether a file can be read, its own files and leftovers alike. A later run may push one that an earlier run could not open.
+- A leftover that was closed cleanly is pushed without being opened. It goes to the sweeping run's endpoint.
+- Over the root's disk limit, leftovers go in the order they would be pushed: runs take turns, each gives its oldest file, and a deleted file uses a turn. Live runs' files count towards that limit. A file closed because of a run's own limit gets one push attempt, in its ordinary turn, before it may be deleted.
+- A refusal is logged when it arrives, and its rows are counted when the file is deleted.
+- Without a final push, the end of establish waits for neither a push nor an opening already running. This and returning at the shutdown limit are the exceptions to structured concurrency.
+- A receiver checks the format version first, then whether it already holds the file, and the contents only of a file it does not hold. This binds the test receiver and the real collector.
+- Times stay in microseconds, and what is finer is cut off. This closes open question 39.
+- A Python write called wrongly is dropped and counted, and does not raise. A tenant key that is not text is an extra level, and does not refuse the row.
+- A confluence keeps each table's definition for as long as it lives.
+- Of the statements still marked "Derived", the maintainer chose to see "Only the risky ones". The rest keep the marker and are unconfirmed.
 
 ### Order and ownership
 
