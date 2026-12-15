@@ -1,6 +1,6 @@
 # 41: Review the specification for the MVP
 
-**Status:** handed back on 2026-12-13 (UTC): the maintainer's answers recorded and carried into the specification, reviewed in two rounds at the first key moment and three at the second, no code; not pushed
+**Status:** handed back on 2026-12-13 (UTC): the maintainer's answers recorded and carried into the specification, reviewed in two rounds at the first key moment and three at the second, no code; on 2026-12-14 the new Derived statements were sorted, and all of them deferred to ticket 42; not pushed
 
 **Blocked by:** tickets 38, 39, 40, 43 and 45, and through them 34 to 37 and 44. The maintainer requires this ticket: it is not skipped because those tickets reviewed their own changes.
 
@@ -57,7 +57,7 @@ Run `just check-specs` and `just analyse-specs`. A pass is not proof of meaning:
 - [x] The hand-back has the full trace, with a rule for each step
 - [x] Every gap is fixed from a recorded answer, or put to the maintainer and carried
 - [ ] No "Settled" answer the MVP needs is left unmodelled, and no "Derived" statement it depends on is left unconfirmed
-  - Met for "Settled" answers. Met for "Derived" statements only as far as the maintainer chose, "Only the risky ones": the rest stay marked and unconfirmed ("Points to know")
+  - Met for "Settled" answers. Met for "Derived" statements only as far as the maintainer chose, "Only the risky ones": the rest stay marked and unconfirmed ("Points to know"). For the statements this ticket added, the maintainer chose to see only those that cannot wait for later tickets. None was found that cannot, so all are deferred to ticket 42, still marked
 - [x] The glossary, the handbook's count of open questions and the register agree with the specification. The register's two Product entries stay: ticket 42's record closes them
 - [x] `just check-specs` and `just analyse-specs` are clean, and `just check` ends green
 - [x] Neon and Astra both reviewed at each key moment, separate subagents triaged, and the hand-back lists every finding with its verdict, resolution and model
@@ -67,7 +67,7 @@ Run `just check-specs` and `just analyse-specs`. A pass is not proof of meaning:
 
 ### The questions and the maintainer's answers, verbatim
 
-Every question was put through Claude Code's question dialog. The times are when the answers came back. The bold name is the dialog's own short heading, and the rest of this file uses it. An option marked "(Recommended)" was recommended by this ticket's agent.
+Every question was put through Claude Code's question dialog, except the last choice below, which the orchestrating session put. The times are when the answers came back. The bold name is the dialog's own short heading, and the rest of this file uses it. An option marked "(Recommended)" was recommended by this ticket's agent.
 
 #### Dialog answered 2026-12-12 00:56 UTC
 
@@ -90,6 +90,8 @@ Every question was put through Claude Code's question dialog. The times are when
 
 - Answer: "Only the risky ones"
 - The option's description: You see only those that get a question of their own. The rest keep their "Derived" marker, and the hand-back records that this ticket's acceptance line on them is not met.
+
+*Correction, 2026-12-14.* "About 75 statements" was wrong, and no count made for this ticket gives that number. At `0902c4d`, 235 lines of the specification carried the marker. The first key moment's triage put those lines in 85 of the 103 rows of its map, counted by script; its other 18 rows hold statements that a ticket marked Derived and the specification does not. Each row is one statement or a few on one subject: a statement often spans several lines or is repeated in a rule's comment and in a guarantee, and one line can carry two. So the marked lines held at least 85 statements. At `121a2b8`, 215 lines carry the marker. They were not grouped again, so no count of statements is given for them. The maintainer has seen the corrected figure, and the question is not put again.
 
 #### Dialog answered 2026-12-12 02:09 UTC
 
@@ -327,6 +329,13 @@ It blocks nothing today, but it can lose rows, and the hand-back wrongly called 
 - Answer: "Make tables at opening (Recommended)"
 - The option's description: Leaves: "Opening a file makes it and commits to it, in one transaction and before any batch, the layout's tables and the file's row in transect.file. If any of that fails, the opening has failed", so the batch is dropped and counted, as you chose for a file that cannot be opened. Such a file can then no longer hold up later ones. Costs one more commit per file; no difference was measured on this Mac (9.6 ms both ways). A process killed just before that commit still leaves a file without tables, but with no rows and nothing behind it; the build must recognise it.
 
+#### Choice relayed by the orchestrator on 2026-12-14
+
+After reading `121a2b8`, the maintainer answered a question the orchestrating session put, about the Derived statements this ticket added. That question and its options were not put here, so they are not recorded. The orchestrator relayed the choice verbatim:
+
+- Answer: "Option 1, but only if they really can not wait until later tickets."
+- What the orchestrator asked of this ticket with it: to pick out each new statement that can lose, refuse or misplace rows, as the dialog on "Derived" promised; to put to the maintainer only those that cannot wait until ticket 42 or the build; and to defer the rest to ticket 42, still marked.
+
 ### What the answers settle
 
 | Dialog | Answer | Where the specification holds it, and what it replaces |
@@ -361,6 +370,7 @@ It blocks nothing today, but it can lose rows, and the hand-back wrongly called 
 | Small ones, 1; File's age; Queue order | "Turns, for both (Recommended)" | `Claim.is_first_leftover_in_line`, `DeleteSweptFileAtLimit`, `DiskLimits`. The order by run id is gone |
 | Open leftover | "Only if needed (Recommended)" | `BeginOpenFile`, `BeginDeletingFile`, `is_ready_to_push_for`, `SweepingIsolation` |
 | Empty file | "Make tables at opening (Recommended)" | `OpenDatabaseFile`'s comment, `VersionedFileLayout`. The sentence on such a file is gone from `SweepingIsolation` |
+| The choice relayed on 2026-12-14 | "Option 1, but only if they really can not wait until later tickets." | Nothing changes in the specification. None of the new Derived statements must be settled before ticket 42, so none was asked, and each keeps its marker. They are listed as deferred under "Points to know" |
 
 ### Every recorded answer that bears on the client
 
@@ -778,7 +788,7 @@ Looked for and not found in the specification as ticket 45 left it: two rules fo
 ### How it ran
 
 - **Agent and capacity.** The ticket recommends Fable 5.2 (`claude-fable-5-2`). Its usage limit was reached, and the maintainer chose Claude Code with Opus 5.5 (`claude-opus-5-5`) at xhigh effort, in one fresh session that had worked none of tickets 38 to 40, 43 or 45, watched by an orchestrating session. They also asked for good use of Antigravity's Neon and Carbon and of Codex's Astra, to save Claude capacity. So Carbon extracted the answers of tickets 01, 02 and 11 to 19 and Neon those of 20, 25 and 26, both read-only and fenced. A script then checked all 200 of their quotations against the tickets, and found each one word for word. The specification, tickets 38 to 45 and the context file were read here. Claude subagents did only the triage.
-- **Dialogs.** Twelve dialogs put 36 questions, on 2026-12-12 and 2026-12-13 UTC. The dialog tool has no preview field, so each option's description opens with the text it leaves. Some answers were questions back or new instructions, and each was answered, put again or carried: "Failed store", "Stuck delete", "Open file", "Finer times", both "Small ones" and "File's age". "Three small" came after the second review, which objected that three statements had been taken as confirmed by silence. The last, "Empty file", came after the extra review round, which objected that a cost was called accepted though no answer accepts it.
+- **Dialogs.** Twelve dialogs put 36 questions, on 2026-12-12 and 2026-12-13 UTC. Each option's description opens with the text it leaves. The first hand-back said here that the dialog tool has no preview field. That was wrong as written (corrected 2026-12-14): the tool knows previews, since an answer can carry the preview of the option chosen, and the orchestrating session reports that an option takes a `preview` field. The option schema this session was given lists only a label and a description, and no call here tried a preview. Some answers were questions back or new instructions, and each was answered, put again or carried: "Failed store", "Stuck delete", "Open file", "Finer times", both "Small ones" and "File's age". "Three small" came after the second review, which objected that three statements had been taken as confirmed by silence. The last, "Empty file", came after the extra review round, which objected that a cost was called accepted though no answer accepts it.
 - **Measured for the dialogs.** Small throwaway scripts, not committed, with the DuckDB 2.0.1 Python package and no network, on Apple silicon macOS. The brief does not mention running code. The standing note on measured claims asks for it, and `AGENTS.md` keeps it out of commits.
   - An automatic checkpoint was made to fail with DuckDB's own debug setting. Every later statement then failed, `select 1` too, until the file was reopened. An 8 KB batch was in the file afterwards; batches of 160 KB and 800 KB were not.
   - The system was made to refuse writes past a size, standing in for a full disk. Batches failed, `select 1` still worked, the same file took batches once the limit was lifted, and it held exactly the batches reported as stored.
@@ -800,30 +810,33 @@ Looked for and not found in the specification as ticket 45 left it: two rules fo
 - What the Python documentation must say: a swept file goes to the sweeper's endpoint; times are cut to the microsecond; a write called wrongly shows only in a counter; a closed handle raises even with no run.
 - Names of the Python API, the logger and the log fields; how a host says "not given" apart from `None` for `host`; the host name in Rust; and decision 0007's platforms.
 - Python-only rules that stay Derived in ticket 38's hand-back (items 14 to 21), less what this ticket settled.
+- **Deferred, each still marked Derived** (the choice relayed on 2026-12-14): the 19 statements this ticket added to fill in what the answers leave open. Each was sorted on 2026-12-14 for whether it must be settled before ticket 42. None must. Each is written in the specification, so a developer follows it and does not guess. None adds a loss of rows beyond what a settled answer already costs. None fixes the layout or the wire, and what a counter means can still change in ticket 42, before any release.
+  - Seven can lose, refuse or misplace rows, or their count. Three choose only which row or file goes when one must, two decide how a loss is counted, and two concern a file whose rows are already counted or that holds none:
+    - a tie in bytes refuses the new row, as a tie in rows does. It refuses one row. Ticket 38's "Own queue" ("the fullest, or tied for fullest": "Refuse the new row") and "Queue bytes" ("Same rule, in bytes") cover it in substance, and the other reading evicts more;
+    - a leftover whose next file must be recovered first holds up no other run's at the root's limit. It chooses whose rows go while a recovery is pending. The run passed over keeps its place, as "Oldest busy" and "Queue order" have it;
+    - a failed delete is tried again at a later check, so one check never tries a file twice. It chooses which file goes, not how many, as "Oldest busy" has it ("tried again later");
+    - a stuck delete's rows go where a finished delete would have counted them. It places the count "Stuck delete" asked for;
+    - a keyed value that a landed batch displaced keeps its status, so it is later counted as purged or lost like any stored row. A count can be wrong; no row is lost;
+    - a leftover closed cleanly with no data rows is pushed, since nobody opened it, and a receiver stores and confirms it. It could hold up later files only if a receiver answered 500, and the layout of tickets 43 and 45 gives no reason to. This binds the test receiver and the real collector;
+    - an open file that holds only rows of a failed store has no age, and the size on disk is checked after each batch, stored or failed. Tickets 39 and 40 said after each stored batch, but as Derived text, not an answer. Rows already counted as lost may be delivered late.
+  - Twelve lose nothing. They keep rows, deliver them, or touch only a log or a counter:
+    - a run makes one delete at a time;
+    - a late delete of a confirmed file purges nothing, and its run's counters do not move;
+    - while a file closed for the disk limit waits for its push attempt, or one of the run's own files is being deleted, no further file is closed for the limit;
+    - a file is empty when nothing is on disk, while a run's counters and `confirmed_position` follow the run's own record;
+    - a tenant key that is not text, with a value of "" or None, is not counted as dropped;
+    - the loss of a refused swept file is logged with a `SweptFileWarning`, since the refusal's own record no longer gives a number of rows;
+    - a working file could still hold a failed batch, since only two kinds of failure were tried, so the client looks before it deletes a file as empty;
+    - the durable batch of a killed process is delivered with its file, and changes no status or counter;
+    - an open file with no rows stays open even above a limit;
+    - if opening a swept file to count its rows is still running at the shutdown limit, no delete follows it;
+    - a file that can no longer be read while it is being pushed ends that attempt as an ordinary failure, and is then found unreadable. "Own file" decides its loss;
+    - a leftover whose log a late opening removed may be pushed as it is, without being opened again.
 
 **Open points**
 
 - **Derived statements the MVP depends on stay unconfirmed.** The maintainer chose to see "Only the risky ones", so the acceptance line on them is met for those and not for the rest. 215 lines of the specification still carry the marker.
-- **New Derived statements**, which fill in what the answers leave open:
-  - a run makes one delete at a time;
-  - a late delete of a confirmed file purges nothing, and its run's counters do not move;
-  - while a file closed for the disk limit waits for its push attempt, or one of the run's own files is being deleted, no further file is closed for the limit;
-  - a file is empty when nothing is on disk, while a run's counters and `confirmed_position` follow the run's own record;
-  - a tenant key that is not text, with a value of "" or None, is not counted as dropped;
-  - a leftover closed cleanly with no data rows is pushed, since nobody opened it, and a receiver stores and confirms it;
-  - the loss of a refused swept file is logged with a `SweptFileWarning`, since the refusal's own record no longer gives a number of rows;
-  - a tie in bytes refuses the new row, as a tie in rows does;
-  - a keyed value that a landed batch displaced keeps its status, so it is later counted as purged or lost like any stored row;
-  - a working file could still hold a failed batch, since only two kinds of failure were tried, so the client looks before it deletes a file as empty;
-  - the durable batch of a killed process is delivered with its file, and changes no status or counter;
-  - an open file with no rows stays open even above a limit;
-  - a failed delete is tried again at a later check, so one check never tries a file twice;
-  - if opening a swept file to count its rows is still running at the shutdown limit, no delete follows it;
-  - a stuck delete's rows go where a finished delete would have counted them;
-  - a leftover whose next file must be recovered first holds up no other run's at the root's limit;
-  - a file that can no longer be read while it is being pushed ends that attempt as an ordinary failure, and is then found unreadable;
-  - an open file that holds only rows of a failed store has no age, and the size on disk is checked after each batch, stored or failed, where tickets 39 and 40 said each stored batch;
-  - a leftover whose log a late opening removed may be pushed as it is, without being opened again.
+- **New Derived statements** are deferred to ticket 42, above.
 - **Accepted costs**, so that nobody reports them as defects:
   - a file damaged after it was closed cleanly is retried until a disk limit removes it, and its run's later files wait;
   - while the receiver is down, a file closed for the disk limit can hold the disk above it without bound;
@@ -837,7 +850,7 @@ Two key moments, as the ticket asks: the gap list and the trace before anything 
 - **Reviewers.** Conformance: Codex with Astra (`gpt-6-astra`, high effort, read-only, web search). Breakage: Antigravity with Neon (`gemini-4-neon-high`, default mode, fenced). Each worked on its own copy, whose hashes were the same before and after. At the first key moment each wrote its own trace before it opened the author's.
 - **Triage.** Claude Code subagents on Opus 5.5 (`claude-opus-5-5`), which had neither written nor reviewed the work: one for the first key moment, another for the first two rounds of the second, and a third for its last round. The one that judged the first also proposed wordings and questions, and Neon reviewed those in round 2.
 - **Rounds.** Round 2 of the first key moment went to Neon alone, to keep what was left of Codex's weekly allowance for the second. The author's answer table for tickets 01, 02 and 11 to 19 was finished after the first round had started, so the gaps it added (G11, G12, S9 to S11) were seen first in round 2. The second key moment had a third round, which the maintainer asked for after the first hand-back: Neon alone, on only what had changed since round 2's reviewers read the work.
-- **What no reviewer has seen.** The fixes for the rows "Hand-back, 3" below, and the text of the answer "Empty file". The triager proposed or checked each, they were read here, and they passed both checkers. They change one line in the rules, the last check in `FinishOpeningSealedFile`. The rest is comments and guarantees: `file_age_reached`, `OpenDatabaseFile`, `StoreBatch`, `FailBatch`, `CloseOpenFile`, `FinishOpeningSealedFile`, `FileClosing`, `VersionedFileLayout`, `DiskLimits`, `SweepingIsolation` and the guidance of `FileMaintenance`.
+- **What no reviewer has seen.** The fixes for the rows "Hand-back, 3" below, and the text of the answer "Empty file". The triager proposed or checked each, they were read here, and they passed both checkers. They change one line in the rules, the last check in `FinishOpeningSealedFile`. The rest is comments and guarantees: `file_age_reached`, `OpenDatabaseFile`, `StoreBatch`, `FailBatch`, `CloseOpenFile`, `FinishOpeningSealedFile`, `FileClosing`, `VersionedFileLayout`, `DiskLimits`, `SweepingIsolation` and the guidance of `FileMaintenance`. No reviewer has seen the sorting of 2026-12-14 either, which changed only this hand-back.
 - **Ids.** A is Astra and N is Neon. In the first key moment's rows, "Stays Derived" means that the maintainer chose not to be asked about it.
 - **Records.** Codex sessions: `01a26784` (gaps), `01a26793` (advice), `01a26c23` and `01a26d63` (hand-back). Antigravity conversations: `9412dafa` and `f3be344e` (gaps), `d65b4544` (advice), `36494060`, `f6b42d73` and `39c8f9cd` (hand-back), and `f1adf9d5` and `d9be1efd` for the extractions.
 
@@ -980,7 +993,7 @@ Two key moments, as the ticket asks: the gap list and the trace before anything 
 ### Gates
 
 - Baseline: `just check` on the untouched worktree at `0902c4d` ended "All checks passed and the worktree is unchanged."
-- After the work: `just check-specs` and `just analyse-specs` report "no diagnostics and no findings", and `just check` ended "All checks passed and the worktree is unchanged."
+- After the work: `just check-specs` and `just analyse-specs` report "no diagnostics and no findings", and `just check` ended "All checks passed and the worktree is unchanged." The same three ran again after the sorting of 2026-12-14, which changed only this hand-back, with the same results.
 - `just initialize` and `just install-allium` succeeded before the baseline, as authorised. A fresh worktree needs both.
 - A pass does not prove meaning: the checker is lenient. Every rule the trace uses was read again after the first version of the change, and the rules the later rounds of fixes touched were read again after each.
 - The register keeps its two Product entries, and the handbook's count is 15 open questions, which is what the specification holds.
