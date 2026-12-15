@@ -33,7 +33,7 @@ taplo = "==0.10.0"
 cargo-deny = "==0.20.2"
 cargo-insta = "==1.49.0"
 # The pin follows conda-forge, not crates.io.
-cargo-shear = "==1.13.4"
+cargo-shear = "==1.14.1"
 # A weekly report, never a gate (mutants.yml). conda-forge's build depends on no
 # rust, so rustup's cargo stays first on PATH.
 cargo-mutants = "==27.1.0"
