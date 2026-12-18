@@ -20,15 +20,16 @@ In one screen::
         path: str
         status: int
 
-    class Scope(TypedDict):
+    class Org(TypedDict):
         org: str
 
     request_log = confluence.time_series(
-        RequestLog, namespace="web", name="request_log", tenant=Scope
+        RequestLog, namespace="web", name="request_log", tenant=Org
     )
+    org = confluence.scope(Org)                             # what a handle's tenant must hold
 
     with confluence.establish(Production(root=..., endpoint=..., producer=Producer(service="web"))):
-        with confluence.get_client(tenant={"org": "acme"}) as client:
+        with confluence.get_client(org, {"org": "acme"}) as client:
             client.write(request_log, {"path": "/", "status": 200})
 """
 
@@ -42,6 +43,7 @@ from typing import (
     Final,
     Generic,
     Literal,
+    Never,
     ParamSpec,
     Protocol,
     TypeAlias,
@@ -78,6 +80,7 @@ __all__ = [
     "RefusedFileLog",
     "Run",
     "RunDiagnostics",
+    "Scope",
     "SweptFileLog",
     "Table",
     "TableDiagnostics",
@@ -122,8 +125,16 @@ dropped whole and counted as ``rejected_invalid`` (decision 0013, "Python").
 _RowT = TypeVar("_RowT", bound=Mapping[str, object])
 _KeyT = TypeVar("_KeyT", bound=Mapping[str, object])
 _ValueT = TypeVar("_ValueT", bound=Mapping[str, object])
-_TenantT = TypeVar("_TenantT", bound=Mapping[str, object] | None)
+_TenantT = TypeVar("_TenantT", bound=Mapping[str, object])
+# A table's second parameter: its tenant's ``TypedDict``, or ``None`` for a tenant-free table.
+_TableTenantT = TypeVar("_TableTenantT", bound=Mapping[str, object] | None)
+# A handle's parameter: the tenant it was opened with, or ``None``.
+_HandleT_co = TypeVar("_HandleT_co", bound=Mapping[str, object] | None, covariant=True)
+_HandleT_contra = TypeVar("_HandleT_contra", contravariant=True)
+_OpenedT = TypeVar("_OpenedT")
+_OpenedT_co = TypeVar("_OpenedT_co", covariant=True)
 _WriteP = ParamSpec("_WriteP")
+_OpenP = ParamSpec("_OpenP")
 
 # --------------------------------------------------------------------------------------
 # Errors
@@ -326,26 +337,74 @@ class Fake:
 # Tables
 # --------------------------------------------------------------------------------------
 
+# How a checker holds a call to the ``TypedDict`` of the thing it names. A table carries
+# the signature of a write to it, and a scope the signature of opening a handle with it,
+# each as a method application code never calls. ``Client.write`` and
+# ``Confluence.get_client`` read the signature from their first argument, so a ``dict``
+# written in place is checked against the table's or the scope's own ``TypedDict``
+# (measured: ``research/typing-spike.md``).
+
 class _Writable(Protocol[_WriteP]):
+    """A table, as a write that names its own tenant sees it."""
+
     def _transect_write(self, *args: _WriteP.args, **kwargs: _WriteP.kwargs) -> None: ...
 
+class _WritableBy(Protocol[_HandleT_contra, _WriteP]):
+    """A table, as a write through a handle opened with the tenant ``_HandleT`` sees it."""
+
+    def _transect_write_by(
+        self, handle: _HandleT_contra, /, *args: _WriteP.args, **kwargs: _WriteP.kwargs
+    ) -> None: ...
+
+class _Opens(Protocol[_OpenP, _OpenedT_co]):
+    def _transect_open(self, *args: _OpenP.args, **kwargs: _OpenP.kwargs) -> _OpenedT_co: ...
+
 @final
-class Table(Generic[_RowT, _TenantT]):
+class Scope(Generic[_TenantT]):
+    """A declared tenant shape: what a handle opened with it must be given.
+
+    ``Confluence.scope`` makes it, once, beside the tables. It exists for the type
+    checker: a ``dict`` given to ``Confluence.get_client`` after a scope is checked
+    against the scope's ``TypedDict``, and the handle that comes back remembers it. It
+    stores nothing and reaches no rule of the specification.
+    """
+
+    def _transect_open(self, tenant: _TenantT, /) -> Client[_TenantT]:
+        """What ``Confluence.get_client`` takes after this scope. Never called by application code."""
+
+@final
+class Table(Generic[_RowT, _TableTenantT]):
     """A declared time series table: every accepted write adds a row.
 
     ``Confluence.time_series`` makes it. It lasts as long as its confluence, and nothing
-    removes one.
+    removes one. Its second parameter is its tenant's ``TypedDict``, or ``None`` for a
+    tenant-free table.
     """
 
     namespace: Final[str]
     name: Final[str]
     component: Final[Component | None]
 
-    def _transect_write(self, row: _RowT, /, *, tenant: _TenantT | None = None) -> None:
+    # A write that names a tenant. A tenant-free table takes none.
+    @overload
+    def _transect_write(self: Table[_RowT, None], row: _RowT, /, *, tenant: Never) -> None: ...
+    @overload
+    def _transect_write(
+        self: Table[_RowT, _TenantT], row: _RowT, /, *, tenant: _TenantT
+    ) -> None:
+        """What ``Client.write`` takes after this table. Never called by application code."""
+    # A write that names none: the handle's tenant must hold this table's levels. A
+    # tenant-free table takes any handle.
+    @overload
+    def _transect_write_by(self: Table[_RowT, None], handle: object, row: _RowT, /) -> None: ...
+    @overload
+    def _transect_write_by(
+        self: Table[_RowT, _TenantT], handle: _TenantT, row: _RowT, /
+    ) -> None:
         """What ``Client.write`` takes after this table. Never called by application code."""
 
 @final
-class KeyedTable(Generic[_KeyT, _ValueT, _TenantT]):
+class KeyedTable(Generic[_KeyT, _ValueT, _TableTenantT]):
     """A declared keyed state table: a write replaces the value held for its key.
 
     ``Confluence.keyed_state`` makes it. Application code cannot remove an entry, only
@@ -356,8 +415,31 @@ class KeyedTable(Generic[_KeyT, _ValueT, _TenantT]):
     name: Final[str]
     component: Final[Component | None]
 
+    @overload
     def _transect_write(
-        self, key: _KeyT, values: _ValueT, /, *, tenant: _TenantT | None = None
+        self: KeyedTable[_KeyT, _ValueT, None], key: _KeyT, values: _ValueT, /, *, tenant: Never
+    ) -> None: ...
+    @overload
+    def _transect_write(
+        self: KeyedTable[_KeyT, _ValueT, _TenantT],
+        key: _KeyT,
+        values: _ValueT,
+        /,
+        *,
+        tenant: _TenantT,
+    ) -> None:
+        """What ``Client.write`` takes after this table. Never called by application code."""
+    @overload
+    def _transect_write_by(
+        self: KeyedTable[_KeyT, _ValueT, None], handle: object, key: _KeyT, values: _ValueT, /
+    ) -> None: ...
+    @overload
+    def _transect_write_by(
+        self: KeyedTable[_KeyT, _ValueT, _TenantT],
+        handle: _TenantT,
+        key: _KeyT,
+        values: _ValueT,
+        /,
     ) -> None:
         """What ``Client.write`` takes after this table. Never called by application code."""
 
@@ -366,15 +448,17 @@ class KeyedTable(Generic[_KeyT, _ValueT, _TenantT]):
 # --------------------------------------------------------------------------------------
 
 @final
-class Client:
+class Client(Generic[_HandleT_co]):
     """A handle for one unit of work: a request, a job or a task.
 
-    ``Confluence.get_client`` makes it. It binds a tenant and holds no rows. It is a
-    block, and works only inside it. Use a handle only in the thread or task that opened
+    ``Confluence.get_client`` makes it. It binds a tenant and holds no rows. Its
+    parameter is the ``TypedDict`` of the tenant it was opened with, or ``None``: a
+    function that takes a handle says ``Client[OrgProject]``, or ``Client[object]`` for
+    any handle. It is a block, and works only inside it. Use a handle only in the thread or task that opened
     it: this is documented and not checked (``OneThreadOrTaskPerHandle``).
     """
 
-    def __enter__(self) -> Client: ...
+    def __enter__(self) -> Client[_HandleT_co]: ...
     def __exit__(
         self,
         exc_type: type[BaseException] | None,
@@ -382,8 +466,19 @@ class Client:
         traceback: TracebackType | None,
         /,
     ) -> None: ...
+    # The signature that names a tenant comes first: pyright then words a wrong row as a
+    # wrong row (measured).
+    @overload
     def write(
         self, table: _Writable[_WriteP], /, *args: _WriteP.args, **kwargs: _WriteP.kwargs
+    ) -> None: ...
+    @overload
+    def write(
+        self,
+        table: _WritableBy[_HandleT_co, _WriteP],
+        /,
+        *args: _WriteP.args,
+        **kwargs: _WriteP.kwargs,
     ) -> None:
         """Offer one row. Never blocks, returns nothing, and raises only as said below.
 
@@ -396,7 +491,11 @@ class Client:
             client.write(settings, {"name": "theme"}, {"value": "dark"})
 
         Either takes ``tenant=``, which replaces the handle's whole tenant for this write.
-        A type checker checks each ``dict`` against the table's own ``TypedDict``.
+        A type checker checks each ``dict`` against the table's own ``TypedDict``. It also
+        checks the tenant: a write that names none needs a handle whose tenant holds every
+        level the table declares. A handle with more levels serves a table with fewer, and
+        any handle serves a tenant-free table. At run time none of this is checked before
+        the write is taken: the outcomes below are the whole of it.
 
         Exactly one outcome applies, checked in this order, and each write is counted once
         (``EveryWriteIsCountedOnce``):
@@ -649,13 +748,37 @@ class Confluence:
         Raises ``EstablishError`` when the block is entered, and makes no run.
         """
 
-    def get_client(self, *, tenant: Mapping[str, object] | None = None) -> Client:
+    def scope(self, tenant: type[_TenantT], /) -> Scope[_TenantT]:
+        """Declare the shape of a tenant that handles are opened with.
+
+        ``tenant`` is a ``TypedDict`` whose fields are level names, each a ``str``. Declare
+        it once, beside the tables; the same class may also be a table's ``tenant=``.
+        Nothing is checked here and nothing is stored (proposed: see ``DECISIONS.md``).
+        """
+
+    @overload
+    def get_client(self) -> Client[None]: ...
+    @overload
+    def get_client(
+        self,
+        scope: _Opens[_OpenP, _OpenedT],
+        /,
+        *args: _OpenP.args,
+        **kwargs: _OpenP.kwargs,
+    ) -> _OpenedT:
         """Open a handle for one unit of work. Never fails and never blocks.
 
-        ``tenant`` maps level names to values, and applies to every write through the
+        With no argument the handle has no tenant. With a scope and then a ``dict``, the
+        handle binds that tenant::
+
+            with confluence.get_client(org_project, {"org": "acme", "project": "billing"}) as client:
+
+        The tenant maps level names to values, and applies to every write through the
         handle that names no tenant of its own. One handle serves tables with different
         levels: each table takes the levels it declares and ignores the rest. A level
-        whose value is ``""`` or ``None`` counts as missing.
+        whose value is ``""`` or ``None`` counts as missing. A type checker checks the
+        ``dict`` against the scope's ``TypedDict``. At run time nothing is checked here:
+        a tenant that does not fit shows in what becomes of each write.
         """
 
     def diagnostics(self) -> Diagnostics:

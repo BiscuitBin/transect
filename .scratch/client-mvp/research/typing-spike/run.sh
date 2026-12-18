@@ -5,6 +5,7 @@
 #   ./run.sh a use_ok.py use_bad.py      ./run.sh c use_ok.py use_bad.py
 #   ./run.sh d use_ok_d.py use_bad_d.py  ./run.sh e use_ok_d.py use_bad_d.py
 #   ./run.sh f use_ok_f.py use_bad_f.py
+#   ./run.sh g1 use_ok_g1.py use_bad_g1.py   and the same for g2, g4, g5 and g6 (the handle's tenant)
 set -eu
 cd "$(dirname "$0")"; v=$1; ok=$2; bad=$3
 PATH="$(git rev-parse --show-toplevel)/.pixi/envs/default/bin:$PATH"; export PATH PYRIGHT_PYTHON_IGNORE_WARNINGS=1

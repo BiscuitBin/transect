@@ -1,0 +1,124 @@
+##### g1 / use_ok_g1.py / mypy
+use_ok_g1.py:38: error: No overload variant of "write" of "Client" matches argument types "Table[RequestLog, OrgProject]", "dict[str, object]"  [call-overload]
+use_ok_g1.py:38: note: Possible overload variants:
+use_ok_g1.py:38: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_ok_g1.py:38: note:     def [P] write(self, _WritableBy[Mapping[str, object], P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_ok_g1.py:39: error: No overload variant of "write" of "Client" matches argument types "Table[RequestLog, OrgProject]", "dict[str, object]"  [call-overload]
+use_ok_g1.py:39: note: Possible overload variants:
+use_ok_g1.py:39: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_ok_g1.py:39: note:     def [P] write(self, _WritableBy[Mapping[str, object], P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_ok_g1.py:40: error: No overload variant of "write" of "Client" matches argument types "Table[RequestLog, Org]", "dict[str, object]"  [call-overload]
+use_ok_g1.py:40: note: Possible overload variants:
+use_ok_g1.py:40: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_ok_g1.py:40: note:     def [P] write(self, _WritableBy[Mapping[str, object], P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_ok_g1.py:42: error: No overload variant of "write" of "Client" matches argument types "KeyedTable[SettingKey, Setting, OrgProject]", "dict[str, str]", "dict[str, str]"  [call-overload]
+use_ok_g1.py:42: note: Possible overload variants:
+use_ok_g1.py:42: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_ok_g1.py:42: note:     def [P] write(self, _WritableBy[Mapping[str, object], P], /, *args: P.args, **kwargs: P.kwargs) -> None
+##### g1 / use_ok_g1.py / pyright
+use_ok_g1.py
+  use_ok_g1.py:38:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_ok_g1.py:38:5 - error: Argument missing for parameter "tenant" (reportCallIssue)
+  use_ok_g1.py:39:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_ok_g1.py:39:5 - error: Argument missing for parameter "tenant" (reportCallIssue)
+  use_ok_g1.py:40:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_ok_g1.py:40:5 - error: Argument missing for parameter "tenant" (reportCallIssue)
+  use_ok_g1.py:42:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_ok_g1.py:42:5 - error: Argument missing for parameter "tenant" (reportCallIssue)
+8 errors, 0 warnings, 0 informations
+##### g1 / use_ok_g1.py / ty
+use_ok_g1.py:38:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_ok_g1.py:39:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_ok_g1.py:40:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_ok_g1.py:42:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_ok_g1.py:44:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_ok_g1.py:49:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+Found 6 diagnostics
+##### g1 / use_bad_g1.py / mypy
+use_bad_g1.py:36: error: No overload variant of "write" of "Client" matches argument types "Table[RequestLog, OrgProject]", "dict[str, str]"  [call-overload]
+use_bad_g1.py:36: note: Possible overload variants:
+use_bad_g1.py:36: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g1.py:36: note:     def [P] write(self, _WritableBy[Mapping[str, object], P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g1.py:37: error: No overload variant of "write" of "Client" matches argument types "Table[RequestLog, OrgProject]", "dict[str, str]"  [call-overload]
+use_bad_g1.py:37: note: Possible overload variants:
+use_bad_g1.py:37: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g1.py:37: note:     def [P] write(self, _WritableBy[Mapping[str, object], P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g1.py:38: error: No overload variant of "write" of "Client" matches argument types "Table[RequestLog, OrgProject]", "dict[str, object]"  [call-overload]
+use_bad_g1.py:38: note: Possible overload variants:
+use_bad_g1.py:38: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g1.py:38: note:     def [P] write(self, _WritableBy[Mapping[str, object], P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g1.py:39: error: No overload variant of "write" of "Client" matches argument types "KeyedTable[SettingKey, Setting, OrgProject]", "dict[str, str]"  [call-overload]
+use_bad_g1.py:39: note: Possible overload variants:
+use_bad_g1.py:39: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g1.py:39: note:     def [P] write(self, _WritableBy[Mapping[str, object], P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g1.py:40: error: No overload variant of "write" of "Client" matches argument types "Table[RequestLog, OrgProject]", "dict[str, object]", "dict[str, str]"  [call-overload]
+use_bad_g1.py:40: note: Possible overload variants:
+use_bad_g1.py:40: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g1.py:40: note:     def [P] write(self, _WritableBy[Mapping[str, object], P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g1.py:41: error: No overload variant of "write" of "Client" matches argument types "KeyedTable[SettingKey, Setting, OrgProject]", "dict[str, str]", "dict[str, str]"  [call-overload]
+use_bad_g1.py:41: note: Possible overload variants:
+use_bad_g1.py:41: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g1.py:41: note:     def [P] write(self, _WritableBy[Mapping[str, object], P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g1.py:42: error: Missing key "project" for TypedDict "OrgProject"  [typeddict-item]
+use_bad_g1.py:42: error: Extra key "team" for TypedDict "OrgProject"  [typeddict-unknown-key]
+use_bad_g1.py:43: error: Unexpected keyword argument "tenant" for "write" of "Client"  [call-arg]
+use_bad_g1.py:43: note: "write" defined in "transectpy"
+use_bad_g1.py:46: error: No overload variant of "write" of "Client" matches argument types "Table[RequestLog, OrgProject]", "dict[str, object]"  [call-overload]
+use_bad_g1.py:46: note: Possible overload variants:
+use_bad_g1.py:46: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g1.py:46: note:     def [P] write(self, _WritableBy[Mapping[str, object], P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g1.py:49: error: No overload variant of "write" of "Client" matches argument types "Table[RequestLog, OrgProject]", "dict[str, object]"  [call-overload]
+use_bad_g1.py:49: note: Possible overload variants:
+use_bad_g1.py:49: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g1.py:49: note:     def [P] write(self, _WritableBy[Mapping[str, object], P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g1.py:53: error: No overload variant of "write" of "Client" matches argument types "FreeTable[RequestLog]", "dict[str, object]"  [call-overload]
+use_bad_g1.py:53: note: Possible overload variants:
+use_bad_g1.py:53: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g1.py:53: note:     def [P] write(self, _WritableBy[None, P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g1.py:54: error: No overload variant of "write" of "Client" matches argument types "Table[RequestLog, OrgProject]", "dict[str, object]"  [call-overload]
+use_bad_g1.py:54: note: Possible overload variants:
+use_bad_g1.py:54: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g1.py:54: note:     def [P] write(self, _WritableBy[None, P], /, *args: P.args, **kwargs: P.kwargs) -> None
+##### g1 / use_bad_g1.py / pyright
+use_bad_g1.py
+  use_bad_g1.py:36:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g1.py:36:5 - error: Argument missing for parameter "tenant" (reportCallIssue)
+  use_bad_g1.py:37:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g1.py:37:5 - error: Argument missing for parameter "tenant" (reportCallIssue)
+  use_bad_g1.py:38:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g1.py:38:5 - error: Argument missing for parameter "tenant" (reportCallIssue)
+  use_bad_g1.py:39:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g1.py:39:5 - error: Expected 1 more positional argument (reportCallIssue)
+  use_bad_g1.py:40:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g1.py:40:60 - error: Expected 1 positional argument (reportCallIssue)
+  use_bad_g1.py:41:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g1.py:41:5 - error: Argument missing for parameter "tenant" (reportCallIssue)
+  use_bad_g1.py:42:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g1.py:42:80 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "tenant" of type "OrgProject"
+    "team" is an undefined item in type "OrgProject" (reportArgumentType)
+  use_bad_g1.py:43:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g1.py:43:59 - error: No parameter named "tenant" (reportCallIssue)
+  use_bad_g1.py:46:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g1.py:46:5 - error: Argument missing for parameter "tenant" (reportCallIssue)
+  use_bad_g1.py:49:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g1.py:49:5 - error: Argument missing for parameter "tenant" (reportCallIssue)
+  use_bad_g1.py:53:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g1.py:53:27 - error: Argument of type "dict[str, str | int]" cannot be assigned to parameter "row" of type "RequestLog"
+    "dict[str, str | int]" is not assignable to "RequestLog" (reportArgumentType)
+  use_bad_g1.py:54:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g1.py:54:5 - error: Argument missing for parameter "tenant" (reportCallIssue)
+24 errors, 0 warnings, 0 informations
+##### g1 / use_bad_g1.py / ty
+use_bad_g1.py:36:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_bad_g1.py:37:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_bad_g1.py:38:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_bad_g1.py:39:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_bad_g1.py:40:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_bad_g1.py:41:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_bad_g1.py:42:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_bad_g1.py:43:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_bad_g1.py:46:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_bad_g1.py:49:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_bad_g1.py:53:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_bad_g1.py:54:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+Found 12 diagnostics

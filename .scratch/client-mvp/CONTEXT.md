@@ -62,6 +62,53 @@ One dialog, answered on 2026-12-18 at 01:44 UTC. "(Recommended)" is part of the 
 - **Wide searches go to remote `agy` sessions** with Neon, each with a written brief and one output file under `research/`. The planning session follows leads itself, read-only, and checks each claim it uses.
 - **This folder and this branch.** Ticket 42's branch can merge without the plan.
 
+## The maintainer's answers on the Python API, 2026-12-18 03:10 UTC
+
+Asked in a dialog after Report 1, "The Python API, in use" (`api/`, shown as an interactive page). Each answer is verbatim.
+
+**Write call.** "Report 1, choice 1 (Python API proposal): how should a write be spelt? Typed the obvious way, client.write(table, row) fails every correct call in all three checkers (measured), so the stub must use one of these three."
+
+- Answer: "Keep client.write(table, row) (Recommended)"
+- The option's description: The call ticket 38 chose; the stub has this. Measured: mypy 2.4.0 and pyright 1.1.414 pass; ty 1.4.0 falsely reports 3 of 11 correct calls (a keyed write passing two dicts written in place; 22 such reports across the proposal). 9 of 11 planted mistakes reported by every checker.
+
+**Handle tenant.** "Report 1, choice 2: should a type checker check the tenant given to get_client(tenant=...)? A tenant named on a single write is checked either way."
+
+- Answer: "Why not make it similar to the write call? lets consider what that would look like and what the tradoffs would be."
+- The options were "Loose: any mapping (Recommended)" and "Typed: Client[Tenant]". The maintainer chose neither. The question is open: `research/typing-spike.md`, "The handle, checked the way the write is", measures what they asked for.
+
+**Rest of the API.** "Report 1, parts 5 to 7: do you approve the rest of the Python API as the stub has it? That is the eight named choices (calls, settings, timedelta times, DETECT for 'not given', exceptions, logger name 'transectpy', transect_ log fields, write() with no argument) and the ten small ones. Decision 0013 lets no public Python name be built until you approve."
+
+- Answer: "Approve as shown (Recommended)"
+- The option's description: All 34 names as in the stub. Measured: a script places all 236 items of the specification's ten surfaces (111 in the stub, 125 not public, each with a reason); mypy and pyright pass on the stub, six scenes and 91 tests.
+
+**ty.** "You asked to also test against Astral's ty. It is pinned (1.4.0) and runs as 'just py-ty'. Measured: it reports 22 false errors on the proposal (all one kind, if choice 1 keeps the call) and 2 on scripts/check_agents.py. Should ty fail the gate?"
+
+- Answer: "Report only (Recommended)"
+- The option's description: As now: 'just py-ty' prints what ty finds and fails only if ty itself breaks or its control stops firing. 'just check' does not run it. Revisit when ty handles two dict literals in one call.
+
+What this settled: the write's spelling, every name in the stub apart from how a handle takes its tenant, and that `ty` reports and fails nothing. It left the handle's tenant open.
+
+### The handle's tenant, asked again and answered 2026-12-18 04:14 UTC
+
+The four variants of `research/typing-spike.md`, "The handle, checked the way the write is", were measured and shown in Report 1 first.
+
+"Choice 2 again, after measuring your question. A handle can be checked the way a write is, if a 'scope' declared once from the tenant's TypedDict carries the call's signature: org_project = confluence.scope(OrgProject), then confluence.get_client(org_project, {"org": "a", "project": "b"}). How should a handle take its tenant? This need not be decided now: only the stub's get_client and the first slice's ticket wait on it. A fourth measured variant (a scope that keeps mypy's write messages but reports one correct call) is in the report; name it under Other if you want it."
+
+- Answer: "Declared scope, checked in full (Recommended)"
+- The option's description: Measured: mypy and pyright pass all 13 correct calls with a bare dict on the handle; all 12 planted mistakes are reported, including a misspelt level, a missing level and a write with no tenant anywhere. Costs, measured: mypy words every mistake on a write as 'No overload variant of write' (pyright and ty still name the key); ty's false reports go from 3 to 4. Costs, read from the stub: one new call and name (scope, Scope), and Client becomes Client[Tenant] in annotations. My recommendation changed because this variant works; when I recommended loose I had only measured ones that fail.
+- The other options: "Both spellings", "Stay loose", "Ask Astra and Neon first".
+
+What this settles: `Confluence.scope(TenantClass)` and `Scope` join the API (35 names); `get_client()` opens a handle with no tenant and `get_client(scope, {...})` one with a tenant; `get_client(tenant=...)` is gone; `Client` is `Client[Tenant]`. `get_client(tenant=...)` was the spelling in ticket 38's hand-back ("`with confluence.get_client(tenant=...) as client:`"); this answer replaces it, as a change the maintainer chose. Ticket 38 also left a caveat to check in planning: typed tenants "as long as it doesn't end up being too much of a pain". This is that check.
+
+What the maintainer approved is the scope as Report 1 showed it, and the rest of the stub as it stood. They have not read the stub since it changed. Four things in it were chosen after the answer and not put to them:
+
+- `Confluence.scope` checks nothing and stores nothing at run time. The specification has no rule for it.
+- A tenant-free table is `Table[Row, None]`, as before, and needs no class of its own (measured: variant G6).
+- A handle with no tenant is `get_client()`, typed `Client[None]`.
+- A cost the dialog did not show: a tenant held as a plain `dict[str, str]` needs an annotation or a cast before `get_client` takes it (measured: B14).
+
+Each is in `api/DECISIONS.md`, choices 21 to 24, for the maintainer to overrule.
+
 ## The rules the planning keeps to
 
 - **No product code.** Not in the crates, not in the Python package, not in `_transectpy.pyi`. The API proposal under `api/` is a proposal: nothing imports it, and no gate compares it with the built module.

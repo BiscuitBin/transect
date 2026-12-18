@@ -20,7 +20,7 @@ from typing import Protocol, TypedDict
 
 import pytest
 
-from transectpy import Config, Confluence, Fake, FakeRun, KeyedTable, Producer, Production, RunDiagnostics, Table
+from transectpy import Config, Confluence, Fake, FakeRun, KeyedTable, Producer, Production, RunDiagnostics, Scope, Table
 
 
 class Event(TypedDict):
@@ -102,6 +102,17 @@ def plain(confluence: Confluence) -> Table[Event, None]:
 @pytest.fixture
 def settings(confluence: Confluence) -> KeyedTable[SettingKey, Setting, Org]:
     return confluence.keyed_state(SettingKey, Setting, namespace="app", name="settings", tenant=Org)
+
+
+@pytest.fixture
+def org_project(confluence: Confluence) -> Scope[OrgProject]:
+    """What a handle for the two-level tables is opened with."""
+    return confluence.scope(OrgProject)
+
+
+@pytest.fixture
+def org(confluence: Confluence) -> Scope[Org]:
+    return confluence.scope(Org)
 
 
 @pytest.fixture

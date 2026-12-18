@@ -19,7 +19,7 @@ def test_the_first_loss_of_a_kind_is_logged_at_once_and_its_total_at_the_end(con
     """OpenFailureEpisode, LogOnset, CountIntoEpisode, ReportEpisodesAtEnd, LogTotal; OnsetThenTotal."""
     with confluence.establish(Fake()) as run, confluence.get_client() as client:
         for _ in range(3):
-            client.write(plain, {"name": "n"})  # type: ignore[typeddict-item]  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type, missing-typed-dict-key]
+            client.write(plain, {"name": "n"})  # type: ignore[call-overload]  # pyright: ignore[reportArgumentType, reportCallIssue]  # ty: ignore[missing-typed-dict-key, no-matching-overload]
         (onset,) = transect_records(caplog)
         assert onset["levelno"] == logging.WARNING
         assert {k: v for k, v in onset.items() if k.startswith("transect_")} == {
@@ -39,9 +39,9 @@ def test_each_kind_and_table_has_its_own_pair(confluence: Confluence, plain: Tab
     other = confluence.time_series(Event, namespace="app", name="other", tenant=None)
     row: Event = {"name": "n", "size": 1}
     with confluence.establish(Fake()), confluence.get_client() as client:
-        client.write(plain, {"name": "n"})  # type: ignore[typeddict-item]  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type, missing-typed-dict-key]
-        client.write(other, {"name": "n"})  # type: ignore[typeddict-item]  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type, missing-typed-dict-key]
-        client.write(plain, row, tenant={"org": "o"})  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+        client.write(plain, {"name": "n"})  # type: ignore[call-overload]  # pyright: ignore[reportArgumentType, reportCallIssue]  # ty: ignore[missing-typed-dict-key, no-matching-overload]
+        client.write(other, {"name": "n"})  # type: ignore[call-overload]  # pyright: ignore[reportArgumentType, reportCallIssue]  # ty: ignore[missing-typed-dict-key, no-matching-overload]
+        client.write(plain, row, tenant={"org": "o"})  # type: ignore[arg-type]  # pyright: ignore[reportCallIssue]  # ty: ignore[no-matching-overload]
     seen = sorted((str(r["transect_table"]), str(r["transect_kind"]), str(r["transect_phase"])) for r in transect_records(caplog))
     assert seen == [
         ("other", "invalid", "onset"), ("other", "invalid", "total"),

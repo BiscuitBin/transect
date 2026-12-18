@@ -1,7 +1,7 @@
 """Surface FakeReporterRecords: what a test reads from a fake run. Slice 1."""
 
 from tests.conftest import Event, OrgProject
-from transectpy import Component, Confluence, Fake, FakeRun, Table
+from transectpy import Component, Confluence, Fake, FakeRun, Scope, Table
 
 
 def test_a_record_names_its_table_and_component(confluence: Confluence, fake: FakeRun) -> None:
@@ -21,9 +21,9 @@ def test_records_keep_the_order_of_the_writes(confluence: Confluence, fake: Fake
     assert [w.values["size"] for w in fake.recorded_writes] == [0, 1, 2, 3, 4]
 
 
-def test_a_write_that_was_not_accepted_has_no_attribution(confluence: Confluence, fake: FakeRun, events: Table[Event, OrgProject]) -> None:
-    with confluence.get_client(tenant={"org": "o", "project": "p"}) as client:
-        client.write(events, {"name": "n"})  # type: ignore[typeddict-item]  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type, missing-typed-dict-key]
+def test_a_write_that_was_not_accepted_has_no_attribution(confluence: Confluence, fake: FakeRun, events: Table[Event, OrgProject], org_project: Scope[OrgProject]) -> None:
+    with confluence.get_client(org_project, {"org": "o", "project": "p"}) as client:
+        client.write(events, {"name": "n"})  # type: ignore[call-overload]  # pyright: ignore[reportArgumentType, reportCallIssue]  # ty: ignore[missing-typed-dict-key, no-matching-overload]
     (write,) = fake.recorded_writes
     assert (write.outcome, write.attribution, dict(write.tenant), write.tenant_dropped) == ("rejected_invalid", None, {}, False)
 

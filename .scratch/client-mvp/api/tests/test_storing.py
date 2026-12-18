@@ -9,7 +9,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from tests.conftest import Event, FileReader, OrgProject, Setting, SettingKey, until
-from transectpy import Config, Confluence, Producer, Production, Table
+from transectpy import Config, Confluence, Producer, Production, Scope, Table
 
 
 def offline(root: Path) -> Production:
@@ -23,10 +23,10 @@ def stored(confluence: Confluence) -> int:
     return run.stored_position
 
 
-def test_a_row_is_stored_and_read_back(confluence: Confluence, events: Table[Event, OrgProject], root: Path, reader: FileReader) -> None:
+def test_a_row_is_stored_and_read_back(confluence: Confluence, events: Table[Event, OrgProject], org_project: Scope[OrgProject], root: Path, reader: FileReader) -> None:
     """OpenDatabaseFile, TakeBatch, StoreBatch, CloseOpenFile: the MVP sentence, first third."""
     with confluence.establish(offline(root)) as run:
-        with confluence.get_client(tenant={"org": "o", "project": "p"}) as client:
+        with confluence.get_client(org_project, {"org": "o", "project": "p"}) as client:
             client.write(events, {"name": "n", "size": 1})
     (file,) = reader.files(root / run.id)
     assert reader.layout_version(file) == 1
@@ -75,18 +75,19 @@ def test_a_file_closes_on_age(root: Path, reader: FileReader) -> None:
     assert len(reader.files(root / run.id)) == 2
 
 
-def test_a_keyed_table_holds_one_row_for_each_slot_in_a_file(confluence: Confluence, root: Path, reader: FileReader) -> None:
+def test_a_keyed_table_holds_one_row_for_each_slot_in_a_file(confluence: Confluence, org_project: Scope[OrgProject], root: Path, reader: FileReader) -> None:
     """ReplaceKeyedValue, StoreSupersededKeyedRow; LatestValuePerKey."""
     settings = confluence.keyed_state(SettingKey, Setting, namespace="app", name="settings", tenant=OrgProject)
     with confluence.establish(offline(root)) as run:
-        with confluence.get_client(tenant={"org": "o", "project": "p"}) as client:
+        with confluence.get_client(org_project, {"org": "o", "project": "p"}) as client:
             client.write(settings, {"key": "theme"}, {"value": "dark"})
             client.write(settings, {"key": "theme"}, {"value": "light"})
             client.write(settings, {"key": "font"}, {"value": "mono"})
-        with confluence.get_client(tenant={"org": "o", "project": "q"}) as client:
+        with confluence.get_client(org_project, {"org": "o", "project": "q"}) as client:
             client.write(settings, {"key": "theme"}, {"value": "blue"})
         with confluence.get_client() as client:
-            client.write(settings, {"key": "theme"}, {"value": "unattributed"})
+            # No tenant on the handle or the write: a type checker reports it, and it is stored unattributed.
+            client.write(settings, {"key": "theme"}, {"value": "unattributed"})  # type: ignore[call-overload]  # pyright: ignore[reportCallIssue]  # ty: ignore[no-matching-overload]
     (file,) = reader.files(root / run.id)
     rows = reader.rows(file, "app", "settings")
     assert sorted((str(r["project"]), str(r["key"]), str(r["value"])) for r in rows) == [

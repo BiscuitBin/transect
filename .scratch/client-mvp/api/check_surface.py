@@ -88,7 +88,8 @@ PLACES: dict[str, str] = {
     "Writing.provides.ApplicationOpensHandle": "Confluence.get_client",
     "Writing.provides.ApplicationOpensHandle.app": "- the caller",
     "Writing.provides.ApplicationOpensHandle.confluence": "Confluence.get_client",
-    "Writing.provides.ApplicationOpensHandle.tenant": "Confluence.get_client(tenant)",
+    # The tenant is what `get_client` takes after a scope: the scope carries that signature.
+    "Writing.provides.ApplicationOpensHandle.tenant": "Scope._transect_open(tenant)",
     "Writing.provides.ApplicationClosesHandle": "Client.__exit__",
     "Writing.provides.ApplicationClosesHandle.app": "- the caller",
     "Writing.provides.ApplicationClosesHandle.handle": "Client.__enter__",

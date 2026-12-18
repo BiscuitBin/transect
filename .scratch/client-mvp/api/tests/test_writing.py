@@ -3,12 +3,12 @@
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta, timezone
 from enum import IntEnum, StrEnum
-from typing import NotRequired, TypedDict
+from typing import NotRequired, TypedDict, cast
 
 import pytest
 
 from tests.conftest import Event, Org, OrgProject, Setting, SettingKey
-from transectpy import ClientClosedError, Config, Confluence, Fake, FakeRun, Json, KeyedTable, Table
+from transectpy import Client, ClientClosedError, Config, Confluence, Fake, FakeRun, Json, KeyedTable, Scope, Table
 
 
 class Typed(TypedDict):
@@ -77,11 +77,11 @@ def test_a_table_of_another_confluence_is_discarded(confluence: Confluence, fake
 def test_calls_a_checker_would_refuse_are_counted_not_raised(confluence: Confluence, fake: FakeRun, plain: Table[Event, None], settings: KeyedTable[SettingKey, Setting, Org]) -> None:
     """Ticket 41, "Wrong call": a write called wrongly shows only in a counter."""
     with confluence.get_client() as client:
-        client.write("not a table", {"name": "n", "size": 1})  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType, reportCallIssue]  # ty: ignore[invalid-argument-type]
-        client.write(plain, [("name", "n")])  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
-        client.write(plain, {"name": "n", "size": 1}, {"value": "v"})  # type: ignore[call-arg, arg-type]  # pyright: ignore[reportCallIssue]  # ty: ignore[too-many-positional-arguments, invalid-argument-type]
-        client.write(settings, {"key": "k"})  # type: ignore[call-arg]  # pyright: ignore[reportCallIssue]  # ty: ignore[missing-argument, invalid-argument-type]
-        client.write()  # type: ignore[call-arg]  # pyright: ignore[reportCallIssue]  # ty: ignore[missing-argument]
+        client.write("not a table", {"name": "n", "size": 1})  # type: ignore[call-overload]  # pyright: ignore[reportArgumentType, reportCallIssue]  # ty: ignore[no-matching-overload]
+        client.write(plain, [("name", "n")])  # type: ignore[call-overload]  # pyright: ignore[reportArgumentType, reportCallIssue]  # ty: ignore[no-matching-overload]
+        client.write(plain, {"name": "n", "size": 1}, {"value": "v"})  # type: ignore[call-overload]  # pyright: ignore[reportCallIssue]  # ty: ignore[no-matching-overload]
+        client.write(settings, {"key": "k"})  # type: ignore[call-overload]  # pyright: ignore[reportCallIssue]  # ty: ignore[no-matching-overload]
+        client.write()  # type: ignore[call-overload]  # pyright: ignore[reportCallIssue]  # ty: ignore[no-matching-overload]
     snapshot = confluence.diagnostics()
     assert snapshot.discarded_foreign_table == 2
     assert snapshot.run is not None
@@ -91,7 +91,7 @@ def test_calls_a_checker_would_refuse_are_counted_not_raised(confluence: Conflue
 
 def test_python_still_raises_for_an_unknown_keyword(confluence: Confluence, fake: FakeRun, plain: Table[Event, None]) -> None:
     with confluence.get_client() as client, pytest.raises(TypeError):
-        client.write(plain, {"name": "n", "size": 1}, tennant=None)  # type: ignore[call-arg]  # pyright: ignore[reportCallIssue]  # ty: ignore[unknown-argument, invalid-argument-type]
+        client.write(plain, {"name": "n", "size": 1}, tennant=None)  # type: ignore[call-arg]  # pyright: ignore[reportCallIssue]  # ty: ignore[no-matching-overload]
 
 
 FITS: list[Typed] = [
@@ -145,14 +145,14 @@ def test_values_that_do_not_fit_drop_the_whole_write(confluence: Confluence, fak
     """RefuseInvalidRow: nothing is converted, and nothing raises."""
     table = confluence.time_series(Typed, namespace="app", name="typed", tenant=None)
     with confluence.get_client() as client:
-        client.write(table, row)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+        client.write(table, row)  # type: ignore[call-overload]  # pyright: ignore[reportArgumentType, reportCallIssue]  # ty: ignore[no-matching-overload]
     assert outcomes(fake) == ["rejected_invalid"]
 
 
 def test_none_in_an_optional_column_is_leaving_it_out(confluence: Confluence, fake: FakeRun) -> None:
     table = confluence.time_series(Typed, namespace="app", name="typed", tenant=None)
     with confluence.get_client() as client:
-        client.write(table, {"label": None})  # type: ignore[typeddict-item]  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+        client.write(table, {"label": None})  # type: ignore[call-overload]  # pyright: ignore[reportArgumentType, reportCallIssue]  # ty: ignore[invalid-argument-type, no-matching-overload]
     assert outcomes(fake) == ["accepted"]
 
 
@@ -194,18 +194,25 @@ def test_the_fake_reporter_has_no_queue_limit(fake_small: tuple[Confluence, Fake
 # Tenants ------------------------------------------------------------------------------
 
 
-def test_the_handles_tenant_attributes_the_row_in_declared_order(confluence: Confluence, fake: FakeRun, events: Table[Event, OrgProject]) -> None:
+def test_the_handles_tenant_attributes_the_row_in_declared_order(confluence: Confluence, fake: FakeRun, events: Table[Event, OrgProject], org_project: Scope[OrgProject]) -> None:
     """AcceptRow; resolve_tenant: the table's declared order, not the dict's."""
-    with confluence.get_client(tenant={"project": "p", "org": "o"}) as client:
+    with confluence.get_client(org_project, {"project": "p", "org": "o"}) as client:
         client.write(events, {"name": "n", "size": 1})
     (write,) = fake.recorded_writes
     assert write.attribution == "attributed"
     assert list(write.tenant.items()) == [("org", "o"), ("project", "p")]
 
 
+class OrgProjectRegion(TypedDict):
+    org: str
+    project: str
+    region: str
+
+
 def test_one_handle_serves_tables_with_different_levels(confluence: Confluence, fake: FakeRun, events: Table[Event, OrgProject], settings: KeyedTable[SettingKey, Setting, Org], plain: Table[Event, None]) -> None:
     """Ticket 38: extra levels on the handle are ignored and not counted."""
-    with confluence.get_client(tenant={"org": "o", "project": "p", "region": "eu"}) as client:
+    wide = confluence.scope(OrgProjectRegion)
+    with confluence.get_client(wide, {"org": "o", "project": "p", "region": "eu"}) as client:
         client.write(events, {"name": "n", "size": 1})
         client.write(settings, {"key": "k"}, {"value": "v"})
         client.write(plain, {"name": "n", "size": 1})
@@ -218,8 +225,10 @@ MISSING_A_LEVEL: list[dict[str, object] | None] = [None, {}, {"org": "o"}, {"org
 
 
 @pytest.mark.parametrize("tenant", MISSING_A_LEVEL)
-def test_a_missing_level_keeps_the_row_unattributed(confluence: Confluence, fake: FakeRun, events: Table[Event, OrgProject], tenant: dict[str, object] | None) -> None:
-    with confluence.get_client(tenant=tenant) as client:
+def test_a_missing_level_keeps_the_row_unattributed(confluence: Confluence, fake: FakeRun, events: Table[Event, OrgProject], org_project: Scope[OrgProject], tenant: dict[str, object] | None) -> None:
+    """A type checker reports each of these tenants, so the test hides them from it with a cast."""
+    handle = cast("Client[OrgProject]", confluence.get_client()) if tenant is None else confluence.get_client(org_project, cast("OrgProject", tenant))
+    with handle as client:
         client.write(events, {"name": "n", "size": 1})
     (write,) = fake.recorded_writes
     assert (write.outcome, write.attribution, dict(write.tenant)) == ("accepted", "unattributed", {})
@@ -227,10 +236,10 @@ def test_a_missing_level_keeps_the_row_unattributed(confluence: Confluence, fake
     assert run is not None and run.tables["app", "events"].unattributed == 1
 
 
-def test_a_tenant_on_the_write_replaces_the_handles_whole_tenant(confluence: Confluence, fake: FakeRun, events: Table[Event, OrgProject]) -> None:
+def test_a_tenant_on_the_write_replaces_the_handles_whole_tenant(confluence: Confluence, fake: FakeRun, events: Table[Event, OrgProject], org_project: Scope[OrgProject]) -> None:
     """Ticket 38, K4."""
     row: Event = {"name": "n", "size": 1}
-    with confluence.get_client(tenant={"org": "o", "project": "p"}) as client:
+    with confluence.get_client(org_project, {"org": "o", "project": "p"}) as client:
         client.write(events, row, tenant={"org": "other", "project": "q"})
     assert dict(fake.recorded_writes[0].tenant) == {"org": "other", "project": "q"}
 
@@ -239,16 +248,16 @@ def test_an_extra_level_on_the_write_is_dropped_and_counted(confluence: Confluen
     """Ticket 38, K5: the row is kept without it."""
     row: Event = {"name": "n", "size": 1}
     with confluence.get_client() as client:
-        client.write(plain, row, tenant={"org": "o"})  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+        client.write(plain, row, tenant={"org": "o"})  # type: ignore[arg-type]  # pyright: ignore[reportCallIssue]  # ty: ignore[no-matching-overload]
     (write,) = fake.recorded_writes
     assert (write.outcome, write.attribution, write.tenant_dropped) == ("accepted", "untenanted", True)
     run = confluence.diagnostics().run
     assert run is not None and run.tables["app", "plain"].tenant_dropped == 1
 
 
-def test_a_level_value_that_is_not_text_refuses_the_row(confluence: Confluence, fake: FakeRun, events: Table[Event, OrgProject]) -> None:
+def test_a_level_value_that_is_not_text_refuses_the_row(confluence: Confluence, fake: FakeRun, events: Table[Event, OrgProject], org_project: Scope[OrgProject]) -> None:
     """Table.tenant_is_invalid."""
-    with confluence.get_client(tenant={"org": 42, "project": "p"}) as client:
+    with confluence.get_client(org_project, cast("OrgProject", {"org": 42, "project": "p"})) as client:
         client.write(events, {"name": "n", "size": 1})
     assert outcomes(fake) == ["rejected_invalid"]
 
@@ -256,17 +265,17 @@ def test_a_level_value_that_is_not_text_refuses_the_row(confluence: Confluence, 
 # Keyed state ----------------------------------------------------------------------------
 
 
-def test_a_keyed_write_records_key_and_values_together(confluence: Confluence, fake: FakeRun, settings: KeyedTable[SettingKey, Setting, Org]) -> None:
-    with confluence.get_client(tenant={"org": "o"}) as client:
+def test_a_keyed_write_records_key_and_values_together(confluence: Confluence, fake: FakeRun, settings: KeyedTable[SettingKey, Setting, Org], org: Scope[Org]) -> None:
+    with confluence.get_client(org, {"org": "o"}) as client:
         client.write(settings, {"key": "theme"}, {"value": "dark"})
         client.write(settings, {"key": "theme"}, {"value": "light"})
     assert [w.values for w in fake.recorded_writes] == [{"key": "theme", "value": "dark"}, {"key": "theme", "value": "light"}]
 
 
-def test_a_column_in_the_wrong_dict_refuses_the_write(confluence: Confluence, fake: FakeRun, settings: KeyedTable[SettingKey, Setting, Org]) -> None:
+def test_a_column_in_the_wrong_dict_refuses_the_write(confluence: Confluence, fake: FakeRun, settings: KeyedTable[SettingKey, Setting, Org], org: Scope[Org]) -> None:
     """Ticket 38, item 19 (Derived): each dict holds only its own columns."""
-    with confluence.get_client(tenant={"org": "o"}) as client:
-        client.write(settings, {"key": "theme", "value": "dark"}, {})  # type: ignore[typeddict-unknown-key, typeddict-item]  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
+    with confluence.get_client(org, {"org": "o"}) as client:
+        client.write(settings, {"key": "theme", "value": "dark"}, {})  # type: ignore[call-overload]  # pyright: ignore[reportArgumentType, reportCallIssue]  # ty: ignore[no-matching-overload]
     assert outcomes(fake) == ["rejected_invalid"]
 
 

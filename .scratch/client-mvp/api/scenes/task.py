@@ -9,11 +9,11 @@ import os
 import sys
 from datetime import UTC, datetime
 
-from scenes.tables import Scope, confluence, heartbeats, org_usage, task_events
+from scenes.tables import OrgProject, confluence, heartbeats, org_project, org_usage, task_events
 from transectpy import Producer, Production
 
 
-def run_task(job: str, scope: Scope) -> None:
+def run_task(job: str, tenant: OrgProject) -> None:
     reporter = Production(
         root="/var/lib/jobs/transect",  # the same root as the parent; each run gets its own folder
         endpoint="http://collector.internal:8080",
@@ -27,7 +27,7 @@ def run_task(job: str, scope: Scope) -> None:
 
     with confluence.establish(reporter):
         # One handle for one unit of work. It binds the tenant for every write through it.
-        with confluence.get_client(tenant=scope) as client:
+        with confluence.get_client(org_project, tenant) as client:
             for attempt in range(1, 4):
                 client.write(
                     task_events,

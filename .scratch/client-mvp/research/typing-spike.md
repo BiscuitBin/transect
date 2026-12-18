@@ -62,9 +62,50 @@ With either, one handle serves tables with fewer levels and tenant-free tables w
 
 ## What C costs
 
-- ty 1.4.0 reports a correct call when two `dict`s are written in place in one call: a keyed write, or a row with `tenant=`. It reports the same calls correctly when one `dict` is in a variable. In the proposal's scenes and tests that is 22 false reports, all of this one kind.
+- ty 1.4.0 reports a correct call when two `dict`s are written in place in one call: a keyed write, or a row with `tenant=`. It reports the same calls correctly when one `dict` is in a variable. In the proposal's scenes and tests, as first written with a loose handle, that was 22 false reports, all of this one kind.
 - The table needs one method that application code never calls, `_transect_write`, so that the checker can read the signature from it.
 - A call that fits is reported well. mypy: `Missing key "status" for TypedDict "RequestLog"`. pyright: `"status" is required in "RequestLog"`.
+
+## The handle, checked the way the write is
+
+On 2026-12-18 the maintainer kept variant C for the write and asked of the handle: "Why not make it similar to the write call? lets consider what that would look like and what the tradoffs would be." Four more variants answer that. Each keeps C's `client.write(table, row)` and gives the handle a type, `Client[Tenant]`. All figures are measured with the same pinned checkers, by `run.sh`.
+
+```python
+# G1: the tenant's class first
+with confluence.get_client(OrgProject, {"org": "a", "project": "b"}) as client: ...
+
+# G2, G4, G5: a scope declared once, beside the tables. It carries the call's signature,
+# as a table carries the write's.
+org_project = confluence.scope(OrgProject)
+with confluence.get_client(org_project, {"org": "a", "project": "b"}) as client: ...
+```
+
+| Variant | Correct calls reported in error | Mistakes reported, of 12 | The handle mistakes B9, B10 | B12 |
+| --- | --- | --- | --- | --- |
+| C, the stub today (loose handle) | mypy 0, pyright 0, ty 3, of 11 | 9 of the first 11 | neither | not planted |
+| G1 class first | mypy 4, pyright 4, ty 6, of 11 | 12 | both | yes |
+| G2 scope, two write signatures | mypy 0, pyright 0, ty 4, of 13 | 12 | both | yes |
+| G4 scope, one write signature | mypy 1, pyright 1, ty 4, of 13 | 11 | both | no |
+| G5 as G2, loose spelling kept beside it | mypy 0, pyright 0, ty 3, of 13 | 10 (through the loose spelling) | neither through the loose spelling | yes |
+
+B12 is new: a handle with no tenant writes to a table that declares one, and the write names none. At run time the row is kept and marked `unattributed`. The G files add two correct calls: a handle with one level writing to a one-level table, and the same handle writing to a two-level table with the whole tenant named on the write.
+
+- **G1 fails as E did.** With `get_client(tenant_type: type[T], tenant: T)` each checker still infers the `dict` first, so the handle is not a `Client[OrgProject]` and four correct writes are reported.
+- **G2 works because it is the write's own device.** `Scope[T]` has a method `_opens(self, tenant: T) -> Client[T]`; `get_client(scope: _Opens[P, R], *args: P.args, **kwargs: P.kwargs) -> R` reads the signature from the scope, and the `dict` is then checked against `OrgProject` itself. A misspelt level is reported on the `get_client` line: pyright, `Argument of type "dict[str, str]" cannot be assigned to parameter "tenant" of type "OrgProject"`; ty, `Unknown key "ogr" for TypedDict OrgProject`.
+- **A checked handle serves smaller tables with no cast.** `Client` is covariant in its tenant, and a `TypedDict` with more keys is assignable to one with fewer, so a `Client[OrgProject]` writes to a table that declares `Org`, and any handle writes to a tenant-free table.
+- **What G2 costs: the write's messages.** `write` needs two signatures, one for "the handle supplies the tenant" and one for "the write names it". With an overload, mypy words every mistake on a write as `No overload variant of "write" of "Client" matches argument types "Table[RequestLog, OrgProject]", "dict[str, str]"`, where variant C says `Incompatible types (expression has type "str", TypedDict item "status" has type "int")`. pyright keeps its clear second line only if the overload that names a tenant is listed first (measured both ways): `Argument of type "dict[str, str]" cannot be assigned to parameter "row" of type "RequestLog"`. ty keeps its clear line either way.
+- **What G4 costs: one mistake and one correct call.** With one signature the messages stay as C's. But a tenant on the write cannot then be required when the handle has none, so B12 goes unreported, and a handle with one level cannot write to a two-level table even when the write names the whole tenant: that correct call is reported by all three.
+- **G5 is two ways to open a handle.** `get_client(tenant={...})` stays and gives a `Client[Any]`, which every write accepts. The checked spelling sits beside it. Nothing existing changes, and a checker helps only those who use the scope.
+- **All of G2, G4 and G5 add one call and one name**: `Confluence.scope(TenantClass)` and `Scope`. The specification has no rule for it: it is a typing device of the Python binding, and at run time it would hold the class and nothing else.
+- ty's false reports are the same kind as under C: a call with two `dict`s written in place.
+
+### What the maintainer chose, and one more variant
+
+On 2026-12-18 the maintainer chose "Declared scope, checked in full": G2. The spike's G2 gives a tenant-free table a class of its own. **G6** removes that: one `Table[Row, Tenant]` class, where a tenant-free table is `Table[Row, None]` and each of the two methods a write reads is overloaded on the type of `self`. Measured: G6 gives the same figures as G2 in all three checkers (no correct call reported by mypy or pyright, all 12 mistakes reported), and the same holds for a tenant-free keyed table, `KeyedTable[Key, Value, None]`: both handles write to it, and a tenant named on such a write is reported (B13). ty reports 6 of G6's 15 correct writes, each one a call with two `dict`s written in place. The proposal's stub has G6, so `Table` and `KeyedTable` stay the only table names.
+
+**One more cost, measured after the answer (B14).** A tenant that reaches `get_client` as a plain `dict[str, str]`, for example a function's parameter or a value read from a request, is reported by all three checkers. It is not a mistake at run time. It is B11's cost again, for tenants: the value needs its `TypedDict` as its annotation where it is built, or a `cast`. The proposal's own tests needed that cast twice, each time to hand a deliberately wrong tenant to a handle.
+
+On the proposal itself (the stub, six scenes and 91 tests) ty 1.4.0 then reports 10 lines, all `no-matching-overload` on a correct call that passes two `dict`s written in place. Under the loose handle it reported 22 diagnostics on the same kind of call.
 
 ## Not measured
 

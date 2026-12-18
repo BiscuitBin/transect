@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import Event, OrgProject, Receiver
-from transectpy import Confluence, EstablishError, Fake, Producer, Production, Table
+from transectpy import Confluence, EstablishError, Fake, Producer, Production, Scope, Table
 
 
 def test_establish_yields_the_run_and_its_id(confluence: Confluence) -> None:
@@ -113,14 +113,14 @@ def test_a_forked_child_cannot_establish_production(confluence: Confluence, root
     ]
 
 
-def test_a_forked_childs_copy_discards_writes(confluence: Confluence, events: Table[Event, OrgProject]) -> None:
+def test_a_forked_childs_copy_discards_writes(confluence: Confluence, events: Table[Event, OrgProject], org_project: Scope[OrgProject]) -> None:
     """ForkCopiesConfluence; InheritedConfluenceCarriesState: the copy has no run, so a write
     through it is discarded and counted."""
     context = multiprocessing.get_context("fork")
     results: multiprocessing.Queue[int] = context.Queue()
 
     def child() -> None:
-        with confluence.get_client() as client:
+        with confluence.get_client(org_project, {"org": "o", "project": "p"}) as client:
             client.write(events, {"name": "n", "size": 1})
         results.put(confluence.diagnostics().discarded_not_established)
 
