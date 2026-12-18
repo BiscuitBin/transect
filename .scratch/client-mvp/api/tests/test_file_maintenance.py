@@ -67,6 +67,8 @@ def test_every_stored_row_of_a_killed_task_arrives(root: Path, receiver: Receive
     parent = Confluence()
     with parent.establish(Production(root=root, endpoint=receiver.endpoint, producer=Producer("tests"), sweep=True)):
         until(lambda: len(receiver.rows("app", "plain")) == 5_000, timeout=30)
+        # The receiver holds the rows before the parent has taken its answer: wait for what the parent does next.
+        until(lambda: not (root / task_run).exists(), timeout=30)
     assert {p.run_id for p in receiver.pushes()} == {task_run}
 
 

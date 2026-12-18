@@ -154,7 +154,7 @@ No approved edge, rule or delivery changed in round 2. Three things in it the ma
 - **Ticket 10 has a stand-in.** From ticket 10 to ticket 16 a push that does not end in a confirmation has no rule, and two tests make one every run. Until ticket 16 such an attempt ends and its claim takes no further part in the push line. Ticket 16 takes the stand-in out. It is a note on build order: the specification has no such behaviour and no build ships it.
 - **A push answer that comes too late has no rule until ticket 21.** Until then it changes nothing, its claim stays held, and the process starts no other push. A test that ends a block at the shutdown limit can meet this, seldom. Moving the three rules for it to ticket 16 would remove it, and that is put to the maintainer.
 
-Five tests and one helper that three others share changed in round 2: four so that they pass whatever an earlier test left on the process and whatever block size the build chooses, and the one above. Across both rounds 17 of the 91 tests changed (measured).
+Five tests and one helper that three others share changed in round 2: four so that they pass whatever an earlier test left on the process and whatever block size the build chooses, and the one above. After the round the author found one more test that could leave a push answer in the air as its block ended, and gave it one more wait. In all, 18 of the 91 tests changed (measured).
 
 ### Stub choices 21 to 24
 

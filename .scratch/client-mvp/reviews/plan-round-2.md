@@ -57,6 +57,10 @@ Both reviewers read all 91 tests.
 
 - `plan.json` pointed two guarantees about positions at a test file that reads no position. They now point at the test that does.
 
+## What the author checked after the fixes
+
+Round 2 made a late push answer matter: until ticket 21 it leaves its claim held. So the author read every wait that ends a block with no final push, to see whether a push answer can still be in the air when the block ends. One test could leave one there almost every run: `test_every_stored_row_of_a_killed_task_arrives` left its block as soon as the receiver held the rows, before the parent had taken the confirmation. It now waits for the task's folder to go, as its sibling does. Every other such block ends on something the client itself reports, or makes no push while established.
+
 ## What was run after the fixes
 
 `just build-plan` passes, and its self-test reports all 18 planted faults. `just api-proposal` passes: mypy and pyright report nothing on the changed tests, and both positive controls fail as they must. `ty` reports 12 lines, as before. No test has been run: no client exists.
