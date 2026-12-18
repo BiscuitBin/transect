@@ -23,6 +23,10 @@
 - Ticket 39's hand-back: 'Damaged file'.
 - `plan/plan.json`: `core.leftover`.
 
+**Check first:**
+
+- The maintainer asked on 2026-12-18 that the number of warnings the client logs be considered, so that a host is not flooded. Read "The maintainer's note on how many warnings the client logs" in `CONTEXT.md`, and raise it with them before building what this ticket logs. A limit beyond the adopted rules is theirs to decide.
+
 **Acceptance criteria:**
 
 - [ ] A leftover that cannot be opened is counted once as an unreadable database for the run that found it, logged once with the reason, and deleted.

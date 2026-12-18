@@ -46,6 +46,8 @@
 - [ ] A folder with no file left is removed once its run has ended.
 - [ ] With a healthy receiver the whole file arrives, positions only increase, and files go oldest first.
 - [ ] The receiver records exactly one request for each file.
+- [ ] After a change that can make a file ready to push, the sealing of a file among them, the pusher is woken, and whoever wakes it does not wait for it. The pusher asks the core for work before it sleeps and after every wake-up, so that no change is lost between the check and the sleep. A wake-up overrides no rule: the turns between folders hold, and so does the wait after a failed push once ticket 16 builds it.
+- [ ] A test with fake ports seals a file just as an idle pusher, with no wait running, is about to sleep, and the file is pushed.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
 - [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
@@ -53,6 +55,7 @@
 
 **Points to know:**
 
+- The maintainer chose on 2026-12-18 that the core picks the next file and the pusher is woken, over a queue that the data writer fills and over a pusher that asks on a timer. The plan had said only that the pusher wakes for its retry wait. How the wake-up is made depends on how the core's memory is shared, which is ticket 03's question and theirs.
 - A hand-over thread holds the core's lock only to ask what is next and to report an answer, never during a request. The specification does not say which thread deletes a finished file: choose here and say so. Whatever is chosen, over a disk limit a finished file is still deleted while a push is in progress, and finished files are still deleted after the data writer has died.
 - Redirects are not followed, and no proxy setting is read from the environment.
 - A dependency may log. The maintainer, 2026-12-18: "for the mvp it's ok if a dependency logs if it allows us to simplify and write less code". The planning session reads that as leaving ticket 06 as it is: the client's own records go through its own queue to Python's `logging`, and through no logging crate.

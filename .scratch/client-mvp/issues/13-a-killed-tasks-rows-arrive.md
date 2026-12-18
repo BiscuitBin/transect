@@ -8,7 +8,7 @@
 
 **Slice:** 5, A parent and its tasks.
 
-**What to build:** A task is killed while its file is still open. The parent claims its folder at once, makes the file whole, and pushes it: every row the task had stored arrives. Done-check case 3, 'killed task', passes at CI size.
+**What to build:** A task is killed while its file is still open. The parent claims its folder on its next look, makes the file whole, and pushes it: every row the task had stored arrives. Done-check case 3, 'killed task', passes at CI size.
 
 **The risk its slice retires:** Claims between processes: the one part no comparable client was found to have.
 
@@ -34,7 +34,7 @@
 
 **Acceptance criteria:**
 
-- [ ] A task killed while its file is open leaves the file and its log. The sweeping run claims the folder as soon as the task is dead.
+- [ ] A task killed while its file is open leaves the file and its log. The task's claim is free as soon as it is dead, and the sweeping run claims the folder on its next look.
 - [ ] It opens the file under the claim, which replays and removes the log, closes it, and pushes it. Every row the task had stored arrives.
 - [ ] A batch whose store never returned but had reached the disk travels with the file; the dead run's counters are not changed.
 - [ ] A leftover that turns out to be empty is deleted with no push, no warning and no count.

@@ -1,4 +1,4 @@
-# 21: Answers that come too late
+# 21: An opening or a delete still running when a run is cut off
 
 **Status:** ready-for-agent
 

@@ -192,7 +192,7 @@ Still the maintainer's to decide, and named in the tickets that wait on them:
 - What to do if the wheel cannot import on `wolfi-base` as built (ticket 01).
 - Whether every receiver must read a whole request before it answers (ticket 10), which would bind the real collector too. The test receiver does, for a refusal it was told to give (ticket 09).
 - Whether decision 0013's sentence "A Rust logging crate is ruled out for the MVP" is changed to match the maintainer's note of 2026-12-18. It is asked with the choice of HTTP client in ticket 10, if the client chosen brings in a logging crate.
-- Whether the core's memory is behind one lock or several (before ticket 03), and whether closed files go on a queue the pusher takes from (ticket 10): see "The maintainer's questions on the core's lock and on a queue of closed files" below.
+- How the core's memory is shared between threads. The maintainer decides it in ticket 03, whose worker asks first: see "The maintainer's answers on the lock, closed files, ticket wording and PR 68" below.
 - Whether the client limits how many WARNING records it logs beyond what the adopted rules already do (tickets 06, 16, 19 and 20): see "The maintainer's note on how many warnings the client logs" below.
 
 ## The maintainer's answer on tokio and the HTTP client, 2026-12-18 08:21 UTC
@@ -247,7 +247,7 @@ What the planning session answered, each part read in `plan/plan.json`, the tick
 
 The planning session's first answer on the page said the line of closed files was "the core's record of the folder, not a second queue the writer fills". The review below found that neither the plan nor the specification says so, and the page no longer does.
 
-Both questions are open and the maintainer's to decide: one lock or several, before ticket 03; and whether closed files go on a queue the pusher takes from, with ticket 10. Nothing in the plan or the tickets changed for them. Astra and Neon are asked for advice before either is put in a dialog: that advice was asked for on 2026-12-18 and is not in yet.
+When this was written both questions were open, and nothing in the plan or the tickets had changed for them. Astra and Neon were then asked for advice, and the maintainer answered both on 2026-12-18 at 10:55 UTC: see "The maintainer's answers on the lock, closed files, ticket wording and PR 68" below.
 
 ## The review of the page, round 3, 2026-12-18
 
@@ -259,12 +259,30 @@ The maintainer asked for an adversarial review of the page and its diagrams by N
 - **The worst faults it found, all on the page and all corrected there:** the burst scenario pushed a file from a run that had ended, added two tables' counters into one, and gave the first run's exact balance for the second run, whose check is a bound (ticket 40's hand-back); "the push line" was drawn as one line of files, where the plan has claims taking turns with the oldest file of each; four parts of the build figure named the wrong first ticket; a failed push was attributed to `LogOnset`; the scenarios were called the done-check cases, where each is one small path through its case; and the page said the maintainer had approved an `AGENTS.md` block that no record shows them approving.
 - **Not reviewed again:** the page after the fixes. No second round was run. The light theme of the corrected page was not looked at.
 
-Faults the review found outside the page. None is corrected here, because each touches text the maintainer approved as a list:
+Faults the review found outside the page. None was corrected when this was written, because each touches text the maintainer approved as a list. All four were then put to the maintainer and corrected on their answer: see the next section.
 
 - **Ticket 13 and `plan.json` say the parent claims a killed task's folder "at once"** ("What to build", and the criterion "as soon as the task is dead"). The adopted rule is a look at the start and every 5 seconds. What is free at once is the claim.
 - **Ticket 21's title, "Answers that come too late", is wider than the ticket** since the three late push answers moved to ticket 16 on 2026-12-18.
 - **The note on how many warnings the client logs is in no ticket.** A worker meets it only here.
 - **Ticket 03 asks for the core "behind one lock" and names no wait.** It is one of the first two tickets that can start, and the maintainer's question on the lock is open. A worker meets that question only here too.
+
+## The maintainer's answers on the lock, closed files, ticket wording and PR 68, 2026-12-18 10:55 UTC
+
+Before the dialog, Astra and Neon were each asked for advice on the two design questions, in separate copies: `reviews/advice-on-the-lock-and-closed-files-astra.md` and `reviews/advice-on-the-lock-and-closed-files-neon.md`. Both advised one lock around one state machine, and that the core picks the next file while the pusher is woken. Both read; neither measured anything. The reply above the dialog showed what each choice would leave in the tickets. Each answer is verbatim.
+
+- "How should the core's memory (the row queue, the counters, what it knows of each file) be shared between threads? You asked why there is a lock at all. This is decided before ticket 03, which builds the core. Astra and Neon both advise one lock; nothing has been measured." The options were "One lock (Recommended)", "Several locks", "One owner thread" and "Hold ticket 03". Answer, typed: "Hold until ticket 03. I want to dig into this and consider lock free solutions or at least a solution that keeps the lock out of the critical path. That said we do want to keep the mvp as simple as reasonable"
+- "How should a closed DuckDB file reach the pusher? You proposed a second queue that the pusher pulls from. This is built in ticket 10. Astra and Neon both advise that the core picks the next file and the pusher is woken when a file is sealed; nothing has been measured." Answer: "Core picks, pusher woken (Recommended)".
+- "The review found three wording faults in ticket text you approved as a list. Which should I correct? None changes a rule or what blocks what." Answer, all three: "Ticket 13: not 'at once'", "Ticket 21: narrower title", "Warning note in 4 tickets".
+- "PR #68 (the build plan) fails every Linux CI job at setup, because the lockfile I made pins nodejs 12.4.0 for linux-64. Two local commits are also unpushed, plus whatever this dialog changes. What should I do?" Answer: "Fix CI and push (Recommended)". The option read: "Add a floor for nodejs in pyproject.toml with its reason, run 'just lock' (reaches the network), run 'just check', commit, and push plan/client-mvp-build to origin so PR #68 reruns. I report the CI result."
+
+### What the answers changed
+
+- **Ticket 03 waits on the maintainer's choice of how the core's memory is shared.** Its external precondition says so, and its first "Check first" item gives their words and tells the worker to bring the courses: one lock, several locks, one thread that owns the state, and a write that takes no lock. The ticket's "behind one lock" stays as the plan's working shape and changes with their answer. Tickets 04 onward wait behind ticket 03 as before. The advisers did not weigh a write that takes no lock: nobody had asked for it then.
+- **The core picks the next file, and the pusher is woken** (ticket 10: one criterion, one test and one point to know; `plan.json`, `runtime.handover`). The plan had said only that the pusher wakes for its retry wait. No rule moved. A queue that the data writer fills was the maintainer's own proposal and is not built.
+- **Ticket 13 no longer says the parent claims a killed task's folder "at once".** The claim is free at once, and the parent claims the folder on its next look.
+- **Ticket 21 is now "An opening or a delete still running when a run is cut off".** Its file is renamed to match, and ticket 23 names it so. What it delivers, its rules and what blocks it are unchanged.
+- **Tickets 06, 16, 19 and 20 each tell their worker to raise the note on warnings** with the maintainer before building what the ticket logs. Tickets 06 and 19 gained a "Check first" section for it.
+- **The lockfile.** The lock made on this branch held `nodejs` 12.4.0 for `linux-64` (26.13.1 for `osx-arm64`), brought in by pyright, and `just install-hooks` could not prepare the markdownlint hook with it, so every Linux job of PR 68 failed at setup. The local gate had only ever run on macOS. The manifest now gives `nodejs` a floor, with its reason.
 
 ## The rules the planning keeps to
 
@@ -283,7 +301,7 @@ Faults the review found outside the page. None is corrected here, because each t
 | `api/` | The Python API proposal that decision 0013, "Names", asks for: the stub of the whole public surface, scenes that use it as the first application would, and tests written against it. Checked by mypy, pyright and `ty`. |
 | `research/` | One file for each research sweep, and what the planning session checked itself. |
 | `plan/` | The plan as data, `plan.json`: seven parts, 40 components, 12 slices and the 23 tickets, with every adopted rule placed once in each. `check_plan.py` fails if anything is unplaced or placed twice, or if a test's ticket does not wait for the ticket that builds a fixture the test takes; `just build-plan` runs it. |
-| `reviews/` | One file for each round of review of the plan and its tickets: every finding, its verdict, its resolution and the model that reviewed. |
+| `reviews/` | One file for each round of review of the plan and its tickets: every finding, its verdict, its resolution and the model that reviewed. Also the advice Astra and Neon gave on 2026-12-18 on the core's lock and on closed files, one file each. |
 | `issues/` | The 23 build tickets, numbered so that each is blocked only by earlier ones. A build ticket delivers product code inside decision 0013 and nothing outside it. |
 
 ## What the plan reuses

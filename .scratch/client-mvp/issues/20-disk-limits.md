@@ -30,6 +30,7 @@
 
 **Check first:**
 
+- The maintainer asked on 2026-12-18 that the number of warnings the client logs be considered, so that a host is not flooded. Read "The maintainer's note on how many warnings the client logs" in `CONTEXT.md`, and raise it with them before building what this ticket logs. A limit beyond the adopted rules is theirs to decide.
 - Length against allocated blocks for a real DuckDB file and its log, on macOS and Linux. Decision 0013 leaves the choice to the build: choose here and say so.
 
 **Acceptance criteria:**

@@ -627,11 +627,11 @@
    "id": "runtime.handover",
    "part": "runtime",
    "name": "The hand-over threads",
-   "job": "One thread for each process that pushes: ask the core what to push next, send it through the Transport port with the lock released, report the answer, and wake for the retry wait. In a sweeping run, one more thread: at the start and every sweep interval look for leftovers and claim them, open the ones that must be recovered, and enforce `root_disk_limit` (the specification's FileMaintenance guidance, Derived). A delete that a disk limit calls for, an opening of a leftover and a look for leftovers never wait for a push in progress, and finished files are still deleted after the data writer has died. Which thread deletes a finished file at other times is not fixed by the specification: ticket 10 chooses. Which thread recovers a run's own file that still has a log is left to the build by decision 0013: ticket 13 chooses.",
+   "job": "One thread for each process that pushes: ask the core what to push next, send it through the Transport port with the lock released, report the answer, and wake for the retry wait. The pusher is also woken whenever a change makes a file ready to push, the sealing of a file among them, by a waker that does not wait for it, and it asks the core for work before it sleeps and after every wake-up (the maintainer's choice of 2026-12-18). In a sweeping run, one more thread: at the start and every sweep interval look for leftovers and claim them, open the ones that must be recovered, and enforce `root_disk_limit` (the specification's FileMaintenance guidance, Derived). A delete that a disk limit calls for, an opening of a leftover and a look for leftovers never wait for a push in progress, and finished files are still deleted after the data writer has died. Which thread deletes a finished file at other times is not fixed by the specification: ticket 10 chooses. Which thread recovers a run's own file that still has a log is left to the build by decision 0013: ticket 13 chooses.",
    "takes": "The core's 'next work for the hand-over'.",
    "gives": "Transport and file events back to the core.",
    "shape": "Two worker loops, each with its own timer: the pusher, and for a sweeping run the sweeper.",
-   "tested_alone": "With fake ports and a clock the test moves: one push at a time, a wait between failures, a look for leftovers every interval, and with a push held open a look for leftovers and a delete at `root_disk_limit` still happen.",
+   "tested_alone": "With fake ports and a clock the test moves: one push at a time, a wait between failures, an idle pusher woken by a file sealed just as it goes to sleep, a look for leftovers every interval, and with a push held open a look for leftovers and a delete at `root_disk_limit` still happen.",
    "rules": [],
    "why_no_rules": "A loop, not a rule: it turns answers into the triggers that 'core.push', 'core.leftover', 'core.delete' and 'core.claim' own.",
    "lean": []
@@ -1502,7 +1502,7 @@
     "FinishClosing"
    ],
    "done_cases": [],
-   "waits_on": "Decision 0013 merged to main."
+   "waits_on": "Decision 0013 merged to main. The maintainer's choice of how the core's memory is shared between threads. Whoever picks this ticket up asks for it first, as \"Check first\" says, and starts nothing else until it is answered."
   },
   {
    "n": 4,
@@ -1682,7 +1682,7 @@
    "blocked_by": [
     12
    ],
-   "delivers": "A task is killed while its file is still open. The parent claims its folder at once, makes the file whole, and pushes it: every row the task had stored arrives. Done-check case 3, 'killed task', passes at CI size.",
+   "delivers": "A task is killed while its file is still open. The parent claims its folder on its next look, makes the file whole, and pushes it: every row the task had stored arrives. Done-check case 3, 'killed task', passes at CI size.",
    "rules": [
     "BeginOpenFile",
     "SweeperRecoversOpenFile",
@@ -1849,8 +1849,8 @@
   },
   {
    "n": 21,
-   "slug": "answers-that-come-too-late",
-   "title": "Answers that come too late",
+   "slug": "an-opening-or-a-delete-still-running-when-a-run-is-cut-off",
+   "title": "An opening or a delete still running when a run is cut off",
    "slice": 6,
    "blocked_by": [
     15,

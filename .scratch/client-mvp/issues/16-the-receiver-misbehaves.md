@@ -36,6 +36,7 @@
 
 **Check first:**
 
+- The maintainer asked on 2026-12-18 that the number of warnings the client logs be considered, so that a host is not flooded. Read "The maintainer's note on how many warnings the client logs" in `CONTEXT.md`, and raise it with them before building what this ticket logs. A limit beyond the adopted rules is theirs to decide.
 - Ticket 07 proved how a record made on a thread of ours reaches Python's `logging`. Build on what it found, and repeat its check at interpreter exit with a record made on a hand-over thread.
 
 **Acceptance criteria:**

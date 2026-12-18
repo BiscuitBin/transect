@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**External precondition:** Decision 0013 merged to main.
+**External precondition:** Decision 0013 merged to main. The maintainer's choice of how the core's memory is shared between threads. Whoever picks this ticket up asks for it first, as "Check first" says, and starts nothing else until it is answered.
 
 **Slice:** 1, A fake run, end to end.
 
@@ -53,6 +53,7 @@
 
 **Check first:**
 
+- How the core's memory is shared between threads is the maintainer's to choose, and they have not chosen: ask before anything is built. On 2026-12-18 they asked why there is a lock at all, and answered: "I want to dig into this and consider lock free solutions or at least a solution that keeps the lock out of the critical path. That said we do want to keep the mvp as simple as reasonable". Bring them the courses and what each costs: one lock around one state machine, several locks, one thread that owns the state and takes messages, and a write that takes no lock. `CONTEXT.md` has their words. `reviews/advice-on-the-lock-and-closed-files-astra.md` and its `-neon.md` hold the advice asked that day: both advise one lock, from reading, and neither measured anything. Where this ticket says "behind one lock", in its slice's risk and in its first criterion, that is the plan's working shape, and it changes with their answer.
 - The open-decisions entry on arithmetic overflow comes due with the first counters and positions. Take it to the maintainer in this ticket; do not choose.
 - Under `from __future__ import annotations`, on Python 3.11 (the wheel's floor, `python_floor` in the `Justfile`) and on the pinned 3.14: `__required_keys__` before and after the hints are resolved, and exactly which function-local TypedDicts `typing.get_type_hints` cannot resolve. Sweep 4, question 4 measured `NameError` "for local types"; this repository has run it on 3.14 only.
 - The run id's random bits come due here, with the first fake run. Read `Cargo.lock` as it stands. If ticket 01 has landed, confirm `getrandom` is already in it through the `duckdb` crate (sweep 1, question 3 counted it; not checked here). If it has not, `getrandom` is a crate new to the lock. Either way it is a direct dependency and needs its reason under decision 0005.

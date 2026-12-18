@@ -2,7 +2,7 @@
 
 **Status:** ready-for-agent
 
-**Blocked by:** ticket 18, The data writer dies; ticket 21, Answers that come too late; ticket 22, A forked host
+**Blocked by:** ticket 18, The data writer dies; ticket 21, An opening or a delete still running when a run is cut off; ticket 22, A forked host
 
 **External precondition:** None beyond its blockers.
 

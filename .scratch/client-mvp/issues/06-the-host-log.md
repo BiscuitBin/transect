@@ -29,6 +29,10 @@
 - `test_host_log.py::test_the_logger_has_no_handler_not_even_a_null_one`
 - `test_host_log.py::test_unattributed_rows_and_the_four_discards_are_counted_and_not_logged`
 
+**Check first:**
+
+- The maintainer asked on 2026-12-18 that the number of warnings the client logs be considered, so that a host is not flooded. Read "The maintainer's note on how many warnings the client logs" in `CONTEXT.md`, and raise it with them before building what this ticket logs. A limit beyond the adopted rules is theirs to decide.
+
 **Acceptance criteria:**
 
 - [ ] The first failure of a kind for a table in a run is logged at once, and the total when the run ends, each as one record at WARNING under the logger `transectpy` with the `transect_` fields of the stub.
