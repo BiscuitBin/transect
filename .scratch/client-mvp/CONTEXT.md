@@ -192,6 +192,7 @@ Still the maintainer's to decide, and named in the tickets that wait on them:
 - What to do if the wheel cannot import on `wolfi-base` as built (ticket 01).
 - Whether every receiver must read a whole request before it answers (ticket 10), which would bind the real collector too. The test receiver does, for a refusal it was told to give (ticket 09).
 - Whether decision 0013's sentence "A Rust logging crate is ruled out for the MVP" is changed to match the maintainer's note of 2026-12-18. It is asked with the choice of HTTP client in ticket 10, if the client chosen brings in a logging crate.
+- Whether the client limits how many WARNING records it logs beyond what the adopted rules already do (tickets 06, 16, 19 and 20): see "The maintainer's note on how many warnings the client logs" below.
 
 ## The maintainer's answer on tokio and the HTTP client, 2026-12-18 08:21 UTC
 
@@ -207,6 +208,27 @@ Asked after the tokio research and its evaluation were shown as a page. The opti
 - **Ticket 10's wait says who asks.** Its external precondition now reads: "The maintainer's choice of HTTP client. Whoever picks this ticket up asks for it first, as "Check first" says, and starts nothing else until it is answered." Without that, a worker who keeps to `AGENTS.md` would never reach the check that asks.
 - **The test receiver reads a whole request before a refusal it was told to give** (ticket 09), so that every candidate client can read it. That binds the test receiver only.
 - **Nothing else moved.** No rule, edge or test changed. `plan.json` changed only in what `drivers.http` says it may lean on and in the wording of ticket 10's wait.
+
+## The maintainer's note on how many warnings the client logs, 2026-12-18 09:04 UTC
+
+Typed while reading the page "How the MVP is built". Verbatim:
+
+> "Also, make sure that it is noted somewhere that we should consider managing the number of warning log events we emit. So we don't span the host/user."
+
+The planning session reads "span" as "spam". The note asks for the matter to be considered. It decides nothing, and nothing in the plan changed for it: no rule, ticket or test.
+
+What the adopted rules already limit (read in `docs/specs/transect-client.allium` and decision 0013, "The first failure of a kind is logged at once, and the total when the run ends"):
+
+- **A kind of loss, for a table:** two records for each run, one at the first and one with the total at the end (`LogRecord`; ticket 06).
+- **Failed pushes:** two records for each run, covering its own files and swept ones (`FailedPushWarning`; ticket 16).
+- **Failed deletes:** two records for each run (`FailedDeleteWarning`; ticket 20).
+
+What they do not limit (read in the same file):
+
+- **One record for each file, with no limit on how many:** a file the receiver refused (`RefusedFileWarning`, ticket 16), a file that cannot be opened (`UnreadableFileWarning`, once for each file in each run, ticket 19), and a swept file deleted unconfirmed (`SweptFileWarning`, tickets 16, 20 and 21). A receiver that refuses every file gives one record for each file pushed.
+- **Every limit above is for one run.** A parent and eight tasks are nine runs, each with its own records for each table and kind, and each new run starts again.
+
+A limit on the records for each file, or one across runs, would change adopted rules. That is a proposal for the maintainer, not an edit a ticket may make. It comes due with ticket 06, which builds the path every record takes, and again with tickets 16, 19 and 20, which build the records for each file. Whoever picks one of those up raises it before building.
 
 ## The rules the planning keeps to
 
