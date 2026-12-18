@@ -33,6 +33,7 @@
 
 - In a child forked while a production run's threads are alive in the parent: the first call on the inherited confluence returns, and does not wait on a lock one of those threads held. Sweeps 4 and 5 advise a recorded process id, checked before any lock is touched; `os.register_at_fork` does not fire for a fork made in C and cannot free such a lock. Ticket 07 settled the lock's shape: build on what it found.
 - That the hook's `after_in_child` has run before the child's first call, on Python 3.11 and the newest supported.
+- On macOS: that a child forked while the data writer is inside DuckDB gets as far as its first call on the inherited confluence and exits cleanly. Sweep 5, question 6 read, and did not run, that Apple's frameworks can abort a child forked from a process with threads. If the child dies in code that is not ours, stop and report: the criteria below say "on Linux and on macOS", and what they say for macOS then is the maintainer's.
 
 **Acceptance criteria:**
 

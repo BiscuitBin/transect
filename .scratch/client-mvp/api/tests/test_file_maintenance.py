@@ -1,5 +1,6 @@
 """Surface FileMaintenance: pushing, sweeping, deleting and the disk limits. Slices 3 to 7."""
 
+import secrets
 import signal
 from datetime import timedelta
 from pathlib import Path
@@ -86,14 +87,20 @@ def test_a_live_runs_folder_is_never_swept(root: Path, receiver: Receiver) -> No
 
 
 def test_a_run_over_its_disk_limit_deletes_whole_files_and_counts_them(root: Path, receiver: Receiver) -> None:
-    """DeleteOwnFileAtLimit, LoseStoredRow; DiskLimits (done-check case 5 in small)."""
+    """DeleteOwnFileAtLimit, LoseStoredRow; DiskLimits (done-check case 5 in small).
+
+    Each name is 100 random characters, which no file stores in fewer than 75 bytes. So the folder is
+    over 3 MiB once 41,944 rows are in it, whatever DuckDB's block size, checkpoints or compression.
+    The retry waits are small because the receiver never comes back: the wait a failed push starts
+    belongs to the process, and would hold the next test's first push.
+    """
     receiver.go_down()
-    confluence = Confluence(Config(file_max_size=1_048_576, run_disk_limit=3_145_728, queue_capacity=200_000))
+    confluence = Confluence(Config(file_max_size=1_048_576, run_disk_limit=3_145_728, queue_capacity=200_000, retry_initial_wait=timedelta(milliseconds=10), retry_max_wait=timedelta(milliseconds=50)))
     plain = confluence.time_series(Event, namespace="app", name="plain", tenant=None)
     with confluence.establish(Production(root=root, endpoint=receiver.endpoint, producer=Producer("tests"))):
         with confluence.get_client() as client:
             for size in range(200_000):
-                client.write(plain, {"name": "x" * 100, "size": size})
+                client.write(plain, {"name": secrets.token_urlsafe(75), "size": size})
         until(lambda: run_of(confluence).tables["app", "plain"].lost_after_store > 0, timeout=60)
     table = run_of(confluence).tables["app", "plain"]
     assert table.accepted == table.stored + table.lost_evicted + table.lost_shutdown + table.lost_store_failed

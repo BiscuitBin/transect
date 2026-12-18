@@ -144,6 +144,18 @@ Fourteen tests of the API proposal changed, and three joined another ticket. The
 
 The components changed in one place the maintainer has not seen: the hand-over is two threads in a sweeping run, as the specification's guidance (Derived) has it, not one.
 
+### The review of the plan, round 2
+
+Astra and Neon then read what round 1 changed, and all 91 tests against the ticket each joins, at commit `72d36ab`. Three subagents that had written none of it triaged the 17 findings, and all 17 were valid in whole or in part. `reviews/plan-round-2.md` lists them. This was the last round: what it changed was checked by the gates and read by the author, and by no reviewer.
+
+No approved edge, rule or delivery changed in round 2. Three things in it the maintainer should know:
+
+- **One test no longer shows what its name says.** Nothing in Python can hold the data writer, so no Python test can make a queue fill. `test_a_full_queue_refuses_the_fullest_table_and_evicts_for_the_others` now asserts only what holds at any pace of the writer. The refusal and the eviction are shown in the core's tests, and ticket 14 says so.
+- **Ticket 10 has a stand-in.** From ticket 10 to ticket 16 a push that does not end in a confirmation has no rule, and two tests make one every run. Until ticket 16 such an attempt ends and its claim takes no further part in the push line. Ticket 16 takes the stand-in out. It is a note on build order: the specification has no such behaviour and no build ships it.
+- **A push answer that comes too late has no rule until ticket 21.** Until then it changes nothing, its claim stays held, and the process starts no other push. A test that ends a block at the shutdown limit can meet this, seldom. Moving the three rules for it to ticket 16 would remove it, and that is put to the maintainer.
+
+Five tests and one helper that three others share changed in round 2: four so that they pass whatever an earlier test left on the process and whatever block size the build chooses, and the one above. Across both rounds 17 of the 91 tests changed (measured).
+
 ### Stub choices 21 to 24
 
 Not yet answered. Choices 21 to 24 of `api/DECISIONS.md` were made after the maintainer's answer on the handle's tenant and were not put to them. Decision 0013 has the maintainer approve the proposal before any public name is built, so tickets 03 and 04 build none of the four until an answer is recorded here.
@@ -155,7 +167,9 @@ Still the maintainer's to decide, and named in the tickets that wait on them:
 - What to do if the wheel cannot import on `wolfi-base` as built (ticket 01).
 - Whether every receiver must read a whole request before it answers (ticket 10), which would bind the real collector too.
 - Whether three checks are made earlier than the tickets now have them: that a record made on a thread of ours reaches Python's `logging` (ticket 16 today), and the two things decision 0013 says nobody had measured, large rows and DuckDB with a push loop in each task (ticket 23 today).
-- Whether a ticket that adds a dependency carries the authorisation for `just lock`, which reaches the network.
+- Whether a ticket that adds a dependency carries the authorisation for `just lock`, which reaches the network. Tickets 01, 02, 03 and 07 add one and name the wait. Any other ticket that finds it must add one (04, 05 and 10 may) asks before it runs `just lock`.
+- Whether the three changes the review of the plan made to the approved breakdown stand: ticket 15 waits for ticket 13, ticket 16 waits for ticket 15, and `DiscardWriteWhileClosing` is built in ticket 08 and not ticket 04. They are in the files; tickets 08, 15 and 16 name the wait.
+- Whether the three rules for a push answer that comes too late move from ticket 21 to ticket 16, the first ticket that can reach one. They have not moved. Until ticket 21 such an answer changes nothing and its claim stays held, so the process starts no other push: tickets 10 and 16 say so.
 
 ## The rules the planning keeps to
 

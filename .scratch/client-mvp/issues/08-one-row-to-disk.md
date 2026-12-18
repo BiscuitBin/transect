@@ -4,7 +4,7 @@
 
 **Blocked by:** ticket 02, What the build must check first; ticket 05, Every value that fits, and every one that does not; ticket 07, A production run: its folder, its claim, its producer
 
-**External precondition:** None beyond its blockers.
+**External precondition:** The maintainer's answer on building `DiscardWriteWhileClosing` here and not in ticket 04.
 
 **Slice:** 2, One row to disk.
 
@@ -48,7 +48,7 @@
 - [ ] A file is closed whole, with no log beside it, when the run ends, after `file_max_age`, or at `file_max_size`. While the run is working, an open file with no data rows is left open whatever its age or size, even if it holds a producer row.
 - [ ] DuckDB is opened with one thread, a memory limit, automatic extension loading and installing off, and an empty extension folder.
 - [ ] The `duckdb` Python package reads back every column type, the position, the tenant and the producer.
-- [ ] The tests' file reader is built here. It lists only closed files, tells them from the open one without opening it, and reads them with the `duckdb` Python package.
+- [ ] The tests' file reader is built here. It lists only closed files, tells them from the open one without opening it, and reads them with the `duckdb` Python package. It gives a run id as text, not the `UUID` object the package may return (`conftest.py`, `FileReader`).
 - [ ] A row is stored through the wheel on `wolfi-base`.
 - [ ] The snapshot shows the queue, the stored position and the writer's status while this happens.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.

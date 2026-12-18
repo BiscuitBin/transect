@@ -4,7 +4,7 @@
 
 **Blocked by:** ticket 01, Bundled DuckDB in the wheel, on every platform; ticket 03, Declare tables and run a fake reporter
 
-**External precondition:** None beyond its blockers.
+**External precondition:** The maintainer's answer on whether a ticket that adds a dependency may run `just lock`.
 
 **Slice:** 2, One row to disk.
 

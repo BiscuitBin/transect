@@ -485,7 +485,7 @@
    "takes": "Batches as Arrow record batches.",
    "gives": "The Store port's answers, from DuckDB's results and errors.",
    "shape": "An adapter. One thread owns the connection.",
-   "tested_alone": "Against real files in a temporary folder: store, close, reopen with the `duckdb` Python package; kill a writer and recover. A fake file system cannot reach DuckDB's own I/O, so the rig covers those rules through the fake store. The driver's reading of errors is tested against faults made from outside the process, without root: a file-size limit on a child process, DuckDB's own setting that makes a checkpoint fail, and on Linux `strace` fault injection (sweep 2, question 11, measured on Linux; sweep 5, question 4; ticket 41).",
+   "tested_alone": "Against real files in a temporary folder: store, close, reopen with the `duckdb` Python package; kill a writer and recover. A fake file system cannot reach DuckDB's own I/O, so the rig covers those rules through the fake store. The driver's reading of errors is tested against real faults. A file-size limit on a child process, `RLIMIT_FSIZE` with `SIGXFSZ` ignored, needs no privilege (sweep 2, question 11, and sweep 5, question 4: measured on Linux, read for macOS). DuckDB's own debug setting, made inside the process, makes a checkpoint fail (sweep 2, question 3, and ticket 41: measured on the Python package; ticket 02 runs it with the crate). Sweep 2, question 11 also made `ENOSPC` and `EIO` on Linux with `strace` fault injection, and does not say with what privilege: ticket 17 finds out whether CI allows it before a test leans on it.",
    "rules": [],
    "why_no_rules": "It carries out what a port asks. The rules that judge the answers are in the core.",
    "lean": [
@@ -550,7 +550,7 @@
      "for": "the PUT",
      "evidence": "Sweep 1, question 1: `ureq` 3.6.0 without default features is 8 crates new to the lock and streams a file; a hand-written client is 0 crates and owns six failure modes. Read here: `ureq` 3 cannot be had without the `log` crate. Sweep 5, question 7: `std` sockets give every time limit needed except for the name lookup.",
      "label": "measured by the sweeps; the `log` dependency read here",
-     "cost": "Decision 0013 rules out a Rust logging crate. With `ureq` the `log` crate is in the lock, though we never call it. Without it we own partial writes, the time limit and the name lookup, which `std` gives no limit. With either, an answer that arrives before the upload ends is lost as a broken pipe unless the request asks first with `Expect: 100-continue`, which `ureq` has and a client of our own would have to write (sweep 1, question 1: read, not run; ticket 10 runs it first). The maintainer's choice: Report 2."
+     "cost": "Decision 0013 rules out a Rust logging crate. With `ureq` the `log` crate is in the lock, though we never call it. Without it we own partial writes, the time limit and the name lookup, which `std` gives no limit. With either, an answer that arrives before the upload ends may be lost: where the receiver then closes or resets the connection, `ureq` sending without `Expect: 100-continue` returns a broken pipe or a reset and does not read the answer, and a client of our own loses it too unless it is written to read the answer after a failed write, which a reset can still discard. Asking first with `Expect: 100-continue` avoids the loss only where the receiver honours it; `ureq` has it and a client of our own would have to write it (sweep 1, question 1: read, not run; ticket 10 runs it first). The maintainer's choice: Report 2."
     }
    ]
   },
@@ -617,8 +617,8 @@
    "job": "One thread for each production run: take a batch from the core, store it through the Store port with the core's lock released, and report what happened. Open, test and close files the same way. After each batch, stored or failed, measure the run's own folder and carry out what the core then asks for `run_disk_limit`, so the run's own limit is kept while a push is in progress (the specification's FileMaintenance guidance, Derived).",
    "takes": "The core's 'next work for the writer'.",
    "gives": "Store events back to the core, and the answers of the deletes it makes at the run's limit.",
-   "shape": "A worker loop around a blocking port. A panic that unwinds out of the handling of one batch is caught there and reported as that batch's failure. One that escapes it is caught at the top and reported as the writer's death.",
-   "tested_alone": "With the fake store: a stuck call past the shutdown limit; a panic inside a call, which costs that batch and leaves the writer working; a panic outside one, which is the writer's death; and a file deleted at `run_disk_limit` while a fake push is held open.",
+   "shape": "A worker loop around a blocking port. A panic that unwinds out of a call made in the handling of one batch (an open, a store, the test query or a close) is caught there and reported as that call's failure. One that escapes it is caught at the top and reported as the writer's death.",
+   "tested_alone": "With the fake store: a stuck call past the shutdown limit; a panic inside each of the four calls, which costs what that call's failure costs and leaves the writer working; a panic outside one, which is the writer's death; and a file deleted at `run_disk_limit` while a fake push is held open.",
    "rules": [],
    "why_no_rules": "A loop, not a rule: it turns the store's answers into the triggers that 'core.batch', 'core.open_file' and 'core.writer' own, and a delete's answer into those 'core.delete' owns.",
    "lean": []
@@ -720,7 +720,7 @@
      "on": "`os.register_at_fork`",
      "for": "knowing that the process forked",
      "evidence": "Sweeps 4 and 5 (question 6): the hook fires only for `os.fork()`, not for a fork made in C; it has no way to unregister; and it cannot free a Rust lock held by a thread the fork left behind (measured by sweep 5 on Linux). Both advise checking a recorded process id before any lock is touched, with the hook as an optional flag. Sweep 3: clients built on a Rust core check the process id.",
-     "label": "read by the sweeps",
+     "label": "read by the sweeps; a lock held by a thread the fork left behind, measured by sweep 5 on Linux",
      "cost": "Standard library. The process id check comes first and takes no lock. Ticket 07 checks that the core's lock allows it, and ticket 22 proves it with a live production run."
     }
    ]
@@ -787,13 +787,13 @@
    "job": "A small HTTP server in the Python tests that stores each file with the `duckdb` package, checks it as every receiver must, and can be told to be down, be slow, refuse, fail or lose a confirmation, for every push or for one named file.",
    "takes": "PUT requests.",
    "gives": "201, 200, 415, 422, 500; a record of every push, row, definition and producer, of the rows of a file it refuses, and of what it must report as a test failure.",
-   "shape": "A server with fault switches.",
-   "tested_alone": "Its own tests: a repeat with the same bytes is 200, with other bytes it is refused.",
+   "shape": "A server that handles each request on a thread of its own, with fault switches.",
+   "tested_alone": "Its own tests: a repeat with the same bytes is 200, with other bytes it is refused; two requests held open together are counted as two at once; a push of a file it is still storing gets an ordinary error.",
    "rules": [],
    "why_no_rules": "Decision 0013 describes it; it is not the client.",
    "lean": [
     {
-     "on": "Python's `http.server` and the `duckdb` package 2.0.1 or later",
+     "on": "Python's `http.server`, with its `ThreadingHTTPServer`, and the `duckdb` package 2.0.1 or later",
      "for": "the server and its checks",
      "evidence": "Decision 0013 expects the package as a development dependency. Sweep 2, question 13: the receiver's checks are short SQL over DuckDB's catalog functions.",
      "label": "decided; the SQL measured by the sweep",
@@ -1418,12 +1418,12 @@
   "HandOver.NoLowerPositionLater": {
    "level": "python",
    "slice": 3,
-   "how": "test_hand_over.py"
+   "how": "test_storing.py: positions across a run's files (ticket 08)"
   },
   "HandOver.PositionsOnlyIncrease": {
    "level": "python",
    "slice": 3,
-   "how": "test_hand_over.py"
+   "how": "test_storing.py: positions across a run's files (ticket 08)"
   },
   "HandOver.LatestValuePerKey": {
    "level": "python",
@@ -1466,7 +1466,7 @@
    "delivers": "The wheel is built with DuckDB compiled in for arm64 macOS and for glibc Linux on x86_64 and aarch64, and `import transectpy` works on each and on a plain wolfi-base with Python added. The licence gate passes with the new crates, and the targets that decision 0013 dropped are gone from the gates.",
    "rules": [],
    "done_cases": [],
-   "waits_on": "Decision 0013 merged to main."
+   "waits_on": "Decision 0013 merged to main. The maintainer's answer on whether a ticket that adds a dependency may run `just lock`."
   },
   {
    "n": 2,
@@ -1479,7 +1479,7 @@
    "delivers": "Each item of decision 0013's 'must check first' list is a test that runs against the bundled DuckDB on macOS and Linux, with its result written down. Anything that fails goes to the maintainer before a later ticket leans on it.",
    "rules": [],
    "done_cases": [],
-   "waits_on": ""
+   "waits_on": "The maintainer's answer on whether a ticket that adds a dependency may run `just lock`."
   },
   {
    "n": 3,
@@ -1499,7 +1499,7 @@
     "FinishClosing"
    ],
    "done_cases": [],
-   "waits_on": "Decision 0013 merged to main."
+   "waits_on": "Decision 0013 merged to main. The maintainer's answer on stub choice 22 of `api/DECISIONS.md`, recorded in `CONTEXT.md`. The maintainer's answer on whether a ticket that adds a dependency may run `just lock`."
   },
   {
    "n": 4,
@@ -1522,7 +1522,7 @@
     "FakeReporterRecordsWrite"
    ],
    "done_cases": [],
-   "waits_on": ""
+   "waits_on": "The maintainer's answer on stub choices 21, 23 and 24 of `api/DECISIONS.md`, recorded in `CONTEXT.md`."
   },
   {
    "n": 5,
@@ -1575,7 +1575,7 @@
     "ReleaseClaim"
    ],
    "done_cases": [],
-   "waits_on": ""
+   "waits_on": "The maintainer's answer on whether a ticket that adds a dependency may run `just lock`."
   },
   {
    "n": 8,
@@ -1600,7 +1600,7 @@
     "DiscardWriteWhileClosing"
    ],
    "done_cases": [],
-   "waits_on": ""
+   "waits_on": "The maintainer's answer on building `DiscardWriteWhileClosing` here and not in ticket 04."
   },
   {
    "n": 9,
@@ -1734,7 +1734,7 @@
    "done_cases": [
     "burst"
    ],
-   "waits_on": ""
+   "waits_on": "The maintainer's answer on this ticket waiting for ticket 13."
   },
   {
    "n": 16,
@@ -1759,7 +1759,7 @@
    "done_cases": [
     "receiver faults"
    ],
-   "waits_on": ""
+   "waits_on": "The maintainer's answer on this ticket waiting for ticket 15."
   },
   {
    "n": 17,
@@ -2000,8 +2000,17 @@
   "test_writing.py::test_there_is_no_way_to_delete_an_entry": 3
  },
  "fixtures": {
+  "confluence": 3,
+  "events": 3,
+  "fake": 3,
+  "fake_small": 3,
+  "org": 4,
+  "org_project": 4,
+  "plain": 3,
   "production": 9,
   "reader": 8,
-  "receiver": 9
+  "receiver": 9,
+  "settings": 3,
+  "small": 3
  }
 }

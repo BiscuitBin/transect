@@ -33,7 +33,7 @@
 
 **Acceptance criteria:**
 
-- [ ] A run established with `sweep=True` looks under its root at the start, every `sweep_interval`, and once more when a final push begins. It claims each folder that no live run holds and that is not its own.
+- [ ] A run established with `sweep=True` looks under its root at the start, every `sweep_interval`, and once more when a final push begins. It claims each folder that no live run holds and that is not its own. A look never waits for a push in progress: with a push held open, the next look still comes at its interval.
 - [ ] It pushes the closed files it finds there to its own endpoint, in turn with its own files, deletes them when confirmed, and removes the empty folder.
 - [ ] It never opens, pushes or deletes in a folder whose claim another run holds.
 - [ ] A process harness starts a parent and eight tasks as real subprocesses and reads what the receiver got.
@@ -48,6 +48,7 @@
 **Points to know:**
 
 - Each claim has a place in the push line; an idle run keeps its place and never holds the line up.
+- The look for leftovers runs on a thread of its own, beside the pushing thread (`plan.json`, `runtime.handover`; the specification's `FileMaintenance` guidance, Derived). Build that thread here. Ticket 13 opens leftovers on it, and ticket 20 keeps the root's disk limit on it.
 - No comparable client was found that claims folders by lock and sweeps another process's files: there is nothing to lean on here.
 - A sweeping run can open a folder's lock just as the holder removes the folder. After taking a claim, check that the folder is still there and is the one locked; give up a claim on a folder that has gone.
 

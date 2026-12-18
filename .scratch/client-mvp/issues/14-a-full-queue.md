@@ -34,6 +34,7 @@
 - [ ] Otherwise it is accepted, and the oldest rows of the other table that holds most are evicted until it fits both limits. It never evicts from the writing table.
 - [ ] Each refused row is counted as `rejected_queue_full` on its table and each evicted row as `lost_evicted` on its own table, and the first of each is logged.
 - [ ] A property test shows neither limit is ever passed and every write is counted once.
+- [ ] The refusal and the eviction are shown in the core's tests, which fill the queue themselves. Nothing in Python can hold the data writer, so no Python test requires a row to be refused or evicted: `test_a_full_queue_refuses_the_fullest_table_and_evicts_for_the_others` asserts only what holds at any pace of the writer.
 - [ ] A burst on a production run with small limits logs each kind of loss once for each table.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
 - [ ] Each test of the API proposal listed above has joined the repository's tests and passes.

@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**External precondition:** Decision 0013 merged to main.
+**External precondition:** Decision 0013 merged to main. The maintainer's answer on stub choice 22 of `api/DECISIONS.md`, recorded in `CONTEXT.md`. The maintainer's answer on whether a ticket that adds a dependency may run `just lock`.
 
 **Slice:** 1, A fake run, end to end.
 

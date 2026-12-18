@@ -59,7 +59,8 @@ class Receiver(Protocol):
 
     It opens each file with the `duckdb` package, keeps every hash, records every push and
     repeat and the most requests it held open at once, and can be told to misbehave. It gives
-    a run id as text. Built with slice 3.
+    a run id as text. It records what the hand-backs call a test failure, and the `receiver`
+    fixture fails a test that ends with one recorded. Built with slice 3.
     """
 
     endpoint: str
@@ -77,7 +78,14 @@ class Receiver(Protocol):
     def be_slow(self, delay: timedelta) -> None: ...
     def refuse_next(self, reason: str) -> None: ...
     def fail_next(self, status: int = 500) -> None: ...
-    def lose_next_confirmation(self) -> None: ...
+    def lose_next_confirmation(self) -> None:
+        """Store the next file and record its push, then close the connection with no answer.
+
+        The connection breaks, as in the worked example of tickets 40 and 45, so the client's
+        attempt fails at once and not after `push_timeout`. The push is recorded with the status
+        the receiver would have sent. `be_slow` is the call that holds an answer back.
+        """
+        ...
 
 
 class FileReader(Protocol):

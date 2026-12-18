@@ -57,8 +57,10 @@ def test_unattributed_rows_and_the_four_discards_are_counted_and_not_logged(conf
     assert transect_records(caplog) == []
 
 
-def test_failed_pushes_get_one_record_at_the_first_and_one_total(root: Path, plain: Table[Event, None], confluence: Confluence, caplog: pytest.LogCaptureFixture) -> None:
-    """FailPush, ReportFailedPushesAtEnd."""
+def test_failed_pushes_get_one_record_at_the_first_and_one_total(root: Path, small: Config, caplog: pytest.LogCaptureFixture) -> None:
+    """FailPush, ReportFailedPushesAtEnd. Small retry waits: the final push never succeeds, and the wait it leaves belongs to the process."""
+    confluence = Confluence(small)
+    plain = confluence.time_series(Event, namespace="app", name="plain", tenant=None)
     with confluence.establish(Production(root=root, endpoint="http://127.0.0.1:1", producer=Producer("tests"), final_push=True)):
         with confluence.get_client() as client:
             client.write(plain, {"name": "n", "size": 1})

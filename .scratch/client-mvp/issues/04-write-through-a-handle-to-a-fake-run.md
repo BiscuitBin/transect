@@ -4,7 +4,7 @@
 
 **Blocked by:** ticket 03, Declare tables and run a fake reporter
 
-**External precondition:** None beyond its blockers.
+**External precondition:** The maintainer's answer on stub choices 21, 23 and 24 of `api/DECISIONS.md`, recorded in `CONTEXT.md`.
 
 **Slice:** 1, A fake run, end to end.
 

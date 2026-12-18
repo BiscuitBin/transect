@@ -12,8 +12,11 @@ def final(root: Path, receiver: Receiver) -> Production:
 
 
 def quick() -> tuple[Confluence, Table[Event, None]]:
-    """A confluence whose files close 200 ms after their first row, so a push starts while the run is established."""
-    confluence = Confluence(Config(file_max_age=timedelta(milliseconds=200)))
+    """A confluence whose files close 200 ms after their first row, so a push starts while the run is established.
+
+    Its retry waits are small, so a failed push is tried again within 50 ms, whatever limit an earlier test left on the process.
+    """
+    confluence = Confluence(Config(file_max_age=timedelta(milliseconds=200), retry_initial_wait=timedelta(milliseconds=10), retry_max_wait=timedelta(milliseconds=50)))
     return confluence, confluence.time_series(Event, namespace="app", name="plain", tenant=None)
 
 
