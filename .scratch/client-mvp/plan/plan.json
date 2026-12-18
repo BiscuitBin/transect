@@ -1637,7 +1637,7 @@
     "RemoveEmptyLocation"
    ],
    "done_cases": [],
-   "waits_on": "The maintainer's choice of HTTP client."
+   "waits_on": "The maintainer's choice of HTTP client. Whoever picks this ticket up asks for it first, as \"Check first\" says, and starts nothing else until it is answered."
   },
   {
    "n": 11,

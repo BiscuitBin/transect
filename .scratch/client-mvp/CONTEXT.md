@@ -190,7 +190,8 @@ Still the maintainer's to decide, and named in the tickets that wait on them:
 - The HTTP client, and with it whether the client uses tokio. The maintainer decides it in ticket 10: see the next section. There are four candidates: `ureq`, `reqwest`'s blocking client, hyper on a tokio runtime inside the pusher's thread, and a small client of our own on `std::net`. `research/06-evaluation.md` compares them.
 - Arithmetic overflow (ticket 03): the open-decisions entry comes due with the first counters and positions.
 - What to do if the wheel cannot import on `wolfi-base` as built (ticket 01).
-- Whether every receiver must read a whole request before it answers (ticket 10), which would bind the real collector too.
+- Whether every receiver must read a whole request before it answers (ticket 10), which would bind the real collector too. The test receiver does, for a refusal it was told to give (ticket 09).
+- Whether decision 0013's sentence "A Rust logging crate is ruled out for the MVP" is changed to match the maintainer's note of 2026-12-18. It is asked with the choice of HTTP client in ticket 10, if the client chosen brings in a logging crate.
 
 ## The maintainer's answer on tokio and the HTTP client, 2026-12-18 08:21 UTC
 
@@ -203,7 +204,9 @@ Asked after the tokio research and its evaluation were shown as a page. The opti
 - **The HTTP client is decided in ticket 10.** Ticket 10 keeps its external precondition. Its first check now says that the choice is put to the maintainer when the ticket is picked up, before anything is built on a client, and names the one measurement nobody has made on macOS.
 - **A dependency may log.** The maintainer's words: "for the mvp it's ok if a dependency logs if it allows us to simplify and write less code". Decision 0013 says "A Rust logging crate is ruled out for the MVP", and that sentence stands as written: this file records the note, and whether to change the record is the maintainer's. The planning session reads the note this way, and the reading is its own: a dependency may bring in a logging crate and use it, where that lets us write less code; the client's own records still reach Python's `logging` through its own queue (ticket 06) and through no logging crate. So `log` or `tracing` in a candidate no longer counts against it, and code we would have to write does.
 - **`reqwest` is a fourth candidate.** `research/06-evaluation.md` gained a section on it, written after the answer, and says how the note changes what the planning session recommends: no longer a client of our own.
-- **Nothing else moved.** No rule, edge or test changed. `plan.json` changed only in what `drivers.http` says it may lean on.
+- **Ticket 10's wait says who asks.** Its external precondition now reads: "The maintainer's choice of HTTP client. Whoever picks this ticket up asks for it first, as "Check first" says, and starts nothing else until it is answered." Without that, a worker who keeps to `AGENTS.md` would never reach the check that asks.
+- **The test receiver reads a whole request before a refusal it was told to give** (ticket 09), so that every candidate client can read it. That binds the test receiver only.
+- **Nothing else moved.** No rule, edge or test changed. `plan.json` changed only in what `drivers.http` says it may lean on and in the wording of ticket 10's wait.
 
 ## The rules the planning keeps to
 

@@ -4,7 +4,7 @@
 
 **Blocked by:** ticket 08, One row to disk; ticket 09, The test receiver
 
-**External precondition:** The maintainer's choice of HTTP client.
+**External precondition:** The maintainer's choice of HTTP client. Whoever picks this ticket up asks for it first, as "Check first" says, and starts nothing else until it is answered.
 
 **Slice:** 3, One file to the receiver.
 
@@ -34,7 +34,7 @@
 
 **Check first:**
 
-- The HTTP client is chosen here, by the maintainer: "Lets decide in ticket 10" (2026-12-18). Put the choice to them before anything is built on a client, with `research/06-evaluation.md`. The candidates are `ureq`, `reqwest`'s blocking client, hyper on a tokio runtime inside the pusher's thread, and a client of our own on `std::net`. What nobody has measured on macOS, and what would settle most: how far `ureq` runs past its limit while it uploads to a receiver that reads slowly. A client that brings tokio must build its runtime where a forked child never touches it.
+- The HTTP client is chosen here, by the maintainer: "Lets decide in ticket 10" (2026-12-18). Put the choice to them before anything is built on a client, with `research/06-evaluation.md`. The candidates are `ureq`, `reqwest`'s blocking client, hyper on a tokio runtime inside the pusher's thread, and a client of our own on `std::net`. What nobody has measured on macOS, and what would settle most: how far `ureq` runs past its limit while it uploads to a receiver that reads slowly. A client that brings tokio must build its runtime where a forked child never touches it. If the client chosen brings in a logging crate, ask in the same dialog whether decision 0013's sentence "A Rust logging crate is ruled out for the MVP" is to be changed: the maintainer's note allows such a dependency, and the record has not been edited.
 - An answer that arrives before the whole file is sent: can the client still read it? If not, either the client asks first (`Expect: 100-continue`) or every receiver reads the whole request before it answers. The second binds the real collector too, so it goes to the maintainer.
 - With an endpoint that names a host: does the attempt's limit hold while the name lookup hangs? `std` gives a lookup no time limit (sweep 5, question 7, read); `ureq` has one of its own (sweep 1, question 1, read). If the chosen client cannot bound it, stop and report before building on it.
 
@@ -55,7 +55,7 @@
 
 - A hand-over thread holds the core's lock only to ask what is next and to report an answer, never during a request. The specification does not say which thread deletes a finished file: choose here and say so. Whatever is chosen, over a disk limit a finished file is still deleted while a push is in progress, and finished files are still deleted after the data writer has died.
 - Redirects are not followed, and no proxy setting is read from the environment.
-- A dependency may log. The maintainer, 2026-12-18: "for the mvp it's ok if a dependency logs if it allows us to simplify and write less code". The client's own records still go through its own queue to Python's `logging`, and through no logging crate (ticket 06).
+- A dependency may log. The maintainer, 2026-12-18: "for the mvp it's ok if a dependency logs if it allows us to simplify and write less code". The planning session reads that as leaving ticket 06 as it is: the client's own records go through its own queue to Python's `logging`, and through no logging crate.
 - An answer that arrives after its run has stopped working matches no rule built here: `ConfirmFile` requires a working run, and the rules for a late push answer are ticket 16's. Until then it changes nothing: no count, no log, no delete, and not the claim, which still shows its push in progress. That claim is then not released, and the process starts no other push for as long as it lives (`BeginPushFile`). Build nothing here to free it. A run with no final push that ends while its push is running is the way to reach this, and no test that joins here does.
 - A push that ends in anything but a confirmation has no rule until ticket 16, and it happens from this ticket on: two tests that ticket 08 joined, `test_storing.py::test_positions_only_increase_across_a_runs_files` and `test_storing.py::test_a_file_closes_on_age`, close files while their run is established, with nothing listening at the endpoint. Until ticket 16 is done, in this ticket and every one that lands before it, such an attempt ends and frees the process's one push; its file is kept; its claim takes no further part in the push line, so it starts no other push and holds up no other claim; and no count, status or log changes. Build no wait, no second attempt and no count here: ticket 16 builds `FailPush`, `RefuseFile` and `EndPushWait` in place of this. Name it in the hand-back.
 - `just lock` and `just sync`, which reach the network, are authorised for the HTTP client's crate, if the maintainer's choice is one, and for nothing else (the maintainer, 2026-12-18).

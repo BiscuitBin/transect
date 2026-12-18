@@ -47,5 +47,5 @@
 
 **Out of scope:**
 
-- A Rust logging crate for the client's own records: decision 0013 rules it out. A dependency may bring one in (the maintainer, 2026-12-18; `CONTEXT.md`).
+- A Rust logging crate: decision 0013 rules it out. The maintainer's note of 2026-12-18 allows a dependency that logs where it lets us write less code (`CONTEXT.md`). The planning session reads that note as leaving this ticket unchanged: the client's own records use no logging crate.
 - Warnings for failed pushes and deletes (tickets 16 and 20).

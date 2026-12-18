@@ -8,12 +8,12 @@
 
 ## The answer in short
 
-No, not for the MVP.
+Not as the client's own design. Tokio would change one part, a push attempt, so it can only arrive inside an HTTP client, and the maintainer chooses that in ticket 10.
 
 - **The other choices are not affected.** The core, the data writer, the thread that looks for leftovers, the waits and the tests would be the same with tokio as without it.
 - **One part would change: a push attempt.** There tokio gives one time limit over the whole attempt and a clean way to drop an attempt. Both can be had from the standard library in a few lines, and decision 0013 does not ask for the second.
 - **It costs** 15 more crates in the client, a runtime inside the host's process, and a limit on forked children that tokio's own documentation states.
-- **So the question left is the one that was asked first:** which HTTP client the pusher uses. There are now three candidates, not two, and the research changes what this session recommends.
+- **So the question left is the one that was asked first:** which HTTP client the pusher uses. There were three candidates when this was written, and `reqwest` makes four. What this session recommends has moved twice: once with the research, and once with the maintainer's answer. The last section has where it stands.
 
 ## What "use tokio" could mean here
 
@@ -72,7 +72,7 @@ What a push attempt needs, from decision 0013 and the specification (all read he
 | An answer sent before the upload ends | Open, in ticket 10 | See the note below |
 | A name lookup that hangs | Ticket 10's second check | No candidate bounds it without a helper thread. Read here: tokio's `lookup_host` uses `spawn_blocking`, and `ureq` 3.5.1 starts a thread for each timed lookup (`resolver.rs` line 147). `std` gives a lookup no limit |
 
-**A note on early answers (inferred here from two things read).** Decision 0013 has every receiver check the format version first, then whether it holds that file, then the contents, and compare a repeat's SHA-256. The format version is a column inside the file (`transect.file.layout_version`, ticket 45), and a hash needs every byte. So a receiver that follows the rules cannot refuse before it has read the whole file. An answer that comes early can only be a failure, and a failure that the client cannot read is still counted as a failure. Reading an early answer would change the text of a log record and save some upload, and no outcome. The open question in ticket 10 stays open. It no longer weighs on the choice of client.
+**A note on early answers (inferred here from two things read).** Decision 0013 has every receiver check the format version first, then whether it holds that file, then the contents, and compare a repeat's SHA-256. The format version is a column inside the file (`transect.file.layout_version`, ticket 45), and a hash needs every byte. So a receiver that follows the rules cannot refuse before it has read the whole file. An answer that comes early can only be a failure, and a failure that the client cannot read is still counted as a failure. Reading an early answer would change the text of a log record and save some upload, and no outcome. This is inferred, and it covers only a receiver that follows the rules. The test receiver is told to read the whole request before a refusal it was told to give (ticket 09). So it informs the choice of client and settles nothing: the open question in ticket 10, whether the real collector must read first, stays open.
 
 ### The three candidates
 
@@ -153,7 +153,7 @@ Read here on 2026-12-18: version 0.13.5, released 2026-09-08, from the crates.io
 | Logging crates | `log`, not optional, and `tracing` through hyper-util's `client` feature (read here). Acceptable under the note |
 | Licences | MIT or Apache-2.0. Neon found `Unicode-3.0` among its dependencies, through the `icu` crates. `deny.toml` allows it (read here) |
 | Minimum Rust | 1.85.0, below our 1.99 |
-| The 30 second limit | One wait covers the upload and the answer's status and headers (read here, `execute_request`). The answer is then handed the same limit for reading its body; how that is applied was not read here. Neon read that the client underneath keeps one timer from the name lookup to the end of the answer's body, and did not time `reqwest` itself |
+| The 30 second limit | **Depends on where the limit is set** (read here, not run). Each wait starts a fresh limit (`src/blocking/wait.rs`). With the limit set on the client alone, one wait covers the upload and the answer's status and headers (`execute_request`), and reading the body is then given the whole limit again (`src/blocking/response.rs`, `bytes` and `read`), so an attempt can take twice the limit, or more if the body is read in pieces. With the limit set on the request, its documentation says it "is applied from when the request starts connecting until the response body has finished" (`src/blocking/request.rs` lines 357 to 361) |
 | An answer sent before the upload ends | Read while it uploads, if the receiver does not reset the connection (Neon measured). It cannot ask before it uploads: it is hyper underneath |
 | In the host's process | **A thread of its own, with a tokio runtime on it,** for each client: `reqwest-internal-sync-runtime` (read here, `client.rs` lines 1424 to 1430). So the pusher's thread waits on a second thread. Dropping the client joins that thread (lines 1402 to 1415) |
 | A forked child | The same statement of tokio's as for hyper. The MVP's child never pushes, so it holds today |
@@ -161,12 +161,12 @@ Read here on 2026-12-18: version 0.13.5, released 2026-09-08, from the crates.io
 | Decision 0013's words | Blocking, and not small. The record expects "a small blocking HTTP/1.1 client" |
 | After the MVP | Encryption is a feature flag away, which is not true of a client of our own |
 
-**Beside the others.** `reqwest` is hyper on tokio with the wrapper already written, at four times the crates. It answers the two faults found in `ureq`, the limit and the half-duplex upload, and costs what tokio costs, plus a thread.
+**Beside the others.** `reqwest` is hyper on tokio with the wrapper already written, at four times the crates. By its documentation it answers the fault found in `ureq`'s limit, if the limit is set on the request, and it reads an answer while it uploads. It costs what tokio costs, plus a thread.
 
 ### What the planning session would say in ticket 10, as things stand
 
 1. **`ureq`, if its limit can be kept.** It is the small blocking client the record expects, it adds 8 crates and no runtime, and the note lifts the one objection the plan had to it. What stands against it is the overrun during an upload. The cause is read here in its source, and the size is Neon's measurement on Linux. Nobody has run it on macOS, or looked for a way to bound it, such as shutting the agent down from another thread when the limit passes.
-2. **`reqwest`'s blocking client, if it cannot.** The least code of ours and a limit that should hold (read, not measured), for about 60 crates, tokio in the host's process and one more thread.
+2. **`reqwest`'s blocking client, if it cannot.** The least code of ours, and by its documentation one limit over the whole attempt when that limit is set on the request (read, not run), for about 60 crates, tokio in the host's process and one more thread.
 3. **hyper with hyper-util**, where `reqwest`'s extras are not wanted: fewer crates, more code of ours.
 4. **A client of our own**, only if every library fails a check.
 
