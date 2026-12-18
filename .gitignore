@@ -37,6 +37,11 @@ ai_tmp/
 # 32; see its README, which says what it claims and where its claims end).
 # Nothing builds, imports, compiles or tests it.
 !.scratch/prototype-libraries/
+# The client-mvp folder is tracked too, on the maintainer's answer of
+# 2026-12-18 ("New ticket folder, new branch"): the plan for building the MVP
+# that decision 0013 adopts, with its context, its Python API proposal, its
+# research and its build tickets (see its CONTEXT.md).
+!.scratch/client-mvp/
 
 # Claude Code writes runtime state into .claude/ mid-session
 # (settings.local.json, scheduled-task locks, checkpoints, nested worktrees).
