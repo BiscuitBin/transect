@@ -15,10 +15,11 @@ It provides no query engine, server or command-line tool.
 ## Status
 
 This is a scaffold. Each crate exposes one thing, its version, and nothing is published
-to crates.io or PyPI. The client's design is not decided yet; its open questions are on
-the [open-decisions register](docs/project/open-decisions.md), and a proposed
-specification, not yet adopted, is under `docs/specs/`. The quality gate, CI,
-handbook and agent contract are in place; the client's behaviour has not started.
+to crates.io or PyPI. The quality gate, CI, handbook and agent contract are in place; the
+client's behaviour has not started.
+[Decision 0013](docs/decisions/0013-client-mvp.md) adopts the client's MVP and authorises
+its code. The specification is under `docs/specs/`, and what is still undecided is there
+and on the [open-decisions register](docs/project/open-decisions.md).
 
 Linux and macOS are supported; Windows is not
 ([decision 0007](docs/decisions/0007-supported-platforms.md)).

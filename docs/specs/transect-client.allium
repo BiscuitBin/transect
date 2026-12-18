@@ -5,19 +5,22 @@
 -- hand-over of closed database files to a collector
 --
 -- Status
---   Proposed. This module was elicited from the maintainer between
---   2026-11-15 and 2026-11-17, and has changed since with each answer the
---   tickets under .scratch/client-spec/ record. Nothing in it is an adopted
---   decision: the decision records under docs/decisions/ hold what is
---   adopted, and docs/project/open-decisions.md is the register of what is
---   not. A statement marked "Derived" follows from the maintainer's answers
---   but was never put to them directly. Every statement marked so before
---   2026-11-26 was put to the maintainer on 2026-11-24 or 2026-11-25 and its
---   marker is gone. On 2026-12-12, in ticket 41, the maintainer chose to see
+--   Adopted in part. Decision 0013 (docs/decisions/0013-client-mvp.md)
+--   adopts what the MVP needs, names it, and authorises code for it. The rest
+--   is a proposal, and no code implements any of it yet. It was elicited from
+--   the maintainer between 2026-11-15 and 2026-11-17, and has changed since
+--   with each answer the tickets under .scratch/client-spec/ record.
+--   docs/project/open-decisions.md is the register of what is not decided
+--   outside this module. A statement marked "Derived" follows from the
+--   maintainer's answers but was never put to them directly. In the adopted
+--   part it is a working default, and decision 0013 says who may change it.
+--   Every statement marked so before 2026-11-26 was put to the maintainer on
+--   2026-11-24 or 2026-11-25 and its marker is gone. On 2026-12-12, in ticket 41, the maintainer chose to see
 --   only the later ones that can lose or repeat rows, refuse a setting, a
---   declaration or a write, or depart from an earlier answer. Those the
---   maintainer then confirmed have lost their markers too, so a marker found
---   in this module is on a statement the maintainer has not confirmed.
+--   declaration or a write, or depart from an earlier answer. In ticket 42
+--   the maintainer confirmed seven more. Those confirmed have lost their
+--   markers too, so a marker found in this module is on a statement the
+--   maintainer has not confirmed.
 --   An `open question` is not decided as a whole: a part it marks "Settled"
 --   is decided, and the behaviour it says holds "Until decided" holds until
 --   somebody decides.
@@ -708,8 +711,8 @@ entity Claim {
     -- Leftovers go over the root's limit in the order they would be pushed:
     -- true when no other swept claim of this run has an earlier place in the
     -- push line and a file it could delete. A live run's files are skipped,
-    -- since no other run can claim them (Derived: so is a leftover this run
-    -- has not claimed yet, and one whose next file must be recovered first).
+    -- since no other run can claim them. So is a leftover whose next file
+    -- must be recovered first (Derived: and one this run has not claimed yet).
     is_first_leftover_in_line:
         not holder.claims.any(other =>
             other != this
@@ -831,8 +834,8 @@ entity DatabaseFile {
         is_finished_for_run(claim.holder)
 
     -- At a disk limit, a file being pushed or opened and one this run failed
-    -- to delete are passed over, so the next oldest goes. Derived: the rules
-    -- still allow the failed one to be tried again; DiskLimits says when.
+    -- to delete are passed over, so the next oldest goes. The rules still
+    -- allow the failed one to be tried again; DiskLimits says when.
     is_passed_over_by(deleter):
         is_busy or delete_failed_by = deleter
 
@@ -890,7 +893,7 @@ entity Run {
     last_file_sequence: Integer     -- sequence of the most recently opened database file; 0 before the first
     current_file: DatabaseFile?     -- the one open (writing) database file, if any
     unreadable_databases: Integer   -- files this run found unreadable, own or swept
-    swept_rows_lost: Integer        -- Derived: unconfirmed rows in swept files this run deleted, or was still deleting at the shutdown limit, at the root limit or after a refusal (what else it may include is at BeginDeletingFile)
+    swept_rows_lost: Integer        -- unconfirmed rows in swept files this run was still deleting at the shutdown limit, or (Derived) deleted at the root limit or after a refusal (what else it may include is at BeginDeletingFile)
     failed_deletes: Integer         -- Derived: failed attempts to delete a file, own or swept; logged only
 
     transitions status {
@@ -1010,7 +1013,7 @@ entity TableCounters {
     lost_store_failed: Integer
     lost_shutdown: Integer
     lost_evicted: Integer
-    lost_after_store: Integer       -- rows lost after storage at own disk limit, in own unreadable files or in own refused files, once deleted or still being deleted at the shutdown limit (Derived for the name, and for a delete still running)
+    lost_after_store: Integer       -- rows lost after storage at own disk limit, in own unreadable files or in own refused files, once deleted or still being deleted at the shutdown limit (Derived for the name)
     purged: Integer
 
     rows: Row with counters = this
@@ -1035,8 +1038,7 @@ entity TableCounters {
     is_fullest_in_bytes: run.counters.all(other => other.queued_bytes <= queued_bytes)
     -- True when adding a row of `size` bytes would pass at least one queue
     -- limit and this table already holds most, or is tied, in the unit of
-    -- some limit it would pass (the new row does not count; Derived for a
-    -- tie in bytes).
+    -- some limit it would pass (the new row does not count).
     refused_when_full(size):
         (run.passes_row_limit and is_fullest_in_rows)
         or (run.passes_byte_limit(size) and is_fullest_in_bytes)
@@ -1110,8 +1112,7 @@ entity Row {
         )
         and not is_displaced
 
-    -- Derived: a newer value for this row's slot is in the same database
-    -- file. When that one landed although it was counted as lost, the client
+    -- A newer value for this row's slot is in the same database file. When that one landed although it was counted as lost, the client
     -- may not know it, so this row keeps its status and is counted by it.
     is_displaced:
         counters.table.is_keyed
@@ -1771,7 +1772,7 @@ rule DiscardWriteAfterWriterDied {
 -- the queue). When adding the row would pass one limit or both, and its
 -- table already holds most, or is tied, in the unit of any limit it would
 -- pass (not counting the new row), the arriving row is refused and nothing
--- is evicted (Derived for a tie in bytes and for passing both). A fake
+-- is evicted (Derived for passing both). A fake
 -- reporter has no queue bound, so this never happens there.
 rule RefuseRowWhenQueueFull {
     when: ApplicationWrites(app, handle, table, values, tenant?)
@@ -2160,7 +2161,7 @@ rule FailAnotherBatch {
             RowLostToStoreFailure(row: row, reached_disk: reached_disk)
 }
 
--- Derived: a keyed value in a batch that reached the disk although its store
+-- A keyed value in a batch that reached the disk although its store
 -- reported an error takes the place of an older one for its slot in the same
 -- file (Row.is_displaced). The client may not know it, so the older row keeps
 -- its status and is later counted as purged or lost like any stored row.
@@ -2269,9 +2270,9 @@ rule FailStuckRow {
 -- either way for each file; Derived) or when file_size_on_disk reaches
 -- file_max_size (25 MiB default, checked after each batch, stored or failed;
 -- Derived), whichever comes first. It also closes when a run above
--- run_disk_limit has no sealed file it can delete. Derived: an open file that
--- holds no rows is left open, even above a limit, and one that holds only rows
--- of a failed store has no age, but closes on size and for the limit. Derived:
+-- run_disk_limit has no sealed file it can delete. An open file that holds
+-- only rows of a failed store has no age. Derived: it still closes on size and
+-- for the limit; one that holds no rows is left open, even above a limit, and
 -- any open file closes at the end of establish once the queue has drained, and
 -- after a stuck write finishes and before the writer stops. A file closed for
 -- the disk limit gets one push attempt, in its ordinary turn, before it may be
@@ -2909,7 +2910,7 @@ rule CountSweptRowsLost {
 
 -- At the shutdown limit, the rows of an undelivered file whose delete has
 -- not returned are counted as lost, like those of a stuck write, so no loss
--- goes uncounted while the process lives. Derived: they go where a finished
+-- goes uncounted while the process lives. They go where a finished
 -- delete would have counted them, in lost_after_store for an own file, or in
 -- swept_rows_lost with a SweptFileWarning. If the delete then fails, the file
 -- is still there and its rows may be delivered although they were counted.
@@ -3831,12 +3832,11 @@ surface Storing {
         -- While working, an open file with data rows closes after
         -- file_max_age (5 minutes default; Derived: elapsed monotonic time
         -- from its first stored row, spread at random by up to 20% either
-        -- way for each file, so a file that holds only rows of a failed store
-        -- has no age) or when the file and its DuckDB log reach
+        -- way for each file) or when the file and its DuckDB log reach
         -- file_max_size (25 MiB default; Derived: checked after each batch,
-        -- stored or failed), whichever comes first. An open file with no data
-        -- rows is left open (even if it already holds a producer row;
-        -- Derived).
+        -- stored or failed), whichever comes first. A file that holds only
+        -- rows of a failed store has no age. An open file with no data rows is
+        -- left open (even if it already holds a producer row; Derived).
 
     @guarantee BatchByteCap
         -- Derived: a batch holds at most 8 MiB of value bytes, or
@@ -3936,8 +3936,8 @@ surface FileMaintenance {
         -- first. Leftovers go in the order they would be pushed: runs take
         -- turns, each gives its oldest file, and a deleted file uses a turn.
         -- A file being pushed or opened, or one that could not be deleted, is
-        -- passed over for the next oldest and tried again later (Derived: at
-        -- a later check, so one check never tries a file twice).
+        -- passed over for the next oldest and tried again later, at a later
+        -- check, so one check never tries a file twice.
         --
         -- A run over its own limit with no closed file it can delete closes
         -- its open file first. That file gets one push attempt, in its
@@ -4051,12 +4051,13 @@ surface HandOver {
         -- naming the run that produced it. Derived: only a file with no
         -- DuckDB log beside it is pushed, and a file the run knows to hold no
         -- data rows (even one holding a producer row) is never pushed, only
-        -- deleted; a leftover closed cleanly is pushed without being opened,
-        -- so a receiver may be sent one with no data rows, and stores and
-        -- confirms it like any other; no data row is committed before its
+        -- deleted; no data row is committed before its
         -- run's producer row, so even a killed task's file names its
         -- producer; file numbers start at 1 and may have gaps; only tables
-        -- with rows in the file are defined. A closed file is never written
+        -- with rows in the file are defined. A leftover closed cleanly is
+        -- pushed without being opened, so a receiver may be sent one with no
+        -- data rows, and stores and confirms it like any other (ticket 42).
+        -- A closed file is never written
         -- again, so a repeat sends the same rows. A sweeping run pushes a
         -- leftover file as it is, so it names the producing run and its
         -- producer, never the sweeper's. After the MVP, one writer storing

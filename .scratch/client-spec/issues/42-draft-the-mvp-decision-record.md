@@ -1,6 +1,6 @@
 # 42: Draft the MVP decision record
 
-**Status:** ready once ticket 41 is merged: ticket 41 is handed back
+**Status:** waits on the maintainer's approval of the text, and then on merge to main. Planning stays blocked until both
 
 **Blocked by:** ticket 41. This is the last ticket before MVP planning.
 

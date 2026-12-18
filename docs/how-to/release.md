@@ -27,10 +27,11 @@ step is not approval for the next).
 It runs on a `v<major>.<minor>.<patch>` tag push and on demand. A dispatch has one input,
 `publish`, which defaults to false.
 
-- **Build jobs.** One cp311-abi3 wheel for each of
-  [decision 0007](../decisions/0007-supported-platforms.md)'s six targets (manylinux and
-  musllinux on x86_64 and aarch64, macOS on x86_64 and arm64), built from the locked
-  dependency set, plus the sdist. Each wheel is installed into a fresh Python 3.11
+- **Build jobs.** One cp311-abi3 wheel for each of six targets (manylinux and musllinux on
+  x86_64 and aarch64, macOS on x86_64 and arm64), built from the locked dependency set,
+  plus the sdist. [Decision 0007](../decisions/0007-supported-platforms.md) now ships only
+  three of the six for the MVP, and the change that adds DuckDB narrows the workflow to
+  them. Each wheel is installed into a fresh Python 3.11
   environment and import-smoked with `tests/fixtures/smoke/smoke.py`: on the runner, or
   in a pinned `python:3.11` container (aarch64 under QEMU) where the runner cannot run
   it. The sdist's contents are asserted, and every job runs `twine check --strict` on
