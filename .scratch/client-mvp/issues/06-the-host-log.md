@@ -22,14 +22,22 @@
 - Decision 0013: 'How the client reports its own failures'.
 - `plan/plan.json`: `core.episodes`, `host.log`.
 
+**Tests of the API proposal that join the repository's tests here:**
+
+- `test_host_log.py::test_each_kind_and_table_has_its_own_pair`
+- `test_host_log.py::test_the_first_loss_of_a_kind_is_logged_at_once_and_its_total_at_the_end`
+- `test_host_log.py::test_the_logger_has_no_handler_not_even_a_null_one`
+- `test_host_log.py::test_unattributed_rows_and_the_four_discards_are_counted_and_not_logged`
+
 **Acceptance criteria:**
 
 - [ ] The first failure of a kind for a table in a run is logged at once, and the total when the run ends, each as one record at WARNING under the logger `transectpy` with the `transect_` fields of the stub.
 - [ ] Nothing more is logged for that kind and table in between, and a kind that happened once still gets its total.
 - [ ] No handler is installed, not even a `NullHandler`.
 - [ ] What is counted and never logged stays unlogged: unattributed rows and the confluence-wide discards.
-- [ ] The seven host-log tests of the API proposal pass.
+- [ ] Four of the seven host-log tests pass here. The other three need a production run and join with tickets 14 and 16.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
+- [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
 - [ ] An adversarial review by Codex or Claude Code was run on the change, and the hand-back lists each finding with its verdict, its resolution and the model that reviewed.
 

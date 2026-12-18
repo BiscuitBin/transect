@@ -25,6 +25,13 @@
 - `plan/plan.json`: `core.run`, `core.claim`, `core.writer`, `drivers.fs`, `drivers.system`.
 - Research sweep 5: questions 1, 2 and 10. `research/README.md`: the rows on file locks.
 
+**Tests of the API proposal that join the repository's tests here:**
+
+- `test_establishing.py::test_a_bad_endpoint_is_refused`
+- `test_establishing.py::test_a_malformed_producer_setting_is_refused`
+- `test_establishing.py::test_each_run_gets_its_own_folder_under_the_root`
+- `test_establishing.py::test_establish_does_not_contact_the_receiver`
+
 **Check first:**
 
 - On macOS and Linux, with the build's own lock: a second claim on a held folder is refused; a killed holder's claim is free at once; a subprocess does not hold it.
@@ -35,8 +42,9 @@
 - [ ] A production run gets a run id that sorts by time, its own folder under the root named by that id, and the claim on that folder. A second process on the same root gets a folder of its own.
 - [ ] The producer is resolved once: the service, the host name (detected, given, or left out), the process role, the process id and the parent run id.
 - [ ] When the block ends the run ends, its data writer stops, and its claim is released. A subprocess started as a new program never holds its parent's claim.
-- [ ] The production establishing tests of the API proposal pass, on macOS and Linux.
+- [ ] The tests listed above pass on macOS and on Linux.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
+- [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
 - [ ] An adversarial review by Codex or Claude Code was run on the change, and the hand-back lists each finding with its verdict, its resolution and the model that reviewed.
 

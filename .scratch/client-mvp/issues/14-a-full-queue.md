@@ -2,7 +2,7 @@
 
 **Status:** ready-for-agent
 
-**Blocked by:** ticket 08, One row to disk
+**Blocked by:** ticket 06, The host log; ticket 08, One row to disk
 
 **External precondition:** None beyond its blockers.
 
@@ -23,14 +23,20 @@
 - Ticket 38's hand-back: the queue rule.
 - `plan/plan.json`: `core.queue`, `core.admission`.
 
+**Tests of the API proposal that join the repository's tests here:**
+
+- `test_host_log.py::test_a_burst_logs_its_losses_once_each`
+- `test_storing.py::test_a_full_queue_refuses_the_fullest_table_and_evicts_for_the_others`
+
 **Acceptance criteria:**
 
 - [ ] A write that would pass the row limit or the byte limit is refused if its own table holds most, or is tied for most, by the limit that would be passed.
 - [ ] Otherwise it is accepted, and the oldest rows of the other table that holds most are evicted until it fits both limits. It never evicts from the writing table.
 - [ ] Each refused row is counted as `rejected_queue_full` on its table and each evicted row as `lost_evicted` on its own table, and the first of each is logged.
 - [ ] A property test shows neither limit is ever passed and every write is counted once.
-- [ ] The queue tests of the API proposal pass with small limits.
+- [ ] A burst on a production run with small limits logs each kind of loss once for each table.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
+- [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
 - [ ] An adversarial review by Codex or Claude Code was run on the change, and the hand-back lists each finding with its verdict, its resolution and the model that reviewed.
 

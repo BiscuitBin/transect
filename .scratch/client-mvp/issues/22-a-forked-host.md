@@ -2,7 +2,7 @@
 
 **Status:** ready-for-agent
 
-**Blocked by:** ticket 04, Write through a handle to a fake run; ticket 07, A production run: its folder, its claim, its producer
+**Blocked by:** ticket 04, Write through a handle to a fake run; ticket 07, A production run: its folder, its claim, its producer; ticket 09, The test receiver
 
 **External precondition:** None beyond its blockers.
 
@@ -23,6 +23,12 @@
 - `plan/plan.json`: `core.registry`, `host.blocks`.
 - Research sweep 4: fork detection. Sweep 5: question 6.
 
+**Tests of the API proposal that join the repository's tests here:**
+
+- `test_establishing.py::test_a_forked_child_cannot_establish_production`
+- `test_establishing.py::test_a_forked_childs_copy_discards_writes`
+- `test_establishing.py::test_a_subprocess_is_not_a_forked_child`
+
 **Acceptance criteria:**
 
 - [ ] When the host forks, the child gets a copy of each confluence with its tables and open handles and no run.
@@ -30,8 +36,9 @@
 - [ ] A production establish in a forked child raises `EstablishError`, whatever root it names.
 - [ ] A fake reporter is refused on the copy and allowed on a confluence the child makes for itself.
 - [ ] A subprocess that has started a new program is not a forked child, and is refused nothing.
-- [ ] The fork tests of the API proposal pass on Linux and macOS.
+- [ ] The tests listed above pass on Linux and on macOS.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
+- [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
 - [ ] An adversarial review by Codex or Claude Code was run on the change, and the hand-back lists each finding with its verdict, its resolution and the model that reviewed.
 

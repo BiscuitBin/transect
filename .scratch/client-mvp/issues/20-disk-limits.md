@@ -14,7 +14,7 @@
 
 **Rules of the specification it builds:**
 
-- Deleting and the disk limits (`core.delete`): `DeleteOwnFileAtLimit`, `DeleteSweptFileAtLimit`, `CountSweptRowsLost`, `FailDeleteFile`, `ReportFailedDeletesAtEnd`
+- Deleting and the disk limits (`core.delete`): `DeleteOwnFileAtLimit`, `DeleteSweptFileAtLimit`, `FailDeleteFile`, `ReportFailedDeletesAtEnd`
 
 **Read first:**
 
@@ -24,6 +24,10 @@
 - `plan/plan.json`: `core.delete`, `drivers.fs`.
 - Research sweep 2: question 4. Sweep 5: questions 3 and 4.
 
+**Tests of the API proposal that join the repository's tests here:**
+
+- `test_file_maintenance.py::test_a_run_over_its_disk_limit_deletes_whole_files_and_counts_them`
+
 **Check first:**
 
 - Length against allocated blocks for a real DuckDB file and its log, on macOS and Linux. Decision 0013 leaves the choice to the build: choose here and say so.
@@ -32,11 +36,12 @@
 
 - [ ] Each live run keeps its own folder to `run_disk_limit`, and each sweeping run keeps its root to `root_disk_limit`, measured after every batch, stored or failed.
 - [ ] At a limit, finished files are deleted first. Then the oldest unfinished closed file goes: an own file only after one push attempt, a swept file only if it has no log and its claim is first in the push line.
-- [ ] Each stored row of an own file deleted that way is counted as `lost_after_store`; a swept file adds its rows to the sweeper's `swept_rows_lost` and logs one warning.
+- [ ] Each stored row of an own file deleted that way is counted as `lost_after_store`; a swept file adds its rows to the sweeper's `swept_rows_lost` and logs one warning, through the counting ticket 16 built.
 - [ ] A file never has its rows counted as a loss once it is confirmed or refused, and a live run's files are never deleted by another run.
 - [ ] A delete that fails is counted, logged at the first, and tried again later.
 - [ ] Done-check case 5, 'disk limits', passes at CI size.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
+- [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
 - [ ] An adversarial review by Codex or Claude Code was run on the change, and the hand-back lists each finding with its verdict, its resolution and the model that reviewed.
 

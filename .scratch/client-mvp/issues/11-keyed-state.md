@@ -23,14 +23,19 @@
 - Ticket 45's research file: check C10.
 - `plan/plan.json`: `core.batch`.
 
+**Tests of the API proposal that join the repository's tests here:**
+
+- `test_storing.py::test_a_keyed_table_holds_one_row_for_each_slot_in_a_file`
+
 **Acceptance criteria:**
 
 - [ ] A write to a keyed state table passes a key and its values, and takes a place in the queue like any other row.
 - [ ] Within one file a keyed table holds one row for each slot: equal tenant and key, or unattributed, or untenanted. It is the row with the highest position, whatever the order of storing.
 - [ ] A superseded row still counts as stored. Values in different files are all sent, and the receiver keeps the one with the higher position.
 - [ ] The store keeps one row for each slot with no constraint or index, in the batch's own transaction.
-- [ ] The keyed tests of the API proposal pass, read back from the file and from the receiver.
+- [ ] The same holds read back from the file and from the receiver.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
+- [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
 - [ ] An adversarial review by Codex or Claude Code was run on the change, and the hand-back lists each finding with its verdict, its resolution and the model that reviewed.
 

@@ -25,6 +25,11 @@
 - Ticket 39's hand-back: 'Exit wait'. Ticket 40's: the burst case.
 - `plan/plan.json`: `core.run`, `core.batch`, `core.writer`.
 
+**Tests of the API proposal that join the repository's tests here:**
+
+- `test_establishing.py::test_the_end_of_establish_is_bounded`
+- `test_hand_over.py::test_the_totals_add_up`
+
 **Acceptance criteria:**
 
 - [ ] The end of establish stops accepting writes at once, stores what is queued, closes the open file, and takes at most `shutdown_timeout` of elapsed time.
@@ -34,6 +39,7 @@
 - [ ] Done-check case 2, 'burst', passes at CI size, the second time with a shutdown limit too short to store everything.
 - [ ] The documentation shows how a host turns SIGTERM into a normal exit. The client installs no signal handler.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
+- [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
 - [ ] An adversarial review by Codex or Claude Code was run on the change, and the hand-back lists each finding with its verdict, its resolution and the model that reviewed.
 

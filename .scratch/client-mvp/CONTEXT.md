@@ -113,13 +113,22 @@ Each is in `api/DECISIONS.md`, choices 21 to 24, for the maintainer to overrule.
 
 While the component map was being written, the maintainer wrote: "Don't implement the changes yet. First create tickets." and ran `/to-tickets`.
 
-The first plan had put a second visual report, a review of it by Astra and Neon, and dialogs on the cut before the tickets. This message put the tickets first, so those did not happen: no reviewer has read `plan/` or `issues/`. The breakdown was shown as a list and as a map of what blocks what, and put in a dialog at 04:55 UTC. Each answer is verbatim.
+The first plan had put a second visual report, a review of it by Astra and Neon, and dialogs on the cut before the tickets. This message put the tickets before any implementation. It did not waive the report or the review: both were still owed when the tickets were first written, and commit `b4b32bc` holds the tickets as they stood before either. The breakdown was shown as a list and as a map of what blocks what, and put in a dialog at 04:55 UTC. Each answer is verbatim.
 
 - "The proposed breakdown is 23 build tickets (listed in my last message and on the map page). Each is meant to fit one fresh working session. Does the granularity feel right?" Answer: "About right".
 - "Are the blocking edges right? The rule I used: a ticket is blocked only by tickets whose behaviour it cannot be built or shown without. Three edges are judgement calls, named in the options." Answer: "All as proposed".
 - "Should any tickets be merged or split before I write the files? Pick any that apply, or name others under Other." Answer: "None: write them".
 
 What the maintainer approved is the list of 23: each ticket's title, what blocks it and what it delivers. They have not read the acceptance criteria, the "Check first" items or the components and slices in `plan/plan.json`. No product code is written, and none starts before decision 0013 is on main.
+
+### Corrections to the approved breakdown
+
+A check of the breakdown after the approval found four faults. Each is corrected, and recorded here as a correction and not put again: none changes a ticket's title or what it delivers.
+
+- **Ticket 06, the host log, blocked nothing**, so the last ticket could be done without it, although tickets 14 and 16 log. It now blocks both. `check_plan.py` fails if any ticket but the last blocks nothing.
+- **Ticket 22 also waits on ticket 09.** One of its tests starts a subprocess that names the test receiver's address.
+- **Two rules moved to ticket 16**, the first ticket that needs them: `CountSweptRowsLost` from ticket 20, because a refused file that was swept is counted through it, and `EndPushWaitForFinalPush` from ticket 10, because it ends a wait that only a failed push starts.
+- **The tickets said which tests they make pass by group, and some groups were wrong.** Each of the 91 tests of the API proposal is now mapped to one ticket in `plan.json`, each ticket lists its own, and `check_plan.py` compares the ticket files with the plan.
 
 Still the maintainer's to decide, and named in the tickets that wait on them:
 

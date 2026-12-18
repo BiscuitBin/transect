@@ -23,6 +23,12 @@
 - Ticket 40's hand-back: 'The check that shows the MVP is done'.
 - `plan/plan.json`: `core.claim`, `core.push`, `tests.harness`, `tests.done_check`.
 
+**Tests of the API proposal that join the repository's tests here:**
+
+- `test_file_maintenance.py::test_a_live_runs_folder_is_never_swept`
+- `test_file_maintenance.py::test_a_sweeping_parent_pushes_what_a_finished_task_left`
+- `test_file_maintenance.py::test_one_push_at_a_time_in_each_process`
+
 **Acceptance criteria:**
 
 - [ ] A run established with `sweep=True` looks under its root at the start, every `sweep_interval`, and once more when a final push begins. It claims each folder that no live run holds and that is not its own.
@@ -32,6 +38,7 @@
 - [ ] Done-check case 1, 'no loss', passes at CI size as ticket 40's hand-back gives it: time series and keyed tables, attributed, unattributed and tenant-free rows.
 - [ ] The documentation says that a swept file goes to the sweeping run's endpoint.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
+- [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
 - [ ] An adversarial review by Codex or Claude Code was run on the change, and the hand-back lists each finding with its verdict, its resolution and the model that reviewed.
 

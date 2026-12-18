@@ -23,6 +23,10 @@
 - Ticket 34's research file: measurement 4. Ticket 45's: check C11 and its addendum.
 - `plan/plan.json`: `core.leftover`.
 
+**Tests of the API proposal that join the repository's tests here:**
+
+- `test_file_maintenance.py::test_every_stored_row_of_a_killed_task_arrives`
+
 **Check first:**
 
 - On macOS and Linux: kill a writer part-way through a batch, then recover with one DuckDB thread and without renaming. Ticket 34 and 45 measured this outside the client.
@@ -36,6 +40,7 @@
 - [ ] A run recovers its own file that still has a log the same way.
 - [ ] Done-check case 3, 'killed task', passes at CI size.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
+- [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
 - [ ] An adversarial review by Codex or Claude Code was run on the change, and the hand-back lists each finding with its verdict, its resolution and the model that reviewed.
 

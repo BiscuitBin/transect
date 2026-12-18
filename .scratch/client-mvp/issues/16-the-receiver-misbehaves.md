@@ -2,20 +2,20 @@
 
 **Status:** ready-for-agent
 
-**Blocked by:** ticket 12, A parent pushes what its finished tasks leave
+**Blocked by:** ticket 06, The host log; ticket 12, A parent pushes what its finished tasks leave
 
 **External precondition:** None beyond its blockers.
 
 **Slice:** 7, The receiver misbehaves.
 
-**What to build:** The receiver is down and comes back, is slow, refuses a file and loses a confirmation. Pushes wait a random, doubling time and go one at a time, storing never waits for them, and a refused file's rows are counted when it is deleted. A warning made on a thread of ours reaches the host's log. Done-check case 4, 'receiver faults', passes at CI size.
+**What to build:** The receiver is down and comes back, is slow, refuses a file and loses a confirmation. Pushes wait a random, doubling time and go one at a time, storing never waits for them, and a refused file's rows are counted when it is deleted, a swept file's by the run that swept it. A warning made on a thread of ours reaches the host's log. Done-check case 4, 'receiver faults', passes at CI size.
 
 **The risk its slice retires:** The wait is shared by the process, and a refusal is counted only when its file is deleted.
 
 **Rules of the specification it builds:**
 
-- Pushing (`core.push`): `RefuseFile`, `FailPush`, `EndPushWait`, `ReportFailedPushesAtEnd`
-- Deleting and the disk limits (`core.delete`): `LoseStoredRow`
+- Pushing (`core.push`): `RefuseFile`, `FailPush`, `EndPushWait`, `EndPushWaitForFinalPush`, `ReportFailedPushesAtEnd`
+- Deleting and the disk limits (`core.delete`): `LoseStoredRow`, `CountSweptRowsLost`
 
 **Read first:**
 
@@ -23,6 +23,15 @@
 - Decision 0013: 'The hand-over', 'How the client reports its own failures'.
 - `plan/plan.json`: `core.push`, `runtime.outbox`, `host.log`.
 - `research/README.md`: the row on PyO3.
+
+**Tests of the API proposal that join the repository's tests here:**
+
+- `test_hand_over.py::test_a_lost_confirmation_is_repeated_and_recognised`
+- `test_hand_over.py::test_a_receiver_that_is_down_and_comes_back_gets_every_row`
+- `test_hand_over.py::test_a_refused_file_is_deleted_and_its_rows_counted_as_lost`
+- `test_hand_over.py::test_any_other_answer_keeps_the_file_and_tries_again`
+- `test_host_log.py::test_a_refused_file_is_logged_when_the_refusal_arrives`
+- `test_host_log.py::test_failed_pushes_get_one_record_at_the_first_and_one_total`
 
 **Check first:**
 
@@ -32,11 +41,14 @@
 
 - [ ] A push that fails keeps its file, is counted, and starts a wait for the whole process: random up to `retry_initial_wait`, doubling to `retry_max_wait`. A confirmation or a refusal ends the wait and clears the doubling.
 - [ ] A 422 whose body refuses that run and file marks the file refused and logs one warning with the reason cut to 200 characters. Its rows are counted as lost when the file is deleted, not before. Every other answer is an ordinary failure.
+- [ ] A refused file that was swept from another run's folder adds its rows to the sweeping run's `swept_rows_lost` and logs one warning; the run that wrote it is not changed.
+- [ ] A run that asks for a final push does not wait out the retry wait first: the wait ends when its queue is stored and its file closed.
 - [ ] A lost confirmation is followed by a repeat of the same bytes, which the receiver answers with 200.
 - [ ] While the receiver is down or slow, writes still return at once and rows are still stored.
 - [ ] The first failed push is logged at once and the total when the run ends. A warning made on the hand-over thread reaches the host's log without a thread of ours calling into Python.
 - [ ] The snapshot shows whether pushes are failing. Done-check case 4, 'receiver faults', passes at CI size.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
+- [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
 - [ ] An adversarial review by Codex or Claude Code was run on the change, and the hand-back lists each finding with its verdict, its resolution and the model that reviewed.
 

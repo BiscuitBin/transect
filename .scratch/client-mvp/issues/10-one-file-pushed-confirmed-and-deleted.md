@@ -14,7 +14,7 @@
 
 **Rules of the specification it builds:**
 
-- Pushing (`core.push`): `BeginPushFile`, `ConfirmFile`, `EndPushWaitForFinalPush`
+- Pushing (`core.push`): `BeginPushFile`, `ConfirmFile`
 - Deleting and the disk limits (`core.delete`): `BeginDeletingFile`, `DeleteFinishedFile`, `PurgeFileRow`
 - Folders and claims (`core.claim`): `RemoveEmptyLocation`
 
@@ -24,6 +24,13 @@
 - Decision 0013: 'The hand-over' (Protocol), 'What code is authorised'.
 - `plan/plan.json`: `core.push`, `core.delete`, `drivers.http`, `runtime.handover`.
 - Research sweep 1, question 1; sweep 5, question 7. `research/README.md`: the row on `ureq` and `log`.
+
+**Tests of the API proposal that join the repository's tests here:**
+
+- `test_file_maintenance.py::test_a_closed_file_is_pushed_confirmed_and_deleted`
+- `test_file_maintenance.py::test_a_task_does_not_wait_for_its_push`
+- `test_hand_over.py::test_a_push_names_its_run_file_producer_and_definitions`
+- `test_run_diagnostics.py::test_positions_move_from_last_to_stored_to_confirmed`
 
 **Check first:**
 
@@ -35,9 +42,10 @@
 - [ ] On a confirmation the file is marked confirmed, deleted, and each of its stored rows counted as purged; the snapshot's confirmed position moves up.
 - [ ] A run that asks for a final push waits, inside the shutdown limit, until its files are pushed; any other run ends without waiting.
 - [ ] A folder with no file left is removed once its run has ended.
-- [ ] The hand-over tests of the API proposal that need only a healthy receiver pass: the whole file arrives, positions only increase, files go oldest first.
+- [ ] With a healthy receiver the whole file arrives, positions only increase, and files go oldest first.
 - [ ] The receiver records exactly one request for each file.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
+- [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
 - [ ] An adversarial review by Codex or Claude Code was run on the change, and the hand-back lists each finding with its verdict, its resolution and the model that reviewed.
 

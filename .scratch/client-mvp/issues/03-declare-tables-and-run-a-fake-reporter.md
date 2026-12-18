@@ -25,6 +25,33 @@
 - `plan/plan.json`: the parts, and the components `core.registry`, `core.run`, `core.counters`, `host.declare`, `tests.rig`.
 - Research sweep 4: reading a TypedDict at run time.
 
+**Tests of the API proposal that join the repository's tests here:**
+
+- `test_declaring.py::test_a_bool_is_not_an_int`
+- `test_declaring.py::test_a_key_may_not_be_a_float_or_json`
+- `test_declaring.py::test_a_malformed_component_is_refused`
+- `test_declaring.py::test_a_name_outside_the_grammar_is_refused`
+- `test_declaring.py::test_a_refused_declaration_during_a_run_still_raises`
+- `test_declaring.py::test_a_reserved_namespace_is_refused`
+- `test_declaring.py::test_a_size_below_one_is_refused`
+- `test_declaring.py::test_a_tenant_level_may_not_share_a_columns_name`
+- `test_declaring.py::test_a_time_of_zero_is_refused`
+- `test_declaring.py::test_defaults_are_the_documented_limits`
+- `test_declaring.py::test_every_column_type_is_declared_from_its_annotation`
+- `test_declaring.py::test_optional_with_none_on_a_required_field_is_refused`
+- `test_declaring.py::test_redeclaring_the_same_table_gives_it_back`
+- `test_declaring.py::test_redeclaring_with_a_difference_is_refused`
+- `test_declaring.py::test_the_longest_wait_is_not_below_the_first`
+- `test_declaring.py::test_the_queue_must_hold_two_of_the_largest_row`
+- `test_diagnostics.py::test_a_new_confluence_reports_zeros_and_no_run`
+- `test_diagnostics.py::test_there_is_no_other_channel`
+- `test_establishing.py::test_a_nested_establish_is_refused_and_the_outer_run_stays`
+- `test_establishing.py::test_establish_yields_the_run_and_its_id`
+- `test_establishing.py::test_one_establish_after_another_is_a_new_run`
+- `test_fake_reporter_records.py::test_a_fake_reporter_takes_no_setting`
+- `test_run_diagnostics.py::test_a_fake_run_has_no_production_fields`
+- `test_writing.py::test_there_is_no_way_to_delete_an_entry`
+
 **Check first:**
 
 - The open-decisions entry on arithmetic overflow comes due with the first counters and positions. Take it to the maintainer in this ticket; do not choose.
@@ -36,9 +63,10 @@
 - [ ] `establish(Fake())` yields a run with an id, a second establish inside it raises `EstablishError`, and one after it starts a new run.
 - [ ] `diagnostics()` returns a snapshot with the confluence's counters and the run's, all at zero.
 - [ ] The core takes events and gives effects behind one lock, and reads no clock, file or socket. A test rig drives it with scripted events and checks every invariant that can already be broken after every step.
-- [ ] The declaring, diagnostics and fake-run establishing tests of the API proposal join the repository's tests and pass.
+- [ ] The core's rules built here are each driven in the test rig, not only through Python.
 - [ ] The stub gains exactly the names built here, as the approved proposal has them, and `just py-stubtest` passes.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
+- [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
 - [ ] An adversarial review by Codex or Claude Code was run on the change, and the hand-back lists each finding with its verdict, its resolution and the model that reviewed.
 

@@ -25,6 +25,34 @@
 - `plan/plan.json`: `core.admission`, `core.fake`, `values.tenant`.
 - `research/typing-spike.md`: why the stub types handles and writes as it does.
 
+**Tests of the API proposal that join the repository's tests here:**
+
+- `test_declaring.py::test_a_table_declared_during_a_run_is_usable_at_once`
+- `test_diagnostics.py::test_a_snapshot_does_not_change_after_it_is_taken`
+- `test_diagnostics.py::test_the_four_discards_count_since_the_confluence_was_made`
+- `test_fake_reporter_records.py::test_a_record_names_its_table_and_component`
+- `test_fake_reporter_records.py::test_a_write_that_was_not_accepted_has_no_attribution`
+- `test_fake_reporter_records.py::test_each_fake_run_keeps_its_own_records`
+- `test_fake_reporter_records.py::test_records_keep_the_order_of_the_writes`
+- `test_run_diagnostics.py::test_counters_belong_to_a_run_and_start_at_zero`
+- `test_run_diagnostics.py::test_every_counter_of_a_table_is_there`
+- `test_run_diagnostics.py::test_the_latest_run_stays_readable_after_it_ends`
+- `test_writing.py::test_a_closed_handle_counts_then_raises_with_or_without_a_run`
+- `test_writing.py::test_a_column_in_the_wrong_dict_refuses_the_write`
+- `test_writing.py::test_a_keyed_write_records_key_and_values_together`
+- `test_writing.py::test_a_level_value_that_is_not_text_refuses_the_row`
+- `test_writing.py::test_a_missing_level_keeps_the_row_unattributed`
+- `test_writing.py::test_a_table_of_another_confluence_is_discarded`
+- `test_writing.py::test_a_tenant_on_the_write_replaces_the_handles_whole_tenant`
+- `test_writing.py::test_a_write_with_no_run_is_discarded_and_counted`
+- `test_writing.py::test_an_accepted_write_is_recorded_with_its_values`
+- `test_writing.py::test_an_extra_level_on_the_write_is_dropped_and_counted`
+- `test_writing.py::test_calls_a_checker_would_refuse_are_counted_not_raised`
+- `test_writing.py::test_one_handle_serves_tables_with_different_levels`
+- `test_writing.py::test_python_still_raises_for_an_unknown_keyword`
+- `test_writing.py::test_the_fake_reporter_has_no_queue_limit`
+- `test_writing.py::test_the_handles_tenant_attributes_the_row_in_declared_order`
+
 **Acceptance criteria:**
 
 - [ ] `scope(TenantClass)` and `get_client()` / `get_client(scope, {...})` open a handle; opening and closing never raise.
@@ -32,9 +60,10 @@
 - [ ] A write through a closed handle is counted and then raises `ClientClosedError`, with or without a run. A write called wrongly raises nothing and is counted, as decision 0013 says.
 - [ ] The tenant in force is resolved against the table's levels: attributed, unattributed or untenanted, with a dropped level counted. A tenant on the write replaces the handle's whole tenant.
 - [ ] `FakeRun.recorded_writes` holds one record for each write that reached the run, with its outcome, values, attribution and tenant.
-- [ ] With the columns needed so far (text and integer), the writing, fake-reporter-records and run-diagnostics tests of the API proposal that need no other column type pass. A scene shows an application testing its own code with the fake reporter.
+- [ ] A keyed write passes a key and its values and is recorded with both in one mapping. A scene shows an application testing its own code with the fake reporter.
 - [ ] The documentation says that a handle is used only by the thread or task that opened it, and that this is not checked.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
+- [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
 - [ ] An adversarial review by Codex or Claude Code was run on the change, and the hand-back lists each finding with its verdict, its resolution and the model that reviewed.
 

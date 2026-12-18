@@ -1,9 +1,9 @@
 """Fixtures for the tests of the API proposal.
 
 These tests are written against the stub, before any Rust exists. They are type-checked
-now. pytest does not collect them yet: each group joins the repository's tests when the
-slice that makes it pass lands, and the fixtures below that are not built yet say which
-slice builds them.
+now. pytest does not collect them yet: each test joins the repository's tests with the
+ticket that `plan/plan.json` names for it, and the fixtures below that are not built yet say
+which slice builds them.
 
 The receiver and the file reader are given as Protocols, so that the tests can be typed
 before the `duckdb` package joins the development environment.

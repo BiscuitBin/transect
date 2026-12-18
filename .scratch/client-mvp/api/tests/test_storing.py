@@ -1,8 +1,8 @@
 """Surface Storing: the data writer and its database files. Slice 2 onwards.
 
 What a failed store, a file that stops working or a dead data writer does cannot be made
-to happen on demand from Python. Those rules are tested in Rust, against the deciding side
-with scripted events (slice 1R), and are not repeated here.
+to happen on demand from Python. Those rules are tested in Rust, in the core's test rig
+with scripted events and a fake store, and are not repeated here.
 """
 
 from datetime import timedelta

@@ -26,6 +26,15 @@
 - `plan/plan.json`: `core.batch`, `core.open_file`, `core.queue`, `drivers.duckdb`, `runtime.writer`.
 - Research sweep 2: questions 1 to 6 and 12.
 
+**Tests of the API proposal that join the repository's tests here:**
+
+- `test_run_diagnostics.py::test_a_production_run_reports_its_queue_writer_and_disk`
+- `test_storing.py::test_a_file_closes_on_age`
+- `test_storing.py::test_a_file_names_its_producer`
+- `test_storing.py::test_a_row_is_stored_and_read_back`
+- `test_storing.py::test_positions_only_increase_across_a_runs_files`
+- `test_storing.py::test_the_end_of_establish_stores_what_is_queued_and_closes_the_file`
+
 **Check first:**
 
 - Ticket 02's results for the transaction, the flush and the checkpoint: build on what was measured there.
@@ -36,10 +45,11 @@
 - [ ] The file has layout version 1 exactly as ticket 45's hand-back gives it: the layout's own tables, the file's row, the producer, each table's definition, and the data tables with position, time, attribution and tenant columns. No constraint, no index, nothing VARIANT.
 - [ ] A file is closed whole, with no log beside it, when the run ends, after `file_max_age`, or at `file_max_size`; an empty file is not closed for age.
 - [ ] DuckDB is opened with one thread, a memory limit, automatic extension loading and installing off, and an empty extension folder.
-- [ ] The `duckdb` Python package reads back every column type, the position, the tenant and the producer. The storing tests of the API proposal pass.
+- [ ] The `duckdb` Python package reads back every column type, the position, the tenant and the producer.
 - [ ] A row is stored through the wheel on `wolfi-base`.
 - [ ] The snapshot shows the queue, the stored position and the writer's status while this happens.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
+- [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
 - [ ] An adversarial review by Codex or Claude Code was run on the change, and the hand-back lists each finding with its verdict, its resolution and the model that reviewed.
 

@@ -11,7 +11,11 @@ API proposal. Fails, naming each fault, unless:
 - every component says its job, its shape and how it is tested alone, and belongs to a part;
 - every slice names the done-check cases it serves, and each of the five cases has a slice.
 - every adopted rule is in exactly one ticket, and that ticket belongs to the slice that builds the
-  rule; every ticket is blocked only by earlier tickets, so the tickets can be done in number order.
+  rule; every ticket is blocked only by earlier tickets, so the tickets can be done in number order;
+  every ticket but the last blocks another, so the last cannot be done with one left out;
+- each ticket's file under `issues/` has the title, the blockers, the rules and the tests the plan
+  gives it;
+- every test of the API proposal joins the repository's tests with exactly one ticket.
 
 Run it with `just build-plan`, which also runs it with `--self-test`: that plants one fault of
 each kind in a copy of the plan and fails unless every one is reported. It reaches no network.
@@ -29,6 +33,7 @@ ROOT = HERE.parents[2]
 SPEC = (ROOT / "docs/specs/transect-client.allium").read_text()
 RECORD = (ROOT / "docs/decisions/0013-client-mvp.md").read_text()
 TESTS = ROOT / ".scratch/client-mvp/api/tests"
+ISSUES = ROOT / ".scratch/client-mvp/issues"
 DONE_CASES = {"no loss", "burst", "killed task", "receiver faults", "disk limits"}
 LEVELS = {"core", "driver", "python", "processes"}
 
@@ -58,6 +63,37 @@ def surface_guarantees() -> list[str]:
         if named:
             found.append(f"{surface}.{named[1]}")
     return found
+
+
+def ticket_files(plan: dict[str, object]) -> list[str]:
+    """Each ticket's file against the plan: its title, its blockers and its rules."""
+    problems: list[str] = []
+    titles = {int(t["n"]): str(t["title"]) for t in plan["tickets"]}
+    for ticket in plan["tickets"]:
+        number = int(ticket["n"])
+        path = ISSUES / f"{number:02d}-{ticket['slug']}.md"
+        if not path.is_file():
+            problems.append(f"ticket {number:02d} has no file {path.name}")
+            continue
+        text = path.read_text()
+        if not text.startswith(f"# {number:02d}: {ticket['title']}\n"):
+            problems.append(f"{path.name}: its title is not the plan's")
+        blocked = re.search(r"^\*\*Blocked by:\*\* (.*)$", text, re.M)
+        named = {int(n) for n in re.findall(r"ticket (\d+), ", blocked[1])} if blocked else set()
+        if named != {int(b) for b in ticket["blocked_by"]}:
+            problems.append(f"{path.name}: 'Blocked by' names {sorted(named)}, the plan {sorted(ticket['blocked_by'])}")
+        problems += [f"{path.name}: 'Blocked by' gives ticket {n:02d} another title than the plan's" for n in sorted(named) if f"ticket {n:02d}, {titles.get(n)}" not in blocked[1]]
+        section = re.search(r"^\*\*Rules of the specification it builds:\*\*(.*?)^\*\*Read first", text, re.M | re.S)
+        listed = set(re.findall(r"`([A-Z]\w+)`", section[1])) if section else set()
+        if listed != set(ticket["rules"]):
+            problems.append(f"{path.name}: its rules differ from the plan's: {sorted(listed ^ set(ticket['rules']))}")
+        joined = set(re.findall(r"^- `(test_\w+\.py::test_\w+)`$", text, re.M))
+        planned = {name for name, where in plan["tests"].items() if int(where) == number}
+        if joined != planned:
+            problems.append(f"{path.name}: its tests differ from the plan's: {sorted(joined ^ planned)}")
+    known = {f"{int(t['n']):02d}-{t['slug']}.md" for t in plan["tickets"]}
+    problems += [f"a ticket file the plan does not have: {p.name}" for p in sorted(ISSUES.glob("*.md")) if p.name not in known]
+    return problems
 
 
 def check(plan: dict[str, object]) -> list[str]:  # noqa: C901, PLR0912, PLR0915
@@ -125,6 +161,14 @@ def check(plan: dict[str, object]) -> list[str]:  # noqa: C901, PLR0912, PLR0915
                 problems.append(f"{label} has {rule}, which its slice {ticket.get('slice')} does not build")
     problems += [f"{rule} is in two tickets: {', '.join(where)}" for rule, where in sorted(ticketed.items()) if len(where) > 1]
     problems += [f"no ticket has {rule}" for rule in adopted if rule not in ticketed]
+    blockers = {int(b) for ticket in plan["tickets"] for b in ticket["blocked_by"]}
+    last = max(numbers, default=0)
+    problems += [f"ticket {n:02d} blocks nothing, so the last ticket can be done without it" for n in sorted(numbers - blockers - {last})]
+    problems += ticket_files(plan)
+    written = {f"{path.name}::{name}" for path in sorted(TESTS.glob("test_*.py")) for name in re.findall(r"^def (test_\w+)\(", path.read_text(), re.M)}
+    problems += [f"a test of the API proposal joins with no ticket: {name}" for name in sorted(written - set(plan["tests"]))]
+    problems += [f"the plan names a test the API proposal does not have: {name}" for name in sorted(set(plan["tests"]) - written)]
+    problems += [f"{name} joins with ticket {where}, which is not a ticket" for name, where in sorted(plan["tests"].items()) if int(where) not in numbers]
 
     groups = plan["surfaces"]
     for surface in surfaces:
@@ -166,6 +210,10 @@ def self_test(plan: dict[str, object]) -> list[str]:
         ("a rule in no ticket", lambda: first("tickets", 10)["rules"].remove("ConfirmFile"), "no ticket has ConfirmFile"),
         ("a rule in two tickets", lambda: first("tickets", 11)["rules"].append("ConfirmFile"), "ConfirmFile is in two tickets"),
         ("a ticket blocked by a later one", lambda: first("tickets", 3)["blocked_by"].append(9), "which is not an earlier ticket"),
+        ("a ticket that blocks nothing", lambda: [t["blocked_by"].remove(6) for t in plan_copy["tickets"] if 6 in t["blocked_by"]], "ticket 06 blocks nothing"),
+        ("a ticket file that names other rules than the plan", lambda: first("tickets", 14)["rules"].append("AcceptRow"), "14-a-full-queue.md: its rules differ"),
+        ("a test that joins with no ticket", lambda: plan_copy["tests"].pop("test_storing.py::test_a_file_closes_on_age"), "joins with no ticket: test_storing.py::test_a_file_closes_on_age"),
+        ("a ticket file with other blockers than the plan", lambda: first("tickets", 22)["blocked_by"].append(5), "22-a-forked-host.md: 'Blocked by' names"),
         ("a surface with no test group", lambda: plan_copy["surfaces"].pop("HandOver"), "surface HandOver has no test group"),
         ("an invariant mapped to no test", lambda: plan_copy["invariants"].pop("EveryLossIsCountedOnce"), "invariant EveryLossIsCountedOnce is mapped to no test"),
         ("a guarantee mapped to no test", lambda: plan_copy["guarantees"].pop("HostLog.OnsetThenTotal"), "guarantee HostLog.OnsetThenTotal is mapped to no test"),
@@ -188,7 +236,7 @@ def main() -> int:
         if missed:
             print("\n".join(f"the self-test planted a fault that went unreported: {m}" for m in missed), file=sys.stderr)
             return 1
-        print("The self-test planted 12 faults, and each was reported.")
+        print("The self-test planted 16 faults, and each was reported.")
         return 0
     problems = check(plan)
     if problems:
@@ -200,6 +248,7 @@ def main() -> int:
     print(f"{len(plan['surfaces'])} surfaces, {len(plan['invariants'])} invariants and {len(plan['guarantees'])} guarantees mapped to a test and a slice.")
     print(f"{len(plan['components'])} components in {len(plan['parts'])} parts; {len(plan['slices'])} slices; all five done-check cases served.")
     print(f"{len(plan['tickets'])} tickets, each rule in exactly one, each blocked only by earlier tickets.")
+    print(f"{len(plan['tests'])} tests of the API proposal, each joining the repository's tests with one ticket.")
     return 0
 
 
