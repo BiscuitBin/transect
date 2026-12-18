@@ -23,7 +23,7 @@ def test_the_latest_run_stays_readable_after_it_ends(confluence: Confluence, pla
             client.write(plain, {"name": "n", "size": 1})
     after = confluence.diagnostics().run
     assert after is not None
-    assert (after.id, after.last_position, after.tables["app", "plain"].accepted) == (run.id, 1, 1)
+    assert (after.id, after.last_position, after.tables["app", "plain"].accepted) == (run.id, 0, 1)
 
 
 def test_every_counter_of_a_table_is_there(confluence: Confluence, fake: FakeRun, events: Table[Event, OrgProject]) -> None:

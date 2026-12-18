@@ -2,7 +2,7 @@
 
 **Status:** ready-for-agent
 
-**Blocked by:** ticket 11, Keyed state; ticket 12, A parent pushes what its finished tasks leave; ticket 14, A full queue
+**Blocked by:** ticket 11, Keyed state; ticket 12, A parent pushes what its finished tasks leave; ticket 13, A killed task's rows arrive; ticket 14, A full queue
 
 **External precondition:** None beyond its blockers.
 
@@ -27,7 +27,6 @@
 
 **Tests of the API proposal that join the repository's tests here:**
 
-- `test_establishing.py::test_the_end_of_establish_is_bounded`
 - `test_hand_over.py::test_the_totals_add_up`
 
 **Acceptance criteria:**

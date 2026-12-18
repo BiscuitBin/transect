@@ -3,7 +3,7 @@
 Reads the specification, decision 0013, `plan.json` beside this file and the tests of the
 API proposal. Fails, naming each fault, unless:
 
-- every adopted rule is owned by exactly one component, and built by at least one slice;
+- every adopted rule is owned by exactly one component, and built by exactly one slice;
 - no component or slice names a rule the specification does not have, or one not adopted;
 - every surface has a test group, and the group's file exists;
 - every invariant is mapped to where it is tested and to the slice that first tests it;
@@ -15,7 +15,8 @@ API proposal. Fails, naming each fault, unless:
   every ticket but the last blocks another, so the last cannot be done with one left out;
 - each ticket's file under `issues/` has the title, the blockers, the rules and the tests the plan
   gives it;
-- every test of the API proposal joins the repository's tests with exactly one ticket.
+- every test of the API proposal joins the repository's tests with exactly one ticket, and that
+  ticket waits for the ticket that builds each test fixture the test takes.
 
 Run it with `just build-plan`, which also runs it with `--self-test`: that plants one fault of
 each kind in a copy of the plan and fails unless every one is reported. It reaches no network.
@@ -140,6 +141,7 @@ def check(plan: dict[str, object]) -> list[str]:  # noqa: C901, PLR0912, PLR0915
             if rule not in adopted:
                 problems.append(f"slice {sid} builds {rule}, which is not an adopted rule")
     problems += [f"no slice builds {rule}" for rule in adopted if rule not in built]
+    problems += [f"{rule} is built by two slices: {', '.join(where)}" for rule, where in sorted(built.items()) if len(where) > 1]
     problems += [f"no slice serves the done-check case: {c}" for c in sorted(DONE_CASES - cases)]
     slice_ids = {str(piece["id"]) for piece in plan["slices"]}
 
@@ -169,6 +171,7 @@ def check(plan: dict[str, object]) -> list[str]:  # noqa: C901, PLR0912, PLR0915
     problems += [f"a test of the API proposal joins with no ticket: {name}" for name in sorted(written - set(plan["tests"]))]
     problems += [f"the plan names a test the API proposal does not have: {name}" for name in sorted(set(plan["tests"]) - written)]
     problems += [f"{name} joins with ticket {where}, which is not a ticket" for name, where in sorted(plan["tests"].items()) if int(where) not in numbers]
+    problems += fixtures_built(plan)
 
     groups = plan["surfaces"]
     for surface in surfaces:
@@ -195,6 +198,27 @@ def check(plan: dict[str, object]) -> list[str]:  # noqa: C901, PLR0912, PLR0915
     return problems
 
 
+def fixtures_built(plan: dict[str, object]) -> list[str]:
+    """Each test's ticket must be, or wait for, the ticket that builds every fixture the test takes."""
+    waits: dict[int, set[int]] = {}
+    for ticket in plan["tickets"]:
+        number = int(ticket["n"])
+        waits[number] = {number}
+        for blocker in ticket["blocked_by"]:
+            waits[number] |= waits.get(int(blocker), {int(blocker)})
+    problems: list[str] = []
+    for path in sorted(TESTS.glob("test_*.py")):
+        for name, parameters in re.findall(r"^def (test_\w+)\(([^)]*)\)", path.read_text(), re.M):
+            where = plan["tests"].get(f"{path.name}::{name}")
+            if where is None or int(where) not in waits:
+                continue
+            taken = {part.split(":")[0].strip() for part in parameters.split(",")}
+            for fixture, builder in sorted(plan["fixtures"].items()):
+                if fixture in taken and int(builder) not in waits[int(where)]:
+                    problems.append(f"{path.name}::{name} takes the fixture {fixture}, built by ticket {int(builder):02d}, which ticket {int(where):02d} does not wait for")
+    return problems
+
+
 def self_test(plan: dict[str, object]) -> list[str]:
     """Plant one fault of each kind in a copy of the plan; return the faults that went unreported."""
 
@@ -206,6 +230,8 @@ def self_test(plan: dict[str, object]) -> list[str]:
         ("a rule owned by nobody", lambda: first("components", "core.push")["rules"].remove("FailPush"), "no component owns FailPush"),
         ("a rule owned twice", lambda: first("components", "core.queue")["rules"].append("AcceptRow"), "AcceptRow is owned twice"),
         ("a rule in no slice", lambda: first("slices", 3)["rules"].remove("ConfirmFile"), "no slice builds ConfirmFile"),
+        ("a rule in two slices", lambda: first("slices", 4)["rules"].append("ConfirmFile"), "ConfirmFile is built by two slices"),
+        ("a test whose fixture a later ticket builds", lambda: plan_copy["tests"].__setitem__("test_establishing.py::test_a_subprocess_is_not_a_forked_child", 7), "takes the fixture receiver, built by ticket 09, which ticket 07 does not wait for"),
         ("a rule that is not adopted", lambda: first("components", "core.registry")["rules"].append("DiscardWriteThroughClosedHandleInRust"), "which is not adopted"),
         ("a rule in no ticket", lambda: first("tickets", 10)["rules"].remove("ConfirmFile"), "no ticket has ConfirmFile"),
         ("a rule in two tickets", lambda: first("tickets", 11)["rules"].append("ConfirmFile"), "ConfirmFile is in two tickets"),
@@ -236,7 +262,7 @@ def main() -> int:
         if missed:
             print("\n".join(f"the self-test planted a fault that went unreported: {m}" for m in missed), file=sys.stderr)
             return 1
-        print("The self-test planted 16 faults, and each was reported.")
+        print("The self-test planted 18 faults, and each was reported.")
         return 0
     problems = check(plan)
     if problems:
@@ -248,7 +274,7 @@ def main() -> int:
     print(f"{len(plan['surfaces'])} surfaces, {len(plan['invariants'])} invariants and {len(plan['guarantees'])} guarantees mapped to a test and a slice.")
     print(f"{len(plan['components'])} components in {len(plan['parts'])} parts; {len(plan['slices'])} slices; all five done-check cases served.")
     print(f"{len(plan['tickets'])} tickets, each rule in exactly one, each blocked only by earlier tickets.")
-    print(f"{len(plan['tests'])} tests of the API proposal, each joining the repository's tests with one ticket.")
+    print(f"{len(plan['tests'])} tests of the API proposal, each joining the repository's tests with one ticket that has its fixtures.")
     return 0
 
 

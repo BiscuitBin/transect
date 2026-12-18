@@ -58,12 +58,17 @@ class Receiver(Protocol):
     """The test receiver of decision 0013: a small HTTP server inside the tests.
 
     It opens each file with the `duckdb` package, keeps every hash, records every push and
-    repeat, and can be told to misbehave. Built with slice 3.
+    repeat and the most requests it held open at once, and can be told to misbehave. It gives
+    a run id as text. Built with slice 3.
     """
 
     endpoint: str
 
     def pushes(self) -> Sequence[Push]: ...
+    def most_at_once(self) -> int:
+        """The most requests it was handling at one moment, slow ones included."""
+        ...
+
     def rows(self, namespace: str, name: str) -> Sequence[Mapping[str, object]]: ...
     def producers(self) -> Sequence[Mapping[str, object]]: ...
     def definitions(self) -> Mapping[tuple[str, str], Mapping[str, object]]: ...
@@ -76,9 +81,15 @@ class Receiver(Protocol):
 
 
 class FileReader(Protocol):
-    """Reads a closed database file with the `duckdb` package. Built with slice 2."""
+    """Reads a closed database file with the `duckdb` package, giving a run id as text. Built with slice 2."""
 
-    def files(self, root: Path) -> Sequence[Path]: ...
+    def files(self, root: Path) -> Sequence[Path]:
+        """The closed database files in a run's folder, oldest first.
+
+        A file the run still has open is not listed, and is never opened to find out.
+        """
+        ...
+
     def rows(self, file: Path, namespace: str, name: str) -> Sequence[Mapping[str, object]]: ...
     def layout_version(self, file: Path) -> int: ...
 

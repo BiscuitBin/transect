@@ -10,7 +10,7 @@
 
 **What to build:** If the data writer dies, every queued row is counted, later writes are discarded and counted, the open file is sealed, and pushing and deleting go on.
 
-**The risk its slice retires:** DuckDB's own disk faults cannot be made from Rust (sweep 1), so these rules are proved in the rig and the driver's reading of errors is the part left exposed.
+**The risk its slice retires:** A fake file system in Rust cannot reach DuckDB's own disk calls (sweep 1, question 9), so these rules are proved in the rig with a fake store. The store driver's reading of DuckDB's errors is tested against real faults made from outside the process: sweep 2, question 11 and ticket 41 made several. What is not made for real is the part left exposed.
 
 **Rules of the specification it builds:**
 
@@ -29,7 +29,7 @@
 - [ ] A failure that escapes the handling of one batch stops the data writer for good: every queued row and the batch in hand are counted as `lost_store_failed`, and the open file is sealed with its log.
 - [ ] Every later write is discarded and counted as `discarded_writer_stopped`, and the first is logged.
 - [ ] Pushing, deleting and sweeping go on after the writer has died.
-- [ ] A panic on the writer thread is caught at the top of the thread and reported as the writer's death; it never crosses into Python.
+- [ ] A panic that escapes the handling of one batch, which ticket 17 contains, is caught at the top of the writer thread and reported as the writer's death; it never crosses into Python.
 - [ ] The snapshot shows the writer as stopped.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`

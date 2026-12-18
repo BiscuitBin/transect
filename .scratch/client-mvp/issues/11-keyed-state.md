@@ -31,7 +31,7 @@
 
 - [ ] A write to a keyed state table passes a key and its values, and takes a place in the queue like any other row.
 - [ ] Within one file a keyed table holds one row for each slot: equal tenant and key, or unattributed, or untenanted. It is the row with the highest position, whatever the order of storing.
-- [ ] A superseded row still counts as stored. Values in different files are all sent, and the receiver keeps the one with the higher position.
+- [ ] A superseded row still counts as stored. Values in different files are all sent, and the receiver keeps the one with the higher position, comparing positions within one run only.
 - [ ] The store keeps one row for each slot with no constraint or index, in the batch's own transaction.
 - [ ] The same holds read back from the file and from the receiver.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.

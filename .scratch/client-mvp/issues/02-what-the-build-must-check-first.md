@@ -23,7 +23,7 @@
 
 **Acceptance criteria:**
 
-- [ ] Each item of decision 0013's 'What the build must check first' is a test against the bundled DuckDB that runs on macOS and Linux: timestamps at the ends of the 64-bit range and in years Python's `datetime` cannot hold; `-0.0`; text holding U+0000; SQL keywords, quoted, as names; what a failed close and a kill while a file is being made leave on disk; a different DuckDB version reopening a closed file between a push and its repeat; one row for each keyed slot on every key type and on a tenant-free table; a bytes column through Arrow; ticket 45's union example; the file layout on macOS.
+- [ ] Each item of decision 0013's 'What the build must check first' is a test against the bundled DuckDB that runs on macOS and Linux: timestamps at the ends of the 64-bit range and in years Python's `datetime` cannot hold; `-0.0`; text holding U+0000; SQL keywords, quoted, as names of namespaces, tables and columns, and whether any other name must be reserved; what a failed close and a kill while a file is being made leave on disk; a different DuckDB version reopening a closed file between a push and its repeat; one row for each keyed slot on every key type and on a tenant-free table; a bytes column through Arrow; ticket 45's union example; the file layout on macOS.
 - [ ] Where an item also concerns the `duckdb` Python package, the same values are read back with it.
 - [ ] Three behaviours the research measured only outside Rust are run with the crate: a batch stored in one explicit transaction is whole or absent; a failed flush is seen and rolled back; a checkpoint before close reports its failure.
 - [ ] Each result is written into a findings file beside the research, labelled measured, with the command that reproduces it.
@@ -35,6 +35,7 @@
 
 - These are tests of what the client relies on in its dependency. They stay in the repository as tests.
 - A failure here can reopen decision 0013.
+- The `duckdb` Python package joins the development environment here, pinned, with its reason: this is the first ticket that reads a file back with it.
 
 **Out of scope:**
 

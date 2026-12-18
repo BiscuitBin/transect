@@ -35,6 +35,8 @@
 **Check first:**
 
 - On macOS and Linux, with the build's own lock: a second claim on a held folder is refused; a killed holder's claim is free at once; a subprocess does not hold it.
+- In the lockfile as it stands: is `getrandom` already there, and in which version? Ticket 03 added it for the run id if it ran first; sweep 1, question 3 says the `duckdb` crate brings it. Whatever the answer, `gethostname`, and `getrandom` if it is not yet a direct dependency, each need their reason beside their range (decision 0005).
+- With the data writer thread running, and the core's lock held by it at the moment of a fork: what a forked child can do without touching that lock. Sweep 4, question 8: the fork hook "cannot unlock Rust mutexes", and the process id must be checked "before touching any Rust lock". Ticket 22 builds the child's behaviour. Settle here that the lock's shape allows it, and change the shape here if it does not. Say also whether a test can hold the lock at a fork on purpose: no Rust test can fork, since `unsafe` is forbidden, and a Python test cannot hold a Rust lock without a hook in the module.
 
 **Acceptance criteria:**
 

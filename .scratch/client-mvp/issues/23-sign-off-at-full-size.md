@@ -22,7 +22,7 @@
 
 **Acceptance criteria:**
 
-- [ ] All five done-check cases pass once with 8 tasks of 100,000 rows each and the default limits, on Linux and on macOS.
+- [ ] All five done-check cases pass once with 8 tasks of 100,000 rows each and the default limits, on Linux and on macOS, and the hand-back names each machine's architecture.
 - [ ] For each case the totals compared, for each table of each run, are recorded with the time it took and the peak memory of a task.
 - [ ] The two things decision 0013 says nobody had measured are measured here: storing large rows, and DuckDB with a push loop in each task.
 - [ ] Every 'check first' and 'left to the build' choice made along the way is listed in one place with the ticket that made it.

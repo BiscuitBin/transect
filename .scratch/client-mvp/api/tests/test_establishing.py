@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import Event, OrgProject, Receiver
-from transectpy import Confluence, EstablishError, Fake, Producer, Production, Scope, Table
+from transectpy import Config, Confluence, EstablishError, Fake, Producer, Production, Scope, Table
 
 
 def test_establish_yields_the_run_and_its_id(confluence: Confluence) -> None:
@@ -57,22 +57,25 @@ def test_establish_does_not_contact_the_receiver(confluence: Confluence, root: P
         assert (root / run.id).is_dir()
 
 
-def test_each_run_gets_its_own_folder_under_the_root(confluence: Confluence, root: Path, production: Production) -> None:
+def test_each_run_gets_its_own_folder_under_the_root(confluence: Confluence, root: Path) -> None:
     """CreateRunLocation; ClaimOwnLocation; OneHolderPerLocation."""
     other = Confluence()
+    production = Production(root=root, endpoint="http://127.0.0.1:1", producer=Producer("tests"))
     with confluence.establish(production) as first, other.establish(production) as second:
         assert {p.name for p in root.iterdir()} == {first.id, second.id}
 
 
-def test_the_end_of_establish_is_bounded(confluence: Confluence, production: Production, receiver: Receiver) -> None:
-    """BoundedEndOfEstablish: the whole end takes at most shutdown_timeout, receiver down or not."""
+def test_the_end_of_establish_is_bounded(root: Path, small: Config) -> None:
+    """BoundedEndOfEstablish: a final push that cannot succeed is given up at shutdown_timeout, 1 second here."""
     import time
 
-    receiver.go_down()
-    start = time.monotonic()
-    with confluence.establish(production):
-        pass
-    assert time.monotonic() - start < 2.5
+    confluence = Confluence(small)
+    plain = confluence.time_series(Event, namespace="app", name="plain", tenant=None)
+    with confluence.establish(Production(root=root, endpoint="http://127.0.0.1:1", producer=Producer("tests"), final_push=True)):
+        with confluence.get_client() as client:
+            client.write(plain, {"name": "n", "size": 1})
+        start = time.monotonic()
+    assert 0.5 < time.monotonic() - start < 2.5
 
 
 def _establish_in_child(root: str, results: "multiprocessing.Queue[str]", inherited: Confluence) -> None:

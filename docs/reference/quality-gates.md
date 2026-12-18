@@ -34,7 +34,7 @@ worktree, stops the run. On success it prints
 | 16 | `py-typecheck` | mypy strict passes, and its positive control fails. | `python`, both platforms |
 | 17 | `py-pyright` | pyright strict passes over the same paths, and its positive control fails. | `python`, both platforms |
 | 18 | `api-proposal` | The Python API proposal of [decision 0013](../decisions/0013-client-mvp.md) passes mypy and pyright, places every call, field and setting of the specification's surfaces, and its positive control fails both checkers. | `python`, both platforms |
-| 19 | `build-plan` | The build plan places every rule [decision 0013](../decisions/0013-client-mvp.md) adopts in one component, one slice and one ticket, maps every surface, invariant and guarantee to a test, and reports each fault its positive control plants. | `python`, both platforms |
+| 19 | `build-plan` | The build plan places every rule [decision 0013](../decisions/0013-client-mvp.md) adopts in one component, one slice and one ticket, maps every surface, invariant and guarantee to a test, gives each test of the API proposal a ticket that waits for its fixtures, and reports each fault its positive control plants. | `python`, both platforms |
 | 20 | `py-test` | The Python tests pass against a develop build. | `python`, both platforms |
 | 21 | `py-stubtest` | The stub matches the built module. | `python`, both platforms |
 | 22 | `wheel-smoke` | Exactly one `cp311-abi3` wheel installs offline and imports. | `python`, both platforms |

@@ -2,7 +2,7 @@
 
 **Status:** ready-for-agent
 
-**Blocked by:** ticket 06, The host log; ticket 12, A parent pushes what its finished tasks leave
+**Blocked by:** ticket 06, The host log; ticket 12, A parent pushes what its finished tasks leave; ticket 15, The shutdown limit cuts a run off
 
 **External precondition:** None beyond its blockers.
 
@@ -26,6 +26,7 @@
 
 **Tests of the API proposal that join the repository's tests here:**
 
+- `test_establishing.py::test_the_end_of_establish_is_bounded`
 - `test_hand_over.py::test_a_lost_confirmation_is_repeated_and_recognised`
 - `test_hand_over.py::test_a_receiver_that_is_down_and_comes_back_gets_every_row`
 - `test_hand_over.py::test_a_refused_file_is_deleted_and_its_rows_counted_as_lost`
@@ -46,7 +47,7 @@
 - [ ] A lost confirmation is followed by a repeat of the same bytes, which the receiver answers with 200.
 - [ ] While the receiver is down or slow, writes still return at once and rows are still stored.
 - [ ] The first failed push is logged at once and the total when the run ends. A warning made on the hand-over thread reaches the host's log without a thread of ours calling into Python.
-- [ ] The snapshot shows whether pushes are failing. Done-check case 4, 'receiver faults', passes at CI size.
+- [ ] The snapshot shows whether pushes are failing. Done-check case 4, 'receiver faults', passes at CI size. A block that asks for a final push and ends while the receiver is still failing ends at the shutdown limit ticket 15 built, and its files are pushed by a later run.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
 - [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`

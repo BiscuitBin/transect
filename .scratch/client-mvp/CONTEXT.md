@@ -130,12 +130,32 @@ A check of the breakdown after the approval found four faults. Each is corrected
 - **Two rules moved to ticket 16**, the first ticket that needs them: `CountSweptRowsLost` from ticket 20, because a refused file that was swept is counted through it, and `EndPushWaitForFinalPush` from ticket 10, because it ends a wait that only a failed push starts.
 - **The tickets said which tests they make pass by group, and some groups were wrong.** Each of the 91 tests of the API proposal is now mapped to one ticket in `plan.json`, each ticket lists its own, and `check_plan.py` compares the ticket files with the plan.
 
+### The review of the plan, round 1, and what it changed
+
+Astra and Neon reviewed the plan and the 23 tickets at commit `134ab53`, and four subagents that wrote neither triaged what they found. `reviews/plan-round-1.md` lists each finding with its verdict, its resolution and the model. Of 52 findings, 49 were valid in whole or in part.
+
+Three of the changes touch what the maintainer approved as a list. Each is made in the files, because a ticket could not be built or shown without it, and each is put to the maintainer, because together they change the shape they answered on:
+
+- **Ticket 15 now waits for ticket 13.** The second run of done-check case 2 can leave an unclosed file, which only ticket 13 can sweep.
+- **Ticket 16 now waits for ticket 15.** Done-check case 4 says "a block ends within its limit" while the receiver is down, and a block that asks for a final push ends then only at the shutdown limit. The longest chain of tickets goes from 12 to 14 (measured by the triage).
+- **`DiscardWriteWhileClosing` moved from ticket 04 to ticket 08.** A fake run is never closing between two steps, so the rule cannot be reached in ticket 04.
+
+Fourteen tests of the API proposal changed, and three joined another ticket. The maintainer approved the proposal with its tests as type-checked, never run. A changed test still tests what its docstring says: the specification wins over a test that contradicts it, and a test that could not pass on a conforming client was a fault in the test.
+
+The components changed in one place the maintainer has not seen: the hand-over is two threads in a sweeping run, as the specification's guidance (Derived) has it, not one.
+
+### Stub choices 21 to 24
+
+Not yet answered. Choices 21 to 24 of `api/DECISIONS.md` were made after the maintainer's answer on the handle's tenant and were not put to them. Decision 0013 has the maintainer approve the proposal before any public name is built, so tickets 03 and 04 build none of the four until an answer is recorded here.
+
 Still the maintainer's to decide, and named in the tickets that wait on them:
 
 - The HTTP client (ticket 10). `ureq` cannot be had without the `log` crate, and decision 0013 rules out a Rust logging crate. The other way is a small client of our own on `std::net`.
 - Arithmetic overflow (ticket 03): the open-decisions entry comes due with the first counters and positions.
 - What to do if the wheel cannot import on `wolfi-base` as built (ticket 01).
 - Whether every receiver must read a whole request before it answers (ticket 10), which would bind the real collector too.
+- Whether three checks are made earlier than the tickets now have them: that a record made on a thread of ours reaches Python's `logging` (ticket 16 today), and the two things decision 0013 says nobody had measured, large rows and DuckDB with a push loop in each task (ticket 23 today).
+- Whether a ticket that adds a dependency carries the authorisation for `just lock`, which reaches the network.
 
 ## The rules the planning keeps to
 
@@ -153,7 +173,8 @@ Still the maintainer's to decide, and named in the tickets that wait on them:
 | `CONTEXT.md` | This file. |
 | `api/` | The Python API proposal that decision 0013, "Names", asks for: the stub of the whole public surface, scenes that use it as the first application would, and tests written against it. Checked by mypy, pyright and `ty`. |
 | `research/` | One file for each research sweep, and what the planning session checked itself. |
-| `plan/` | The plan as data, `plan.json`: seven parts, 40 components, 12 slices and the 23 tickets, with every adopted rule placed once in each. `check_plan.py` fails if anything is unplaced or placed twice; `just build-plan` runs it. |
+| `plan/` | The plan as data, `plan.json`: seven parts, 40 components, 12 slices and the 23 tickets, with every adopted rule placed once in each. `check_plan.py` fails if anything is unplaced or placed twice, or if a test's ticket does not wait for the ticket that builds a fixture the test takes; `just build-plan` runs it. |
+| `reviews/` | One file for each round of review of the plan and its tickets: every finding, its verdict, its resolution and the model that reviewed. |
 | `issues/` | The 23 build tickets, numbered so that each is blocked only by earlier ones. A build ticket delivers product code inside decision 0013 and nothing outside it. |
 
 ## What the plan reuses

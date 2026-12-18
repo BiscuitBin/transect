@@ -14,7 +14,7 @@
 
 **Rules of the specification it builds:**
 
-- Handles and the write decision (`core.admission`): `AcceptRow`
+- Handles and the write decision (`core.admission`): `AcceptRow`, `DiscardWriteWhileClosing`
 - The open file (`core.open_file`): `OpenDatabaseFile`, `AttachOpenFile`, `CloseOpenFile`
 - Batches (`core.batch`): `TakeBatch`, `TakeRow`, `StoreBatch`, `StoreRow`
 
@@ -38,14 +38,17 @@
 **Check first:**
 
 - Ticket 02's results for the transaction, the flush and the checkpoint: build on what was measured there.
+- The open-time settings that sweep 2, questions 5 and 6, measured only on the Python wheel: with `async_threads=0`, extensions off, an empty extension folder and no access outside the file, a batch still stores and a checkpoint still closes the file whole. The sweep found that the last setting blocks `ATTACH` of another file: say so in the hand-back, for ticket 13.
 
 **Acceptance criteria:**
 
 - [ ] A row accepted on a production run is queued with the next position and the client's time, taken by the data writer in a batch of the oldest rows, and stored in one transaction.
+- [ ] A write made while a production run is closing is discarded and counted as `discarded_closing`, between no run and foreign table in the order of ticket 04. It is driven in the core's test rig.
 - [ ] The file has layout version 1 exactly as ticket 45's hand-back gives it: the layout's own tables, the file's row, the producer, each table's definition, and the data tables with position, time, attribution and tenant columns. No constraint, no index, nothing VARIANT.
-- [ ] A file is closed whole, with no log beside it, when the run ends, after `file_max_age`, or at `file_max_size`; an empty file is not closed for age.
+- [ ] A file is closed whole, with no log beside it, when the run ends, after `file_max_age`, or at `file_max_size`. While the run is working, an open file with no data rows is left open whatever its age or size, even if it holds a producer row.
 - [ ] DuckDB is opened with one thread, a memory limit, automatic extension loading and installing off, and an empty extension folder.
 - [ ] The `duckdb` Python package reads back every column type, the position, the tenant and the producer.
+- [ ] The tests' file reader is built here. It lists only closed files, tells them from the open one without opening it, and reads them with the `duckdb` Python package.
 - [ ] A row is stored through the wheel on `wolfi-base`.
 - [ ] The snapshot shows the queue, the stored position and the writer's status while this happens.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
@@ -57,9 +60,12 @@
 
 - The writer thread holds the core's lock only to take a batch and to report what happened, never during a call into DuckDB.
 - Never rename a file between creating it and closing it: ticket 45 measured that the name is in the file's bytes.
+- `AcceptRow` raises `FailureCounted` for a dropped tenant level. The rules that answer it are ticket 06's, which this ticket does not wait for: raise it either way. Ticket 14 is the first to show a failure of a production run in the host's log.
+- Close the connection with the call that returns its error, never by dropping it: sweep 2 read that a drop panics when the close fails.
 
 **Out of scope:**
 
 - Keyed state tables (ticket 11).
 - Any store failure (ticket 17).
-- The queue's limits (ticket 14).
+- The queue's limits (ticket 14). Until then no test fills the queue: a write that does not fit has no rule yet.
+- Closing the open file for the disk limit (ticket 20).

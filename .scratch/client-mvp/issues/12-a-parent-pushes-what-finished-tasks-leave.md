@@ -20,8 +20,10 @@
 
 - `.scratch/client-mvp/CONTEXT.md`, and decision 0013 in full before any client code.
 - Decision 0013: 'What the MVP is, and when it is done', 'How processes share the work'.
-- Ticket 40's hand-back: 'The check that shows the MVP is done'.
+- Ticket 40's hand-back: 'The check that shows the MVP is done'. Ticket 43's: 'The test receiver and the done check'. Ticket 45's changes to both.
 - `plan/plan.json`: `core.claim`, `core.push`, `tests.harness`, `tests.done_check`.
+- `plan/plan.json`: `runtime.handover`.
+- Research sweep 5: question 2, a lock taken on a file its holder has just removed.
 
 **Tests of the API proposal that join the repository's tests here:**
 
@@ -35,7 +37,8 @@
 - [ ] It pushes the closed files it finds there to its own endpoint, in turn with its own files, deletes them when confirmed, and removes the empty folder.
 - [ ] It never opens, pushes or deletes in a folder whose claim another run holds.
 - [ ] A process harness starts a parent and eight tasks as real subprocesses and reads what the receiver got.
-- [ ] Done-check case 1, 'no loss', passes at CI size as ticket 40's hand-back gives it: time series and keyed tables, attributed, unattributed and tenant-free rows.
+- [ ] Done-check case 1, 'no loss', passes at CI size as ticket 40's hand-back gives it, with ticket 43's additions: time series and keyed tables; attributed, unattributed and tenant-free rows; every run's rows name that run with its `service` and `process`; each task's `parent_run_id` is the parent's and the parent has none; `host` and `pid` are checked, and one task gives its own `host` and turns the pid off; a library's table carries its component, and a table declared without one has `"component": null`.
+- [ ] Two processes on one root declare one table name differently and neither is refused, and the documentation says so (`Declaring.NothingAcrossProcesses`).
 - [ ] The documentation says that a swept file goes to the sweeping run's endpoint.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
 - [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
@@ -46,6 +49,7 @@
 
 - Each claim has a place in the push line; an idle run keeps its place and never holds the line up.
 - No comparable client was found that claims folders by lock and sweeps another process's files: there is nothing to lean on here.
+- A sweeping run can open a folder's lock just as the holder removes the folder. After taking a claim, check that the folder is still there and is the one locked; give up a claim on a folder that has gone.
 
 **Out of scope:**
 

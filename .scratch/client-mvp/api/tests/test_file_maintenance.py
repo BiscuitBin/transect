@@ -22,7 +22,9 @@ def test_a_closed_file_is_pushed_confirmed_and_deleted(confluence: Confluence, p
 
 
 def test_a_task_does_not_wait_for_its_push(confluence: Confluence, plain: Table[Event, None], production: Production, receiver: Receiver) -> None:
-    """BoundedEndOfEstablish: with no final push the block ends at once (ticket 40, "Final push")."""
+    """BoundedEndOfEstablish: with no final push a run starts no push as it ends, so a slow receiver
+    cannot hold the block (ticket 40, "Final push"). A block that ends while a push is running is
+    driven in the core's test rig."""
     receiver.be_slow(timedelta(seconds=5))
     import time
 
@@ -45,6 +47,7 @@ def test_a_sweeping_parent_pushes_what_a_finished_task_left(root: Path, receiver
     parent = Confluence()
     with parent.establish(Production(root=root, endpoint=receiver.endpoint, producer=Producer("tests", process="parent"), sweep=True)):
         until(lambda: len(receiver.rows("app", "plain")) == 500)
+        until(lambda: not (root / task_run).exists())
     assert {p.run_id for p in receiver.pushes()} == {task_run}
     assert [p["process"] for p in receiver.producers()] == ["task"]
     assert not (root / task_run).exists()
@@ -85,7 +88,7 @@ def test_a_live_runs_folder_is_never_swept(root: Path, receiver: Receiver) -> No
 def test_a_run_over_its_disk_limit_deletes_whole_files_and_counts_them(root: Path, receiver: Receiver) -> None:
     """DeleteOwnFileAtLimit, LoseStoredRow; DiskLimits (done-check case 5 in small)."""
     receiver.go_down()
-    confluence = Confluence(Config(file_max_size=1_048_576, run_disk_limit=3_145_728))
+    confluence = Confluence(Config(file_max_size=1_048_576, run_disk_limit=3_145_728, queue_capacity=200_000))
     plain = confluence.time_series(Event, namespace="app", name="plain", tenant=None)
     with confluence.establish(Production(root=root, endpoint=receiver.endpoint, producer=Producer("tests"))):
         with confluence.get_client() as client:
@@ -98,13 +101,20 @@ def test_a_run_over_its_disk_limit_deletes_whole_files_and_counts_them(root: Pat
 
 
 def test_one_push_at_a_time_in_each_process(root: Path, receiver: Receiver) -> None:
-    """OnePushAndWaitPerProcess: two confluences in one process never push at once."""
-    receiver.be_slow(timedelta(milliseconds=200))
-    first, second = Confluence(), Confluence()
+    """OnePushAndWaitPerProcess: two confluences in one process never push at once.
+
+    Both files close within 80 ms of each other and each answer takes a second, so the
+    second file is ready while the first is being pushed.
+    """
+    receiver.be_slow(timedelta(seconds=1))
+    config = Config(file_max_age=timedelta(milliseconds=200))
+    first, second = Confluence(config), Confluence(config)
     tables = [c.time_series(Event, namespace="app", name="plain", tenant=None) for c in (first, second)]
-    reporter = Production(root=root, endpoint=receiver.endpoint, producer=Producer("tests"), final_push=True)
+    reporter = Production(root=root, endpoint=receiver.endpoint, producer=Producer("tests"))
     with first.establish(reporter), second.establish(reporter):
         for confluence, table in zip((first, second), tables, strict=True):
             with confluence.get_client() as client:
                 client.write(table, {"name": "n", "size": 1})
+        until(lambda: run_of(first).confirmed_position == 1 and run_of(second).confirmed_position == 1)
     assert len(receiver.pushes()) == 2
+    assert receiver.most_at_once() == 1

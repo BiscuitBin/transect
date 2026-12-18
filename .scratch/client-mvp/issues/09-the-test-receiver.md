@@ -25,11 +25,12 @@
 **Acceptance criteria:**
 
 - [ ] A PUT to `/v1/runs/<run id>/files/<file number>` stores the file and answers 201 for a first store and 200 for a repeat with the same bytes, each with a body that confirms the run and file.
-- [ ] It checks in decision 0013's order: the format version, then whether it already holds that run and file, then the contents of a file it does not hold. A repeat whose SHA-256 differs is refused.
+- [ ] It checks in decision 0013's order: the format version, then whether it already holds that run and file, then the contents of a file it does not hold. A format version it does not know gets 415, on every push, a repeat too. A repeat whose SHA-256 differs is refused.
+- [ ] A body shorter than its `Content-Length`, and a push of a file it is still storing, each get an ordinary error: never a 422, and never the answer for a repeat.
 - [ ] A new file with broken producer data, a NULL where none may be, two rows for one keyed slot, or any other break of the layout gets 500, never a refusal. Only a 422 whose body names the run and file is a refusal.
 - [ ] A file with no data rows is stored and confirmed like any other.
-- [ ] It records every push and repeat, and every row, table definition and producer it receives, for the tests to read.
-- [ ] It can be told to be down, be slow, refuse the next file, fail the next push, and lose the next confirmation.
+- [ ] It records every push and repeat, the most requests it held open at once, every row, table definition and producer it receives, and the rows of a file it refuses, for the tests to read. It records as a test failure, which every test checks at its end: a repeat whose bytes differ, a file whose inner run id or file number is not the request's, and a row whose `_transect_run_id` names no row of `transect.producers` in its file.
+- [ ] It can be told to be down, for all. For every push or for one named file (a run id and a file number) it can be told to answer slowly, to refuse, to answer an ordinary error with the status the test names, or to store the file and lose the confirmation; once, or until the test stops it. Done-check case 4 needs "always 413 for one swept file" and then "the error stops".
 - [ ] Its own tests pass with files made by ticket 08, and it is never part of the wheel.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
 - [ ] An adversarial review by Codex or Claude Code was run on the change, and the hand-back lists each finding with its verdict, its resolution and the model that reviewed.
@@ -37,7 +38,7 @@
 **Points to know:**
 
 - These checks bind every receiver, the test receiver and the real collector alike. This repository builds only the test receiver.
-- The `duckdb` Python package joins the development environment here, pinned, with its reason.
+- The `duckdb` Python package is already in the development environment, since ticket 02.
 
 **Out of scope:**
 

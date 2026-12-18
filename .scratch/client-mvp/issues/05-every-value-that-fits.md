@@ -24,7 +24,6 @@
 
 **Tests of the API proposal that join the repository's tests here:**
 
-- `test_writing.py::test_a_row_at_the_size_limit_is_accepted_and_one_byte_more_is_not`
 - `test_writing.py::test_a_time_is_kept_as_its_instant_and_cut_to_the_microsecond`
 - `test_writing.py::test_none_in_an_optional_column_is_leaving_it_out`
 - `test_writing.py::test_values_that_do_not_fit_drop_the_whole_write`
@@ -38,9 +37,9 @@
 
 - [ ] Each of the seven column types takes exactly the values in decision 0013's 'Fits / Does not fit' table, subclasses such as `StrEnum` and `IntEnum` included, and refuses the rest. Nothing is converted.
 - [ ] `None` in an optional column is the same as leaving it out, and does not fit a required one.
-- [ ] A timestamp is kept as its instant in UTC and cut to the microsecond.
+- [ ] A timestamp is kept as its instant in UTC and cut to the microsecond, and the documentation says so.
 - [ ] A json value becomes text with sorted keys, the same bytes every time, for nesting up to 128 levels; NaN, infinity, a key that is not text and a circular value are refused.
-- [ ] A row's size in value bytes is measured, a row of exactly `max_row_size` is accepted and one byte more is refused and counted as oversize.
+- [ ] A row's size in value bytes is measured for all seven types, on what ticket 04 built for text and integers: a row of exactly `max_row_size` is accepted and one byte more is refused and counted as oversize.
 - [ ] The value functions are fuzzed for panics.
 - [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`

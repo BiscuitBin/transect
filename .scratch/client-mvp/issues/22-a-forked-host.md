@@ -10,7 +10,7 @@
 
 **What to build:** In a forked child, the copy of a confluence keeps its tables and handles and has no run: writes are discarded and counted, a production establish raises, and a fake reporter is refused on the copy but allowed on a confluence the child makes.
 
-**The risk its slice retires:** The risk is low: fork is refused, not supported. It comes late because nothing waits on it.
+**The risk its slice retires:** Fork is refused, not supported, so little is built. What is at risk is the refusal itself: a forked child inherits the core's lock, perhaps held by a thread that does not exist there (sweep 4, question 8). Ticket 07 checks the lock's shape first, and this slice proves it with a live production run.
 
 **Rules of the specification it builds:**
 
@@ -29,6 +29,11 @@
 - `test_establishing.py::test_a_forked_childs_copy_discards_writes`
 - `test_establishing.py::test_a_subprocess_is_not_a_forked_child`
 
+**Check first:**
+
+- In a child forked while a production run's threads are alive in the parent: the first call on the inherited confluence returns, and does not wait on a lock one of those threads held. Sweeps 4 and 5 advise a recorded process id, checked before any lock is touched; `os.register_at_fork` does not fire for a fork made in C and cannot free such a lock. Ticket 07 settled the lock's shape: build on what it found.
+- That the hook's `after_in_child` has run before the child's first call, on Python 3.11 and the newest supported.
+
 **Acceptance criteria:**
 
 - [ ] When the host forks, the child gets a copy of each confluence with its tables and open handles and no run.
@@ -37,6 +42,7 @@
 - [ ] A fake reporter is refused on the copy and allowed on a confluence the child makes for itself.
 - [ ] A subprocess that has started a new program is not a forked child, and is refused nothing.
 - [ ] The tests listed above pass on Linux and on macOS.
+- [ ] A child forked while a production run is established and its threads are at work neither hangs nor crashes: its establish raises, its write returns and is counted, and it exits. A test forks many times while rows are being written and stored, so that some forks fall while a thread of ours holds the core's lock; the hand-back says how many, and whether ticket 07 found a way to hold the lock on purpose. On Linux and on macOS.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
 - [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`

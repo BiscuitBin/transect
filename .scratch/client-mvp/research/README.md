@@ -42,7 +42,7 @@ This table grows as the plan is written. A claim that is not in it has not been 
 | A plain close hides a failed checkpoint | Sweep 2, question 3 | Not checked here | Ticket 02 runs it first |
 | `async_threads=0` removes the threads that one DuckDB thread leaves | Sweep 2, question 5 (measured there on the Python wheel) | Not checked here. Ticket 34 measured 73 threads with one DuckDB thread | Ticket 01 counts the threads of our own build |
 | The size of a file and its log from `stat` is exact | Sweep 2, question 4 | Not checked here | Ticket 20 compares length with allocated blocks first |
-| Every canonical-JSON crate turns `-0.0` into `0` and rounds or refuses 64-bit integers; `serde_json` changed its float spelling in a patch release | Sweep 1, question 6 | Not checked here | Ticket 05 runs the cases first |
+| Of four canonical-JSON crates, three turn `-0.0` into `0` and round or refuse 64-bit integers, and the fourth refuses every float; `serde_json` changed its float spelling in a patch release | Sweep 1, question 6 | Not checked here | Ticket 05 runs the cases first |
 | No channel crate bounds rows and bytes together or evicts from the fullest table | Sweep 1, question 5 (read there) | Not checked here | Ticket 14 builds the queue on `std` either way |
 | `getrandom` is already in the lock through DuckDB's crate | Sweep 1, question 3 | Not checked here | Ticket 07 reads the lockfile ticket 01 makes |
 | `proptest` and `proptest-state-machine` fit our toolchain and licences | Sweep 1, question 10 | Not checked here | Ticket 03 checks before it adds either |
@@ -50,5 +50,5 @@ This table grows as the plan is written. A claim that is not in it has not been 
 | A killed holder's `flock` is free at once; a subprocess started as a new program never holds it; a forked child does | Sweep 5, question 1 (measured there on Linux x86_64) | Not checked here | Ticket 07 runs it first, on macOS and Linux |
 | A Docker Desktop bind mount on a Mac can grant one exclusive lock twice | Sweep 5, question 1d (read there, from two issues) | Not checked here | Ticket 07 says so in the documentation; nothing is built on it |
 | An answer sent before the upload ends may be lost to the client as a broken pipe | Sweep 1, question 1 (read there, not run) | Not checked here | Ticket 10 runs it first |
-| DuckDB's own disk faults cannot be made from Rust | Sweep 1, question 9 | Not checked here | Ticket 17 lists what it could and could not make happen |
-| `os.register_at_fork` runs in the child before any other Python code | Sweep 4 | Not checked here | Ticket 22 |
+| A file-system trait in Rust cannot intercept DuckDB's own disk calls; some real faults can be made from outside the process without root | Sweep 1, question 9; sweep 2, question 11 (measured on Linux); sweep 5, question 4 | Not checked here | Ticket 17 lists what it could and could not make happen |
+| `os.register_at_fork` fires only for `os.fork()` and cannot free a Rust lock that a vanished thread held; a process id check before any lock is what the sweeps advise | Sweep 4, section 8; sweep 5, question 6 (the lock measured there on Linux) | Not checked here | Ticket 07 checks the lock's shape; ticket 22 runs it first |

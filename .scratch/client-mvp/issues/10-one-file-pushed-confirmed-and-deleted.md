@@ -35,12 +35,13 @@
 **Check first:**
 
 - An answer that arrives before the whole file is sent: can the client still read it? If not, either the client asks first (`Expect: 100-continue`) or every receiver reads the whole request before it answers. The second binds the real collector too, so it goes to the maintainer.
+- With an endpoint that names a host: does the attempt's limit hold while the name lookup hangs? `std` gives a lookup no time limit (sweep 5, question 7, read); `ureq` has one of its own (sweep 1, question 1, read). If the chosen client cannot bound it, stop and report before building on it.
 
 **Acceptance criteria:**
 
-- [ ] A closed file with no log is sent whole in one PUT, within `push_timeout` for the attempt. One push runs at a time.
+- [ ] A closed file with no log is sent whole in one PUT, within `push_timeout` for the attempt. The hand-back and the documentation say what that limit covers: the connection, the upload and the answer, and whether the name lookup. One push runs at a time.
 - [ ] On a confirmation the file is marked confirmed, deleted, and each of its stored rows counted as purged; the snapshot's confirmed position moves up.
-- [ ] A run that asks for a final push waits, inside the shutdown limit, until its files are pushed; any other run ends without waiting.
+- [ ] A run that asks for a final push waits until its files are pushed; any other run ends without waiting. Nothing cuts that wait short yet: the shutdown limit comes with ticket 15, and until then a final push to a receiver that never confirms does not end.
 - [ ] A folder with no file left is removed once its run has ended.
 - [ ] With a healthy receiver the whole file arrives, positions only increase, and files go oldest first.
 - [ ] The receiver records exactly one request for each file.
@@ -51,10 +52,12 @@
 
 **Points to know:**
 
-- The hand-over thread holds the core's lock only to ask what is next and to report an answer, never during a request.
+- A hand-over thread holds the core's lock only to ask what is next and to report an answer, never during a request. The specification does not say which thread deletes a finished file: choose here and say so. Whatever is chosen, over a disk limit a finished file is still deleted while a push is in progress, and finished files are still deleted after the data writer has died.
 - Redirects are not followed, and no proxy setting is read from the environment.
+- An answer that arrives after its run has stopped working has no rule until ticket 21. Until then it changes no count and no log.
 
 **Out of scope:**
 
 - Any answer but a confirmation (ticket 16).
 - Other runs' folders (ticket 12).
+- The shutdown limit (ticket 15).

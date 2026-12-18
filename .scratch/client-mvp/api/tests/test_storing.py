@@ -31,7 +31,7 @@ def test_a_row_is_stored_and_read_back(confluence: Confluence, events: Table[Eve
     (file,) = reader.files(root / run.id)
     assert reader.layout_version(file) == 1
     (row,) = reader.rows(file, "app", "events")
-    assert (row["name"], row["size"], row["org"], row["project"]) == ("n", 1, "o", "p")
+    assert (row["name"], row["size"], row["_transect_tenant_org"], row["_transect_tenant_project"]) == ("n", 1, "o", "p")
     assert (row["_transect_run_id"], row["_transect_position"], row["_transect_attribution"]) == (run.id, 1, "attributed")
 
 
@@ -50,7 +50,7 @@ def test_the_end_of_establish_stores_what_is_queued_and_closes_the_file(confluen
 
 def test_positions_only_increase_across_a_runs_files(root: Path, reader: FileReader) -> None:
     """PositionsOnlyIncrease; NoLowerPositionLater; FileClosing by size."""
-    confluence = Confluence(Config(file_max_size=1_048_576))
+    confluence = Confluence(Config(file_max_size=1_048_576, queue_capacity=60_000))
     plain = confluence.time_series(Event, namespace="app", name="plain", tenant=None)
     with confluence.establish(offline(root)) as run:
         with confluence.get_client() as client:
@@ -90,7 +90,7 @@ def test_a_keyed_table_holds_one_row_for_each_slot_in_a_file(confluence: Conflue
             client.write(settings, {"key": "theme"}, {"value": "unattributed"})  # type: ignore[call-overload]  # pyright: ignore[reportCallIssue]  # ty: ignore[no-matching-overload]
     (file,) = reader.files(root / run.id)
     rows = reader.rows(file, "app", "settings")
-    assert sorted((str(r["project"]), str(r["key"]), str(r["value"])) for r in rows) == [
+    assert sorted((str(r["_transect_tenant_project"]), str(r["key"]), str(r["value"])) for r in rows) == [
         ("None", "theme", "unattributed"),
         ("p", "font", "mono"),
         ("p", "theme", "light"),

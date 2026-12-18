@@ -22,6 +22,7 @@
 - Decision 0013: 'Left to the build'.
 - Ticket 34's research file: measurement 4. Ticket 45's: check C11 and its addendum.
 - `plan/plan.json`: `core.leftover`.
+- Ticket 40's hand-back: 'The check that shows the MVP is done', case 3. Ticket 43's: 'The test receiver and the done check'.
 
 **Tests of the API proposal that join the repository's tests here:**
 
@@ -37,8 +38,7 @@
 - [ ] It opens the file under the claim, which replays and removes the log, closes it, and pushes it. Every row the task had stored arrives.
 - [ ] A batch whose store never returned but had reached the disk travels with the file; the dead run's counters are not changed.
 - [ ] A leftover that turns out to be empty is deleted with no push, no warning and no count.
-- [ ] A run recovers its own file that still has a log the same way.
-- [ ] Done-check case 3, 'killed task', passes at CI size.
+- [ ] Done-check case 3, 'killed task', passes at CI size as ticket 40's hand-back gives it, with ticket 43's additions: the killed task's rows name its run, `service`, `process` and `parent_run_id`, and its `host` and `pid`, which the parent knows.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
 - [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
@@ -51,3 +51,4 @@
 **Out of scope:**
 
 - A file that cannot be opened at all (ticket 19).
+- A run's own closed file that still has a log: no rule makes one before ticket 17, which shows its recovery.
