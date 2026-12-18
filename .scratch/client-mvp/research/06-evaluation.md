@@ -4,6 +4,7 @@
 - **Who wrote it:** Claude Fable 5.2, the planning session, on 2026-12-18 UTC. It evaluates `06-should-the-client-use-tokio.md`, the report of a remote Gemini 4 Neon session.
 - **What it rests on:** that report, decision 0013, the specification, and what this session read or measured itself. Each claim below says which. "Read here" and "measured here" mean by this session, on this machine. "Neon read" and "Neon measured" mean the report says so and this session did not repeat it.
 - **How far to trust it:** no reviewer has read this evaluation. Neon's live probes ran on Linux x86_64 only. Nothing was run on macOS. Nothing here is a decision.
+- **Read the last section too.** Everything down to "Corrections" was written before the maintainer answered. The maintainer's answer of 2026-12-18 at 08:21 UTC changes the weights and adds a fourth candidate, `reqwest`. "After the maintainer's answer", at the end, says how.
 
 ## The answer in short
 
@@ -123,3 +124,50 @@ To Neon's report:
 To this folder's index:
 
 - `README.md` said the DuckDB crate's dependencies do not bring in `log`, read from manifests with no lockfile at hand. Measured here: a lockfile for the `duckdb` crate alone already lists `log` 0.4.35, through `chrono` and `iana-time-zone`, for `wasm32` only. On the MVP's three platforms nothing compiles it. So "no logging crate in the lockfile" cannot hold whichever client is chosen, and the sentence in decision 0013 can only be about what the client is built from. That reading is still the maintainer's to give.
+
+## After the maintainer's answer
+
+The evaluation above was shown to the maintainer as a page, with the question of which client the pusher uses. The answer, typed on 2026-12-18 at 08:21 UTC:
+
+> Lets decide in ticket 10. Note that for the mvp it's ok if a dependency logs if it allows us to simplify and write less code. What about reqwest? https://docs.rs/reqwest/latest/reqwest/
+
+So the choice is made in ticket 10, and nothing is chosen here. Two things follow for whoever puts the choice to the maintainer then.
+
+### What the note changes
+
+The recommendation above, a client of our own, rested on two weights: few dependencies, and no logging crate compiled into the client. The maintainer's note moves both. A dependency that logs is acceptable, and code we do not have to write counts for more than a short list of crates. The planning session reads the note that way, and the reading is its own.
+
+- **The logging rows no longer count against a candidate.** That frees `ureq`, `reqwest`, and hyper-util's pooled client, which would spare the wrapper that hyper alone needs.
+- **A client of our own goes to the back.** It is the candidate with the most code of ours to write and test.
+- **What still counts:** whether an attempt keeps to 30 seconds, what the client puts in the host's process, and the limit on forked children.
+
+### `reqwest`
+
+Read here on 2026-12-18: version 0.13.5, released 2026-09-08, from the crates.io API and from its repository at tag `v0.13.5` (`Cargo.toml`, `src/lib.rs`, and `src/blocking/mod.rs`, `client.rs` and `body.rs`). Nothing was built or run. It is not in the registry cache here, so its crates were not counted here.
+
+| | `reqwest`, blocking client |
+| --- | --- |
+| What it is | The widely used client built on hyper, hyper-util and tokio. Its `blocking` feature gives calls that block, which is what the pusher's thread wants |
+| Code of ours | The least of the four. One call builds the request from a `File` or a reader with a known length, sets a time limit and sends it |
+| Crates added | 58 without its default features and without `blocking` (Neon measured). `blocking` adds `futures-channel` and `futures-util` (read here). Not counted here |
+| Logging crates | `log`, not optional, and `tracing` through hyper-util's `client` feature (read here). Acceptable under the note |
+| Licences | MIT or Apache-2.0. Neon found `Unicode-3.0` among its dependencies, through the `icu` crates. `deny.toml` allows it (read here) |
+| Minimum Rust | 1.85.0, below our 1.99 |
+| The 30 second limit | One wait covers the upload and the answer's status and headers (read here, `execute_request`). The answer is then handed the same limit for reading its body; how that is applied was not read here. Neon read that the client underneath keeps one timer from the name lookup to the end of the answer's body, and did not time `reqwest` itself |
+| An answer sent before the upload ends | Read while it uploads, if the receiver does not reset the connection (Neon measured). It cannot ask before it uploads: it is hyper underneath |
+| In the host's process | **A thread of its own, with a tokio runtime on it,** for each client: `reqwest-internal-sync-runtime` (read here, `client.rs` lines 1424 to 1430). So the pusher's thread waits on a second thread. Dropping the client joins that thread (lines 1402 to 1415) |
+| A forked child | The same statement of tokio's as for hyper. The MVP's child never pushes, so it holds today |
+| Its own warning | The blocking client "must *not* be executed within an async runtime, or it will panic when attempting to block" (read here, `src/blocking/mod.rs`). Nothing of ours is one |
+| Decision 0013's words | Blocking, and not small. The record expects "a small blocking HTTP/1.1 client" |
+| After the MVP | Encryption is a feature flag away, which is not true of a client of our own |
+
+**Beside the others.** `reqwest` is hyper on tokio with the wrapper already written, at four times the crates. It answers the two faults found in `ureq`, the limit and the half-duplex upload, and costs what tokio costs, plus a thread.
+
+### What the planning session would say in ticket 10, as things stand
+
+1. **`ureq`, if its limit can be kept.** It is the small blocking client the record expects, it adds 8 crates and no runtime, and the note lifts the one objection the plan had to it. What stands against it is the overrun during an upload. The cause is read here in its source, and the size is Neon's measurement on Linux. Nobody has run it on macOS, or looked for a way to bound it, such as shutting the agent down from another thread when the limit passes.
+2. **`reqwest`'s blocking client, if it cannot.** The least code of ours and a limit that should hold (read, not measured), for about 60 crates, tokio in the host's process and one more thread.
+3. **hyper with hyper-util**, where `reqwest`'s extras are not wanted: fewer crates, more code of ours.
+4. **A client of our own**, only if every library fails a check.
+
+This order is the planning session's, made without the measurement that would settle it. The choice is the maintainer's, in ticket 10.

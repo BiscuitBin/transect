@@ -183,14 +183,27 @@ Answered at 07:32 UTC:
 - **`IgnoreLateConfirmation`, `IgnoreLateRefusal` and `IgnoreLatePushFailure` moved from ticket 21 to ticket 16**, and from slice 6 to slice 7. Ticket 16 has 10 rules and ticket 21 has 5. What each delivers changed to match: ticket 16 gains "A push answer that comes after its run was cut off frees the claim and moves the wait, and changes no count and no log", and ticket 21 is now about an opening or a delete, not a push. Ticket 10 keeps its stand-in until ticket 16.
 - **Three checks are made earlier.** Ticket 07 proves, with a record made only for the test, that a record made on a thread of ours reaches Python's `logging`. Ticket 02 measures large rows under a memory limit once, small. Ticket 12 writes down the time and each task's peak memory with eight tasks storing and pushing. Ticket 23 still repeats the last two at full size.
 - **Each ticket that adds a dependency says that `just lock` and `just sync` are authorised** for the dependencies it names, and for nothing else: tickets 01, 02, 03 and 07, and tickets 04, 05 and 10 for what they may add.
-- **The HTTP client is not chosen.** The maintainer asked first whether the client should use tokio. A fresh remote agy Neon session did that research: `research/06-should-the-client-use-tokio.md`. The planning session's evaluation is `research/06-evaluation.md`. The question goes back to the maintainer with both. Ticket 10 still waits.
+- **The HTTP client is not chosen.** The maintainer asked first whether the client should use tokio. A fresh remote agy Neon session did that research: `research/06-should-the-client-use-tokio.md`. The planning session's evaluation is `research/06-evaluation.md`. The question went back to the maintainer with both: see the next section.
 
 Still the maintainer's to decide, and named in the tickets that wait on them:
 
-- The HTTP client (ticket 10), and with it whether the client uses tokio. There are three candidates: a small client of our own on `std::net`, `ureq`, and hyper on a tokio runtime inside the pusher's thread. `research/06-evaluation.md` compares them.
+- The HTTP client, and with it whether the client uses tokio. The maintainer decides it in ticket 10: see the next section. There are four candidates: `ureq`, `reqwest`'s blocking client, hyper on a tokio runtime inside the pusher's thread, and a small client of our own on `std::net`. `research/06-evaluation.md` compares them.
 - Arithmetic overflow (ticket 03): the open-decisions entry comes due with the first counters and positions.
 - What to do if the wheel cannot import on `wolfi-base` as built (ticket 01).
 - Whether every receiver must read a whole request before it answers (ticket 10), which would bind the real collector too.
+
+## The maintainer's answer on tokio and the HTTP client, 2026-12-18 08:21 UTC
+
+Asked after the tokio research and its evaluation were shown as a page. The options were "Own client, std::net (Recommended)", "hyper on tokio, in pusher", "ureq, log compiled in" and "Decide at ticket 10".
+
+- "Which HTTP client should the pusher use (ticket 10)? This also answers your tokio question: the research found the pusher is the only place tokio would change anything. The core, the data writer, the thread that looks for leftovers, the waits and the tests would be the same with it. DataFusion's stated reasons (use every core, many network reads at once) do not fit a client that stores one batch and makes one push at a time. It need not be decided before ticket 10. My recommendation changed from ureq after the research. The evaluation is the page "Should the client use tokio?" (opened in your browser, and at https://claude.ai/artifact/Uy7LSUDneahPpeoTqgkyZX) and research/06-evaluation.md." Answer, typed: "Lets decide in ticket 10. Note that for the mvp it's ok if a dependency logs if it allows us to simplify and write less code. What about reqwest? https://docs.rs/reqwest/latest/reqwest/"
+
+### What the answer changed
+
+- **The HTTP client is decided in ticket 10.** Ticket 10 keeps its external precondition. Its first check now says that the choice is put to the maintainer when the ticket is picked up, before anything is built on a client, and names the one measurement nobody has made on macOS.
+- **A dependency may log.** The maintainer's words: "for the mvp it's ok if a dependency logs if it allows us to simplify and write less code". Decision 0013 says "A Rust logging crate is ruled out for the MVP", and that sentence stands as written: this file records the note, and whether to change the record is the maintainer's. The planning session reads the note this way, and the reading is its own: a dependency may bring in a logging crate and use it, where that lets us write less code; the client's own records still reach Python's `logging` through its own queue (ticket 06) and through no logging crate. So `log` or `tracing` in a candidate no longer counts against it, and code we would have to write does.
+- **`reqwest` is a fourth candidate.** `research/06-evaluation.md` gained a section on it, written after the answer, and says how the note changes what the planning session recommends: no longer a client of our own.
+- **Nothing else moved.** No rule, edge or test changed. `plan.json` changed only in what `drivers.http` says it may lean on.
 
 ## The rules the planning keeps to
 
