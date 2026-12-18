@@ -56,6 +56,12 @@ mypy = "==2.4.0"
 # look for a newer release, its one network call. Verified on both platforms with
 # `pixi search` on 2026-12-18.
 pyright = "==1.1.414"
+# What pyright runs on. With no pin of its own the linux-64 solve chose nodejs
+# 12.4.0, a build from 2019, and prek could not prepare the markdownlint hook with
+# its npm: every Linux job failed at `just install-hooks`, while osx-arm64 had
+# solved to this version and passed. Exact, like every pin here. Verified for
+# linux-64 with `pixi search` on 2026-12-18, and for osx-arm64 by the lock.
+nodejs = "==26.13.1"
 # Astral's type checker, which the maintainer asked to test the API proposal against
 # as well (2026-12-18). Its result is reported and fails no gate until the maintainer
 # decides otherwise. Verified on both platforms with `pixi search` on 2026-12-18.
