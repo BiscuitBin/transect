@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from typing import cast
 
 WHEEL_MANIFEST = "crates/transectpy/pyproject.toml"
 # Outside the workspace, so neither cargo metadata nor cargo-release sees it.
@@ -50,19 +51,22 @@ def member_versions(root: Path) -> dict[str, str]:
     return {package["name"]: package["version"] for package in packages}
 
 
+def toml_table(value: object) -> dict[str, object]:
+    """A TOML table as a dict keyed by strings, or an empty one for anything else."""
+    return cast("dict[str, object]", value) if isinstance(value, dict) else {}
+
+
 def path_requirements(manifest: dict[str, object], table: str) -> dict[str, str]:
     """The version written beside each path dependency in one dependency table.
 
     A path dependency names a crate of this repository, so its requirement is
     the one version, written again.
     """
-    section: object = manifest
+    section = manifest
     for key in table.split("."):
-        section = section.get(key, {}) if isinstance(section, dict) else {}
-    if not isinstance(section, dict):
-        return {}
+        section = toml_table(section.get(key))
     return {
-        name: spec["version"]
+        name: cast("dict[str, str]", spec)["version"]
         for name, spec in section.items()
         if isinstance(spec, dict) and "path" in spec and "version" in spec
     }

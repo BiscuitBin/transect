@@ -12,6 +12,7 @@ skill names and the managed files, and then runs it unchanged.
 import json
 import sys
 from pathlib import Path
+from typing import cast
 
 from biscuit_games_tooling import _project, validate_agents
 
@@ -30,7 +31,8 @@ def vendored_skills(root: Path) -> frozenset[str]:
     skills: object = json.loads(lock.read_text(encoding="utf-8"))["skills"]
     if not isinstance(skills, dict):
         raise SystemExit(MALFORMED_LOCK)
-    return frozenset(skills)
+    # Narrowed to a dict above; its keys are JSON object keys, so they are strings.
+    return frozenset(cast("dict[str, object]", skills))
 
 
 def is_vendored(relative: Path, vendored: frozenset[str]) -> bool:
@@ -46,8 +48,8 @@ def main() -> int:
     """Run the shared validator with the vendored skills out of its inventory."""
     vendored = vendored_skills(_project.root())
     # The validator's own two readers, kept so the narrowed ones can call them.
-    skill_names = validate_agents._skill_names  # noqa: SLF001 - the validator has no ignore list.
-    managed_files = validate_agents._managed_files  # noqa: SLF001 - as above.
+    skill_names = validate_agents._skill_names  # noqa: SLF001 # pyright: ignore[reportPrivateUsage] - the validator has no ignore list.
+    managed_files = validate_agents._managed_files  # noqa: SLF001 # pyright: ignore[reportPrivateUsage] - as above.
 
     def authored_names(root: Path) -> tuple[str, ...]:
         return tuple(name for name in skill_names(root) if name not in vendored)
@@ -55,8 +57,8 @@ def main() -> int:
     def authored_files(root: Path) -> set[Path]:
         return {path for path in managed_files(root) if not is_vendored(path, vendored)}
 
-    validate_agents._skill_names = authored_names  # noqa: SLF001 - as above.
-    validate_agents._managed_files = authored_files  # noqa: SLF001 - as above.
+    validate_agents._skill_names = authored_names  # noqa: SLF001 # pyright: ignore[reportPrivateUsage] - as above.
+    validate_agents._managed_files = authored_files  # noqa: SLF001 # pyright: ignore[reportPrivateUsage] - as above.
     return validate_agents.main()
 
 

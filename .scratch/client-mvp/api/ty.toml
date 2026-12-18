@@ -1,0 +1,14 @@
+# The Python API proposal only. `ty` reads its own `# ty: ignore[...]` comments here and
+# no other checker's.
+[environment]
+python-version = "3.11"
+extra-paths = ["."]
+
+[src]
+include = ["transectpy", "scenes", "tests"]
+
+[analysis]
+respect-type-ignore-comments = false
+
+[rules]
+unused-ignore-comment = "error"

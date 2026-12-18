@@ -1,0 +1,155 @@
+##### e / use_ok_d.py / mypy
+use_ok_d.py:38: error: No overload variant of "write" of "Table" matches argument types "Client[dict[str, str]]", "dict[str, object]"  [call-overload]
+use_ok_d.py:38: note: Possible overload variants:
+use_ok_d.py:38: note:     def write(self, Client[OrgProject], RequestLog, /) -> None
+use_ok_d.py:38: note:     def write(self, Client[Any], RequestLog, /, *, tenant: OrgProject) -> None
+use_ok_d.py:39: error: No overload variant of "write" of "Table" matches argument types "Client[dict[str, str]]", "dict[str, object]"  [call-overload]
+use_ok_d.py:39: note: Possible overload variants:
+use_ok_d.py:39: note:     def write(self, Client[OrgProject], RequestLog, /) -> None
+use_ok_d.py:39: note:     def write(self, Client[Any], RequestLog, /, *, tenant: OrgProject) -> None
+use_ok_d.py:40: error: No overload variant of "write" of "Table" matches argument types "Client[dict[str, str]]", "dict[str, object]"  [call-overload]
+use_ok_d.py:40: note: Possible overload variants:
+use_ok_d.py:40: note:     def write(self, Client[Org], RequestLog, /) -> None
+use_ok_d.py:40: note:     def write(self, Client[Any], RequestLog, /, *, tenant: Org) -> None
+use_ok_d.py:42: error: No overload variant of "write" of "KeyedTable" matches argument types "Client[dict[str, str]]", "dict[str, str]", "dict[str, str]"  [call-overload]
+use_ok_d.py:42: note: Possible overload variants:
+use_ok_d.py:42: note:     def write(self, Client[OrgProject], SettingKey, Setting, /) -> None
+use_ok_d.py:42: note:     def write(self, Client[Any], SettingKey, Setting, /, *, tenant: OrgProject) -> None
+##### e / use_ok_d.py / pyright
+use_ok_d.py
+  use_ok_d.py:38:22 - error: Argument of type "Client[dict[str, str]]" cannot be assigned to parameter "client" of type "Client[OrgProject]" in function "write"
+    "Client[dict[str, str]]" is not assignable to "Client[OrgProject]"
+      Type parameter "HandleT@Client" is covariant, but "dict[str, str]" is not a subtype of "OrgProject"
+        "dict[str, str]" is not assignable to "OrgProject" (reportArgumentType)
+  use_ok_d.py:39:22 - error: Argument of type "Client[dict[str, str]]" cannot be assigned to parameter "client" of type "Client[OrgProject]" in function "write"
+    "Client[dict[str, str]]" is not assignable to "Client[OrgProject]"
+      Type parameter "HandleT@Client" is covariant, but "dict[str, str]" is not a subtype of "OrgProject"
+        "dict[str, str]" is not assignable to "OrgProject" (reportArgumentType)
+  use_ok_d.py:40:18 - error: Argument of type "Client[dict[str, str]]" cannot be assigned to parameter "client" of type "Client[Org]" in function "write"
+    "Client[dict[str, str]]" is not assignable to "Client[Org]"
+      Type parameter "HandleT@Client" is covariant, but "dict[str, str]" is not a subtype of "Org"
+        "dict[str, str]" is not assignable to "Org" (reportArgumentType)
+  use_ok_d.py:42:20 - error: Argument of type "Client[dict[str, str]]" cannot be assigned to parameter "client" of type "Client[OrgProject]" in function "write"
+    "Client[dict[str, str]]" is not assignable to "Client[OrgProject]"
+      Type parameter "HandleT@Client" is covariant, but "dict[str, str]" is not a subtype of "OrgProject"
+        "dict[str, str]" is not assignable to "OrgProject" (reportArgumentType)
+4 errors, 0 warnings, 0 informations
+##### e / use_ok_d.py / ty
+use_ok_d.py:38:22: error[invalid-argument-type] Argument to bound method `Table.write` is incorrect: Expected `Client[OrgProject]`, found `Client[dict[str, str]]`
+use_ok_d.py:39:22: error[invalid-argument-type] Argument to bound method `Table.write` is incorrect: Expected `Client[OrgProject]`, found `Client[dict[str, str]]`
+use_ok_d.py:40:18: error[invalid-argument-type] Argument to bound method `Table.write` is incorrect: Expected `Client[Org]`, found `Client[dict[str, str]]`
+use_ok_d.py:42:20: error[invalid-argument-type] Argument to bound method `KeyedTable.write` is incorrect: Expected `Client[OrgProject]`, found `Client[dict[str, str]]`
+Found 4 diagnostics
+##### e / use_bad_d.py / mypy
+use_bad_d.py:36: error: No overload variant of "write" of "Table" matches argument types "Client[dict[str, str]]", "dict[str, str]"  [call-overload]
+use_bad_d.py:36: note: Possible overload variants:
+use_bad_d.py:36: note:     def write(self, Client[OrgProject], RequestLog, /) -> None
+use_bad_d.py:36: note:     def write(self, Client[Any], RequestLog, /, *, tenant: OrgProject) -> None
+use_bad_d.py:37: error: No overload variant of "write" of "Table" matches argument types "Client[dict[str, str]]", "dict[str, str]"  [call-overload]
+use_bad_d.py:37: note: Possible overload variants:
+use_bad_d.py:37: note:     def write(self, Client[OrgProject], RequestLog, /) -> None
+use_bad_d.py:37: note:     def write(self, Client[Any], RequestLog, /, *, tenant: OrgProject) -> None
+use_bad_d.py:38: error: No overload variant of "write" of "Table" matches argument types "Client[dict[str, str]]", "dict[str, object]"  [call-overload]
+use_bad_d.py:38: note: Possible overload variants:
+use_bad_d.py:38: note:     def write(self, Client[OrgProject], RequestLog, /) -> None
+use_bad_d.py:38: note:     def write(self, Client[Any], RequestLog, /, *, tenant: OrgProject) -> None
+use_bad_d.py:39: error: No overload variant of "write" of "KeyedTable" matches argument types "Client[dict[str, str]]", "dict[str, str]"  [call-overload]
+use_bad_d.py:39: note: Possible overload variants:
+use_bad_d.py:39: note:     def write(self, Client[OrgProject], SettingKey, Setting, /) -> None
+use_bad_d.py:39: note:     def write(self, Client[Any], SettingKey, Setting, /, *, tenant: OrgProject) -> None
+use_bad_d.py:40: error: No overload variant of "write" of "Table" matches argument types "Client[dict[str, str]]", "dict[str, object]", "dict[str, str]"  [call-overload]
+use_bad_d.py:40: note: Possible overload variants:
+use_bad_d.py:40: note:     def write(self, Client[OrgProject], RequestLog, /) -> None
+use_bad_d.py:40: note:     def write(self, Client[Any], RequestLog, /, *, tenant: OrgProject) -> None
+use_bad_d.py:41: error: No overload variant of "write" of "KeyedTable" matches argument types "Client[dict[str, str]]", "dict[str, str]", "dict[str, str]"  [call-overload]
+use_bad_d.py:41: note: Possible overload variants:
+use_bad_d.py:41: note:     def write(self, Client[OrgProject], SettingKey, Setting, /) -> None
+use_bad_d.py:41: note:     def write(self, Client[Any], SettingKey, Setting, /, *, tenant: OrgProject) -> None
+use_bad_d.py:42: error: No overload variant of "write" of "Table" matches argument types "Client[dict[str, str]]", "dict[str, object]", "dict[str, str]"  [call-overload]
+use_bad_d.py:42: note: Possible overload variants:
+use_bad_d.py:42: note:     def write(self, Client[OrgProject], RequestLog, /) -> None
+use_bad_d.py:42: note:     def write(self, Client[Any], RequestLog, /, *, tenant: OrgProject) -> None
+use_bad_d.py:43: error: Unexpected keyword argument "tenant" for "write" of "FreeTable"  [call-arg]
+use_bad_d.py:43: note: "write" defined in "transectpy"
+use_bad_d.py:46: error: No overload variant of "write" of "Table" matches argument types "Client[dict[str, str]]", "dict[str, object]"  [call-overload]
+use_bad_d.py:46: note: Possible overload variants:
+use_bad_d.py:46: note:     def write(self, Client[OrgProject], RequestLog, /) -> None
+use_bad_d.py:46: note:     def write(self, Client[Any], RequestLog, /, *, tenant: OrgProject) -> None
+use_bad_d.py:49: error: No overload variant of "write" of "Table" matches argument types "Client[dict[str, str]]", "dict[str, object]"  [call-overload]
+use_bad_d.py:49: note: Possible overload variants:
+use_bad_d.py:49: note:     def write(self, Client[OrgProject], RequestLog, /) -> None
+use_bad_d.py:49: note:     def write(self, Client[Any], RequestLog, /, *, tenant: OrgProject) -> None
+use_bad_d.py:53: error: Argument 2 to "write" of "FreeTable" has incompatible type "dict[str, object]"; expected "RequestLog"  [arg-type]
+##### e / use_bad_d.py / pyright
+use_bad_d.py
+  use_bad_d.py:36:22 - error: Argument of type "Client[dict[str, str]]" cannot be assigned to parameter "client" of type "Client[OrgProject]" in function "write"
+    "Client[dict[str, str]]" is not assignable to "Client[OrgProject]"
+      Type parameter "HandleT@Client" is covariant, but "dict[str, str]" is not a subtype of "OrgProject"
+        "dict[str, str]" is not assignable to "OrgProject" (reportArgumentType)
+  use_bad_d.py:36:54 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "row" of type "RequestLog" in function "write"
+    "Literal['200']" is not assignable to "int" (reportArgumentType)
+  use_bad_d.py:37:22 - error: Argument of type "Client[dict[str, str]]" cannot be assigned to parameter "client" of type "Client[OrgProject]" in function "write"
+    "Client[dict[str, str]]" is not assignable to "Client[OrgProject]"
+      Type parameter "HandleT@Client" is covariant, but "dict[str, str]" is not a subtype of "OrgProject"
+        "dict[str, str]" is not assignable to "OrgProject" (reportArgumentType)
+  use_bad_d.py:37:30 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "row" of type "RequestLog" in function "write"
+    "status" is required in "RequestLog" (reportArgumentType)
+  use_bad_d.py:38:22 - error: Argument of type "Client[dict[str, str]]" cannot be assigned to parameter "client" of type "Client[OrgProject]" in function "write"
+    "Client[dict[str, str]]" is not assignable to "Client[OrgProject]"
+      Type parameter "HandleT@Client" is covariant, but "dict[str, str]" is not a subtype of "OrgProject"
+        "dict[str, str]" is not assignable to "OrgProject" (reportArgumentType)
+  use_bad_d.py:38:59 - error: Argument of type "dict[str, str | int]" cannot be assigned to parameter "row" of type "RequestLog" in function "write"
+    "extra" is an undefined item in type "RequestLog" (reportArgumentType)
+  use_bad_d.py:39:5 - error: No overloads for "write" match the provided arguments
+    Argument types: (Client[dict[str, str]], dict[str, str]) (reportCallIssue)
+  use_bad_d.py:40:5 - error: No overloads for "write" match the provided arguments
+    Argument types: (Client[dict[str, str]], dict[str, str | int], dict[str, str]) (reportCallIssue)
+  use_bad_d.py:41:20 - error: Argument of type "Client[dict[str, str]]" cannot be assigned to parameter "client" of type "Client[OrgProject]" in function "write"
+    "Client[dict[str, str]]" is not assignable to "Client[OrgProject]"
+      Type parameter "HandleT@Client" is covariant, but "dict[str, str]" is not a subtype of "OrgProject"
+        "dict[str, str]" is not assignable to "OrgProject" (reportArgumentType)
+  use_bad_d.py:41:29 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "key" of type "SettingKey" in function "write"
+    "value" is an undefined item in type "SettingKey" (reportArgumentType)
+  use_bad_d.py:41:48 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "values" of type "Setting" in function "write"
+    "name" is an undefined item in type "Setting" (reportArgumentType)
+  use_bad_d.py:42:80 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "tenant" of type "OrgProject" in function "write"
+    "team" is an undefined item in type "OrgProject" (reportArgumentType)
+  use_bad_d.py:43:59 - error: No parameter named "tenant" (reportCallIssue)
+  use_bad_d.py:46:22 - error: Argument of type "Client[dict[str, str]]" cannot be assigned to parameter "client" of type "Client[OrgProject]" in function "write"
+    "Client[dict[str, str]]" is not assignable to "Client[OrgProject]"
+      Type parameter "HandleT@Client" is covariant, but "dict[str, str]" is not a subtype of "OrgProject"
+        "dict[str, str]" is not assignable to "OrgProject" (reportArgumentType)
+  use_bad_d.py:49:22 - error: Argument of type "Client[dict[str, str]]" cannot be assigned to parameter "client" of type "Client[OrgProject]" in function "write"
+    "Client[dict[str, str]]" is not assignable to "Client[OrgProject]"
+      Type parameter "HandleT@Client" is covariant, but "dict[str, str]" is not a subtype of "OrgProject"
+        "dict[str, str]" is not assignable to "OrgProject" (reportArgumentType)
+  use_bad_d.py:53:27 - error: Argument of type "dict[str, str | int]" cannot be assigned to parameter "row" of type "RequestLog" in function "write"
+    "dict[str, str | int]" is not assignable to "RequestLog" (reportArgumentType)
+16 errors, 0 warnings, 0 informations
+##### e / use_bad_d.py / ty
+use_bad_d.py:36:22: error[invalid-argument-type] Argument to bound method `Table.write` is incorrect: Expected `Client[OrgProject]`, found `Client[dict[str, str]]`
+use_bad_d.py:36:30: error[invalid-argument-type] Argument to bound method `Table.write` is incorrect: Expected `RequestLog`, found `dict[Literal["path", "status"], str]`
+use_bad_d.py:36:54: error[invalid-argument-type] Invalid argument to key "status" with declared type `int` on TypedDict `RequestLog`: value of type `Literal["200"]`
+use_bad_d.py:37:22: error[invalid-argument-type] Argument to bound method `Table.write` is incorrect: Expected `Client[OrgProject]`, found `Client[dict[str, str]]`
+use_bad_d.py:37:30: error[invalid-argument-type] Argument to bound method `Table.write` is incorrect: Expected `RequestLog`, found `dict[Literal["path"], str]`
+use_bad_d.py:37:30: error[missing-typed-dict-key] Missing required key 'status' in TypedDict `RequestLog` constructor
+use_bad_d.py:38:22: error[invalid-argument-type] Argument to bound method `Table.write` is incorrect: Expected `Client[OrgProject]`, found `Client[dict[str, str]]`
+use_bad_d.py:38:30: error[invalid-argument-type] Argument to bound method `Table.write` is incorrect: Expected `RequestLog`, found `dict[str, str | int]`
+use_bad_d.py:38:59: error[unknown-typed-dict-constructor-key] Unknown key "extra" for TypedDict `RequestLog`
+use_bad_d.py:39:5: error[no-matching-overload] No overload of bound method `KeyedTable.write` matches arguments
+use_bad_d.py:40:5: error[no-matching-overload] No overload of bound method `Table.write` matches arguments
+use_bad_d.py:41:20: error[invalid-argument-type] Argument to bound method `KeyedTable.write` is incorrect: Expected `Client[OrgProject]`, found `Client[dict[str, str]]`
+use_bad_d.py:41:28: error[invalid-argument-type] Argument to bound method `KeyedTable.write` is incorrect: Expected `SettingKey`, found `dict[str, str]`
+use_bad_d.py:41:28: error[missing-typed-dict-key] Missing required key 'name' in TypedDict `SettingKey` constructor
+use_bad_d.py:41:29: error[unknown-typed-dict-constructor-key] Unknown key "value" for TypedDict `SettingKey`
+use_bad_d.py:41:47: error[invalid-argument-type] Argument to bound method `KeyedTable.write` is incorrect: Expected `Setting`, found `dict[str, str]`
+use_bad_d.py:41:47: error[missing-typed-dict-key] Missing required key 'value' in TypedDict `Setting` constructor
+use_bad_d.py:41:48: error[unknown-typed-dict-constructor-key] Unknown key "name" for TypedDict `Setting`
+use_bad_d.py:42:60: error[invalid-argument-type] Argument to bound method `Table.write` is incorrect: Expected `OrgProject`, found `dict[str, str]`
+use_bad_d.py:42:67: error[missing-typed-dict-key] Missing required key 'project' in TypedDict `OrgProject` constructor
+use_bad_d.py:42:80: error[unknown-typed-dict-constructor-key] Unknown key "team" for TypedDict `OrgProject`
+use_bad_d.py:43:59: error[unknown-argument] Argument `tenant` does not match any known parameter of bound method `FreeTable.write`
+use_bad_d.py:46:22: error[invalid-argument-type] Argument to bound method `Table.write` is incorrect: Expected `Client[OrgProject]`, found `Client[dict[str, str]]`
+use_bad_d.py:49:22: error[invalid-argument-type] Argument to bound method `Table.write` is incorrect: Expected `Client[OrgProject]`, found `Client[dict[str, str]]`
+use_bad_d.py:53:27: error[invalid-argument-type] Argument to bound method `FreeTable.write` is incorrect: Expected `RequestLog`, found `dict[str, str | int]`
+Found 25 diagnostics

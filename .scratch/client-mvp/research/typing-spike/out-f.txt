@@ -1,0 +1,63 @@
+##### f / use_ok_f.py / mypy
+##### f / use_ok_f.py / pyright
+0 errors, 0 warnings, 0 informations
+##### f / use_ok_f.py / ty
+All checks passed!
+##### f / use_bad_f.py / mypy
+use_bad_f.py:36: error: Incompatible types (expression has type "str", TypedDict item "status" has type "int")  [typeddict-item]
+use_bad_f.py:37: error: Missing key "status" for TypedDict "RequestLog"  [typeddict-item]
+use_bad_f.py:38: error: Extra key "extra" for TypedDict "RequestLog"  [typeddict-unknown-key]
+use_bad_f.py:39: error: Too few arguments for "write" of "KeyedWriter"  [call-arg]
+use_bad_f.py:40: error: Too many positional arguments for "write" of "Writer"  [call-arg]
+use_bad_f.py:40: note: "write" defined in "transectpy"
+use_bad_f.py:40: error: Argument 2 to "write" of "Writer" has incompatible type "dict[str, str]"; expected "OrgProject | None"  [arg-type]
+use_bad_f.py:41: error: Missing key "name" for TypedDict "SettingKey"  [typeddict-item]
+use_bad_f.py:41: error: Extra key "value" for TypedDict "SettingKey"  [typeddict-unknown-key]
+use_bad_f.py:41: error: Missing key "value" for TypedDict "Setting"  [typeddict-item]
+use_bad_f.py:41: error: Extra key "name" for TypedDict "Setting"  [typeddict-unknown-key]
+use_bad_f.py:42: error: Argument "tenant" to "write" of "Writer" has incompatible type "dict[str, str]"; expected "OrgProject | None"  [arg-type]
+use_bad_f.py:43: error: Argument "tenant" to "write" of "Writer" has incompatible type "dict[str, str]"; expected "None"  [arg-type]
+use_bad_f.py:53: error: Argument 1 to "write" of "Writer" has incompatible type "dict[str, object]"; expected "RequestLog"  [arg-type]
+##### f / use_bad_f.py / pyright
+use_bad_f.py
+  use_bad_f.py:36:57 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "row" of type "RequestLog" in function "write"
+    "Literal['200']" is not assignable to "int" (reportArgumentType)
+  use_bad_f.py:37:33 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "row" of type "RequestLog" in function "write"
+    "status" is required in "RequestLog" (reportArgumentType)
+  use_bad_f.py:38:62 - error: Argument of type "dict[str, str | int]" cannot be assigned to parameter "row" of type "RequestLog" in function "write"
+    "extra" is an undefined item in type "RequestLog" (reportArgumentType)
+  use_bad_f.py:39:5 - error: Expected 1 more positional argument (reportCallIssue)
+  use_bad_f.py:40:63 - error: Expected 1 positional argument (reportCallIssue)
+  use_bad_f.py:41:32 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "key" of type "SettingKey" in function "write"
+    "value" is an undefined item in type "SettingKey" (reportArgumentType)
+  use_bad_f.py:41:51 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "values" of type "Setting" in function "write"
+    "name" is an undefined item in type "Setting" (reportArgumentType)
+  use_bad_f.py:42:70 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "tenant" of type "OrgProject | None" in function "write"
+    Type "dict[str, str]" is not assignable to type "OrgProject | None"
+      "dict[str, str]" is not assignable to "OrgProject"
+      "dict[str, str]" is not assignable to "None" (reportArgumentType)
+  use_bad_f.py:43:69 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "tenant" of type "None" in function "write" (reportArgumentType)
+  use_bad_f.py:53:30 - error: Argument of type "dict[str, str | int]" cannot be assigned to parameter "row" of type "RequestLog" in function "write"
+    "dict[str, str | int]" is not assignable to "RequestLog" (reportArgumentType)
+10 errors, 0 warnings, 0 informations
+##### f / use_bad_f.py / ty
+use_bad_f.py:36:33: error[invalid-argument-type] Argument to bound method `Writer.write` is incorrect: Expected `RequestLog`, found `dict[Literal["path", "status"], str]`
+use_bad_f.py:36:57: error[invalid-argument-type] Invalid argument to key "status" with declared type `int` on TypedDict `RequestLog`: value of type `Literal["200"]`
+use_bad_f.py:37:33: error[invalid-argument-type] Argument to bound method `Writer.write` is incorrect: Expected `RequestLog`, found `dict[Literal["path"], str]`
+use_bad_f.py:37:33: error[missing-typed-dict-key] Missing required key 'status' in TypedDict `RequestLog` constructor
+use_bad_f.py:38:33: error[invalid-argument-type] Argument to bound method `Writer.write` is incorrect: Expected `RequestLog`, found `dict[str, str | int]`
+use_bad_f.py:38:62: error[unknown-typed-dict-constructor-key] Unknown key "extra" for TypedDict `RequestLog`
+use_bad_f.py:39:5: error[missing-argument] No argument provided for required parameter `values` of bound method `KeyedWriter.write`
+use_bad_f.py:40:63: error[too-many-positional-arguments] Too many positional arguments to bound method `Writer.write`: expected 2, got 3
+use_bad_f.py:41:31: error[invalid-argument-type] Argument to bound method `KeyedWriter.write` is incorrect: Expected `SettingKey`, found `dict[str, str]`
+use_bad_f.py:41:31: error[missing-typed-dict-key] Missing required key 'name' in TypedDict `SettingKey` constructor
+use_bad_f.py:41:32: error[unknown-typed-dict-constructor-key] Unknown key "value" for TypedDict `SettingKey`
+use_bad_f.py:41:50: error[invalid-argument-type] Argument to bound method `KeyedWriter.write` is incorrect: Expected `Setting`, found `dict[str, str]`
+use_bad_f.py:41:50: error[missing-typed-dict-key] Missing required key 'value' in TypedDict `Setting` constructor
+use_bad_f.py:41:51: error[unknown-typed-dict-constructor-key] Unknown key "name" for TypedDict `Setting`
+use_bad_f.py:42:63: error[invalid-argument-type] Argument to bound method `Writer.write` is incorrect: Expected `OrgProject | None`, found `dict[str, str]`
+use_bad_f.py:42:70: error[missing-typed-dict-key] Missing required key 'project' in TypedDict `OrgProject` constructor
+use_bad_f.py:42:83: error[unknown-typed-dict-constructor-key] Unknown key "team" for TypedDict `OrgProject`
+use_bad_f.py:43:62: error[invalid-argument-type] Argument to bound method `Writer.write` is incorrect: Expected `None`, found `dict[str, str]`
+use_bad_f.py:53:30: error[invalid-argument-type] Argument to bound method `Writer.write` is incorrect: Expected `RequestLog`, found `dict[str, str | int]`
+Found 19 diagnostics

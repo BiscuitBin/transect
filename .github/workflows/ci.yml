@@ -130,6 +130,9 @@ jobs:
           cache-key: python
       - run: just py-lint
       - run: just py-typecheck
+      - run: just py-pyright
+      - run: just api-proposal
+      - run: just build-plan
       - run: just py-test
       - run: just py-stubtest
       - run: just wheel-smoke

@@ -41,6 +41,7 @@ every other recipe runs offline once `just initialize` has run.
 | `fuzz-replay <target> <input>` | Replays one saved failing input against a fuzz target; never a gate. |
 | `fuzz [target] [seconds]` | Fuzzes a target for a bounded time; never a gate. |
 | `mutants` | Mutation testing over `libtransect` and `transect`; a report, never a gate. |
+| `py-ty` | Astral's `ty` over the Python that `py-typecheck` covers and over the API proposal; a report, never a gate, until the maintainer decides. |
 | `snapshots-review` | Reviews pending snapshots interactively. |
 | `snapshots-accept` | Accepts snapshot changes without a terminal. |
 | `wheel` | Builds the release wheel for this platform into `dist/`. |
@@ -66,6 +67,9 @@ Each of these is described on [Quality gates](quality-gates.md).
 | `deps-unused` | Unused dependencies, workspace and fuzz crate. |
 | `py-lint` | ruff check and format check, with its positive control. |
 | `py-typecheck` | mypy strict, with its positive control. |
+| `py-pyright` | pyright strict over the same paths, with its positive control. |
+| `api-proposal` | mypy, pyright and the completeness check over the Python API proposal under `.scratch/client-mvp/api/`, with its positive control. |
+| `build-plan` | The completeness check over the build plan under `.scratch/client-mvp/plan/`, with its positive control. |
 | `py-test` | pytest over the binding and the scripts. |
 | `py-stubtest` | The stub against the built module. |
 | `wheel-smoke` | Installs the wheel offline into a fresh venv and imports it. |

@@ -407,6 +407,53 @@ py-typecheck:
     mypy
     status=0; mypy --no-error-summary tests/fixtures/py-lint-violation/mypy.py || status=$?; [ "$status" -eq 1 ] || { printf '%s\n' 'py-typecheck: the positive control did not fire' >&2; exit 1; }
 
+# Gate: pyright, strict, over the paths pyrightconfig.json names, the same ones
+# mypy.ini names. Decision 0013 asks for the Python API to hold under both
+# checkers, which infer generics and TypedDicts differently. conda-forge's
+# build carries pyright's JavaScript and runs it on pixi's nodejs. The
+# wrapper's one network call, a look for a newer release, is turned off by
+# PYRIGHT_PYTHON_IGNORE_WARNINGS, so the gate fetches nothing. Then the
+# positive control: the fixture must fail with exit status 1 (type errors).
+# Any other status is a crash or a usage error, not a fired control.
+py-pyright:
+    PYRIGHT_PYTHON_IGNORE_WARNINGS=1 pyright
+    status=0; PYRIGHT_PYTHON_IGNORE_WARNINGS=1 pyright tests/fixtures/py-lint-violation/pyright.py >/dev/null || status=$?; [ "$status" -eq 1 ] || { printf '%s\n' 'py-pyright: the positive control did not fire' >&2; exit 1; }
+
+# Gate: the Python API proposal that decision 0013 asks for, under
+# .scratch/client-mvp/api/. mypy and pyright each run with that folder's own
+# configuration, so that `import transectpy` there is the proposal and not the
+# scaffold in the environment. check_surface.py then proves that every call,
+# field and setting of the specification's surfaces has a place in the stub or
+# a stated reason for having none. Last, the positive control: both checkers
+# must fail it with exit status 1. The proposal is not product code, and this
+# gate goes when the stub moves into the package.
+api-proposal:
+    cd .scratch/client-mvp/api && mypy --config-file mypy.ini
+    cd .scratch/client-mvp/api && PYRIGHT_PYTHON_IGNORE_WARNINGS=1 pyright -p pyrightconfig.json
+    python -I .scratch/client-mvp/api/check_surface.py
+    cd .scratch/client-mvp/api && status=0; mypy --config-file mypy.ini --no-error-summary control/wrong_write.py >/dev/null || status=$?; [ "$status" -eq 1 ] || { printf '%s\n' 'api-proposal: mypy passed the positive control' >&2; exit 1; }
+    cd .scratch/client-mvp/api && status=0; PYRIGHT_PYTHON_IGNORE_WARNINGS=1 pyright -p pyrightconfig.json control/wrong_write.py >/dev/null || status=$?; [ "$status" -eq 1 ] || { printf '%s\n' 'api-proposal: pyright passed the positive control' >&2; exit 1; }
+
+# The build plan under .scratch/client-mvp/plan/: every rule decision 0013
+# adopts is owned by one component, built by one slice and in one ticket, and
+# every surface, invariant and guarantee is mapped to a test. The second line
+# is the positive control: it plants a fault of each kind in a copy of the
+# plan and fails unless each is reported. Not product code: the gate goes when
+# the last build ticket is done.
+build-plan:
+    python -I .scratch/client-mvp/plan/check_plan.py
+    python -I .scratch/client-mvp/plan/check_plan.py --self-test
+
+# A report, never a gate: Astral's ty over the same two scopes, which the
+# maintainer asked to test against (2026-12-18). Whether it becomes a gate is
+# the maintainer's to decide. It prints what ty finds and fails only when ty
+# could not run (any status above 1) or passed its positive controls.
+py-ty:
+    status=0; ty check --python-version 3.11 --python .pixi/envs/default --extra-search-path crates/transectpy/python --output-format concise crates/transectpy/python crates/transectpy/tests tests/fixtures/smoke tests/scripts scripts || status=$?; [ "$status" -le 1 ] || exit "$status"
+    cd .scratch/client-mvp/api && status=0; ty check --config-file ty.toml --output-format concise || status=$?; [ "$status" -le 1 ] || exit "$status"
+    status=0; ty check --python-version 3.11 --output-format concise tests/fixtures/py-lint-violation/ty.py >/dev/null || status=$?; [ "$status" -eq 1 ] || { printf '%s\n' 'py-ty: the positive control did not fire' >&2; exit 1; }
+    cd .scratch/client-mvp/api && status=0; ty check --config-file ty.toml --output-format concise control/wrong_write.py >/dev/null || status=$?; [ "$status" -eq 1 ] || { printf '%s\n' 'py-ty: ty passed the positive control of the proposal' >&2; exit 1; }
+
 # Gate: the binding's behaviour tests against the extension py-develop built,
 # and the repository scripts' tests.
 py-test: py-develop
