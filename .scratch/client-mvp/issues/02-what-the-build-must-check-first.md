@@ -4,7 +4,7 @@
 
 **Blocked by:** ticket 01, Bundled DuckDB in the wheel, on every platform
 
-**External precondition:** The maintainer's answer on whether a ticket that adds a dependency may run `just lock`.
+**External precondition:** None beyond its blockers.
 
 **Slice:** 0, The wheel builds and imports everywhere.
 
@@ -25,7 +25,7 @@
 
 - [ ] Each item of decision 0013's 'What the build must check first' is a test against the bundled DuckDB that runs on macOS and Linux: timestamps at the ends of the 64-bit range and in years Python's `datetime` cannot hold; `-0.0`; text holding U+0000; SQL keywords, quoted, as names of namespaces, tables and columns, and whether any other name must be reserved; what a failed close and a kill while a file is being made leave on disk; a different DuckDB version reopening a closed file between a push and its repeat; one row for each keyed slot on every key type and on a tenant-free table; a bytes column through Arrow; ticket 45's union example; the file layout on macOS.
 - [ ] Where an item also concerns the `duckdb` Python package, the same values are read back with it.
-- [ ] Three behaviours the research measured only outside Rust are run with the crate: a batch stored in one explicit transaction is whole or absent; a failed flush is seen and rolled back; a checkpoint before close reports its failure.
+- [ ] Four behaviours the research measured only outside Rust, or only for small rows, are run with the crate: a batch stored in one explicit transaction is whole or absent; a failed flush is seen and rolled back; a checkpoint before close reports its failure; and, under a memory limit the build could choose, batches of 8 MiB of values made of rows at `max_row_size` are stored up to `file_max_size`, checkpointed and closed, with the limit, the peak memory and the time written down. The last is the first measurement of storing large rows (decision 0013, 'Consequences'): the maintainer asked for it here on 2026-12-18, and ticket 23 repeats it at full size.
 - [ ] Each result is written into a findings file beside the research, labelled measured, with the command that reproduces it.
 - [ ] Any item that fails is taken to the maintainer before a later ticket leans on it, and this ticket's hand-back says which.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
@@ -36,6 +36,7 @@
 - These are tests of what the client relies on in its dependency. They stay in the repository as tests.
 - A failure here can reopen decision 0013.
 - The `duckdb` Python package joins the development environment here, pinned, with its reason: this is the first ticket that reads a file back with it.
+- `just lock` and `just sync`, which reach the network, are authorised for the `duckdb` Python package, and for nothing else (the maintainer, 2026-12-18).
 
 **Out of scope:**
 

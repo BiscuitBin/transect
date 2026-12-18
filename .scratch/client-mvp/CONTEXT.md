@@ -158,18 +158,39 @@ Five tests and one helper that three others share changed in round 2: four so th
 
 ### Stub choices 21 to 24
 
-Not yet answered. Choices 21 to 24 of `api/DECISIONS.md` were made after the maintainer's answer on the handle's tenant and were not put to them. Decision 0013 has the maintainer approve the proposal before any public name is built, so tickets 03 and 04 build none of the four until an answer is recorded here.
+Approved. Choices 21 to 24 of `api/DECISIONS.md` were made after the maintainer's answer on the handle's tenant. They were put to the maintainer on 2026-12-18, and the answer is below: "Approve all four (Recommended)". Tickets 03 and 04 build them as the stub has them.
+
+## The maintainer's answers on the plan, 2026-12-18 07:23 and 07:32 UTC
+
+After both review rounds the maintainer was shown the plan as a visual report: the components, what is built and what is leaned on, the slices, the tickets, what the reviews found, and six questions. The questions were then put in two dialogs. Each question and each answer is verbatim.
+
+Answered at 07:23 UTC:
+
+- "Four choices in the Python API stub were made after your answer "Declared scope, checked in full" and never shown to you. (21) `confluence.scope(OrgProject)` checks and stores nothing at run time: it exists for the type checker. (22) A tenant-free table is `Table[Row, None]`, with no class of its own. (23) `get_client()` with no tenant gives `Client[None]`; a write through it to a tenant table must name a tenant or the checker reports it, and at run time the row is kept unattributed. (24) A tenant held as a plain `dict[str, str]` is a checker error at `get_client` unless annotated or cast (measured). Tickets 03 and 04 build none of the four until you answer. Do you approve them?" Answer: "Approve all four (Recommended)".
+- "The review changed three things in the ticket list you approved with "All as proposed": ticket 15 now waits for ticket 13; ticket 16 now waits for ticket 15; and the rule DiscardWriteWhileClosing is built in ticket 08, not ticket 04. The first and third have no other way (the burst case can leave an open file only ticket 13 sweeps; a fake run is never closing between two steps). The edge from 15 to 16 has another way, at a cost. Do you accept all three?" Answer: "Accept all three (Recommended)".
+- "Round 2 found two stretches of the ticket order where a push answer has no rule yet. Tickets 10 to 16: a push that fails. Ticket 10 now tells its worker to build a stand-in (the attempt ends, the file is kept, its claim leaves the push line), which ticket 16 removes; the specification has no such behaviour and no build ships it. Tickets 16 to 21: an answer that arrives after its run was cut off changes nothing and its claim stays held, so that process pushes nothing more. How should the tickets handle the two?" Answer: "Stand-in, move late rules (Recommended)". That option read: "Keep ticket 10's stand-in. Move the three late-answer rules from ticket 21 to ticket 16, the first that can reach one: ticket 16 goes from 7 rules to 10, ticket 21 from 8 to 5, and each ticket's delivery sentence changes to match. The second gap is gone."
+- "Three risks are first met late in the ticket order. Each early check below is new work that no decision assigns, so it is yours to add. Which should be checked earlier? Pick any, or the last option for none." Answer, all three: "Log from our own thread (Recommended)", "Large rows, memory limit (Recommended)", "Eight tasks at once (Recommended)".
+
+Answered at 07:32 UTC:
+
+- "Which HTTP client does ticket 10 build on? This need not be decided now: nothing before ticket 10 uses it. Decision 0013 expects "a small blocking HTTP/1.1 client, without TLS", leaves its crate to the build, and says "A Rust logging crate is ruled out for the MVP". The two meet in `ureq`: it cannot be had without the `log` crate (read here, in its manifest). Choosing `ureq` therefore means reading that sentence as "the client uses no logging crate", not "none is in the lockfile"." Answer, typed: "In case it affects this and other choices, should we use tokio? would it help make things easier/more correct? Look at how apache datafusion uses it for both IO and compute. https://tokio.rs have a fresh agy Neon session perform the research (in another rex pane) and you evaluate. "
+- "May a build ticket that adds a dependency run `just lock` and `just sync`? Both reach the network, and AGENTS.md lets a network recipe run only when the task authorises it. Tickets 01, 02, 03 and 07 add a dependency, and tickets 04, 05 and 10 may. Today each of 01, 02, 03 and 07 names a wait on this answer." Answer: "Tickets say authorised (Recommended)".
+
+### What the answers changed
+
+- **Tickets 03 and 04** no longer wait: the four stub choices are approved, and `api/DECISIONS.md` says so.
+- **Tickets 08, 15 and 16** no longer wait: the two edges and the moved rule stand.
+- **`IgnoreLateConfirmation`, `IgnoreLateRefusal` and `IgnoreLatePushFailure` moved from ticket 21 to ticket 16**, and from slice 6 to slice 7. Ticket 16 has 10 rules and ticket 21 has 5. What each delivers changed to match: ticket 16 gains "A push answer that comes after its run was cut off frees the claim and moves the wait, and changes no count and no log", and ticket 21 is now about an opening or a delete, not a push. Ticket 10 keeps its stand-in until ticket 16.
+- **Three checks are made earlier.** Ticket 07 proves, with a record made only for the test, that a record made on a thread of ours reaches Python's `logging`. Ticket 02 measures large rows under a memory limit once, small. Ticket 12 writes down the time and each task's peak memory with eight tasks storing and pushing. Ticket 23 still repeats the last two at full size.
+- **Each ticket that adds a dependency says that `just lock` and `just sync` are authorised** for the dependencies it names, and for nothing else: tickets 01, 02, 03 and 07, and tickets 04, 05 and 10 for what they may add.
+- **The HTTP client is not chosen.** The maintainer asked first whether the client should use tokio. A fresh remote agy Neon session is doing that research. It will be `research/06-should-the-client-use-tokio.md`, with the planning session's evaluation after it, and the question goes back to the maintainer then. Ticket 10 still waits.
 
 Still the maintainer's to decide, and named in the tickets that wait on them:
 
-- The HTTP client (ticket 10). `ureq` cannot be had without the `log` crate, and decision 0013 rules out a Rust logging crate. The other way is a small client of our own on `std::net`.
+- The HTTP client (ticket 10), and with it whether the client uses tokio. `ureq` cannot be had without the `log` crate, and decision 0013 rules out a Rust logging crate. The other way is a small client of our own on `std::net`.
 - Arithmetic overflow (ticket 03): the open-decisions entry comes due with the first counters and positions.
 - What to do if the wheel cannot import on `wolfi-base` as built (ticket 01).
 - Whether every receiver must read a whole request before it answers (ticket 10), which would bind the real collector too.
-- Whether three checks are made earlier than the tickets now have them: that a record made on a thread of ours reaches Python's `logging` (ticket 16 today), and the two things decision 0013 says nobody had measured, large rows and DuckDB with a push loop in each task (ticket 23 today).
-- Whether a ticket that adds a dependency carries the authorisation for `just lock`, which reaches the network. Tickets 01, 02, 03 and 07 add one and name the wait. Any other ticket that finds it must add one (04, 05 and 10 may) asks before it runs `just lock`.
-- Whether the three changes the review of the plan made to the approved breakdown stand: ticket 15 waits for ticket 13, ticket 16 waits for ticket 15, and `DiscardWriteWhileClosing` is built in ticket 08 and not ticket 04. They are in the files; tickets 08, 15 and 16 name the wait.
-- Whether the three rules for a push answer that comes too late move from ticket 21 to ticket 16, the first ticket that can reach one. They have not moved. Until ticket 21 such an answer changes nothing and its claim stays held, so the process starts no other push: tickets 10 and 16 say so.
 
 ## The rules the planning keeps to
 

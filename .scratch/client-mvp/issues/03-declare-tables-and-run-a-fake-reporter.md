@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**External precondition:** Decision 0013 merged to main. The maintainer's answer on stub choice 22 of `api/DECISIONS.md`, recorded in `CONTEXT.md`. The maintainer's answer on whether a ticket that adds a dependency may run `just lock`.
+**External precondition:** Decision 0013 merged to main.
 
 **Slice:** 1, A fake run, end to end.
 
@@ -66,7 +66,7 @@
 - [ ] `diagnostics()` returns a snapshot with the confluence's counters and the run's, all at zero.
 - [ ] The core takes events and gives effects behind one lock, and reads no clock, file or socket. A test rig drives it with scripted events and checks every invariant that can already be broken after every step.
 - [ ] The core's rules built here are each driven in the test rig, not only through Python.
-- [ ] The stub gains exactly the names built here, as the proposal has them, and `just py-stubtest` passes. Choices 1 to 20 of `api/DECISIONS.md` are the maintainer's. Choice 22, which this ticket builds (a tenant-free table is `Table[Row, None]`), was chosen after their answer: `CONTEXT.md`, "Stub choices 21 to 24", records what they said of it. Read it first, and do not build choice 22 before they have answered.
+- [ ] The stub gains exactly the names built here, as the proposal has them, and `just py-stubtest` passes. Choices 1 to 20 of `api/DECISIONS.md` are the maintainer's. Choice 22, which this ticket builds (a tenant-free table is `Table[Row, None]`), was chosen after their answer, and they approved it on 2026-12-18 (`CONTEXT.md`, "Stub choices 21 to 24").
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
 - [ ] Each test of the API proposal listed above has joined the repository's tests and passes.
 - [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
@@ -76,6 +76,7 @@
 
 - Everything later leans on the core's shape. Keep it one machine: an event in, one step, work for the outside out.
 - Under `from __future__ import annotations` a TypedDict's `__required_keys__` is wrong until its hints are resolved, so resolve them first. A declaration whose annotations cannot be resolved is refused with `DeclarationError`, not misread. The case sweep 4, question 4 measured is a class defined inside a function whose annotations name something local to that function. A function-local TypedDict whose annotations all resolve is read like any other.
+- `just lock` and `just sync`, which reach the network, are authorised for `getrandom`, and for `proptest` and `proptest-state-machine` if the rig takes them here, and for nothing else (the maintainer, 2026-12-18).
 
 **Out of scope:**
 

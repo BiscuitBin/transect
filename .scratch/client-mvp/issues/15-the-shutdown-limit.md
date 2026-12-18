@@ -4,7 +4,7 @@
 
 **Blocked by:** ticket 11, Keyed state; ticket 12, A parent pushes what its finished tasks leave; ticket 13, A killed task's rows arrive; ticket 14, A full queue
 
-**External precondition:** The maintainer's answer on this ticket waiting for ticket 13.
+**External precondition:** None beyond its blockers.
 
 **Slice:** 6, A full queue and a hard stop.
 
@@ -48,4 +48,4 @@
 
 **Out of scope:**
 
-- Late answers to a push, an opening or a delete (ticket 21).
+- Late answers: to a push (ticket 16), to an opening or a delete (ticket 21).

@@ -742,7 +742,7 @@
      "for": "'logged at once' for a failure found on our own thread",
      "evidence": "Read here: a Rust thread must not attach to Python on our build. A Python thread that calls into Rust and waits there is an ordinary Python thread.",
      "label": "read here; not run",
-     "cost": "One more thread in a production run. Not needed for a fake run. Ticket 16, in slice 7, proves it or changes it: it is the first ticket in which a thread of ours makes a record."
+     "cost": "One more thread in a production run. Not needed for a fake run. Ticket 07, in slice 2, proves it or changes it, with a record made only for the test: the maintainer asked for the proof there. Ticket 16 is the first in which a rule makes such a record."
     }
    ]
   },
@@ -840,7 +840,8 @@
     "The wheel on wolfi-base: does it find libstdc++ (sweeps 2, 3 and 5 say a bare image has none)?",
     "Decision 0013's whole 'must check first' list, on macOS and Linux",
     "The threads of our own build with one DuckDB thread",
-    "The licences of every new crate against deny.toml"
+    "The licences of every new crate against deny.toml",
+    "Large rows under a memory limit the build could choose: batches of 8 MiB stored, checkpointed and closed"
    ],
    "risk": "It carries the highest risk: if the wheel cannot import on wolfi-base as built, that goes to the maintainer before anything else is built (decision 0013, 'What would reopen this')."
   },
@@ -905,7 +906,8 @@
    ],
    "done_cases": [],
    "checks_first": [
-    "In Rust, with the crate: a batch in one transaction, a failed flush, an explicit checkpoint before close (sweep 2 ran these through the C API only)"
+    "In Rust, with the crate: a batch in one transaction, a failed flush, an explicit checkpoint before close (sweep 2 ran these through the C API only)",
+    "A log record made on the writer thread, for the test only, reaches Python's logging, at interpreter exit too"
    ],
    "risk": "DuckDB from Rust on our own thread, and a thread of ours beside Python."
   },
@@ -961,7 +963,8 @@
     "killed task"
    ],
    "checks_first": [
-    "On macOS and Linux: a killed task's claim is free at once, and a subprocess never holds its parent's"
+    "On macOS and Linux: a killed task's claim is free at once, and a subprocess never holds its parent's",
+    "At CI size: the time and each task's peak memory, with eight tasks storing and pushing at once"
    ],
    "risk": "Claims between processes: the one part no comparable client was found to have."
   },
@@ -982,9 +985,6 @@
     "LandSupersededStuckRow",
     "StuckBatchFailsLate",
     "FailStuckRow",
-    "IgnoreLateConfirmation",
-    "IgnoreLateRefusal",
-    "IgnoreLatePushFailure",
     "IgnoreLateOpenSuccess",
     "IgnoreLateUnreadable",
     "IgnoreLateDelete",
@@ -1009,13 +1009,16 @@
     "EndPushWaitForFinalPush",
     "ReportFailedPushesAtEnd",
     "LoseStoredRow",
-    "CountSweptRowsLost"
+    "CountSweptRowsLost",
+    "IgnoreLateConfirmation",
+    "IgnoreLateRefusal",
+    "IgnoreLatePushFailure"
    ],
    "done_cases": [
     "receiver faults"
    ],
    "checks_first": [
-    "A log record made on a thread of ours reaches Python's logging, at interpreter exit too"
+    "Ticket 07's proof, repeated with a record made on a hand-over thread"
    ],
    "risk": "The wait is shared by the process, and a refusal is counted only when its file is deleted."
   },
@@ -1453,7 +1456,7 @@
   "HostLog.OnsetThenTotal": {
    "level": "python",
    "slice": 1,
-   "how": "test_host_log.py; from slice 7, a record made on our own thread"
+   "how": "test_host_log.py; the way a record from our own thread reaches logging is proved in slice 2, and the first such warning is in slice 7"
   }
  },
  "tickets": [
@@ -1466,7 +1469,7 @@
    "delivers": "The wheel is built with DuckDB compiled in for arm64 macOS and for glibc Linux on x86_64 and aarch64, and `import transectpy` works on each and on a plain wolfi-base with Python added. The licence gate passes with the new crates, and the targets that decision 0013 dropped are gone from the gates.",
    "rules": [],
    "done_cases": [],
-   "waits_on": "Decision 0013 merged to main. The maintainer's answer on whether a ticket that adds a dependency may run `just lock`."
+   "waits_on": "Decision 0013 merged to main."
   },
   {
    "n": 2,
@@ -1479,7 +1482,7 @@
    "delivers": "Each item of decision 0013's 'must check first' list is a test that runs against the bundled DuckDB on macOS and Linux, with its result written down. Anything that fails goes to the maintainer before a later ticket leans on it.",
    "rules": [],
    "done_cases": [],
-   "waits_on": "The maintainer's answer on whether a ticket that adds a dependency may run `just lock`."
+   "waits_on": ""
   },
   {
    "n": 3,
@@ -1499,7 +1502,7 @@
     "FinishClosing"
    ],
    "done_cases": [],
-   "waits_on": "Decision 0013 merged to main. The maintainer's answer on stub choice 22 of `api/DECISIONS.md`, recorded in `CONTEXT.md`. The maintainer's answer on whether a ticket that adds a dependency may run `just lock`."
+   "waits_on": "Decision 0013 merged to main."
   },
   {
    "n": 4,
@@ -1522,7 +1525,7 @@
     "FakeReporterRecordsWrite"
    ],
    "done_cases": [],
-   "waits_on": "The maintainer's answer on stub choices 21, 23 and 24 of `api/DECISIONS.md`, recorded in `CONTEXT.md`."
+   "waits_on": ""
   },
   {
    "n": 5,
@@ -1575,7 +1578,7 @@
     "ReleaseClaim"
    ],
    "done_cases": [],
-   "waits_on": "The maintainer's answer on whether a ticket that adds a dependency may run `just lock`."
+   "waits_on": ""
   },
   {
    "n": 8,
@@ -1600,7 +1603,7 @@
     "DiscardWriteWhileClosing"
    ],
    "done_cases": [],
-   "waits_on": "The maintainer's answer on building `DiscardWriteWhileClosing` here and not in ticket 04."
+   "waits_on": ""
   },
   {
    "n": 9,
@@ -1734,7 +1737,7 @@
    "done_cases": [
     "burst"
    ],
-   "waits_on": "The maintainer's answer on this ticket waiting for ticket 13."
+   "waits_on": ""
   },
   {
    "n": 16,
@@ -1746,7 +1749,7 @@
     12,
     15
    ],
-   "delivers": "The receiver is down and comes back, is slow, refuses a file and loses a confirmation. Pushes wait a random, doubling time and go one at a time, storing never waits for them, and a refused file's rows are counted when it is deleted, a swept file's by the run that swept it. A warning made on a thread of ours reaches the host's log. Done-check case 4, 'receiver faults', passes at CI size.",
+   "delivers": "The receiver is down and comes back, is slow, refuses a file and loses a confirmation. Pushes wait a random, doubling time and go one at a time, storing never waits for them, and a refused file's rows are counted when it is deleted, a swept file's by the run that swept it. A push answer that comes after its run was cut off frees the claim and moves the wait, and changes no count and no log. A warning made on a thread of ours reaches the host's log. Done-check case 4, 'receiver faults', passes at CI size.",
    "rules": [
     "RefuseFile",
     "FailPush",
@@ -1754,12 +1757,15 @@
     "EndPushWaitForFinalPush",
     "ReportFailedPushesAtEnd",
     "LoseStoredRow",
-    "CountSweptRowsLost"
+    "CountSweptRowsLost",
+    "IgnoreLateConfirmation",
+    "IgnoreLateRefusal",
+    "IgnoreLatePushFailure"
    ],
    "done_cases": [
     "receiver faults"
    ],
-   "waits_on": "The maintainer's answer on this ticket waiting for ticket 15."
+   "waits_on": ""
   },
   {
    "n": 17,
@@ -1852,11 +1858,8 @@
     19,
     20
    ],
-   "delivers": "A push, an opening or a delete still in progress when a run is cut off is left to finish. Its answer frees the claim and changes no count and no log, and a delete still running at the limit has its rows counted then.",
+   "delivers": "An opening or a delete still in progress when a run is cut off is left to finish. An opening's answer frees the claim and changes no count and no log, and a delete still running at the limit has its rows counted then.",
    "rules": [
-    "IgnoreLateConfirmation",
-    "IgnoreLateRefusal",
-    "IgnoreLatePushFailure",
     "IgnoreLateOpenSuccess",
     "IgnoreLateUnreadable",
     "IgnoreLateDelete",

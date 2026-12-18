@@ -48,6 +48,7 @@
 **Points to know:**
 
 - The research recommends our own encoder over `ryu` and `itoa`. Each is a dependency that needs its reason.
+- `just lock` and `just sync`, which reach the network, are authorised for `ryu` and `itoa`, and for nothing else (the maintainer, 2026-12-18).
 
 **Out of scope:**
 

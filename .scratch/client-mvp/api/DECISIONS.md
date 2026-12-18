@@ -1,6 +1,6 @@
 # The API proposal: what it chooses, and what is yours to choose
 
-`transectpy/__init__.pyi` is the proposal. Decision 0013, "Names", asks for it and says what it must settle: calls, settings, exceptions, the logger's name, the log fields, how a host says "not given" apart from `None`, and what a `write()` with no argument does. This page lists every choice the stub makes. The maintainer answered on 2026-12-18: `../CONTEXT.md` has each answer word for word. Choices 1 to 20 are decided. Choices 21 to 24 followed from the answer on choice 2 and were not put to the maintainer.
+`transectpy/__init__.pyi` is the proposal. Decision 0013, "Names", asks for it and says what it must settle: calls, settings, exceptions, the logger's name, the log fields, how a host says "not given" apart from `None`, and what a `write()` with no argument does. This page lists every choice the stub makes. The maintainer answered on 2026-12-18: `../CONTEXT.md` has each answer word for word. Choices 1 to 20 are decided. Choices 21 to 24 followed from the answer on choice 2. They were put to the maintainer afterwards, who approved all four on 2026-12-18 at 07:23 UTC.
 
 Final already, and not reopened: `Confluence`, `establish`, the word "reporter", `ClientClosedError`.
 

@@ -43,7 +43,7 @@
 
 **Points to know:**
 
-- On a fake run every record is made on the Python thread that caused it. Records made on a thread of ours come with ticket 16.
+- On a fake run every record is made on the Python thread that caused it. The way a record made on a thread of ours reaches `logging` is proved in ticket 07, and the first such warning comes with ticket 16.
 
 **Out of scope:**
 

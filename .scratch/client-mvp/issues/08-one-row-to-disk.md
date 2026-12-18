@@ -4,7 +4,7 @@
 
 **Blocked by:** ticket 02, What the build must check first; ticket 05, Every value that fits, and every one that does not; ticket 07, A production run: its folder, its claim, its producer
 
-**External precondition:** The maintainer's answer on building `DiscardWriteWhileClosing` here and not in ticket 04.
+**External precondition:** None beyond its blockers.
 
 **Slice:** 2, One row to disk.
 

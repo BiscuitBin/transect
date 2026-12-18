@@ -4,7 +4,7 @@
 
 **Blocked by:** ticket 01, Bundled DuckDB in the wheel, on every platform; ticket 03, Declare tables and run a fake reporter
 
-**External precondition:** The maintainer's answer on whether a ticket that adds a dependency may run `just lock`.
+**External precondition:** None beyond its blockers.
 
 **Slice:** 2, One row to disk.
 
@@ -22,8 +22,9 @@
 
 - `.scratch/client-mvp/CONTEXT.md`, and decision 0013 in full before any client code.
 - Decision 0013: 'How processes share the work', 'What happens when the host forks', 'Left to the build'.
-- `plan/plan.json`: `core.run`, `core.claim`, `core.writer`, `drivers.fs`, `drivers.system`.
+- `plan/plan.json`: `core.run`, `core.claim`, `core.writer`, `drivers.fs`, `drivers.system`, `runtime.outbox`, `host.log`.
 - Research sweep 5: questions 1, 2 and 10. `research/README.md`: the rows on file locks.
+- `research/README.md`: the row on PyO3.
 
 **Tests of the API proposal that join the repository's tests here:**
 
@@ -37,6 +38,7 @@
 - On macOS and Linux, with the build's own lock: a second claim on a held folder is refused; a killed holder's claim is free at once; a subprocess does not hold it.
 - In the lockfile as it stands: is `getrandom` already there, and in which version? Ticket 03 added it for the run id if it ran first; sweep 1, question 3 says the `duckdb` crate brings it. Whatever the answer, `gethostname`, and `getrandom` if it is not yet a direct dependency, each need their reason beside their range (decision 0005).
 - With the data writer thread running, and the core's lock held by it at the moment of a fork: what a forked child can do without touching that lock. Sweep 4, question 8: the fork hook "cannot unlock Rust mutexes", and the process id must be checked "before touching any Rust lock". Ticket 22 builds the child's behaviour. Settle here that the lock's shape allows it, and change the shape here if it does not. Say also whether a test can hold the lock at a fork on purpose: no Rust test can fork, since `unsafe` is forbidden, and a Python test cannot hold a Rust lock without a hook in the module.
+- The way a record made on a thread of ours reaches Python's `logging` (the maintainer asked for this check here, 2026-12-18). A reading of PyO3 0.30.1 says a Rust thread must not attach to Python on this build. The plan's answer is a Python thread that waits inside a call into Rust: prove it here, at interpreter exit too, on the floor Python and the pinned one. No rule built here makes such a record, so make one on the data writer thread for the test only, through a hook that is no public name. Keep the outbox and the waiting thread: ticket 16 builds on them. If it cannot be proved, stop and report: another answer touches "logged at once", which decision 0013 adopts.
 
 **Acceptance criteria:**
 
@@ -55,6 +57,7 @@
 - The research and a reading of the standard library point to `std`'s file lock on a lock file inside the folder. DuckDB's own lock is a process's lock and cannot be the claim. The kind of lock is left to the build by decision 0013: choose it here and say so.
 - A root on a Docker Desktop bind mount on a Mac may grant one lock twice (read, not run). Say so in the documentation.
 - Writes to a production run are accepted from ticket 08 on.
+- `just lock` and `just sync`, which reach the network, are authorised for `gethostname`, and for `getrandom` if it is not yet a direct dependency, and for nothing else (the maintainer, 2026-12-18).
 
 **Out of scope:**
 

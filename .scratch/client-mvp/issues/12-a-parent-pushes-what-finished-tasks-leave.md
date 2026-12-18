@@ -38,6 +38,7 @@
 - [ ] It never opens, pushes or deletes in a folder whose claim another run holds.
 - [ ] A process harness starts a parent and eight tasks as real subprocesses and reads what the receiver got.
 - [ ] Done-check case 1, 'no loss', passes at CI size as ticket 40's hand-back gives it, with ticket 43's additions: time series and keyed tables; attributed, unattributed and tenant-free rows; every run's rows name that run with its `service` and `process`; each task's `parent_run_id` is the parent's and the parent has none; `host` and `pid` are checked, and one task gives its own `host` and turns the pid off; a library's table carries its component, and a table declared without one has `"component": null`.
+- [ ] For case 1 at CI size, the time from the first start to the last exit and each task's peak memory are written down. It is the first measurement of DuckDB with a push loop in each task (decision 0013, 'Consequences'): the maintainer asked for it here on 2026-12-18, and ticket 23 repeats it at full size.
 - [ ] Two processes on one root declare one table name differently and neither is refused, and the documentation says so (`Declaring.NothingAcrossProcesses`).
 - [ ] The documentation says that a swept file goes to the sweeping run's endpoint.
 - [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.

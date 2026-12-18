@@ -4,7 +4,7 @@
 
 **Blocked by:** ticket 03, Declare tables and run a fake reporter
 
-**External precondition:** The maintainer's answer on stub choices 21, 23 and 24 of `api/DECISIONS.md`, recorded in `CONTEXT.md`.
+**External precondition:** None beyond its blockers.
 
 **Slice:** 1, A fake run, end to end.
 
@@ -77,8 +77,9 @@
 **Points to know:**
 
 - The write decision does no I/O. That is what makes 'never blocks' true.
-- The checked handle and the two write signatures are as the maintainer's answers settled them (`CONTEXT.md`, "The handle's tenant"): build those as the stub has them. Four things in the stub were chosen after that answer: `api/DECISIONS.md`, choices 21 to 24. This ticket builds 21 (`scope` checks and stores nothing at run time), 23 (`get_client()` with no tenant is `Client[None]`) and 24. `CONTEXT.md`, "Stub choices 21 to 24", records what the maintainer said of them: read it first, and build none of the four before they have answered.
+- The checked handle and the two write signatures are as the maintainer's answers settled them (`CONTEXT.md`, "The handle's tenant"): build those as the stub has them. Four things in the stub were chosen after that answer: `api/DECISIONS.md`, choices 21 to 24. This ticket builds 21 (`scope` checks and stores nothing at run time), 23 (`get_client()` with no tenant is `Client[None]`) and 24. The maintainer approved all four on 2026-12-18 (`CONTEXT.md`, "Stub choices 21 to 24"): build them as the stub has them.
 - `RefuseInvalidRow`, `RefuseOversizeRow` and `AcceptRowOnFakeReporter` raise `FailureCounted`. Raise it here, though nothing answers it yet: the rules that do are ticket 06's. Until then a failure is counted and not logged.
+- `just lock` and `just sync`, which reach the network, are authorised for `proptest` and `proptest-state-machine`, if ticket 03 left them for this ticket, and for nothing else (the maintainer, 2026-12-18).
 
 **Out of scope:**
 

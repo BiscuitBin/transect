@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**External precondition:** Decision 0013 merged to main. The maintainer's answer on whether a ticket that adds a dependency may run `just lock`.
+**External precondition:** Decision 0013 merged to main.
 
 **Slice:** 0, The wheel builds and imports everywhere.
 
@@ -41,6 +41,7 @@
 
 - The module gains no public name. The check that DuckDB is linked is a test, not an API.
 - aarch64 Linux needs an ARM builder or a C++ cross-compiler (decision 0013, 'Consequences').
+- `just lock` and `just sync`, which reach the network, are authorised for the `duckdb` crate and what it brings, and for nothing else (the maintainer, 2026-12-18).
 
 **Out of scope:**
 
