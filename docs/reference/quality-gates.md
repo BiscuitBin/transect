@@ -34,18 +34,19 @@ worktree, stops the run. On success it prints
 | 16 | `py-typecheck` | mypy strict passes, and its positive control fails. | `python`, both platforms |
 | 17 | `py-pyright` | pyright strict passes over the same paths, and its positive control fails. | `python`, both platforms |
 | 18 | `api-proposal` | The Python API proposal of [decision 0013](../decisions/0013-client-mvp.md) passes mypy and pyright, places every call, field and setting of the specification's surfaces, and its positive control fails both checkers. | `python`, both platforms |
-| 19 | `py-test` | The Python tests pass against a develop build. | `python`, both platforms |
-| 20 | `py-stubtest` | The stub matches the built module. | `python`, both platforms |
-| 21 | `wheel-smoke` | Exactly one `cp311-abi3` wheel installs offline and imports. | `python`, both platforms |
-| 22 | `wheel-smoke-floor` | The same wheel works on CPython 3.11. | `python` and `wheel-smoke-py311`, both platforms |
-| 23 | `version-check` | One version everywhere ([decision 0006](../decisions/0006-single-version.md)). | `python`, both platforms |
-| 24 | `check-docs` | The documents lint clean and the handbook contract holds. | `documents` |
-| 25 | `check-agents` | `AGENTS.md`, its adapters and the bridges of every skill this repository authors satisfy the agent contract; the vendored skills are left out ([decision 0011](../decisions/0011-vendored-allium-skills.md)). | `documents` |
-| 26 | `snapshots-check` | Snapshots match and none is orphaned. | `rust`, Linux |
-| 27 | `check-specs` | Every module under `docs/specs/` reports an empty `diagnostics` array to `allium check`. | `documents` |
-| 28 | `analyse-specs` | Every module reports an empty `findings` array to `allium analyse` too. | `documents` |
+| 19 | `build-plan` | The build plan places every rule [decision 0013](../decisions/0013-client-mvp.md) adopts in one component, one slice and one ticket, maps every surface, invariant and guarantee to a test, and reports each fault its positive control plants. | `python`, both platforms |
+| 20 | `py-test` | The Python tests pass against a develop build. | `python`, both platforms |
+| 21 | `py-stubtest` | The stub matches the built module. | `python`, both platforms |
+| 22 | `wheel-smoke` | Exactly one `cp311-abi3` wheel installs offline and imports. | `python`, both platforms |
+| 23 | `wheel-smoke-floor` | The same wheel works on CPython 3.11. | `python` and `wheel-smoke-py311`, both platforms |
+| 24 | `version-check` | One version everywhere ([decision 0006](../decisions/0006-single-version.md)). | `python`, both platforms |
+| 25 | `check-docs` | The documents lint clean and the handbook contract holds. | `documents` |
+| 26 | `check-agents` | `AGENTS.md`, its adapters and the bridges of every skill this repository authors satisfy the agent contract; the vendored skills are left out ([decision 0011](../decisions/0011-vendored-allium-skills.md)). | `documents` |
+| 27 | `snapshots-check` | Snapshots match and none is orphaned. | `rust`, Linux |
+| 28 | `check-specs` | Every module under `docs/specs/` reports an empty `diagnostics` array to `allium check`. | `documents` |
+| 29 | `analyse-specs` | Every module reports an empty `findings` array to `allium analyse` too. | `documents` |
 
-Gates 27 and 28 run the pinned `allium` binary from the gitignored `.tools/bin`, and so
+Gates 28 and 29 run the pinned `allium` binary from the gitignored `.tools/bin`, and so
 does `lint`, through two hooks. A worktree without the binary fails all three until
 `just install-allium` installs it
 ([decision 0012](../decisions/0012-project-managed-allium-cli.md)). Neither exit code is

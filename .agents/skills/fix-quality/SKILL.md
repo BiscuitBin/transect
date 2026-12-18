@@ -43,6 +43,9 @@ description: Diagnose and repair a failing quality gate at its root instead of s
    - `api-proposal`: fix the stub, the scene or the test under
      `.scratch/client-mvp/api/`. A surface item with no place gets one in
      `check_surface.py`, never a removal from the specification.
+   - `build-plan`: place the rule, surface, invariant or guarantee it names in
+     `.scratch/client-mvp/plan/plan.json`. A change to which ticket builds a rule is the
+     maintainer's to agree first.
    - `py-test`: fix the binding or the test; `just py-test` rebuilds the extension.
    - `py-stubtest`: the stub and module disagree: change whichever is wrong.
    - `wheel-smoke` or `wheel-smoke-floor`: the wheel must be one `cp311-abi3` file and

@@ -434,6 +434,16 @@ api-proposal:
     cd .scratch/client-mvp/api && status=0; mypy --config-file mypy.ini --no-error-summary control/wrong_write.py >/dev/null || status=$?; [ "$status" -eq 1 ] || { printf '%s\n' 'api-proposal: mypy passed the positive control' >&2; exit 1; }
     cd .scratch/client-mvp/api && status=0; PYRIGHT_PYTHON_IGNORE_WARNINGS=1 pyright -p pyrightconfig.json control/wrong_write.py >/dev/null || status=$?; [ "$status" -eq 1 ] || { printf '%s\n' 'api-proposal: pyright passed the positive control' >&2; exit 1; }
 
+# The build plan under .scratch/client-mvp/plan/: every rule decision 0013
+# adopts is owned by one component, built by one slice and in one ticket, and
+# every surface, invariant and guarantee is mapped to a test. The second line
+# is the positive control: it plants a fault of each kind in a copy of the
+# plan and fails unless each is reported. Not product code: the gate goes when
+# the last build ticket is done.
+build-plan:
+    python -I .scratch/client-mvp/plan/check_plan.py
+    python -I .scratch/client-mvp/plan/check_plan.py --self-test
+
 # A report, never a gate: Astral's ty over the same two scopes, which the
 # maintainer asked to test against (2026-12-18). Whether it becomes a gate is
 # the maintainer's to decide. It prints what ty finds and fails only when ty

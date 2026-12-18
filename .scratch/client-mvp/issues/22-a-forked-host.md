@@ -1,0 +1,44 @@
+# 22: A forked host
+
+**Status:** ready-for-agent
+
+**Blocked by:** ticket 04, Write through a handle to a fake run; ticket 07, A production run: its folder, its claim, its producer
+
+**External precondition:** None beyond its blockers.
+
+**Slice:** 10, A forked host, and what is left.
+
+**What to build:** In a forked child, the copy of a confluence keeps its tables and handles and has no run: writes are discarded and counted, a production establish raises, and a fake reporter is refused on the copy but allowed on a confluence the child makes.
+
+**The risk its slice retires:** The risk is low: fork is refused, not supported. It comes late because nothing waits on it.
+
+**Rules of the specification it builds:**
+
+- Confluences and tables (`core.registry`): `ForkCopiesConfluence`, `InheritedConfluenceCarriesState`
+
+**Read first:**
+
+- `.scratch/client-mvp/CONTEXT.md`, and decision 0013 in full before any client code.
+- Decision 0013: 'What happens when the host forks'.
+- `plan/plan.json`: `core.registry`, `host.blocks`.
+- Research sweep 4: fork detection. Sweep 5: question 6.
+
+**Acceptance criteria:**
+
+- [ ] When the host forks, the child gets a copy of each confluence with its tables and open handles and no run.
+- [ ] A write through the copy is discarded and counted as `discarded_not_established`.
+- [ ] A production establish in a forked child raises `EstablishError`, whatever root it names.
+- [ ] A fake reporter is refused on the copy and allowed on a confluence the child makes for itself.
+- [ ] A subprocess that has started a new program is not a forked child, and is refused nothing.
+- [ ] The fork tests of the API proposal pass on Linux and macOS.
+- [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
+- [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
+- [ ] An adversarial review by Codex or Claude Code was run on the change, and the hand-back lists each finding with its verdict, its resolution and the model that reviewed.
+
+**Points to know:**
+
+- Forked workers are not supported. Whether they ever are stays on the open-decisions register.
+
+**Out of scope:**
+
+- Supporting a forked worker.

@@ -86,6 +86,7 @@ recipes = [
   "py-typecheck",
   "py-pyright",
   "api-proposal",
+  "build-plan",
   "py-test",
   "py-stubtest",
   "wheel-smoke",

@@ -190,6 +190,19 @@ is not a design. Only its findings are kept, in each ticket's research file.
 
 </important>
 
+<important if="you are picking up a ticket under .scratch/client-mvp/issues/">
+
+Read `.scratch/client-mvp/CONTEXT.md`, the ticket and decision 0013. Start a ticket only
+when decision 0013 is on main, every ticket it names under "Blocked by" is done and its
+external precondition is met. Run `just check` on the untouched worktree first and quote
+its last line as the baseline. Do what the ticket lists under "Check first" before you
+build, and stop and report if a check fails. Keep `just build-plan` passing: move a rule
+to another ticket only when the maintainer has agreed it. Run the adversarial review the
+ticket asks for and append its hand-back, listing each finding with its verdict, its
+resolution and the model that reviewed.
+
+</important>
+
 ## Provenance
 
 The toolchain, gates, handbook and agent machinery were adapted by hand from alliumpy

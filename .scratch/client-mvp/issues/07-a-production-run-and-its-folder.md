@@ -1,0 +1,52 @@
+# 07: A production run: its folder, its claim, its producer
+
+**Status:** ready-for-agent
+
+**Blocked by:** ticket 01, Bundled DuckDB in the wheel, on every platform; ticket 03, Declare tables and run a fake reporter
+
+**External precondition:** None beyond its blockers.
+
+**Slice:** 2, One row to disk.
+
+**What to build:** `establish(Production(...))` checks its settings, makes the run's own folder under the root, claims it, resolves the producer, and gives the folder back when the block ends. A second run on the same root gets its own folder. Every refusal raises EstablishError and leaves no run.
+
+**The risk its slice retires:** DuckDB from Rust on our own thread, and a thread of ours beside Python.
+
+**Rules of the specification it builds:**
+
+- The run (`core.run`): `EstablishProductionReporter`
+- Folders and claims (`core.claim`): `CreateRunLocation`, `ClaimOwnLocation`, `ReleaseClaim`
+- The data writer's life (`core.writer`): `StartDataWriter`, `DataWriterStopsAtTheEnd`
+
+**Read first:**
+
+- `.scratch/client-mvp/CONTEXT.md`, and decision 0013 in full before any client code.
+- Decision 0013: 'How processes share the work', 'What happens when the host forks', 'Left to the build'.
+- `plan/plan.json`: `core.run`, `core.claim`, `core.writer`, `drivers.fs`, `drivers.system`.
+- Research sweep 5: questions 1, 2 and 10. `research/README.md`: the rows on file locks.
+
+**Check first:**
+
+- On macOS and Linux, with the build's own lock: a second claim on a held folder is refused; a killed holder's claim is free at once; a subprocess does not hold it.
+
+**Acceptance criteria:**
+
+- [ ] `establish(Production(...))` raises `EstablishError` and makes no run for: an empty root, a root that cannot hold runs, an endpoint that is not valid, a producer that is missing or not valid, and an establish inside another. The refusal in a forked child comes with ticket 22.
+- [ ] A production run gets a run id that sorts by time, its own folder under the root named by that id, and the claim on that folder. A second process on the same root gets a folder of its own.
+- [ ] The producer is resolved once: the service, the host name (detected, given, or left out), the process role, the process id and the parent run id.
+- [ ] When the block ends the run ends, its data writer stops, and its claim is released. A subprocess started as a new program never holds its parent's claim.
+- [ ] The production establishing tests of the API proposal pass, on macOS and Linux.
+- [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
+- [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
+- [ ] An adversarial review by Codex or Claude Code was run on the change, and the hand-back lists each finding with its verdict, its resolution and the model that reviewed.
+
+**Points to know:**
+
+- The research and a reading of the standard library point to `std`'s file lock on a lock file inside the folder. DuckDB's own lock is a process's lock and cannot be the claim. The kind of lock is left to the build by decision 0013: choose it here and say so.
+- A root on a Docker Desktop bind mount on a Mac may grant one lock twice (read, not run). Say so in the documentation.
+- Writes to a production run are accepted from ticket 08 on.
+
+**Out of scope:**
+
+- Storing rows (ticket 08).
+- Claiming another run's folder (ticket 12).

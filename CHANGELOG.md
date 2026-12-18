@@ -27,3 +27,5 @@ them all. Nothing has been released yet.
   through `just py-ty`.
 - The Python API proposal that decision 0013 asks for, under `.scratch/client-mvp/api/`,
   with the `api-proposal` gate. It is a proposal: the package does not have it yet.
+- The plan for building the MVP, under `.scratch/client-mvp/plan/`, with the `build-plan`
+  gate, and its 23 build tickets under `.scratch/client-mvp/issues/`. No ticket has started.

@@ -109,6 +109,25 @@ What the maintainer approved is the scope as Report 1 showed it, and the rest of
 
 Each is in `api/DECISIONS.md`, choices 21 to 24, for the maintainer to overrule.
 
+## Tickets first, 2026-12-18 04:36 UTC
+
+While the component map was being written, the maintainer wrote: "Don't implement the changes yet. First create tickets." and ran `/to-tickets`.
+
+The first plan had put a second visual report, a review of it by Astra and Neon, and dialogs on the cut before the tickets. This message put the tickets first, so those did not happen: no reviewer has read `plan/` or `issues/`. The breakdown was shown as a list and as a map of what blocks what, and put in a dialog at 04:55 UTC. Each answer is verbatim.
+
+- "The proposed breakdown is 23 build tickets (listed in my last message and on the map page). Each is meant to fit one fresh working session. Does the granularity feel right?" Answer: "About right".
+- "Are the blocking edges right? The rule I used: a ticket is blocked only by tickets whose behaviour it cannot be built or shown without. Three edges are judgement calls, named in the options." Answer: "All as proposed".
+- "Should any tickets be merged or split before I write the files? Pick any that apply, or name others under Other." Answer: "None: write them".
+
+What the maintainer approved is the list of 23: each ticket's title, what blocks it and what it delivers. They have not read the acceptance criteria, the "Check first" items or the components and slices in `plan/plan.json`. No product code is written, and none starts before decision 0013 is on main.
+
+Still the maintainer's to decide, and named in the tickets that wait on them:
+
+- The HTTP client (ticket 10). `ureq` cannot be had without the `log` crate, and decision 0013 rules out a Rust logging crate. The other way is a small client of our own on `std::net`.
+- Arithmetic overflow (ticket 03): the open-decisions entry comes due with the first counters and positions.
+- What to do if the wheel cannot import on `wolfi-base` as built (ticket 01).
+- Whether every receiver must read a whole request before it answers (ticket 10), which would bind the real collector too.
+
 ## The rules the planning keeps to
 
 - **No product code.** Not in the crates, not in the Python package, not in `_transectpy.pyi`. The API proposal under `api/` is a proposal: nothing imports it, and no gate compares it with the built module.
@@ -125,7 +144,8 @@ Each is in `api/DECISIONS.md`, choices 21 to 24, for the maintainer to overrule.
 | `CONTEXT.md` | This file. |
 | `api/` | The Python API proposal that decision 0013, "Names", asks for: the stub of the whole public surface, scenes that use it as the first application would, and tests written against it. Checked by mypy, pyright and `ty`. |
 | `research/` | One file for each research sweep, and what the planning session checked itself. |
-| `issues/` | The build tickets, one for each slice, once the maintainer has agreed the plan. A build ticket delivers product code inside decision 0013 and nothing outside it. |
+| `plan/` | The plan as data, `plan.json`: seven parts, 40 components, 12 slices and the 23 tickets, with every adopted rule placed once in each. `check_plan.py` fails if anything is unplaced or placed twice; `just build-plan` runs it. |
+| `issues/` | The 23 build tickets, numbered so that each is blocked only by earlier ones. A build ticket delivers product code inside decision 0013 and nothing outside it. |
 
 ## What the plan reuses
 

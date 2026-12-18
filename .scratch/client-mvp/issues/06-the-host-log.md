@@ -1,0 +1,43 @@
+# 06: The host log
+
+**Status:** ready-for-agent
+
+**Blocked by:** ticket 04, Write through a handle to a fake run
+
+**External precondition:** None beyond its blockers.
+
+**Slice:** 1, A fake run, end to end.
+
+**What to build:** The first failure of a kind for a table is logged at once through Python's `logging`, under the logger `transectpy` at WARNING with the `transect_` fields, and the total when the run ends. No handler is installed.
+
+**The risk its slice retires:** The shape of the core: events in, effects out, behind one lock. Everything later leans on it.
+
+**Rules of the specification it builds:**
+
+- Failure episodes (`core.episodes`): `OpenFailureEpisode`, `LogOnset`, `CountIntoEpisode`, `ReportEpisodesAtEnd`, `LogTotal`
+
+**Read first:**
+
+- `.scratch/client-mvp/CONTEXT.md`, and decision 0013 in full before any client code.
+- Decision 0013: 'How the client reports its own failures'.
+- `plan/plan.json`: `core.episodes`, `host.log`.
+
+**Acceptance criteria:**
+
+- [ ] The first failure of a kind for a table in a run is logged at once, and the total when the run ends, each as one record at WARNING under the logger `transectpy` with the `transect_` fields of the stub.
+- [ ] Nothing more is logged for that kind and table in between, and a kind that happened once still gets its total.
+- [ ] No handler is installed, not even a `NullHandler`.
+- [ ] What is counted and never logged stays unlogged: unattributed rows and the confluence-wide discards.
+- [ ] The seven host-log tests of the API proposal pass.
+- [ ] Each rule listed above is named by at least one test, and `just build-plan` still passes.
+- [ ] Behaviour, its tests and its documentation land together; `just check` ends with `All checks passed and the worktree is unchanged.`
+- [ ] An adversarial review by Codex or Claude Code was run on the change, and the hand-back lists each finding with its verdict, its resolution and the model that reviewed.
+
+**Points to know:**
+
+- On a fake run every record is made on the Python thread that caused it. Records made on a thread of ours come with ticket 16.
+
+**Out of scope:**
+
+- A Rust logging crate: decision 0013 rules it out.
+- Warnings for failed pushes and deletes (tickets 16 and 20).

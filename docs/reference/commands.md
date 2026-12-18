@@ -69,6 +69,7 @@ Each of these is described on [Quality gates](quality-gates.md).
 | `py-typecheck` | mypy strict, with its positive control. |
 | `py-pyright` | pyright strict over the same paths, with its positive control. |
 | `api-proposal` | mypy, pyright and the completeness check over the Python API proposal under `.scratch/client-mvp/api/`, with its positive control. |
+| `build-plan` | The completeness check over the build plan under `.scratch/client-mvp/plan/`, with its positive control. |
 | `py-test` | pytest over the binding and the scripts. |
 | `py-stubtest` | The stub against the built module. |
 | `wheel-smoke` | Installs the wheel offline into a fresh venv and imports it. |
