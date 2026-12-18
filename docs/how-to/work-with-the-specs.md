@@ -14,17 +14,18 @@ from declaring a table to handing stored rows to a collector.
 
 ## What the module is, and is not
 
-The module is a proposal. It was elicited from the maintainer between 2026-11-15 and
-2026-11-17, and its header says so. It is not a decision record, and nothing in it is
-adopted: the client's design is still on the
-[open-decisions register](../project/open-decisions.md), and no code implements it.
+[Decision 0013](../decisions/0013-client-mvp.md) adopts the part of the module that the
+MVP needs, names it, and authorises code for it. The rest is a proposal and authorises
+nothing. The module is not a decision record itself, and no code implements it yet. It was
+elicited from the maintainer between 2026-11-15 and 2026-11-17, and has changed since with
+each answer the tickets record.
 
 Three kinds of statement sit in it, and they carry different weight:
 
 | Statement | Meaning |
 | --- | --- |
 | A rule, invariant or guarantee with no marker | What the maintainer answered, during the elicitation or since. |
-| A comment that says "Derived" | Follows from those answers but was never put to the maintainer directly. Confirm it before building on it. Every statement marked before 2026-11-26 was put to the maintainer on 2026-11-24 or 2026-11-25 and lost its marker. On 2026-12-12 the maintainer chose to see only the later ones that can lose or repeat rows, refuse something or depart from an earlier answer, and the ones they then confirmed lost theirs too. A marker found in the module is on a statement the maintainer has not confirmed. |
+| A comment that says "Derived" | Follows from those answers but was never put to the maintainer directly. In the part decision 0013 adopts it is a working default: build on it as written. That decision says which the build may change, and which go to the maintainer first. Elsewhere, confirm it before building on it. Every statement marked before 2026-11-26 was put to the maintainer on 2026-11-24 or 2026-11-25 and lost its marker. On 2026-12-12 the maintainer chose to see only the later ones that can lose or repeat rows, refuse something or depart from an earlier answer, and the ones they then confirmed lost theirs too, as did seven more on 2026-12-16. A marker found in the module is on a statement the maintainer has not confirmed. |
 | An `open question` | Not decided as a whole; a part it marks "Settled" is decided. Where it says "Until decided", or a comment says a behaviour holds until that question is decided, that behaviour holds in the module in the meantime. Being stated so does not make it confirmed; where the maintainer has confirmed one, the question says so. A "Settled" part can be ahead of the rules: where the rules do not model it yet, the question says so, and what the rules do holds in the module until they change. |
 
 The module opens with Scope, Includes, Excludes and Vocabulary. Read the whole module
@@ -45,7 +46,8 @@ before editing it. A behaviour listed under Excludes belongs outside it.
 
 The module carries 15 open questions, numbered in its last section. A decided
 question's number is not reused, so the numbers have gaps. None is permission to choose
-an answer in code or in another rule.
+an answer in code or in another rule. Decision 0013 says which "Until decided" behaviours
+the MVP builds; building one leaves its question open.
 
 - If a change depends on an unanswered question, raise it with the maintainer.
 - If a new gap appears, add an `open question` rather than guess.

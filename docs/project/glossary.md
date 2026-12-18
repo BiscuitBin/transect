@@ -17,11 +17,12 @@ These words mean one thing here.
 | Host application | The program that links or imports the client. Not "the app" or "the user": the user is a person. |
 | Client | This repository's library, running inside the host application. Not "SDK" or "agent". |
 
-## Proposed domain terms
+## Client specification terms
 
-The proposed client specification
-([Work with the specifications](../how-to/work-with-the-specs.md)) uses these. They are
-proposals, like the specification itself.
+The client specification
+([Work with the specifications](../how-to/work-with-the-specs.md)) uses these.
+[Decision 0013](../decisions/0013-client-mvp.md) adopts what they name for the MVP, except
+snapshot state tables. No code implements them yet.
 
 | Term | Meaning |
 | --- | --- |
@@ -51,6 +52,7 @@ proposals, like the specification itself.
 | Data writer | The one thread of a production run that stores queued rows oldest first into its open database file. |
 | Local databases | The database files in a run's location where its stored rows live until their file is deleted: once confirmed, refused, unreadable or empty, or at a disk limit. Stored rows survive their process being killed, but are not promised to survive power loss. |
 | Collector | The service that is handed stored rows. It is outside this repository. |
+| Test receiver | The small HTTP server in the Python tests that stands in for a collector. It is never published. |
 | Hand-over | What a collector is pushed: one closed database file over HTTP, carrying its format version, run id, file number, the producer of each run with data rows in it, definitions of the tables with rows in it (including each table's optional component) and those rows, each naming the run that produced it. |
 | Slot | One key of a keyed state table within one tenant marking: an equal resolved tenant path, or unattributed, or untenanted. Within one database file, a newer value replaces an older one for the same slot. |
 | Position | A row's place in its run, from a counter that only increases. |

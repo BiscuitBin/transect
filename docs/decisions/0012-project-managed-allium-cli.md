@@ -62,8 +62,8 @@ prints and asserts an empty `diagnostics` array and an empty `findings` array in
 module. Moving the pin is a release of the tooling package, taken here by moving its
 tag and relocking, and every waiver must be verified again when it moves.
 
-Only the four unix targets are supported, which matches
-[decision 0007](0007-supported-platforms.md).
+Only four targets are supported: glibc Linux and macOS, each on x86_64 and ARM. They
+include both platforms that [decision 0007](0007-supported-platforms.md) gates.
 
 ## What would reopen this
 

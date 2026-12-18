@@ -15,14 +15,14 @@ decision.
 
 ## Product
 
-- How the client reports its own failures to the host application.
-- How the client behaves when the host application forks.
+- **Forked workers.** Whether the client ever supports them. For the MVP,
+  [decision 0013](../decisions/0013-client-mvp.md) refuses a production establish in a
+  forked child. Blocks: nothing in the MVP.
 
-A proposed specification of the client is in `docs/specs/transect-client.allium`, with
-open questions of its own
-([Work with the specifications](../how-to/work-with-the-specs.md)). It proposes behaviour
-for both entries above and adopts none: an entry leaves this register only when a
-decision record answers it.
+Decision 0013 adopts the client's MVP. What it leaves open about the client's behaviour is
+an `open question` in the specification, `docs/specs/transect-client.allium`
+([Work with the specifications](../how-to/work-with-the-specs.md)), and is not repeated
+here.
 
 ## Development and CI
 
@@ -30,7 +30,8 @@ Open points about the toolchain, the gates and the release.
 
 - **Arithmetic overflow.** Whether overflow in `+`, `-`, `*`, shifts and negation, which
   panics in debug builds and is not linted, gets a lint or a checked-arithmetic rule once
-  the client has real arithmetic. Blocks: nothing yet.
+  the client has real arithmetic. Blocks: nothing yet; it comes due with the first real
+  arithmetic in the MVP's code.
 - **Free-threaded wheels.** Whether the release workflow also builds `cp314t` wheels for
   free-threaded Python, which the stable ABI does not cover. Blocks: nothing; the abi3
   wheels serve every supported CPython.

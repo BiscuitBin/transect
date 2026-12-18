@@ -23,16 +23,20 @@ links or imports. It has three parts, one per crate:
 - `transectpy`, the Python client, published as the `transectpy` package.
 
 Today it is a scaffold. Each part exposes one thing, its version. Its quality gate, CI,
-handbook and agent contract are complete; the client's behaviour has not started. A
-proposed specification of that behaviour is under `docs/specs/`
-([Work with the specifications](../how-to/work-with-the-specs.md)); it is a proposal with
-open questions, and none of it is adopted.
+handbook and agent contract are complete; the client's behaviour has not started.
+[Decision 0013](../decisions/0013-client-mvp.md) adopts the client's MVP and authorises its
+code: Python hosts write rows, which are stored locally and pushed to a receiver. The
+behaviour is specified under `docs/specs/`
+([Work with the specifications](../how-to/work-with-the-specs.md)); what decision 0013 does
+not adopt there is still a proposal.
 
 ## What this repository does not do
 
-- It does not decide the client's design beyond the three crates. The open questions
-  are on the [open-decisions register](open-decisions.md) until a decision is recorded.
-- It does not provide a query engine, a server, or a command-line tool.
+- It does not decide the client's design beyond the three crates and the MVP. What is open
+  is in the specification and on the [open-decisions register](open-decisions.md) until a
+  decision is recorded.
+- It does not provide a query engine, a server, or a command-line tool. The MVP's test
+  receiver is test code and is never published.
 - It does not support Windows ([decision 0007](../decisions/0007-supported-platforms.md)).
 
 ## Related pages
