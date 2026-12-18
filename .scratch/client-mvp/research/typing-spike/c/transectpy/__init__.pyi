@@ -1,0 +1,36 @@
+# Variant C: the table carries the write's whole signature as a ParamSpec, read from a method the table declares.
+# The checker solves the signature from the table alone, then checks the dicts against it.
+from collections.abc import Mapping
+from types import TracebackType
+from typing import Generic, ParamSpec, Protocol, TypeVar, overload
+
+RowT = TypeVar("RowT", bound=Mapping[str, object])
+KeyT = TypeVar("KeyT", bound=Mapping[str, object])
+ValueT = TypeVar("ValueT", bound=Mapping[str, object])
+TenantT = TypeVar("TenantT", bound=Mapping[str, object] | None)
+P = ParamSpec("P")
+
+class _Writable(Protocol[P]):
+    def _accepts(self, *args: P.args, **kwargs: P.kwargs) -> None: ...
+
+class Table(Generic[RowT, TenantT]):
+    def _accepts(self, row: RowT, /, *, tenant: TenantT | None = None) -> None: ...
+
+class KeyedTable(Generic[KeyT, ValueT, TenantT]):
+    def _accepts(self, key: KeyT, values: ValueT, /, *, tenant: TenantT | None = None) -> None: ...
+
+class Client:
+    def __enter__(self) -> Client: ...
+    def __exit__(self, a: type[BaseException] | None, b: BaseException | None, c: TracebackType | None) -> None: ...
+    def write(self, table: _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None: ...
+
+class Confluence:
+    @overload
+    def time_series(self, row: type[RowT], /, *, namespace: str, name: str, tenant: type[TenantT]) -> Table[RowT, TenantT]: ...
+    @overload
+    def time_series(self, row: type[RowT], /, *, namespace: str, name: str, tenant: None) -> Table[RowT, None]: ...
+    @overload
+    def keyed_state(self, key: type[KeyT], values: type[ValueT], /, *, namespace: str, name: str, tenant: type[TenantT]) -> KeyedTable[KeyT, ValueT, TenantT]: ...
+    @overload
+    def keyed_state(self, key: type[KeyT], values: type[ValueT], /, *, namespace: str, name: str, tenant: None) -> KeyedTable[KeyT, ValueT, None]: ...
+    def get_client(self, *, tenant: Mapping[str, object] | None = None) -> Client: ...

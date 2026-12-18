@@ -1,0 +1,12 @@
+{
+  "include": [
+    "crates/transectpy/python",
+    "crates/transectpy/tests",
+    "tests/fixtures/smoke",
+    "tests/scripts",
+    "scripts"
+  ],
+  "extraPaths": ["crates/transectpy/python"],
+  "pythonVersion": "3.11",
+  "typeCheckingMode": "strict"
+}

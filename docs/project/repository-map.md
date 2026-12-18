@@ -32,7 +32,7 @@ Where everything lives. Paths are relative to the repository root.
 | `Justfile` | Every command. |
 | `clippy.toml`, `rustfmt.toml`, `taplo.toml`, `rustqual.toml`, `.config/nextest.toml` | The Rust gates. |
 | `deny.toml` | The dependency policy. |
-| `ruff.toml`, `mypy.ini` | The Python gates. |
+| `ruff.toml`, `mypy.ini`, `pyrightconfig.json` | The Python gates. |
 | `.pre-commit-config.yaml`, `.pre-commit-fix.yaml` | The hook gate and the fixers. |
 | `.markdownlint-cli2.jsonc`, `_typos.toml`, `lychee.toml`, `.editorconfig` | The document and text checks. |
 | `.github/actions/setup/`, `.github/workflows/ci.yml` | The CI setup action and workflow. |

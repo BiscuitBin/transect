@@ -7,7 +7,7 @@ Read this before you work on anything in this folder. It holds what the plan for
 ## Where things stand
 
 - **Decision 0013 is approved and not yet on main.** The maintainer approved it on 2026-12-18 UTC (2026-12-17, US Pacific). Ticket 42's hand-back records the approval.
-- **The approved text** is the one in commit `a42de38`, the tip of `ticket/42-draft-the-mvp-decision-record`: decision 0013 with SHA-256 `a0c84c6208959d5928f6edc19bb9460c998ed4a630282b48c23a17778b3bb8eb`, and `AGENTS.md` with SHA-256 `fa261efeb1fcf3692b605dd495e70987b864536e35a7c58f87ba6073b32a360e`. This branch, `plan/client-mvp-build`, is cut from that commit. It adds one line to the `AGENTS.md` project map for this folder, so that file's hash differs here. Decision 0013 changes only by the maintainer's decision.
+- **The approved text** is the one in commit `a42de38`, the tip of `ticket/42-draft-the-mvp-decision-record`: decision 0013 with SHA-256 `a0c84c6208959d5928f6edc19bb9460c998ed4a630282b48c23a17778b3bb8eb`, and `AGENTS.md` with SHA-256 `fa261efeb1fcf3692b605dd495e70987b864536e35a7c58f87ba6073b32a360e`. This branch, `plan/client-mvp-build`, is cut from that commit. It adds two things to `AGENTS.md`, so that file's hash differs here: a line in the project map for this folder, and `just py-pyright` among the recipes for a Python change. Decision 0013 changes only by the maintainer's decision.
 - **A departure, named.** Ticket 42 says that planning stays blocked until decision 0013 is approved and merged to main. The maintainer asked for the planning now, in the message below. That lifts the block for planning only. **Product code still waits for the merge.** Nothing in this folder is product code.
 
 ## What the maintainer asked for

@@ -1,0 +1,53 @@
+"""Every numbered line here is a mistake the checker should report."""
+from typing import NotRequired, TypedDict
+
+from transectpy import Confluence
+
+
+class RequestLog(TypedDict):
+    path: str
+    status: int
+    note: NotRequired[str]
+
+
+class SettingKey(TypedDict):
+    name: str
+
+
+class Setting(TypedDict):
+    value: str
+
+
+class Org(TypedDict):
+    org: str
+
+
+class OrgProject(TypedDict):
+    org: str
+    project: str
+
+
+confluence = Confluence()
+by_project = confluence.time_series(RequestLog, namespace="web", name="request_log", tenant=OrgProject)
+no_tenant = confluence.time_series(RequestLog, namespace="web", name="request_all", tenant=None)
+settings = confluence.keyed_state(SettingKey, Setting, namespace="web", name="settings", tenant=OrgProject)
+
+with confluence.get_client(tenant={"org": "a", "project": "b"}) as client:
+    by_project.write(client, {"path": "/", "status": "200"})  # B1 wrong value type
+    by_project.write(client, {"path": "/"})  # B2 missing required key
+    by_project.write(client, {"path": "/", "status": 200, "extra": 1})  # B3 unknown key
+    settings.write(client, {"name": "theme"})  # B4 keyed table with one dict
+    by_project.write(client, {"path": "/", "status": 200}, {"value": "x"})  # B5 time series with two dicts
+    settings.write(client, {"value": "dark"}, {"name": "theme"})  # B6 key and values swapped
+    by_project.write(client, {"path": "/", "status": 200}, tenant={"org": "c", "team": "d"})  # B7 wrong level on the write
+    no_tenant.write(client, {"path": "/", "status": 200}, tenant={"org": "c"})  # B8 tenant named for a tenant-free table
+
+with confluence.get_client(tenant={"ogr": "a", "project": "b"}) as typo:  # B9 misspelt level on the handle
+    by_project.write(typo, {"path": "/", "status": 200})
+
+with confluence.get_client(tenant={"org": "a"}) as partial:  # B10 handle lacks a level the table declares
+    by_project.write(partial, {"path": "/", "status": 200})
+
+loose = {"path": "/", "status": 200}
+with confluence.get_client() as bare:
+    no_tenant.write(bare, loose)  # B11 a dict built without the TypedDict annotation (not a mistake at run time)

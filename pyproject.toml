@@ -49,6 +49,17 @@ pytest = "==9.1.1"
 ruff = "==0.17.2"
 # Static type checking and runtime stubtest.
 mypy = "==2.4.0"
+# A second static type checker. Decision 0013, "Names", asks for the Python API
+# proposal to be checked with mypy and pyright before any public name is built, and
+# the two infer generics and TypedDicts differently. conda-forge's build carries
+# pyright's JavaScript and runs it on pixi's nodejs; the recipes turn off the wrapper's
+# look for a newer release, its one network call. Verified on both platforms with
+# `pixi search` on 2026-12-18.
+pyright = "==1.1.414"
+# Astral's type checker, which the maintainer asked to test the API proposal against
+# as well (2026-12-18). Its result is reported and fails no gate until the maintainer
+# decides otherwise. Verified on both platforms with `pixi search` on 2026-12-18.
+ty = "==1.4.0"
 
 [tool.pixi.pypi-dependencies]
 biscuit-games-tooling = { git = "https://github.com/steven-cutting/biscuit_games_tooling", tag = "v0.3.0" }
@@ -73,6 +84,8 @@ recipes = [
   "deps-unused",
   "py-lint",
   "py-typecheck",
+  "py-pyright",
+  "api-proposal",
   "py-test",
   "py-stubtest",
   "wheel-smoke",

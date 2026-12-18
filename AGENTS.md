@@ -125,8 +125,8 @@ read `just mutants` after a change to the core: a report, never a gate.
 Use the `python-change` skill. The stub is the canonical description of the Python API;
 change it, the Rust binding and the pytest case together for an exposed API change.
 Run `just py-lint`,
-`just py-typecheck`, `just py-test`, `just py-stubtest`, `just wheel-smoke` and
-`just version-check`.
+`just py-typecheck`, `just py-pyright`, `just py-test`, `just py-stubtest`,
+`just wheel-smoke` and `just version-check`.
 
 </important>
 

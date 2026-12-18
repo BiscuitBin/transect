@@ -23,3 +23,7 @@ them all. Nothing has been released yet.
   with its open questions, checked by two new gates.
 - Decision 0013, which adopts the part of that specification the client's MVP needs and
   authorises its code. No behaviour is implemented yet.
+- pyright as a second type checker, with the `py-pyright` gate, and `ty` as a report
+  through `just py-ty`.
+- The Python API proposal that decision 0013 asks for, under `.scratch/client-mvp/api/`,
+  with the `api-proposal` gate. It is a proposal: the package does not have it yet.

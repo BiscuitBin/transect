@@ -15,8 +15,9 @@ description: Implement or review a change to the Python package, its stub, its t
    binding and the pytest case under `crates/transectpy/tests/`. Write the pytest case
    first and watch it fail against a rebuilt extension.
 4. Repository scripts under `scripts/` are tested under `tests/scripts/`, test-first.
-5. Run `just py-lint`, `just py-typecheck`, `just py-test`, `just py-stubtest`,
-   `just wheel-smoke`, `just wheel-smoke-floor` and `just version-check`, in that order,
+5. Run `just py-lint`, `just py-typecheck`, `just py-pyright`, `just py-test`,
+   `just py-stubtest`, `just wheel-smoke`, `just wheel-smoke-floor` and
+   `just version-check`, in that order,
    then `just check`. A stubtest failure is a disagreement to resolve, never an allowlist
    entry without a reason beside it. `just py-test` rebuilds the extension first.
 6. Report by `file:line`: what changed in the stub, binding and test.
