@@ -7,7 +7,7 @@ Read this before you work on anything in this folder. It holds what the plan for
 ## Where things stand
 
 - **Decision 0013 is approved and not yet on main.** The maintainer approved it on 2026-12-18 UTC (2026-12-17, US Pacific). Ticket 42's hand-back records the approval.
-- **The approved text** is the one in commit `a42de38`, the tip of `ticket/42-draft-the-mvp-decision-record`: decision 0013 with SHA-256 `a0c84c6208959d5928f6edc19bb9460c998ed4a630282b48c23a17778b3bb8eb`, and `AGENTS.md` with SHA-256 `fa261efeb1fcf3692b605dd495e70987b864536e35a7c58f87ba6073b32a360e`. This branch, `plan/client-mvp-build`, is cut from that commit. It adds two things to `AGENTS.md`, so that file's hash differs here: a line in the project map for this folder, and `just py-pyright` among the recipes for a Python change. Decision 0013 changes only by the maintainer's decision.
+- **The approved text** is the one in commit `a42de38`, the tip of `ticket/42-draft-the-mvp-decision-record`: decision 0013 with SHA-256 `a0c84c6208959d5928f6edc19bb9460c998ed4a630282b48c23a17778b3bb8eb`, and `AGENTS.md` with SHA-256 `fa261efeb1fcf3692b605dd495e70987b864536e35a7c58f87ba6073b32a360e`. This branch, `plan/client-mvp-build`, is cut from that commit. It adds three things to `AGENTS.md`, so that file's hash differs here: a line in the project map for this folder, `just py-pyright` among the recipes for a Python change, and the block for picking up a ticket under `.scratch/client-mvp/issues/`. The plan the maintainer approved names the first word for word and says of the third that the tickets come "with an `AGENTS.md` block for picking one up": they approved that there would be one, and have not been shown its wording. The second follows their answer on pyright. (Until 2026-12-18 this line said two things and left the block out.) Decision 0013 changes only by the maintainer's decision.
 - **A departure, named.** Ticket 42 says that planning stays blocked until decision 0013 is approved and merged to main. The maintainer asked for the planning now, in the message below. That lifts the block for planning only. **Product code still waits for the merge.** Nothing in this folder is product code.
 
 ## What the maintainer asked for
@@ -192,6 +192,7 @@ Still the maintainer's to decide, and named in the tickets that wait on them:
 - What to do if the wheel cannot import on `wolfi-base` as built (ticket 01).
 - Whether every receiver must read a whole request before it answers (ticket 10), which would bind the real collector too. The test receiver does, for a refusal it was told to give (ticket 09).
 - Whether decision 0013's sentence "A Rust logging crate is ruled out for the MVP" is changed to match the maintainer's note of 2026-12-18. It is asked with the choice of HTTP client in ticket 10, if the client chosen brings in a logging crate.
+- Whether the core's memory is behind one lock or several (before ticket 03), and whether closed files go on a queue the pusher takes from (ticket 10): see "The maintainer's questions on the core's lock and on a queue of closed files" below.
 - Whether the client limits how many WARNING records it logs beyond what the adopted rules already do (tickets 06, 16, 19 and 20): see "The maintainer's note on how many warnings the client logs" below.
 
 ## The maintainer's answer on tokio and the HTTP client, 2026-12-18 08:21 UTC
@@ -229,6 +230,41 @@ What they do not limit (read in the same file):
 - **Every limit above is for one run.** A parent and eight tasks are nine runs, each with its own records for each table and kind, and each new run starts again.
 
 A limit on the records for each file, or one across runs, would change adopted rules. That is a proposal for the maintainer, not an edit a ticket may make. It comes due with ticket 06, which builds the path every record takes, and again with tickets 16, 19 and 20, which build the records for each file. Whoever picks one of those up raises it before building.
+
+## The maintainer's questions on the core's lock and on a queue of closed files, 2026-12-18
+
+Pasted while reading the page "How the MVP is built", about the step then titled "The file closes, whole" and its note "the core's lock is held for this step only". Verbatim:
+
+> "why is there a lock at all? Shouldn't the data writer thead be handling closing and switching to a new DB file and while it is doing that it is not consuming from the queue?
+> Also, shouldn't the now closed duckdb file be added to another queue (the qeueue that the "pusher" will pull from)?"
+
+What the planning session answered, each part read in `plan/plan.json`, the tickets or the specification, and none of it built or measured:
+
+- **The close is as the maintainer describes it.** The data writer thread makes the DuckDB call itself with the core's lock released, and takes no batch meanwhile (`runtime.writer`; ticket 08, "never during a call into DuckDB"). The page's note was wrong, not the plan.
+- **The one lock is the plan's choice.** Neither decision 0013 nor the specification names a lock on the core. Ticket 03 builds the core "behind one lock", and ticket 07 may change its shape for a forked child. Several smaller locks, one for each part, are the other course.
+- **A closed file reaches the pusher through the core.** The pusher asks the core what to push next (`runtime.handover`, `core.push`). Whether the core keeps closed files as a queue is decided nowhere, in the plan or the specification. Whatever it keeps cannot forget a file once it is handed out: a disk limit can delete a waiting file (`DeleteOwnFileAtLimit`), a failed push leaves its file the oldest of its folder (`FailPush`), and a parent learns of a dead task's files only from the disk (`SweeperClaimsLocation`).
+- **A gap.** The plan does not say how the pusher learns that a file has just closed. It says only that the pusher wakes for its retry wait.
+
+The planning session's first answer on the page said the line of closed files was "the core's record of the folder, not a second queue the writer fills". The review below found that neither the plan nor the specification says so, and the page no longer does.
+
+Both questions are open and the maintainer's to decide: one lock or several, before ticket 03; and whether closed files go on a queue the pusher takes from, with ticket 10. Nothing in the plan or the tickets changed for them. Astra and Neon are asked for advice before either is put in a dialog: that advice was asked for on 2026-12-18 and is not in yet.
+
+## The review of the page, round 3, 2026-12-18
+
+The maintainer asked for an adversarial review of the page and its diagrams by Neon and Astra. The page is scratch under `ai_tmp/` and is not committed: this section is the record.
+
+- **Reviewed:** the built page, its sources and 42 screenshots, by Astra (Codex, the conformance lens, 23 findings) and Neon (agy, the breakage lens, 29 findings), each in its own fenced copy. Both copies were unchanged afterwards (hashes compared).
+- **Triaged** by three subagents that wrote neither the page nor a review. Of Astra's 23: 18 valid, 4 valid in part, 1 out of scope. Neon's 29 held 98 separate claims: 63 valid, 10 valid in part, 21 true and trivial, 3 invalid, 1 out of scope. No resolution needed the maintainer's decision. One was marked for telling them: that this file records no approval of the `AGENTS.md` block for build tickets. That finding read this file only. The approved plan does say there would be such a block, so the page says again that they approved one and not its wording.
+- **Applied** by a fourth subagent to a copy of the page. The planning session then read every scenario step as merged and the changes to each source file, with the timeline's drawing left out and long lines cut short, looked at 8 of the renders, and made seven more corrections of its own.
+- **The worst faults it found, all on the page and all corrected there:** the burst scenario pushed a file from a run that had ended, added two tables' counters into one, and gave the first run's exact balance for the second run, whose check is a bound (ticket 40's hand-back); "the push line" was drawn as one line of files, where the plan has claims taking turns with the oldest file of each; four parts of the build figure named the wrong first ticket; a failed push was attributed to `LogOnset`; the scenarios were called the done-check cases, where each is one small path through its case; and the page said the maintainer had approved an `AGENTS.md` block that no record shows them approving.
+- **Not reviewed again:** the page after the fixes. No second round was run. The light theme of the corrected page was not looked at.
+
+Faults the review found outside the page. None is corrected here, because each touches text the maintainer approved as a list:
+
+- **Ticket 13 and `plan.json` say the parent claims a killed task's folder "at once"** ("What to build", and the criterion "as soon as the task is dead"). The adopted rule is a look at the start and every 5 seconds. What is free at once is the claim.
+- **Ticket 21's title, "Answers that come too late", is wider than the ticket** since the three late push answers moved to ticket 16 on 2026-12-18.
+- **The note on how many warnings the client logs is in no ticket.** A worker meets it only here.
+- **Ticket 03 asks for the core "behind one lock" and names no wait.** It is one of the first two tickets that can start, and the maintainer's question on the lock is open. A worker meets that question only here too.
 
 ## The rules the planning keeps to
 
