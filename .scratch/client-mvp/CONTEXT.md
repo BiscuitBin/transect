@@ -183,11 +183,11 @@ Answered at 07:32 UTC:
 - **`IgnoreLateConfirmation`, `IgnoreLateRefusal` and `IgnoreLatePushFailure` moved from ticket 21 to ticket 16**, and from slice 6 to slice 7. Ticket 16 has 10 rules and ticket 21 has 5. What each delivers changed to match: ticket 16 gains "A push answer that comes after its run was cut off frees the claim and moves the wait, and changes no count and no log", and ticket 21 is now about an opening or a delete, not a push. Ticket 10 keeps its stand-in until ticket 16.
 - **Three checks are made earlier.** Ticket 07 proves, with a record made only for the test, that a record made on a thread of ours reaches Python's `logging`. Ticket 02 measures large rows under a memory limit once, small. Ticket 12 writes down the time and each task's peak memory with eight tasks storing and pushing. Ticket 23 still repeats the last two at full size.
 - **Each ticket that adds a dependency says that `just lock` and `just sync` are authorised** for the dependencies it names, and for nothing else: tickets 01, 02, 03 and 07, and tickets 04, 05 and 10 for what they may add.
-- **The HTTP client is not chosen.** The maintainer asked first whether the client should use tokio. A fresh remote agy Neon session is doing that research. It will be `research/06-should-the-client-use-tokio.md`, with the planning session's evaluation after it, and the question goes back to the maintainer then. Ticket 10 still waits.
+- **The HTTP client is not chosen.** The maintainer asked first whether the client should use tokio. A fresh remote agy Neon session did that research: `research/06-should-the-client-use-tokio.md`. The planning session's evaluation is `research/06-evaluation.md`. The question goes back to the maintainer with both. Ticket 10 still waits.
 
 Still the maintainer's to decide, and named in the tickets that wait on them:
 
-- The HTTP client (ticket 10), and with it whether the client uses tokio. `ureq` cannot be had without the `log` crate, and decision 0013 rules out a Rust logging crate. The other way is a small client of our own on `std::net`.
+- The HTTP client (ticket 10), and with it whether the client uses tokio. There are three candidates: a small client of our own on `std::net`, `ureq`, and hyper on a tokio runtime inside the pusher's thread. `research/06-evaluation.md` compares them.
 - Arithmetic overflow (ticket 03): the open-decisions entry comes due with the first counters and positions.
 - What to do if the wheel cannot import on `wolfi-base` as built (ticket 01).
 - Whether every receiver must read a whole request before it answers (ticket 10), which would bind the real collector too.
