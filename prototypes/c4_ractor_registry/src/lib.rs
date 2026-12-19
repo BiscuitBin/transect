@@ -75,12 +75,20 @@ impl Actor for CacheWorker {
 pub struct PoolSupervisorArgs {
     /// Name under which the supervised [`CacheWorker`] is registered in `ractor::registry`.
     pub worker_name: String,
+    #[cfg(test)]
+    respawn_gate: Option<std::sync::Arc<tokio::sync::Notify>>,
+    #[cfg(test)]
+    post_stop_ran: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
 impl Default for PoolSupervisorArgs {
     fn default() -> Self {
         Self {
             worker_name: PRIMARY_CACHE_NAME.to_string(),
+            #[cfg(test)]
+            respawn_gate: None,
+            #[cfg(test)]
+            post_stop_ran: None,
         }
     }
 }
@@ -90,6 +98,23 @@ impl PoolSupervisorArgs {
     pub fn with_worker_name(worker_name: impl Into<String>) -> Self {
         Self {
             worker_name: worker_name.into(),
+            #[cfg(test)]
+            respawn_gate: None,
+            #[cfg(test)]
+            post_stop_ran: None,
+        }
+    }
+
+    #[cfg(test)]
+    fn with_test_hooks(
+        worker_name: impl Into<String>,
+        respawn_gate: Option<std::sync::Arc<tokio::sync::Notify>>,
+        post_stop_ran: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    ) -> Self {
+        Self {
+            worker_name: worker_name.into(),
+            respawn_gate,
+            post_stop_ran,
         }
     }
 }
@@ -129,6 +154,10 @@ pub struct PoolSupervisorState {
     last_failure_reason: Option<String>,
     last_termination: Option<TerminationRecord>,
     current_worker: Option<ActorRef<CacheWorkerMsg>>,
+    #[cfg(test)]
+    respawn_gate: Option<std::sync::Arc<tokio::sync::Notify>>,
+    #[cfg(test)]
+    post_stop_ran: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
 /// Supervisor actor that spawns a named [`CacheWorker`], traps its lifecycle events,
@@ -162,6 +191,10 @@ impl Actor for PoolSupervisor {
             last_failure_reason: None,
             last_termination: None,
             current_worker: Some(worker),
+            #[cfg(test)]
+            respawn_gate: args.respawn_gate,
+            #[cfg(test)]
+            post_stop_ran: args.post_stop_ran,
         })
     }
 
@@ -230,6 +263,11 @@ impl Actor for PoolSupervisor {
 
                 state.last_failure_reason = Some(reason_text);
 
+                #[cfg(test)]
+                if let Some(gate) = &state.respawn_gate {
+                    gate.notified().await;
+                }
+
                 // Propagate spawn errors (e.g. competing registration) so the escalation
                 // behavior in ractor can be observed directly.
                 let (replacement, _worker_handle) = Actor::spawn_linked(
@@ -283,6 +321,11 @@ impl Actor for PoolSupervisor {
         myself: ActorRef<Self::Msg>,
         state: &mut Self::State,
     ) -> Result<(), ActorProcessingErr> {
+        #[cfg(test)]
+        if let Some(flag) = &state.post_stop_ran {
+            flag.store(true, std::sync::atomic::Ordering::Release);
+        }
+
         myself
             .stop_children_and_wait(
                 Some("supervisor stopping".to_string()),
@@ -325,8 +368,11 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use ractor::rpc::CallResult;
-    use ractor::{Actor, ActorCell, ActorId, ActorRef, ActorStatus, MessagingErr, SpawnErr};
-    use tokio::sync::Mutex;
+    use ractor::{
+        Actor, ActorCell, ActorId, ActorProcessingErr, ActorRef, ActorStatus, MessagingErr,
+        SpawnErr, SupervisionEvent,
+    };
+    use tokio::sync::{Mutex, Notify};
 
     use super::{
         CacheWorker, CacheWorkerMsg, DefaultSupervisor, PRIMARY_CACHE_NAME, PoolSupervisor,
@@ -350,14 +396,31 @@ mod tests {
         match tokio::time::timeout(deadline, async {
             loop {
                 if let Some(value) = predicate().await {
+                    let elapsed = start.elapsed();
+                    assert!(
+                        elapsed <= deadline,
+                        "predicate succeeded late after {elapsed:?} (deadline {deadline:?}) waiting for: {description}"
+                    );
                     return value;
                 }
+                let elapsed = start.elapsed();
+                assert!(
+                    elapsed < deadline,
+                    "timed out after {elapsed:?} (deadline {deadline:?}) waiting for: {description}"
+                );
                 tokio::time::sleep(POLL_INTERVAL).await;
             }
         })
         .await
         {
-            Ok(value) => value,
+            Ok(value) => {
+                let elapsed = start.elapsed();
+                assert!(
+                    elapsed <= deadline,
+                    "predicate succeeded late after {elapsed:?} (deadline {deadline:?}) waiting for: {description}"
+                );
+                value
+            }
             Err(_) => panic!(
                 "timed out after {:?} (deadline {:?}) waiting for: {description}",
                 start.elapsed(),
@@ -379,14 +442,31 @@ mod tests {
         match tokio::time::timeout(deadline, async {
             loop {
                 if let Some(value) = predicate().await {
+                    let elapsed = start.elapsed();
+                    assert!(
+                        elapsed <= deadline,
+                        "predicate succeeded late after {elapsed:?} (deadline {deadline:?}) waiting for: {description}"
+                    );
                     return value;
                 }
+                let elapsed = start.elapsed();
+                assert!(
+                    elapsed < deadline,
+                    "timed out after {elapsed:?} (deadline {deadline:?}) waiting for: {description}"
+                );
                 tokio::task::yield_now().await;
             }
         })
         .await
         {
-            Ok(value) => value,
+            Ok(value) => {
+                let elapsed = start.elapsed();
+                assert!(
+                    elapsed <= deadline,
+                    "predicate succeeded late after {elapsed:?} (deadline {deadline:?}) waiting for: {description}"
+                );
+                value
+            }
             Err(_) => panic!(
                 "timed out after {:?} (deadline {:?}) waiting for: {description}",
                 start.elapsed(),
@@ -1485,6 +1565,210 @@ mod tests {
         squatter_handle
             .await
             .expect("squatter join handle should complete");
+        assert!(ractor::registry::where_is(worker_name).is_none());
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum ObservedSupervisorEvent {
+        ActorStarted(ActorId),
+        ActorFailed {
+            actor_id: ActorId,
+            reason: String,
+        },
+        ActorTerminated {
+            actor_id: ActorId,
+            exit_reason: Option<String>,
+        },
+    }
+
+    struct SupervisorObserver;
+
+    impl Actor for SupervisorObserver {
+        type Msg = ();
+        type State = Arc<Mutex<Vec<ObservedSupervisorEvent>>>;
+        type Arguments = Arc<Mutex<Vec<ObservedSupervisorEvent>>>;
+
+        async fn pre_start(
+            &self,
+            _myself: ActorRef<Self::Msg>,
+            events: Self::Arguments,
+        ) -> Result<Self::State, ActorProcessingErr> {
+            Ok(events)
+        }
+
+        async fn handle_supervisor_evt(
+            &self,
+            _myself: ActorRef<Self::Msg>,
+            message: SupervisionEvent,
+            state: &mut Self::State,
+        ) -> Result<(), ActorProcessingErr> {
+            let recorded = match message {
+                SupervisionEvent::ActorStarted(who) => {
+                    Some(ObservedSupervisorEvent::ActorStarted(who.get_id()))
+                }
+                SupervisionEvent::ActorFailed(who, err) => {
+                    Some(ObservedSupervisorEvent::ActorFailed {
+                        actor_id: who.get_id(),
+                        reason: err.to_string(),
+                    })
+                }
+                SupervisionEvent::ActorTerminated(who, _, exit_reason) => {
+                    Some(ObservedSupervisorEvent::ActorTerminated {
+                        actor_id: who.get_id(),
+                        exit_reason,
+                    })
+                }
+                SupervisionEvent::ProcessGroupChanged(_) => None,
+            };
+            if let Some(evt) = recorded {
+                state.lock().await.push(evt);
+            }
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn gated_competing_registration_proves_already_registered_failure_and_skips_post_stop() {
+        // Sanity check: confirm `post_stop_ran` flips to `true` on clean supervisor stop.
+        let sanity_name = "c4_test_post_stop_sanity";
+        let sanity_post_stop = Arc::new(AtomicBool::new(false));
+        let (sanity_sup, sanity_handle) = Actor::spawn(
+            None,
+            PoolSupervisor,
+            PoolSupervisorArgs::with_test_hooks(
+                sanity_name,
+                None,
+                Some(Arc::clone(&sanity_post_stop)),
+            ),
+        )
+        .await
+        .expect("sanity supervisor should start");
+        shutdown_supervisor(sanity_sup, sanity_handle, sanity_name).await;
+        assert!(
+            sanity_post_stop.load(Ordering::Acquire),
+            "post_stop hook must run on clean PoolSupervisor shutdown"
+        );
+
+        // Deterministic gated test: hold PoolSupervisor before `spawn_linked`, take the name
+        // with a competing actor, release the gate, and assert the observed SupervisionEvent
+        // and skipped `post_stop`.
+        let worker_name = "c4_test_gated_squatter";
+        let observed_events: Arc<Mutex<Vec<ObservedSupervisorEvent>>> =
+            Arc::new(Mutex::new(Vec::new()));
+        let (observer, observer_handle) =
+            Actor::spawn(None, SupervisorObserver, Arc::clone(&observed_events))
+                .await
+                .expect("SupervisorObserver should start");
+        wait_until_running(&observer.get_cell(), "SupervisorObserver Running").await;
+
+        let respawn_gate = Arc::new(Notify::new());
+        let post_stop_ran = Arc::new(AtomicBool::new(false));
+
+        let (supervisor, supervisor_handle) = Actor::spawn_linked(
+            None,
+            PoolSupervisor,
+            PoolSupervisorArgs::with_test_hooks(
+                worker_name,
+                Some(Arc::clone(&respawn_gate)),
+                Some(Arc::clone(&post_stop_ran)),
+            ),
+            observer.get_cell(),
+        )
+        .await
+        .expect("PoolSupervisor linked to observer should start");
+        let supervisor_id = supervisor.get_id();
+        wait_until_running(&supervisor.get_cell(), "PoolSupervisor Running").await;
+
+        let worker_cell =
+            ractor::registry::where_is(worker_name).expect("initial worker registered");
+        wait_until_running(&worker_cell, "initial worker Running").await;
+        let worker_ref: ActorRef<CacheWorkerMsg> = worker_cell.into();
+
+        // 1. Crash the worker; PoolSupervisor enters ActorFailed and blocks on `respawn_gate`.
+        worker_ref
+            .cast(CacheWorkerMsg::SimulateCrash)
+            .expect("SimulateCrash cast should succeed");
+
+        // 2. Wait until the crashed worker unregisters `worker_name`.
+        poll_until_yielding(
+            POLL_DEADLINE,
+            "crashed worker to unregister before squatter claims name",
+            || async { ractor::registry::where_is(worker_name).is_none().then_some(()) },
+        )
+        .await;
+
+        // 3. Deterministically claim `worker_name` with a competing CacheWorker.
+        let (squatter_ref, squatter_handle) =
+            Actor::spawn(Some(worker_name.to_string()), CacheWorker, ())
+                .await
+                .expect("competing actor must claim unregistered worker_name");
+        wait_until_running(&squatter_ref.get_cell(), "squatter Running").await;
+
+        // 4. Release `respawn_gate`; PoolSupervisor's `spawn_linked` hits ActorAlreadyRegistered.
+        respawn_gate.notify_one();
+
+        tokio::time::timeout(POLL_DEADLINE, supervisor_handle)
+            .await
+            .expect("PoolSupervisor should exit after respawn fails")
+            .expect("PoolSupervisor join handle should complete without panic");
+        assert_eq!(supervisor.get_status(), ActorStatus::Stopped);
+
+        // 5. Verify SupervisorObserver received `ActorFailed` naming the already-registered error.
+        let failure_reason = poll_until_yielding(
+            POLL_DEADLINE,
+            "SupervisorObserver to record ActorFailed for PoolSupervisor",
+            || async {
+                let events = observed_events.lock().await;
+                events.iter().find_map(|evt| match evt {
+                    ObservedSupervisorEvent::ActorFailed { actor_id, reason }
+                        if *actor_id == supervisor_id =>
+                    {
+                        Some(reason.clone())
+                    }
+                    _ => None,
+                })
+            },
+        )
+        .await;
+
+        assert!(
+            failure_reason.contains(worker_name)
+                && failure_reason.contains("already registered"),
+            "expected ActorAlreadyRegistered error naming '{worker_name}', got: {failure_reason}"
+        );
+
+        // 6. Verify `PoolSupervisor::post_stop` was skipped on failure exit.
+        assert!(
+            !post_stop_ran.load(Ordering::Acquire),
+            "PoolSupervisor::post_stop must be skipped when handle_supervisor_evt returns Err"
+        );
+
+        // 7. Verify the competing actor still owns `worker_name`.
+        let owner = ractor::registry::where_is(worker_name)
+            .expect("squatter must remain registered under worker_name");
+        assert_eq!(owner.get_id(), squatter_ref.get_id());
+
+        println!(
+            "[c4 measurement] gated competing registration: observer recorded ActorFailed({failure_reason:?}), post_stop_ran={}, owner={:?}",
+            post_stop_ran.load(Ordering::Acquire),
+            owner.get_id()
+        );
+
+        // Clean up squatter and observer.
+        squatter_ref
+            .stop_and_wait(Some("squatter cleanup".to_string()), Some(POLL_DEADLINE))
+            .await
+            .expect("squatter stop_and_wait should complete");
+        squatter_handle
+            .await
+            .expect("squatter join handle should complete");
+        observer
+            .stop_and_wait(Some("observer cleanup".to_string()), Some(POLL_DEADLINE))
+            .await
+            .expect("observer stop_and_wait should complete");
+        observer_handle
+            .await
+            .expect("observer join handle should complete");
         assert!(ractor::registry::where_is(worker_name).is_none());
     }
 }
