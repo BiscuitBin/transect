@@ -17,9 +17,13 @@ use duckdb::arrow::datatypes::Schema;
 use duckdb::arrow::record_batch::RecordBatch;
 use duckdb::vtab::arrow::{ArrowBatchRegistration, ArrowVTab};
 use duckdb::Connection;
-use serde::{Deserialize, Serialize};
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Serialize, Serializer};
 
-use crate::formats::{serde_bytes_wire, serde_opt_bytes_wire};
+use crate::formats::{
+    recv_with_deadline, serde_bytes_wire, serde_opt_bytes_wire, ConsumeSummary,
+    InstrumentedConsumeStats,
+};
 use crate::workload::{
     fold_envelope_checksum, LogicalEvent, COMMIT_WINDOW_MS, COMMIT_WINDOW_ROWS,
 };
@@ -53,6 +57,59 @@ struct MsgPackMessageSer<'a> {
     row: MsgPackRowSer<'a>,
 }
 
+/// Custom serializer for drifted rows that can omit `score`/`trace_id` keys completely from the
+/// MessagePack map and/or append 2 extra unknown columns (`extra_region`, `extra_attempt`).
+struct DriftedRowSer<'a> {
+    event: &'a LogicalEvent,
+    omit_optional: bool,
+    add_extras: bool,
+}
+
+impl Serialize for DriftedRowSer<'_> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        struct BytesWrap<'a>(&'a [u8]);
+        impl Serialize for BytesWrap<'_> {
+            fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                s.serialize_bytes(self.0)
+            }
+        }
+
+        let r = &self.event.row;
+        let len = 8
+            + if self.omit_optional { 0 } else { 2 }
+            + if self.add_extras { 2 } else { 0 };
+        let mut map = serializer.serialize_map(Some(len))?;
+        map.serialize_entry("event_id", &r.event_id)?;
+        map.serialize_entry("user_id", &r.user_id)?;
+        map.serialize_entry("latency_ms", &r.latency_ms)?;
+        if !self.omit_optional {
+            map.serialize_entry("score", &r.score)?;
+        }
+        map.serialize_entry("is_error", &r.is_error)?;
+        map.serialize_entry("status_code", &r.status_code)?;
+        map.serialize_entry("service", r.service.as_str())?;
+        map.serialize_entry("endpoint", r.endpoint.as_str())?;
+        if !self.omit_optional {
+            map.serialize_entry("trace_id", &r.trace_id.as_deref())?;
+        }
+        map.serialize_entry("payload_tag", &BytesWrap(r.payload_tag.as_slice()))?;
+        if self.add_extras {
+            map.serialize_entry("extra_region", "us-west-2")?;
+            map.serialize_entry("extra_attempt", &((r.event_id % 5) as i64))?;
+        }
+        map.end()
+    }
+}
+
+#[derive(Serialize)]
+struct DriftedMessageSer<'a> {
+    envelope: MsgPackEnvelopeSer<'a>,
+    row: DriftedRowSer<'a>,
+}
+
 #[derive(Deserialize)]
 pub struct MsgPackEnvelopeDe<'a> {
     pub producer_id: u32,
@@ -66,6 +123,7 @@ pub struct MsgPackEnvelopeDe<'a> {
 /// - Every field has `#[serde(default)]` so missing columns per row decode as `None`.
 /// - Unknown / extra columns in the MessagePack map are ignored cleanly by Serde.
 /// - Strings and binary blobs borrow directly (`#[serde(borrow)]`) from the wire buffer.
+/// - Type mismatches on known fields return `Err` from `rmp_serde::from_slice` (fail-fast).
 #[derive(Deserialize)]
 pub struct MsgPackRowDe<'a> {
     #[serde(default)]
@@ -96,13 +154,6 @@ pub struct MsgPackMessageDe<'a> {
     pub envelope: MsgPackEnvelopeDe<'a>,
     #[serde(borrow)]
     pub row: MsgPackRowDe<'a>,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct MsgPackConsumeStats {
-    pub rows_committed: usize,
-    pub commits: usize,
-    pub envelope_checksum: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -138,6 +189,37 @@ pub fn encode_event(event: &LogicalEvent) -> Bytes {
     };
     let vec = rmp_serde::to_vec_named(&wire).expect("rmp_serde::to_vec_named");
     Bytes::from(vec)
+}
+
+/// Encodes a drifted row where `score`/`trace_id` can be omitted from the map and/or
+/// 2 extra unknown columns (`extra_region`, `extra_attempt`) are added.
+#[inline]
+pub fn encode_drifted_event(
+    event: &LogicalEvent,
+    omit_optional: bool,
+    add_extras: bool,
+) -> Bytes {
+    let e = &event.envelope;
+    let wire = DriftedMessageSer {
+        envelope: MsgPackEnvelopeSer {
+            producer_id: e.producer_id,
+            schema_version: e.schema_version,
+            ingested_ts_us: e.ingested_ts_us,
+            table_name: e.table_name.as_str(),
+        },
+        row: DriftedRowSer {
+            event,
+            omit_optional,
+            add_extras,
+        },
+    };
+    let vec = rmp_serde::to_vec_named(&wire).expect("rmp_serde::to_vec_named drifted");
+    Bytes::from(vec)
+}
+
+#[inline]
+pub fn decode_event(bytes: &[u8]) -> Result<MsgPackMessageDe<'_>, rmp_serde::decode::Error> {
+    rmp_serde::from_slice(bytes)
 }
 
 /// Compacts decoded named-map rows into pre-sized columnar Arrow `ArrayBuilder`s.
@@ -224,8 +306,7 @@ pub fn decode_and_coalesce_isolated(messages: &[Bytes], schema: &Arc<Schema>) ->
     let mut compactor = ArrowRowCompactor::with_capacity(COMMIT_WINDOW_ROWS);
 
     for raw in messages {
-        let decoded: MsgPackMessageDe<'_> =
-            rmp_serde::from_slice(raw.as_ref()).expect("rmp_serde::from_slice");
+        let decoded = decode_event(raw.as_ref()).expect("rmp_serde::from_slice");
         let env = &decoded.envelope;
         checksum = fold_envelope_checksum(
             checksum,
@@ -250,14 +331,14 @@ pub fn decode_and_coalesce_isolated(messages: &[Bytes], schema: &Arc<Schema>) ->
     checksum
 }
 
-/// End-to-end consumer: decodes named MessagePack maps, compacts into Arrow `ArrayBuilder`s in
-/// 50,000-row / 250-ms windows, and flushes each dense `RecordBatch` to DuckDB.
+/// Uninstrumented headline E2E consumer: decodes named MessagePack maps, compacts into Arrow
+/// `ArrayBuilder`s in 50,000-row / 250-ms windows, and flushes each dense `RecordBatch` to DuckDB.
 pub fn consume_to_duckdb(
     rx: &Receiver<Bytes>,
     conn: &mut Connection,
     schema: &Arc<Schema>,
     flush_path: ArrowFlushPath,
-) -> duckdb::Result<MsgPackConsumeStats> {
+) -> duckdb::Result<ConsumeSummary> {
     if flush_path == ArrowFlushPath::ArrowVTabScan {
         conn.register_table_function::<ArrowVTab>("arrow")?;
     }
@@ -272,12 +353,11 @@ pub fn consume_to_duckdb(
             Ok(msg) => msg,
             Err(_) => break,
         };
-        let window_start = Instant::now();
+        let deadline = Instant::now() + window_dur;
         let mut disconnected = false;
         let mut compactor = ArrowRowCompactor::with_capacity(COMMIT_WINDOW_ROWS);
 
-        let decoded: MsgPackMessageDe<'_> =
-            rmp_serde::from_slice(first.as_ref()).expect("rmp_serde::from_slice");
+        let decoded = decode_event(first.as_ref()).expect("rmp_serde::from_slice");
         envelope_checksum = fold_envelope_checksum(
             envelope_checksum,
             decoded.envelope.producer_id,
@@ -288,13 +368,9 @@ pub fn consume_to_duckdb(
         compactor.push(&decoded.row);
 
         while compactor.len() < COMMIT_WINDOW_ROWS {
-            let Some(remaining) = window_dur.checked_sub(window_start.elapsed()) else {
-                break;
-            };
-            match rx.recv_timeout(remaining) {
+            match recv_with_deadline(rx, deadline, compactor.len()) {
                 Ok(msg) => {
-                    let decoded: MsgPackMessageDe<'_> =
-                        rmp_serde::from_slice(msg.as_ref()).expect("rmp_serde::from_slice");
+                    let decoded = decode_event(msg.as_ref()).expect("rmp_serde::from_slice");
                     envelope_checksum = fold_envelope_checksum(
                         envelope_checksum,
                         decoded.envelope.producer_id,
@@ -314,6 +390,7 @@ pub fn consume_to_duckdb(
 
         let batch = compactor.finish_batch(schema);
         let n = batch.num_rows();
+
         let tx = conn.transaction()?;
         match flush_path {
             ArrowFlushPath::AppenderRecordBatch => {
@@ -336,9 +413,120 @@ pub fn consume_to_duckdb(
         }
     }
 
-    Ok(MsgPackConsumeStats {
+    Ok(ConsumeSummary {
         rows_committed,
         commits,
         envelope_checksum,
+    })
+}
+
+/// Separate instrumented consumer run reporting per-phase decode+compact, append, and commit times.
+pub fn consume_to_duckdb_instrumented(
+    rx: &Receiver<Bytes>,
+    conn: &mut Connection,
+    schema: &Arc<Schema>,
+    flush_path: ArrowFlushPath,
+) -> duckdb::Result<InstrumentedConsumeStats> {
+    if flush_path == ArrowFlushPath::ArrowVTabScan {
+        conn.register_table_function::<ArrowVTab>("arrow")?;
+    }
+
+    let total_start = Instant::now();
+    let window_dur = Duration::from_millis(COMMIT_WINDOW_MS);
+    let mut rows_committed = 0usize;
+    let mut commits = 0usize;
+    let mut envelope_checksum = 0u64;
+    let mut window_rows_vec = Vec::new();
+    let mut decode_stage_ns = 0u128;
+    let mut append_ns = 0u128;
+    let mut commit_ns = 0u128;
+
+    loop {
+        let first = match rx.recv() {
+            Ok(msg) => msg,
+            Err(_) => break,
+        };
+        let deadline = Instant::now() + window_dur;
+        let mut disconnected = false;
+
+        let t0 = Instant::now();
+        let mut compactor = ArrowRowCompactor::with_capacity(COMMIT_WINDOW_ROWS);
+        let decoded = decode_event(first.as_ref()).expect("rmp_serde::from_slice");
+        envelope_checksum = fold_envelope_checksum(
+            envelope_checksum,
+            decoded.envelope.producer_id,
+            decoded.envelope.schema_version,
+            decoded.envelope.ingested_ts_us,
+            decoded.envelope.table_name,
+        );
+        compactor.push(&decoded.row);
+        decode_stage_ns += t0.elapsed().as_nanos();
+
+        while compactor.len() < COMMIT_WINDOW_ROWS {
+            match recv_with_deadline(rx, deadline, compactor.len()) {
+                Ok(msg) => {
+                    let t_dec = Instant::now();
+                    let decoded = decode_event(msg.as_ref()).expect("rmp_serde::from_slice");
+                    envelope_checksum = fold_envelope_checksum(
+                        envelope_checksum,
+                        decoded.envelope.producer_id,
+                        decoded.envelope.schema_version,
+                        decoded.envelope.ingested_ts_us,
+                        decoded.envelope.table_name,
+                    );
+                    compactor.push(&decoded.row);
+                    decode_stage_ns += t_dec.elapsed().as_nanos();
+                }
+                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Disconnected) => {
+                    disconnected = true;
+                    break;
+                }
+            }
+        }
+
+        let t_fin = Instant::now();
+        let batch = compactor.finish_batch(schema);
+        decode_stage_ns += t_fin.elapsed().as_nanos();
+
+        let n = batch.num_rows();
+        window_rows_vec.push(n);
+
+        let t_app = Instant::now();
+        let tx = conn.transaction()?;
+        match flush_path {
+            ArrowFlushPath::AppenderRecordBatch => {
+                let mut app = tx.appender("events")?;
+                app.append_record_batch(batch)?;
+                app.flush()?;
+            }
+            ArrowFlushPath::ArrowVTabScan => {
+                let reg = ArrowBatchRegistration::new(batch);
+                tx.execute("INSERT INTO events SELECT * FROM arrow(?)", [&reg])?;
+            }
+        }
+        append_ns += t_app.elapsed().as_nanos();
+
+        let t_com = Instant::now();
+        tx.commit()?;
+        commit_ns += t_com.elapsed().as_nanos();
+
+        rows_committed += n;
+        commits += 1;
+
+        if disconnected {
+            break;
+        }
+    }
+
+    Ok(InstrumentedConsumeStats {
+        rows_committed,
+        commits,
+        envelope_checksum,
+        window_rows: window_rows_vec,
+        decode_stage_ns,
+        append_ns,
+        commit_ns,
+        total_wall_ns: total_start.elapsed().as_nanos(),
     })
 }

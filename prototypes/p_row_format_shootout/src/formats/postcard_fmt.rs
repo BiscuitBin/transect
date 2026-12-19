@@ -10,7 +10,9 @@ use crossbeam_channel::{Receiver, RecvTimeoutError};
 use duckdb::{params, Appender, Connection};
 use serde::{Deserialize, Serialize};
 
-use crate::formats::serde_bytes_wire;
+use crate::formats::{
+    recv_with_deadline, serde_bytes_wire, ConsumeSummary, InstrumentedConsumeStats,
+};
 use crate::workload::{
     fold_envelope_checksum, LogicalEvent, COMMIT_WINDOW_MS, COMMIT_WINDOW_ROWS,
 };
@@ -36,34 +38,27 @@ struct PostcardRowSer<'a>(
 struct PostcardMessageSer<'a>(PostcardEnvelopeSer<'a>, PostcardRowSer<'a>);
 
 #[derive(Deserialize)]
-struct PostcardEnvelopeDe<'a>(u32, u16, i64, #[serde(borrow)] &'a str);
+pub struct PostcardEnvelopeDe<'a>(pub u32, pub u16, pub i64, #[serde(borrow)] pub &'a str);
 
 #[derive(Deserialize)]
-struct PostcardRowDe<'a>(
-    i64,
-    i64,
-    f64,
-    Option<f64>,
-    bool,
-    i32,
-    #[serde(borrow)] &'a str,
-    #[serde(borrow)] &'a str,
-    #[serde(borrow)] Option<&'a str>,
-    #[serde(borrow, with = "serde_bytes_wire")] &'a [u8],
+pub struct PostcardRowDe<'a>(
+    pub i64,
+    pub i64,
+    pub f64,
+    pub Option<f64>,
+    pub bool,
+    pub i32,
+    #[serde(borrow)] pub &'a str,
+    #[serde(borrow)] pub &'a str,
+    #[serde(borrow)] pub Option<&'a str>,
+    #[serde(borrow, with = "serde_bytes_wire")] pub &'a [u8],
 );
 
 #[derive(Deserialize)]
-struct PostcardMessageDe<'a>(
-    #[serde(borrow)] PostcardEnvelopeDe<'a>,
-    #[serde(borrow)] PostcardRowDe<'a>,
+pub struct PostcardMessageDe<'a>(
+    #[serde(borrow)] pub PostcardEnvelopeDe<'a>,
+    #[serde(borrow)] pub PostcardRowDe<'a>,
 );
-
-#[derive(Debug, Clone, Copy)]
-pub struct PostcardConsumeStats {
-    pub rows_committed: usize,
-    pub commits: usize,
-    pub envelope_checksum: u64,
-}
 
 #[inline]
 pub fn encode_event(event: &LogicalEvent) -> Bytes {
@@ -94,15 +89,21 @@ pub fn encode_event(event: &LogicalEvent) -> Bytes {
 }
 
 #[inline]
-fn append_postcard_row(
+pub fn decode_event(bytes: &[u8]) -> PostcardMessageDe<'_> {
+    postcard::from_bytes(bytes).expect("postcard::from_bytes")
+}
+
+#[inline]
+fn fold_postcard_envelope(msg: &PostcardMessageDe<'_>, envelope_checksum: &mut u64) {
+    let env = &msg.0;
+    *envelope_checksum = fold_envelope_checksum(*envelope_checksum, env.0, env.1, env.2, env.3);
+}
+
+#[inline]
+fn append_postcard_row_only(
     app: &mut Appender<'_>,
     msg: &PostcardMessageDe<'_>,
-    envelope_checksum: &mut u64,
 ) -> duckdb::Result<()> {
-    let env = &msg.0;
-    *envelope_checksum =
-        fold_envelope_checksum(*envelope_checksum, env.0, env.1, env.2, env.3);
-
     let r = &msg.1;
     app.append_row(params![
         r.0, r.1, r.2, r.3, r.4, r.5, r.6, r.7, r.8, r.9,
@@ -114,10 +115,8 @@ pub fn decode_and_coalesce_isolated(messages: &[Bytes]) -> u64 {
     let mut checksum = 0u64;
 
     for raw in messages {
-        let decoded: PostcardMessageDe<'_> =
-            postcard::from_bytes(raw.as_ref()).expect("postcard::from_bytes");
-        let env = &decoded.0;
-        checksum = fold_envelope_checksum(checksum, env.0, env.1, env.2, env.3);
+        let decoded = decode_event(raw.as_ref());
+        fold_postcard_envelope(&decoded, &mut checksum);
 
         let r = &decoded.1;
         black_box((r.0, r.1, r.2, r.3, r.4, r.5, r.6, r.7, r.8, r.9));
@@ -126,12 +125,12 @@ pub fn decode_and_coalesce_isolated(messages: &[Bytes]) -> u64 {
     checksum
 }
 
-/// End-to-end consumer: decodes borrowed positional tuples and writes via `Appender::append_row`,
-/// committing every `COMMIT_WINDOW_ROWS` rows or `COMMIT_WINDOW_MS` ms.
+/// Uninstrumented headline E2E consumer: decodes borrowed positional tuples and writes via
+/// `Appender::append_row`, committing every `COMMIT_WINDOW_ROWS` rows or `COMMIT_WINDOW_MS` ms.
 pub fn consume_to_duckdb(
     rx: &Receiver<Bytes>,
     conn: &mut Connection,
-) -> duckdb::Result<PostcardConsumeStats> {
+) -> duckdb::Result<ConsumeSummary> {
     let window_dur = Duration::from_millis(COMMIT_WINDOW_MS);
     let mut rows_committed = 0usize;
     let mut commits = 0usize;
@@ -142,27 +141,24 @@ pub fn consume_to_duckdb(
             Ok(msg) => msg,
             Err(_) => break,
         };
-        let window_start = Instant::now();
+        let deadline = Instant::now() + window_dur;
         let mut disconnected = false;
         let mut window_rows = 0usize;
 
         let tx = conn.transaction()?;
         {
             let mut app = tx.appender("events")?;
-            let decoded: PostcardMessageDe<'_> =
-                postcard::from_bytes(first.as_ref()).expect("postcard::from_bytes");
-            append_postcard_row(&mut app, &decoded, &mut envelope_checksum)?;
+            let decoded = decode_event(first.as_ref());
+            fold_postcard_envelope(&decoded, &mut envelope_checksum);
+            append_postcard_row_only(&mut app, &decoded)?;
             window_rows += 1;
 
             while window_rows < COMMIT_WINDOW_ROWS {
-                let Some(remaining) = window_dur.checked_sub(window_start.elapsed()) else {
-                    break;
-                };
-                match rx.recv_timeout(remaining) {
+                match recv_with_deadline(rx, deadline, window_rows) {
                     Ok(msg) => {
-                        let decoded: PostcardMessageDe<'_> =
-                            postcard::from_bytes(msg.as_ref()).expect("postcard::from_bytes");
-                        append_postcard_row(&mut app, &decoded, &mut envelope_checksum)?;
+                        let decoded = decode_event(msg.as_ref());
+                        fold_postcard_envelope(&decoded, &mut envelope_checksum);
+                        append_postcard_row_only(&mut app, &decoded)?;
                         window_rows += 1;
                     }
                     Err(RecvTimeoutError::Timeout) => break,
@@ -184,9 +180,100 @@ pub fn consume_to_duckdb(
         }
     }
 
-    Ok(PostcardConsumeStats {
+    Ok(ConsumeSummary {
         rows_committed,
         commits,
         envelope_checksum,
+    })
+}
+
+/// Separate instrumented consumer run reporting per-phase decode (`postcard::from_bytes`),
+/// append (`Appender::append_row` + `flush`), and commit (`tx.commit`) times.
+pub fn consume_to_duckdb_instrumented(
+    rx: &Receiver<Bytes>,
+    conn: &mut Connection,
+) -> duckdb::Result<InstrumentedConsumeStats> {
+    let total_start = Instant::now();
+    let window_dur = Duration::from_millis(COMMIT_WINDOW_MS);
+    let mut rows_committed = 0usize;
+    let mut commits = 0usize;
+    let mut envelope_checksum = 0u64;
+    let mut window_rows_vec = Vec::new();
+    let mut decode_stage_ns = 0u128;
+    let mut append_ns = 0u128;
+    let mut commit_ns = 0u128;
+
+    loop {
+        let first = match rx.recv() {
+            Ok(msg) => msg,
+            Err(_) => break,
+        };
+        let deadline = Instant::now() + window_dur;
+        let mut disconnected = false;
+        let mut window_rows = 0usize;
+
+        let t_open = Instant::now();
+        let tx = conn.transaction()?;
+        let mut app = tx.appender("events")?;
+        append_ns += t_open.elapsed().as_nanos();
+
+        let t_dec = Instant::now();
+        let decoded = decode_event(first.as_ref());
+        fold_postcard_envelope(&decoded, &mut envelope_checksum);
+        decode_stage_ns += t_dec.elapsed().as_nanos();
+
+        let t_app = Instant::now();
+        append_postcard_row_only(&mut app, &decoded)?;
+        append_ns += t_app.elapsed().as_nanos();
+        window_rows += 1;
+
+        while window_rows < COMMIT_WINDOW_ROWS {
+            match recv_with_deadline(rx, deadline, window_rows) {
+                Ok(msg) => {
+                    let t_dec = Instant::now();
+                    let decoded = decode_event(msg.as_ref());
+                    fold_postcard_envelope(&decoded, &mut envelope_checksum);
+                    decode_stage_ns += t_dec.elapsed().as_nanos();
+
+                    let t_app = Instant::now();
+                    append_postcard_row_only(&mut app, &decoded)?;
+                    append_ns += t_app.elapsed().as_nanos();
+                    window_rows += 1;
+                }
+                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Disconnected) => {
+                    disconnected = true;
+                    break;
+                }
+            }
+        }
+
+        let t_flush = Instant::now();
+        app.flush()?;
+        drop(app);
+        append_ns += t_flush.elapsed().as_nanos();
+        window_rows_vec.push(window_rows);
+
+        let t_com = Instant::now();
+        tx.commit()?;
+        commit_ns += t_com.elapsed().as_nanos();
+
+        rows_committed += window_rows;
+        commits += 1;
+
+        if disconnected {
+            break;
+        }
+    }
+
+    Ok(InstrumentedConsumeStats {
+        rows_committed,
+        commits,
+        envelope_checksum,
+        window_rows: window_rows_vec,
+        decode_stage_ns,
+        append_ns,
+        commit_ns,
+        total_wall_ns: total_start.elapsed().as_nanos(),
     })
 }

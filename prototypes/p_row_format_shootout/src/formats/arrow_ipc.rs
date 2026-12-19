@@ -1,6 +1,6 @@
-//! Format 1: `ArrowSingleRow` — 1-row Arrow IPC stream + 32-byte binary envelope header.
-//! Consumer decodes each 1-row `RecordBatch`, unions via `concat_batches`, and writes via
-//! `Appender::append_record_batch`.
+//! Format 1: `ArrowSingleRow` — 1-row Arrow IPC stream (Schema + RecordBatch + EOS) after a
+//! 32-byte binary envelope prefix. Consumer decodes each 1-row `RecordBatch`, unions via
+//! `concat_batches`, and writes via `Appender::append_record_batch`.
 
 use std::hint::black_box;
 use std::io::Cursor;
@@ -19,6 +19,7 @@ use duckdb::arrow::ipc::writer::StreamWriter;
 use duckdb::arrow::record_batch::RecordBatch;
 use duckdb::Connection;
 
+use crate::formats::{recv_with_deadline, ConsumeSummary, InstrumentedConsumeStats};
 use crate::workload::{
     fold_envelope_checksum, LogicalEvent, COMMIT_WINDOW_MS, COMMIT_WINDOW_ROWS,
 };
@@ -31,26 +32,7 @@ pub struct EnvelopeHeader<'a> {
     pub table_name: &'a str,
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct ArrowConsumeStats {
-    pub rows_committed: usize,
-    pub commits: usize,
-    pub envelope_checksum: u64,
-}
-
-/// Encodes the 32-byte metadata envelope header followed by a 1-row Arrow IPC stream.
-pub fn encode_event(event: &LogicalEvent, schema: &Arc<Schema>) -> Bytes {
-    let table_bytes = event.envelope.table_name.as_bytes();
-    let table_len = u16::try_from(table_bytes.len()).expect("table_name fits in u16");
-
-    // 4 + 2 + 8 + 2 + 16 = 32 bytes for canonical 16-char table_name.
-    let mut buf = Vec::with_capacity(32 + 2048);
-    buf.extend_from_slice(&event.envelope.producer_id.to_le_bytes());
-    buf.extend_from_slice(&event.envelope.schema_version.to_le_bytes());
-    buf.extend_from_slice(&event.envelope.ingested_ts_us.to_le_bytes());
-    buf.extend_from_slice(&table_len.to_le_bytes());
-    buf.extend_from_slice(table_bytes);
-
+fn build_single_row_batch(event: &LogicalEvent, schema: &Arc<Schema>) -> RecordBatch {
     let r = &event.row;
     let columns: Vec<ArrayRef> = vec![
         Arc::new(Int64Array::from_iter_values([r.event_id])),
@@ -64,8 +46,24 @@ pub fn encode_event(event: &LogicalEvent, schema: &Arc<Schema>) -> Bytes {
         Arc::new(StringArray::from(vec![r.trace_id.as_deref()])),
         Arc::new(BinaryArray::from(vec![r.payload_tag.as_slice()])),
     ];
+    RecordBatch::try_new(Arc::clone(schema), columns).expect("1-row RecordBatch")
+}
 
-    let batch = RecordBatch::try_new(Arc::clone(schema), columns).expect("1-row RecordBatch");
+/// Encodes the 32-byte metadata envelope prefix followed by a full self-contained 1-row Arrow IPC
+/// stream (Schema message + RecordBatch message + 8-byte EOS marker).
+pub fn encode_event(event: &LogicalEvent, schema: &Arc<Schema>) -> Bytes {
+    let table_bytes = event.envelope.table_name.as_bytes();
+    let table_len = u16::try_from(table_bytes.len()).expect("table_name fits in u16");
+
+    // 4 + 2 + 8 + 2 + 16 = 32 bytes for canonical 16-char table_name.
+    let mut buf = Vec::with_capacity(32 + 2048);
+    buf.extend_from_slice(&event.envelope.producer_id.to_le_bytes());
+    buf.extend_from_slice(&event.envelope.schema_version.to_le_bytes());
+    buf.extend_from_slice(&event.envelope.ingested_ts_us.to_le_bytes());
+    buf.extend_from_slice(&table_len.to_le_bytes());
+    buf.extend_from_slice(table_bytes);
+
+    let batch = build_single_row_batch(event, schema);
     {
         let mut writer =
             StreamWriter::try_new(&mut buf, schema.as_ref()).expect("Arrow IPC StreamWriter");
@@ -74,6 +72,42 @@ pub fn encode_event(event: &LogicalEvent, schema: &Arc<Schema>) -> Bytes {
     }
 
     Bytes::from(buf)
+}
+
+/// Computes the exact byte length of the Arrow IPC Schema message (+ EOS) for `schema`.
+pub fn schema_plus_eos_bytes(schema: &Arc<Schema>) -> usize {
+    let mut buf = Vec::new();
+    {
+        let mut writer =
+            StreamWriter::try_new(&mut buf, schema.as_ref()).expect("Arrow IPC StreamWriter");
+        writer.finish().expect("Arrow IPC finish");
+    }
+    buf.len()
+}
+
+/// Size-only diagnostic helper: returns the exact byte length of the Arrow IPC `RecordBatch`
+/// message alone (with the IPC Schema message and EOS marker elided) for a single row.
+///
+/// Computed by writing the same 1-row batch once vs twice into a `StreamWriter` and taking the
+/// difference: `(Schema + Batch + Batch + EOS) - (Schema + Batch + EOS) == Batch`.
+pub fn record_batch_only_ipc_bytes(event: &LogicalEvent, schema: &Arc<Schema>) -> usize {
+    let batch = build_single_row_batch(event, schema);
+    let mut one = Vec::with_capacity(2048);
+    {
+        let mut writer =
+            StreamWriter::try_new(&mut one, schema.as_ref()).expect("Arrow IPC StreamWriter");
+        writer.write(&batch).expect("write 1");
+        writer.finish().expect("finish 1");
+    }
+    let mut two = Vec::with_capacity(4096);
+    {
+        let mut writer =
+            StreamWriter::try_new(&mut two, schema.as_ref()).expect("Arrow IPC StreamWriter");
+        writer.write(&batch).expect("write 1");
+        writer.write(&batch).expect("write 2");
+        writer.finish().expect("finish 2");
+    }
+    two.len() - one.len()
 }
 
 #[inline]
@@ -134,13 +168,14 @@ pub fn decode_and_coalesce_isolated(messages: &[Bytes], schema: &Arc<Schema>) ->
     checksum
 }
 
-/// End-to-end consumer: decodes 1-row IPC messages, coalesces via `concat_batches` every
-/// `COMMIT_WINDOW_ROWS` rows or `COMMIT_WINDOW_MS` ms, and writes via `Appender::append_record_batch`.
+/// Uninstrumented headline E2E consumer: decodes 1-row IPC messages, coalesces via
+/// `concat_batches` every `COMMIT_WINDOW_ROWS` rows or `COMMIT_WINDOW_MS` ms, and writes via
+/// `Appender::append_record_batch`.
 pub fn consume_to_duckdb(
     rx: &Receiver<Bytes>,
     conn: &mut Connection,
     schema: &Arc<Schema>,
-) -> duckdb::Result<ArrowConsumeStats> {
+) -> duckdb::Result<ConsumeSummary> {
     let window_dur = Duration::from_millis(COMMIT_WINDOW_MS);
     let mut window: Vec<RecordBatch> = Vec::with_capacity(COMMIT_WINDOW_ROWS);
     let mut rows_committed = 0usize;
@@ -152,7 +187,7 @@ pub fn consume_to_duckdb(
             Ok(msg) => msg,
             Err(_) => break,
         };
-        let window_start = Instant::now();
+        let deadline = Instant::now() + window_dur;
         let mut disconnected = false;
 
         let (env, batch) = decode_envelope_and_batch(first.as_ref());
@@ -166,10 +201,7 @@ pub fn consume_to_duckdb(
         window.push(batch);
 
         while window.len() < COMMIT_WINDOW_ROWS {
-            let Some(remaining) = window_dur.checked_sub(window_start.elapsed()) else {
-                break;
-            };
-            match rx.recv_timeout(remaining) {
+            match recv_with_deadline(rx, deadline, window.len()) {
                 Ok(msg) => {
                     let (env, batch) = decode_envelope_and_batch(msg.as_ref());
                     envelope_checksum = fold_envelope_checksum(
@@ -191,6 +223,7 @@ pub fn consume_to_duckdb(
 
         let merged = concat_batches(schema, &window).expect("concat_batches");
         let n = merged.num_rows();
+
         let tx = conn.transaction()?;
         {
             let mut app = tx.appender("events")?;
@@ -208,9 +241,110 @@ pub fn consume_to_duckdb(
         }
     }
 
-    Ok(ArrowConsumeStats {
+    Ok(ConsumeSummary {
         rows_committed,
         commits,
         envelope_checksum,
+    })
+}
+
+/// Separate instrumented consumer run reporting per-phase decode+concat, append, and commit times.
+pub fn consume_to_duckdb_instrumented(
+    rx: &Receiver<Bytes>,
+    conn: &mut Connection,
+    schema: &Arc<Schema>,
+) -> duckdb::Result<InstrumentedConsumeStats> {
+    let total_start = Instant::now();
+    let window_dur = Duration::from_millis(COMMIT_WINDOW_MS);
+    let mut window: Vec<RecordBatch> = Vec::with_capacity(COMMIT_WINDOW_ROWS);
+    let mut rows_committed = 0usize;
+    let mut commits = 0usize;
+    let mut envelope_checksum = 0u64;
+    let mut window_rows = Vec::new();
+    let mut decode_stage_ns = 0u128;
+    let mut append_ns = 0u128;
+    let mut commit_ns = 0u128;
+
+    loop {
+        let first = match rx.recv() {
+            Ok(msg) => msg,
+            Err(_) => break,
+        };
+        let deadline = Instant::now() + window_dur;
+        let mut disconnected = false;
+
+        let t0 = Instant::now();
+        let (env, batch) = decode_envelope_and_batch(first.as_ref());
+        envelope_checksum = fold_envelope_checksum(
+            envelope_checksum,
+            env.producer_id,
+            env.schema_version,
+            env.ingested_ts_us,
+            env.table_name,
+        );
+        window.push(batch);
+        decode_stage_ns += t0.elapsed().as_nanos();
+
+        while window.len() < COMMIT_WINDOW_ROWS {
+            match recv_with_deadline(rx, deadline, window.len()) {
+                Ok(msg) => {
+                    let t_dec = Instant::now();
+                    let (env, batch) = decode_envelope_and_batch(msg.as_ref());
+                    envelope_checksum = fold_envelope_checksum(
+                        envelope_checksum,
+                        env.producer_id,
+                        env.schema_version,
+                        env.ingested_ts_us,
+                        env.table_name,
+                    );
+                    window.push(batch);
+                    decode_stage_ns += t_dec.elapsed().as_nanos();
+                }
+                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Disconnected) => {
+                    disconnected = true;
+                    break;
+                }
+            }
+        }
+
+        let t_cat = Instant::now();
+        let merged = concat_batches(schema, &window).expect("concat_batches");
+        decode_stage_ns += t_cat.elapsed().as_nanos();
+
+        let n = merged.num_rows();
+        window_rows.push(n);
+
+        let t_app = Instant::now();
+        let tx = conn.transaction()?;
+        {
+            let mut app = tx.appender("events")?;
+            app.append_record_batch(merged)?;
+            app.flush()?;
+        }
+        append_ns += t_app.elapsed().as_nanos();
+
+        let t_com = Instant::now();
+        tx.commit()?;
+        commit_ns += t_com.elapsed().as_nanos();
+
+        rows_committed += n;
+        commits += 1;
+        window.clear();
+
+        if disconnected {
+            break;
+        }
+    }
+
+    Ok(InstrumentedConsumeStats {
+        rows_committed,
+        commits,
+        envelope_checksum,
+        window_rows,
+        decode_stage_ns,
+        append_ns,
+        commit_ns,
+        total_wall_ns: total_start.elapsed().as_nanos(),
     })
 }

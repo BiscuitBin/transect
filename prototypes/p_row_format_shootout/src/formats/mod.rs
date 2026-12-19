@@ -1,9 +1,59 @@
 //! Four single-row wire format encoders and consumers.
 
+use std::time::Instant;
+
+use bytes::Bytes;
+use crossbeam_channel::{Receiver, RecvTimeoutError, TryRecvError};
+
 pub mod arrow_ipc;
 pub mod msgpack_fmt;
 pub mod postcard_fmt;
 pub mod rkyv_fmt;
+
+/// Lightweight summary returned by uninstrumented headline E2E runs.
+#[derive(Debug, Clone, Copy)]
+pub struct ConsumeSummary {
+    pub rows_committed: usize,
+    pub commits: usize,
+    pub envelope_checksum: u64,
+}
+
+/// Detailed per-phase consumer breakdown collected on separate instrumented runs
+/// so headline E2E throughput runs stay free of per-row timing calls.
+#[derive(Debug, Clone)]
+pub struct InstrumentedConsumeStats {
+    pub rows_committed: usize,
+    pub commits: usize,
+    pub envelope_checksum: u64,
+    pub window_rows: Vec<usize>,
+    /// Pure consumer decode + row-to-columnar staging work (excludes channel wait).
+    pub decode_stage_ns: u128,
+    /// DuckDB appender work (`tx.appender` + `append_row`/`append_record_batch` + `flush`).
+    pub append_ns: u128,
+    /// DuckDB `tx.commit()` work.
+    pub commit_ns: u128,
+    /// Total consumer wall-clock duration from barrier release through final commit.
+    pub total_wall_ns: u128,
+}
+
+/// Receives the next queued message before `deadline`, using `try_recv()` as a fast path so
+/// bursts do not pay per-row `clock_gettime` overhead inside `recv_timeout`, while still
+/// checking the deadline every 256 rows and whenever the channel is empty.
+#[inline]
+pub fn recv_with_deadline(
+    rx: &Receiver<Bytes>,
+    deadline: Instant,
+    rows_in_window: usize,
+) -> Result<Bytes, RecvTimeoutError> {
+    if (rows_in_window & 0xFF) == 0 && Instant::now() >= deadline {
+        return Err(RecvTimeoutError::Timeout);
+    }
+    match rx.try_recv() {
+        Ok(msg) => Ok(msg),
+        Err(TryRecvError::Disconnected) => Err(RecvTimeoutError::Disconnected),
+        Err(TryRecvError::Empty) => rx.recv_deadline(deadline),
+    }
+}
 
 /// Zero-copy serde byte-slice helper so `payload_tag` encodes as native binary
 /// (not a sequence of integers) in both `postcard` and `rmp-serde` (MessagePack).
