@@ -1,8 +1,164 @@
 # Prototype 4 Findings: TypeScript / Node.js Raw Arrow IPC Borrow (`napi-rs`)
 
+## Manager's summary: verdicts, with local macOS beside remote Linux
+
+This section was written by the manager after rerunning everything locally. The sections after it are the builder's, and their numbers are remote Linux only.
+
+Labels used here:
+
+- **measured (remote Linux)**: the builder's run, quoted below. Ubuntu 24.04 container, `x86_64`, Intel Xeon Platinum 8581C, 4 vCPUs, Node 22.23.5, npm 12.2.2, Rust 1.99.1.
+- **measured (local macOS)**: the manager's runs. macOS (Darwin 25.4.0), `arm64`, Apple M5 Pro, 18 cores, Node 26.5.1, npm 11.17.0, Rust 1.99.1. Ranges are over six runs of `npm test` at `165037f`; all six passed 7 of 7.
+- **read**: taken from the source of a dependency, not measured.
+- **builder-reported**: a number the builder states with no quoted output; not rerun.
+
+### The result in one paragraph
+
+Padding the frame so the Arrow IPC slice starts on a 64-byte address is neither necessary nor sufficient for `arrow-rs` to decode it in place with `with_require_alignment(true)`. It is not necessary: a slice starting 8 bytes past a 64-byte boundary decodes strictly and in place for `Utf8`, `Float64` and `Int32` (measured, both machines). It is not sufficient: a `Decimal128` column written by apache-arrow JS is rejected in 8 of 27 table shapes although the slice starts on a 64-byte address (measured, both machines, identical counts). The reason is that `arrow-rs` checks each buffer against the alignment of its Rust element type (4, 8 or 16), not against 64 (read, and measured from its error messages), while apache-arrow JS pads inside the stream to 8 (read, and measured from the buffer addresses). The borrow, the single payload copy, the call cost at 100 KB and the publish path's effect on the event loop all held. Shutting the consumer down did not: it blocks the JS thread.
+
+### Verdict for each claim
+
+| Claim of the hypothesis | Verdict | measured (remote Linux) | measured (local macOS, six runs) |
+|---|---|---|---|
+| 1. A JS `Uint8Array` is borrowed as `&[u8]` with no intermediate conversion | **Held, with a soundness hole to close.** That napi borrows rather than copies is *read* (`napi-3.17.0/src/bindgen_runtime/js_values/arraybuffer.rs:1507`); no test here could tell a borrow from a copy inside napi. | napi's own `&[u8]` accepts a view over a `SharedArrayBuffer`; the prototype's guard rejects it, and rejects a detached buffer, `Uint8ClampedArray` and `Int8Array`; a Node `Buffer` is accepted. Overwriting both JS buffers after the call leaves Rust's data intact. | The same, in every run. |
+| 2. One copy into a 64-byte-aligned frame lets `arrow-rs` decode strictly with no re-encoding | **Partly.** Held for `Utf8`, `Float64`, `Int32` and one dictionary-encoded `Utf8` column. **False for `Decimal128`.** The 64-byte alignment itself does no work. | Slice at address mod 64 = 0 for metadata lengths 0, 1, 7, 31, 48, 49, 64, 65; every retained buffer inside the frame; buffer addresses mod 64 are `[0,0,32,32,32,24,24]`. `Decimal128`: 19 pass, 8 fail of 27. Host `ALIGNMENT` is 128. | Identical: same padding, same buffer residues, same 19 pass and 8 fail of 27. Host `ALIGNMENT` is 64. |
+| 3. Sub-millisecond call overhead at about 100 KB, copy counted | **Held as a p95, not as a bound on every call.** | 103,344 bytes. Cold (every frame kept): p50 46.4 µs, p95 429.2 µs, max 1,105 µs, 1 of 2,000 over 1 ms. Warm: p50 14.2 µs, p95 23.4 µs, max 348 µs. With the consumer running: p50 10.2 µs, p95 31.1 µs, max 184 µs. | Cold: p50 7.5–10.9 µs, p95 16.1–262.3 µs, max 55 µs–13.1 ms, 0–21 of 2,000 over 1 ms. Warm: p50 1.5–1.8 µs, p95 1.8–13.6 µs, max 12.3–251 µs, none over 1 ms. With the consumer running: p50 1.5–2.2 µs, p95 3.1–10.8 µs, max 8.9–81.6 µs. |
+| 4. A full queue returns `false` at once, and event-loop lag stays bounded under backpressure | **Partly.** The publish path held. The shutdown path blocks the JS thread. | Rejection on a full queue: p95 1.80 µs, max 3.98 µs. 2,000 batches, 197.1 MiB, queue of 16, sampled through shutdown: lag p95 0.42 ms, max 1.57 ms. Stopping the consumer while it works on one slow frame blocks the JS thread for 87.3 ms. | Rejection: p95 0.42–0.71 µs, max 0.83–11.2 µs. Lag p95 0.89–1.05 ms, max 0.92–2.59 ms. The same stop blocks for 88.9–93.1 ms. |
+
+No test passes on one machine and fails on the other. The local machine is roughly four to nine times faster for a 100 KB call.
+
+### What the local runs add to, or correct in, the builder's sections
+
+1. **An 8-byte shift flips every `Decimal128` shape** (measured, local macOS, manager's scratch script, not committed). With the same 27 tables as the committed test, each one decodes strictly at exactly one of the two starts: 19 only when the slice starts at address mod 16 = 0, and the other 8 only when it starts at mod 16 = 8; none at both, none at neither. So the builder's phrase that the failure holds "regardless of" outer padding is too strong. What is true: no fixed outer alignment works for every payload, because the residue a payload needs depends on its own layout (column order, field names, row count). A table with two such columns needing different residues would decode at neither; that is inferred, not tested.
+2. **12 of 27 against 8 of 27.** `reviews/round-1.md` reports 12 of 27 failing. That was the manager's first scratch script, which used a different column name, different leading values and different null positions. The committed test gives 8 of 27 on both machines. It is the same effect; the count depends on the tables chosen.
+3. **The size sweep's "cold" column is not cold at 100 KB and 1 MB.** Locally cold equals warm there (100 KB: p50 1.5–1.8 µs against 1.4–1.5 µs; 1 MB: p50 12.5–15.8 µs against 12.3–14.8 µs), because the sweep runs after the 2,000-frame test has freed its memory to the allocator. The builder notes the same for 100 KB on Linux. The only cold 100 KB figures are those of the dedicated cold test in the table above. That sub-millisecond calls hold cold at 1 MB is therefore not established on either machine. At 8 MB the sweep has 16 calls, so its p95 is its maximum: local cold p50 0.71–1.41 ms with a worst call of 0.91–17.0 ms, warm p50 121–176 µs.
+4. **Cold calls are not bounded by 1 ms.** In two of the six local runs more than ten of the 2,000 cold calls exceeded 1 ms (13 and 21), and the worst call took 13.1 ms. The test asserts p95 under 1 ms and a maximum under 25 ms, and that is all it shows. On remote Linux the margin on the cold p95 is thin (429 µs measured, and a builder-reported p50 as high as 386.8 µs in other runs), so that assertion may fail there on a loaded host. It did not fail in any run seen.
+5. **The burst sweep does not show what bounds the lag.** Lag is flat across burst limits of 1, 4, 64 and "until full" on both machines (local p95 0.75–1.13 ms in 22 of the 24 sweep runs; the other two, 2.64 ms and 3.96 ms, follow no burst limit). With a queue of 16 and a call that takes microseconds, no burst can run for long whatever the limit. The builder's statement that the caller's burst and yield policy bounds the lag, with its formula, is inferred. What was shown: a caller that yields, a queue of 16, 100 KB payloads. What was not: a caller that does not yield, a larger queue, or payloads of megabytes, where a single call already costs about a millisecond.
+6. **Local lag differs between commits, unexplained.** One local run at `a4b0e36` gave lag p95 0.28 ms and max 1.21 ms; six at `165037f` gave p95 0.89–1.05 ms, before and after the shutdown is included. The median stays at 0.00–0.02 ms. The cause was not investigated.
+7. **Counts under the `unsafe` lint, local.** At `a4b0e36`, before the `SharedArrayBuffer` guard, the crate had no `unsafe` of its own, compiled with `-D unsafe-code`, and failed with `-F unsafe-code` on the `#[napi]` expansion alone (12 errors). At `165037f`, `-D unsafe-code` fails on the guard's 7 sites (2 `unsafe` methods, 5 blocks), and `-F unsafe-code` shows 14 distinct sites, those 7 and 7 `E0453` errors, one for each `#[napi]` item, while rustc's total reads 28. The builder reports 15 on Linux. The conclusion is the same on either count: a Node binding built on napi-rs cannot compile under `unsafe_code = "forbid"`, which the repository's workspace sets, and closing the shared-memory hole takes hand-written `unsafe` unless napi changes upstream.
+8. **Before round 1, `npm test` printed no measurements here.** vitest 5.1.2 chose a quiet reporter because the manager's shell sets `AI_AGENT` and `CLAUDECODE`. Fixed at `9226637`; every run quoted here printed them.
+9. **Builder-reported, not rerun:** the range of cold p50 "across runs" (46.4–386.8 µs), the 289,097 `setImmediate` retries of an earlier run, and the clippy lint counts.
+10. **The independent timing check** (measured, local macOS, manager's scratch script at `a4b0e36`): publishing 103,344 bytes into a queue that keeps every frame took a mean of 8.3–41.8 µs a call over four batches in two processes, and an 8-byte payload about 0.22–0.24 µs a call. This is consistent with the cold test and puts the cost of crossing into Rust, allocating and sending at about a quarter of a microsecond.
+
+### Review
+
+A read-only Codex reviewer (`gpt-6-astra`) and the manager reviewed the prototype at `da4b454`. No test was found vacuous; nine findings said a claim was stronger than its evidence or a case was untested. They are in `reviews/round-1.md` as R1 to R7, and the builder's dispositions are under "Review round 1" at the end of this file. The manager read the whole of the round-1 change and reran it; no second independent reviewer read it.
+
+### Still unknown
+
+- Whether `@uwdata/flechette` pads inside the stream to 8 or to more. Untested.
+- Any transport out of the process. The alignment is a property of the address the frame lands at, so a real ring, socket or mapped file must give the receiver's buffer the residue the payload needs.
+- `Utf8View` and `BinaryView` (16-byte alignment, read), dictionary deltas, compressed streams (the `lz4` and `zstd` features are off), and a table with two 16-byte-aligned columns.
+- A cold call at 1 MB, a caller that does not yield, and several JS worker threads publishing to one queue.
+- What an asynchronous shutdown costs. The prototype only shows that the synchronous one blocks.
+- Windows, Linux on `arm64` and macOS on `x86_64`.
+
+### Local test output (measured, local macOS)
+
+`npm ci && npm test` in `prototypes/p4_node_ffi/` at `165037f`, the first of the six runs, with the compiler's per-crate lines removed. Commits after `165037f` change Markdown only.
+
+```text
+$ npm ci
+
+found 0 vulnerabilities
+npm warn allow-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn allow-scripts   fsevents@2.3.3 (install: (install scripts present))
+npm warn allow-scripts
+npm warn allow-scripts Run `npm approve-scripts --allow-scripts-pending` to review, or `npm approve-scripts <pkg>` to allow.
+$ npm test
+
+> p4-node-ffi@0.1.0 test
+> npm run build && npm run typecheck && vitest run --reporter=default --silent=false
+
+
+> p4-node-ffi@0.1.0 build
+> napi build --platform --release --esm -- --locked
+
+    Finished `release` profile [optimized] target(s) in 0.95s
+
+> p4-node-ffi@0.1.0 typecheck
+> tsc --noEmit
+
+
+ RUN  v5.1.2 <worktree>/prototypes/p4_node_ffi
+
+stdout | tests/ipc.test.ts > Prototype 4: napi-rs raw Arrow IPC borrow & 64-byte alignment > test_js_arrow_to_rust_alignment_and_fidelity
+[alignment] host arrow_buffer::alloc::ALIGNMENT=64 bytes, fidelity IPC payload=896 bytes
+[alignment] case="1-byte odd" metaLen=1 pad=47 arrowSliceMod64=0 allInFrame=true allMod8=true allMod64=false checkedBuffers=7 bufferMods64=[0,0,32,32,32,24,24] zeroCopyAligned=true
+[alignment] case="7-byte odd" metaLen=7 pad=41 arrowSliceMod64=0 allInFrame=true allMod8=true allMod64=false checkedBuffers=7 bufferMods64=[0,0,32,32,32,24,24] zeroCopyAligned=true
+[alignment] case="31-byte odd" metaLen=31 pad=17 arrowSliceMod64=0 allInFrame=true allMod8=true allMod64=false checkedBuffers=7 bufferMods64=[0,0,32,32,32,24,24] zeroCopyAligned=true
+[alignment] case="0-byte empty" metaLen=0 pad=48 arrowSliceMod64=0 allInFrame=true allMod8=true allMod64=false checkedBuffers=7 bufferMods64=[0,0,32,32,32,24,24] zeroCopyAligned=true
+[alignment] case="48-byte exact boundary" metaLen=48 pad=0 arrowSliceMod64=0 allInFrame=true allMod8=true allMod64=false checkedBuffers=7 bufferMods64=[0,0,32,32,32,24,24] zeroCopyAligned=true
+[alignment] case="49-byte max padding (63)" metaLen=49 pad=63 arrowSliceMod64=0 allInFrame=true allMod8=true allMod64=false checkedBuffers=7 bufferMods64=[0,0,32,32,32,24,24] zeroCopyAligned=true
+[alignment] case="64-byte" metaLen=64 pad=48 arrowSliceMod64=0 allInFrame=true allMod8=true allMod64=false checkedBuffers=7 bufferMods64=[0,0,32,32,32,24,24] zeroCopyAligned=true
+[alignment] case="65-byte" metaLen=65 pad=47 arrowSliceMod64=0 allInFrame=true allMod8=true allMod64=false checkedBuffers=7 bufferMods64=[0,0,32,32,32,24,24] zeroCopyAligned=true
+[copy-proof] JS buffers overwritten in place after publish; Rust retained exact metadata and values
+[binary-meta] verifyNextBatch(0xff) error="metadata is not valid UTF-8: invalid utf-8 sequence of 1 bytes from index 1"
+[binary-meta] verifyNextBatchRawMeta bytes=[97,255,98] zeroCopyAligned=true
+[dictionary-utf8] ipcBytes=624 types=[Dictionary(Int32, Utf8)] rows=7 allInFrame=true allMod8=true allMod64=false checkedBuffers=4 bufferMods64=[8,8,24,40] zeroCopyAligned=true
+
+stdout | tests/ipc.test.ts > Prototype 4: napi-rs raw Arrow IPC borrow & 64-byte alignment > test_decimal128_alignment_and_interval_layout
+[type-layouts] IntervalMonthDayNano={size:16, align:8} Decimal128={size:16, align:16}
+[decimal128] rows=1 lead=none ipcBytes=312: PASS types=[Decimal128(20, 2)] zeroCopyAligned=true bufferMods64=[32]
+[decimal128] rows=3 lead=int32 ipcBytes=464: FAIL arrow-rs StreamDecoder error: Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8 | requireAlignment=false: rows=3 allInFrame=false zeroCopyAligned=false
+[decimal128] SUMMARY Decimal128 shapes: pass=19 fail=8 of 27 (no-lead pass=9/9)
+
+stdout | tests/ipc.test.ts > Prototype 4: napi-rs raw Arrow IPC borrow & 64-byte alignment > test_negative_control_misaligned_ipc_fails_alignment_check
+[negative-control +1B, requireAlignment=true] error="arrow-rs StreamDecoder error: Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+[negative-control +4B, requireAlignment=true] error="arrow-rs StreamDecoder error: Invalid argument error: Misaligned buffers[0] in array of type Float64, offset from expected alignment of 8 by 4"
+[negative-control +1B, requireAlignment=false] arrowSliceMod64=1 allInFrame=false checkedBuffers=7 zeroCopyAligned=false
+[negative-control +8B, requireAlignment=true] arrowSliceMod64=8 allInFrame=true allMod8=true allMod64=false zeroCopyAligned=false
+
+stdout | tests/ipc.test.ts > Prototype 4: napi-rs raw Arrow IPC borrow & 64-byte alignment > test_typed_array_and_shared_array_buffer_guards
+[type-guards] upstream &[u8] accepted SharedArrayBuffer (len=8) | tryPublishIpcBytes rejected SharedArrayBuffer (meta="SharedArrayBuffer-backed Uint8Array is not allowed", arrowIpc="SharedArrayBuffer-backed Uint8Array is not allowed"), rejected detached ArrayBuffer ("Detached ArrayBuffer-backed Uint8Array is not allowed"), accepted Node Buffer, rejected Uint8ClampedArray & Int8Array
+
+stdout | tests/ipc.test.ts > Prototype 4: napi-rs raw Arrow IPC borrow & 64-byte alignment > test_publish_call_overhead_at_100kb
+[publish-latency-cold] calls=2000 payloadBytes=103344 rows=2950 mean=47.0us p50=9.2us p95=214.7us p99=416.1us max=1054.3us over1ms=2/2000 (bounds: p50<1ms, p95<1ms, max<25ms)
+[publish-latency-warm] calls=2000 payloadBytes=103344 rows=2950 mean=1.7us p50=1.5us p95=2.0us p99=5.5us max=17.8us over1ms=0/2000 (bounds: p50<0.5ms, p95<1ms, max<25ms)
+[size-sweep] size=8B (8 B) | cold(n=500): p50=0.3us p95=0.4us max=4.8us over1ms=0 | warm(n=500): p50=0.3us p95=0.3us max=3.0us over1ms=0
+[size-sweep] size=1KB (1024 B) | cold(n=500): p50=0.3us p95=1.3us max=2.8us over1ms=0 | warm(n=500): p50=0.3us p95=0.3us max=0.5us over1ms=0
+[size-sweep] size=100KB (102400 B) | cold(n=200): p50=1.5us p95=1.8us max=4.8us over1ms=0 | warm(n=200): p50=1.4us p95=1.7us max=2.0us over1ms=0
+[size-sweep] size=1MB (1048576 B) | cold(n=64): p50=12.5us p95=13.7us max=22.1us over1ms=0 | warm(n=64): p50=12.3us p95=13.0us max=13.4us over1ms=0
+[size-sweep] size=8MB (8388608 B) | cold(n=16): p50=780.4us p95=6868.0us max=6868.0us over1ms=6 | warm(n=16): p50=126.8us p95=134.8us max=134.8us over1ms=0
+
+stdout | tests/ipc.test.ts > Prototype 4: napi-rs raw Arrow IPC borrow & 64-byte alignment > test_backpressure_and_event_loop_lag
+[backpressure-full] cap=8 rejectedCalls=100 p95=0.42us max=0.83us
+
+stdout | tests/ipc.test.ts > Prototype 4: napi-rs raw Arrow IPC borrow & 64-byte alignment > test_backpressure_and_event_loop_lag
+[event-loop-lag] published=2000 payloadBytes=103344 totalMB=197.1 elapsed=403.7ms backpressureRejects=343 preStop(n=78: p95=0.90ms max=0.92ms) withStop(n=79: p50=0.00ms p95=0.91ms max=1.10ms stopConsumer=2.45ms) (bounds: p95<15ms, max<50ms)
+[event-loop-lag] under-load publish p50=1.7us p95=3.1us max=8.9us over1ms=0/2000 (bound: p95<1ms) | mainThread=ThreadId(7) consumerThread="p4-loopback-consumer"(ThreadId(8)) decoded=2000 zeroCopyAligned=2000 allMod8=2000 allMod64=0 errors=0
+
+stdout | tests/ipc.test.ts > Prototype 4: napi-rs raw Arrow IPC borrow & 64-byte alignment > test_backpressure_and_event_loop_lag
+[burst-sweep] burstLimit=1 batches=1000 elapsed=204.9ms rejects=161 lagSamples=40 lagP95=1.11ms lagMax=2.42ms stopConsumer=2.55ms publishP95=3.8us
+
+stdout | tests/ipc.test.ts > Prototype 4: napi-rs raw Arrow IPC borrow & 64-byte alignment > test_backpressure_and_event_loop_lag
+[burst-sweep] burstLimit=4 batches=1000 elapsed=208.4ms rejects=174 lagSamples=41 lagP95=0.88ms lagMax=0.88ms stopConsumer=2.64ms publishP95=4.1us
+
+stdout | tests/ipc.test.ts > Prototype 4: napi-rs raw Arrow IPC borrow & 64-byte alignment > test_backpressure_and_event_loop_lag
+[burst-sweep] burstLimit=64 batches=1000 elapsed=205.9ms rejects=181 lagSamples=41 lagP95=0.82ms lagMax=0.85ms stopConsumer=2.35ms publishP95=4.3us
+
+stdout | tests/ipc.test.ts > Prototype 4: napi-rs raw Arrow IPC borrow & 64-byte alignment > test_backpressure_and_event_loop_lag
+[burst-sweep] burstLimit=until-full batches=1000 elapsed=204.8ms rejects=175 lagSamples=40 lagP95=0.79ms lagMax=0.96ms stopConsumer=2.44ms publishP95=3.8us
+
+stdout | tests/ipc.test.ts > Prototype 4: napi-rs raw Arrow IPC borrow & 64-byte alignment > test_shutdown_join_stall_on_js_thread
+[shutdown-stall] queuedFrames=1 delayMicros=100000 stopConsumerMs=88.86ms lagSamples=3 lagP95=88.48ms lagMax=88.48ms decoded=1
+
+ ✓ tests/ipc.test.ts (7 tests) 1582ms
+   ✓ Prototype 4: napi-rs raw Arrow IPC borrow & 64-byte alignment (7)
+     ✓ test_backpressure_and_event_loop_lag 1233ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  21:42:31
+   Duration  1.93s (tests 85%, import 13%, transform 2%)
+
+exit: 0
+```
+
+---
+
 ## Measurement Environment
 
-Every measured number in this report was captured on the following remote Linux host:
+Every measured number from here to the end of this report was captured by the builder on the following remote Linux host. The manager's local macOS results are in the summary above.
 
 - **Host / OS**: Remote Linux container/VM (`devbox`, Ubuntu 24.04), kernel `Linux 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC x86_64 GNU/Linux`
 - **CPU**: `Intel(R) Xeon(R) Platinum 8581C CPU @ 2.10GHz`, 4 vCPUs (`x86_64`), 16 GiB RAM
@@ -18,8 +174,8 @@ Every measured number in this report was captured on the following remote Linux 
 
 Borrowing a JS-serialized Arrow IPC `Uint8Array` synchronously in `napi-rs`, performing one payload allocation and one payload copy into a 64-byte-aligned framed `bytes::Bytes`, decoding in-frame with `StreamDecoder::with_require_alignment(true)` for the tested ≤ 8-byte-aligned types (`Utf8`, `Float64`, `Int32`, `Dictionary<Int32, Utf8>`), sustaining sub-millisecond per-call publish latency at ~100 KB (both cold and warm), and keeping event-loop lag bounded while publishing with a yielding JS policy all **held**.
 
-However, **two material parts failed or required narrowing**:
-1. **16-byte-aligned Arrow types (`Decimal128`) fail `.with_require_alignment(true)` as measured**, regardless of 64-byte outer framing, because `apache-arrow` JS `21.2.0` aligns internal IPC message headers and body buffers to **8 bytes**, not 64 bytes (`pass = 19`, `fail = 8` of 27 shapes on remote Linux; all failed shapes reject with `expected alignment of 16 by 8` and require a copy under `requireAlignment = false`).
+However, **three material parts failed or required narrowing**:
+1. **16-byte-aligned Arrow types (`Decimal128`) fail `.with_require_alignment(true)` as measured**, although the outer frame is 64-byte aligned, because `apache-arrow` JS `21.2.0` aligns internal IPC message headers and body buffers to **8 bytes**, not 64 bytes (`pass = 19`, `fail = 8` of 27 shapes on remote Linux; all failed shapes reject with `expected alignment of 16 by 8` and require a copy under `requireAlignment = false`).
 2. **Event-loop safety breaks on synchronous thread shutdown**: `stopConsumer()` (and `Drop`) calls `JoinHandle::join()` synchronously on the V8 thread, stalling the event loop by `87.29 ms` (`lagMax = 87.89 ms`) when one queued frame takes `100 ms` on the consumer thread.
 3. **Upstream `napi 3.17.0`'s `&[u8]` accepts `SharedArrayBuffer`**: borrowing via built-in `&[u8]` without checking `napi_is_arraybuffer` permits a concurrent JS worker data race; closing this hole required a small `unsafe` `FromNapiValue` guard (`UnsharedUint8Slice`).
 
