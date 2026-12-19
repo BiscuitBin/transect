@@ -97,7 +97,7 @@ Count the parent's open descriptors (entries in `/dev/fd`, which exists on Linux
 
 Keep the page-probe rows, and add a second set of four rows in which the consumer reads every value of both columns (for example a wrapping sum checked against the expected sum). Print both sets, clearly labelled. Give the `>1 GB/s` verdict for each set.
 
-**Resolution:**
+**Resolution:** fixed in 9820d96: added `ReadMode::PageProbe` and `ReadMode::FullRead` to `run_single_benchmark` so `test_throughput_benchmark` runs and prints both clearly labelled 4-row sets (8 rows total), with `mode=full_read` reading and verifying wrapping sums across every value of both columns (100% of 1 GiB Arrow data); per-set `>1 GB/s` verdicts are recorded in `FINDINGS.md` under R11/R14.
 
 ### R9. "Per-batch latency" is three different things
 
