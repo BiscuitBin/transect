@@ -1,5 +1,38 @@
 # Findings: Prototype r2 — Option A (`rkyv` Zero-Copy Row + Direct DuckDB Appender)
 
+## Summary (manager)
+
+This is a findings-only spike. It adopts no design and is not merged. Final code commit: `5547b41`. Each figure below is labelled *measured (local macOS)*, *measured (remote Linux)* or *read*. The manager ran every local figure. The remote figures were reported by the builder from its container: the manager did not see them produced, but every count (allocations, corruption sweeps, evolution) was reproduced locally and is identical on both machines.
+
+**Hypothesis 1: partly held. False as stated.**
+
+- **Held:** the consumer borrows `&str`, `&[u8]` and primitives straight out of the received `AlignedVec`, and receiving, validating, mapping and converting a row to `ValueRef` costs 0 Rust heap allocations per row. *Measured (local macOS and remote Linux).*
+- **Failed:** `duckdb::Appender::append_row` (duckdb-rs 1.20001.0) makes 3 allocations (424 B) and 1 reallocation (to 512 B) on the Rust heap for every 7-column row, whatever form the parameters take. *Measured (local macOS and remote Linux)*, and *read* in `append_parameter_row`, which collects three `Vec`s per row.
+- **The allocation is the wrapper's, not inherent:** the same borrowed values appended through the raw `duckdb::ffi` C appender cost 0 Rust allocations per row. *Measured (local macOS and remote Linux).* That route is entirely `unsafe`, and duckdb-rs does not expose its raw connection, so the test opens the database through `ffi` itself.
+- **Limits of the claim:** the counter sees Rust allocations only; DuckDB's own C++ allocations, including its copy of every string and blob, were not measured. Alignment was shown only for an `AlignedVec` moved through an in-process channel; no shared-memory or socket boundary was built.
+
+**Hypothesis 2: held.**
+
+- A `schema_id` lookup into a compiled plan pads SQL NULL for columns a row's schema lacks, and v1 rows serialised before the table changed are appended unchanged after it. *Measured (local macOS and remote Linux)*: a v1 row queued behind the first v2 message is the first v1 row appended after the ALTER; all 1,000 rows read back with exact values.
+- "O(1) per field" is true of the per-row lookup by construction (*read*: two slice index operations); it was not timed. Activating a new schema is not O(1).
+- One evolution is two `ALTER TABLE` statements, because DuckDB accepts one `ADD COLUMN` per statement. Inside an explicit transaction the pair is atomic. *Measured (local macOS and remote Linux).*
+- The appender must be flushed and reopened across the ALTER: a stale appender accepts an old-width row and then loses it at flush. *Measured (local macOS and remote Linux).*
+
+**Validated against unchecked access** (access plus reading every field; medians of 10 timed passes per run, 5 runs per machine, final code commit):
+
+| | validated ns/row | unchecked ns/row | ratio |
+|---|---|---|---|
+| ~243 B rows, *measured (local macOS)* | 34.7–36.3 | 11.0–11.9 | 2.97–3.21x |
+| ~243 B rows, *measured (remote Linux)* | 74.0–79.9 | 26.0–28.9 | 2.75–2.93x |
+| 1 KiB string + 4 KiB blob, *measured (local macOS)* | 106–214 | 23.2–36.3 | 3.79–6.26x |
+| 1 KiB string + 4 KiB blob, *measured (remote Linux)* | 146–162 | 75.0–88.2 | 1.80–1.98x |
+
+Validation costs about 23–25 ns per small row here and 47–51 ns on the remote container, against 362–407 ns and 1,033–1,069 ns per row for the whole append into file-backed DuckDB.
+
+**Validation is not an integrity check.** `rkyv::access` rejected every truncation tried, including all 232 prefixes, but accepted 1,366 of 1,856 single-bit flips, and 782 of those changed a field value. *Measured (local macOS and remote Linux), identical counts.*
+
+**Where the prototype needed what the product forbids.** `unsafe` is needed for `rkyv::access_unchecked` (the prompt's trusted path), for the raw-FFI appender (the only allocation-free append found) and for the test's counting allocator. The validated read path through `append_row` needs none. `src/schema.rs` also indexes slices directly (lines 102, 241, 277, 310, 323) and casts `u32` to `usize`, which the product's lint tables reject outside tests.
+
 ## Measurement Environments
 
 1. **Remote Linux container (builder):**
@@ -8,9 +41,10 @@
    - **CPU / RAM:** `Intel(R) Xeon(R) Platinum 8581C CPU @ 2.10GHz`, 4 cores (1 thread/core), 15 GiB RAM
    - **Load average during final 5 runs at `5547b41`:** `0.39, 0.19, 0.71`
    - **Toolchain:** `rustc 1.99.1 (58cf8f9c3 2026-10-13)`, `cargo 1.99.1 (5f94df478 2026-08-27)`, `clang++ 18.1.3` (via `ccache` for `libduckdb-sys`)
-2. **Local macOS (manager's machine, from `REVIEW-1.md` and `REVIEW-2.md`):**
-   - **Label:** *measured (local macOS 26.4, Apple M5 Pro, 18 cores)*
-   - **Runs recorded:** 6 runs at `ab39cc9` (load average about `39`), 3 runs at `07c35de` (load average about `23`), and 5 runs at `f11c1b1` (load average about `4.5`); all 14 runs passed.
+2. **Local macOS (manager's machine):**
+   - **Label:** *measured (local macOS 26.4, Apple M5 Pro, 18 cores)*; shared with other agents, so the load average is given with each set.
+   - **Runs recorded:** 6 runs at `ab39cc9` (load average about `39`), 3 runs at `07c35de` (about `23`), 5 runs at `f11c1b1` (about `4.5`) and 5 runs at the final code commit `5547b41` (about `3.3`); all 19 runs passed.
+   - **Toolchain:** `rustc 1.99.1 (58cf8f9c3 2026-10-13)`, `cargo 1.99.1 (5f94df478 2026-08-27)`, Apple clang for `libduckdb-sys`.
 3. **Pinned crate versions (`Cargo.lock`):**
    - `rkyv = "0.8.18"` (default `bytecheck = "0.8.3"`)
    - `duckdb = "1.20001.0"` (`libduckdb-sys = "1.20001.0"`, `features = ["bundled"]`, DuckDB 2.0 C++ core)
@@ -105,6 +139,177 @@ Because machine load shifts absolute timings by ~15%+, all timings are reported 
 **Payload-size & platform scaling notes (Review 2 Items 7 & 8):**
 - `bytecheck 0.8.3` uses the `simdutf8` crate for UTF-8 validation of the 1 KiB `ArchivedString` (nothing here measured which backend `simdutf8 0.1.5` selected; on x86_64 without `std` runtime detection or a `target-cpu` flag it selects its fallback), while the 4 KiB `ArchivedVec<u8>` blob only requires an O(1) bounds check because every byte is a valid `u8`.
 - **Platform difference (cause not determined):** On the large corpus (~5.3 KiB/row, 53 MB working set), `access_unchecked` median is `26.33–32.89 ns/row` on local macOS M5 Pro vs. `75.00–88.24 ns/row` on the remote Linux Xeon devbox (and `92.94–118.78 ns/row` at `f11c1b1`), giving a validated/unchecked ratio of `4.38x–6.36x` on macOS M5 Pro vs. `1.80x–1.98x` on the Linux devbox. Because `read_all_fields_black_box` touches only the first and last byte of each payload, the cause of this platform difference (e.g. cache hierarchy / memory latency on a 53 MB corpus vs. `simdutf8` backend differences) was not determined.
+
+---
+
+## Manager's local macOS runs at the final code commit `5547b41`
+
+*Measured (local macOS 26.4, Apple M5 Pro, 18 cores).* The machine is shared with other agents; the load average was 3.0–3.5 during these runs. Command: `cargo test --release --locked -- --nocapture` in `prototypes/p_opt_a_rkyv/`, five times. All five runs passed (3 tests in the two integration test binaries). The commits after `5547b41` change only `FINDINGS.md`.
+
+| Run | Small validated med (ns/row) | Small unchecked med (ns/row) | Small delta / ratio | Large validated med (ns/row) | Large unchecked med (ns/row) | Large delta / ratio | 100k DuckDB end-to-end (ns/row) | Small delta as % of end-to-end |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 35.26 | 11.05 | +24.21 (3.19x) | 105.88 | 27.90 | +77.97 (3.79x) | 365.3 | 6.6% |
+| 2 | 35.50 | 11.94 | +23.56 (2.97x) | 214.13 | 34.22 | +179.91 (6.26x) | 406.5 | 5.8% |
+| 3 | 34.69 | 11.24 | +23.45 (3.09x) | 160.87 | 25.88 | +134.99 (6.22x) | 377.5 | 6.2% |
+| 4 | 34.86 | 11.02 | +23.84 (3.16x) | 127.21 | 23.17 | +104.04 (5.49x) | 362.5 | 6.6% |
+| 5 | 36.34 | 11.34 | +25.00 (3.21x) | 182.82 | 36.29 | +146.53 (5.04x) | 374.4 | 6.7% |
+| **Range** | **34.69–36.34** | **11.02–11.94** | **+23.45 to +25.00 (2.97x–3.21x)** | **105.88–214.13** | **23.17–36.29** | **+77.97 to +179.91 (3.79x–6.26x)** | **362.5–406.5** | **5.8%–6.7%** |
+
+In every run, and identical to the remote Linux runs:
+
+- Windows A and B: 0 Rust allocations. Windows C1 and C2: 3 alloc (424 B) + 1 realloc (512 B new size) per row. Window C3: `3N+3` alloc, `N` realloc, `4N+3` dealloc at N = 100 and N = 1,000. Window D: 0 Rust allocations, with all 1,016 rows and 7 columns read back.
+- Sweeps: 232 of 232 prefixes rejected; single-bit flips 490 rejected, 782 accepted with a changed value, 584 accepted with no field value changed; whole-byte flips 111, 48, 73.
+- Evolution: 1 episode, 2 statements, 10 v1 rows before the ALTER and 490 after, sentinel row 10010 first after it. Controls 14a, 14b, 13 and 3a–3d as asserted.
+
+**Platform differences.** No test passes on one platform and fails on the other. Timings differ: the remote container is about twice as slow on the small corpus and about three times as slow end to end. On the large corpus the validated figures overlap while the unchecked figure is about three times lower here, so the ratio is 3.8–6.3x here against 1.8–2.0x remotely; the cause was not determined. The large-corpus validated median varies by a factor of two between runs here (106 to 214 ns/row), so it is a weak figure. Earlier local runs under load averages of 23 and 39 gave small-corpus validated medians of 41–43 and 46–53 ns/row, against 35–36 here. Between those two earlier sets the measured code did not change, so load alone moved the figure by about 15%; the benchmark loop was restructured before the later sets, so the rest of the gap is not all load. Every timing here carries an error bar of that size. The remote build of bundled DuckDB with g++ exceeded the container's 10-minute command limit and was switched to clang with ccache; the cold build here took 2 min 40 s.
+
+**What the manager checked by reading, not by running** (*read*): `bytecheck 0.8.3` validates UTF-8 through the `simdutf8` crate by default (`Cargo.toml:41`, `src/lib.rs:102`); `duckdb 1.20001.0` exposes `Connection::open_from_raw` for a database handle and no getter for the connection handle (`src/lib.rs:351`); `libduckdb-sys 1.20001.0` pins DuckDB v2.0.1 (`.duckdb-release`: `DUCKDB_RELEASE_VERSION=v2.0.1`); the `unsafe` line numbers in the inventory below match `5547b41`.
+
+**Review.** Two rounds. The manager (Claude Fable 5.2) read every diff in full; a read-only Codex reviewer (`gpt-6-astra`) reviewed `ab39cc9` and then `eafb4bb`. Round 1 raised 22 items (`REVIEW-1.md`), round 2 eight (`REVIEW-2.md`); each is answered under "Review 1" and "Review 2" below. Nothing is left open from either round.
+
+**What remains unknown.**
+
+- Whether alignment survives a real transport. A second process, a shared-memory mapping or a socket buffer must place the bytes at an 8-byte-aligned address itself; none was built, so "trusted local SHM" is untested, and so is the safety argument for `access_unchecked` on bytes another process wrote.
+- What DuckDB allocates in C++ per row, and so the true allocation cost of either append route.
+- Whether an allocation-free append is reachable without raw FFI: a batch route (Arrow or data-chunk append) was not tried, and no change to duckdb-rs was proposed upstream.
+- Which `simdutf8` backend ran on either machine, and why the large-corpus unchecked read differs threefold between them.
+- The cost of traversing whole payloads: the benchmark reads the first and last byte of each string and blob.
+- Behaviour beyond additive evolution: dropped, renamed or retyped columns were not attempted, and a schema must be registered before its first message arrives.
+
+### Quoted full output (run 1 of 5, final code commit `5547b41`, local macOS)
+
+```text
+$ cargo test --release --locked -- --nocapture
+commit: 5547b41
+machine: macOS 26.4, Apple M5 Pro, 18 cores
+uptime before:  0:09  up 259 days,  1:42, 142 users, load averages: 2.98 4.04 5.40
+Sat Dec 19 00:09:47 PST 2026
+   Compiling p_opt_a_rkyv v0.1.0 (/Users/scutting/.supacode/repos/transect/prototype/r2-opt-a-rkyv/prototypes/p_opt_a_rkyv)
+    Finished `release` profile [optimized] target(s) in 2.29s
+     Running unittests src/lib.rs (target/release/deps/p_opt_a_rkyv-d71f3b9781c02aa8)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/schema_evolution.rs (target/release/deps/schema_evolution-71015ccae807dc4f)
+
+running 2 tests
+=== Item 16: Reordered & Mid-Message New Column (schema_id=3) ===
+  rows=60, alter_episodes=2, alter_statements=3, v1_before=5, v1_after=15, v2=20, v3=20
+=== Additive Schema Evolution Stats ===
+  total rows_appended          = 1000
+  alter_episodes               = 1
+  alter_statements             = 2
+  v1_rows_before_alter         = 10
+  v1_rows_after_alter          = 490
+  first_v1_row_id_after_alter  = Some(10010) (sentinel pre-serialized & queued behind v2[0]: 10010)
+  v2_rows_appended             = 500
+  evolved DuckDB columns       = [("row_id", "BIGINT"), ("is_active", "BOOLEAN"), ("event_ts", "TIMESTAMP"), ("label", "VARCHAR"), ("payload", "BLOB"), ("extra_tag", "VARCHAR"), ("extra_metric", "DOUBLE")]
+  verified all 60 rows (all 8 columns) across v1, v2, and reordered v3 with mid-message `priority` column
+  SQL verification: total=1000, v1_with_nulls=500, v2_with_values=500
+  exact row_id sequence + row-by-row values verified: 10000..10499 (500 v1) + 20000..20499 (500 v2)
+test test_reordered_and_mid_message_schema_v3 ... ok
+  Control 14a (unpadded 5-value row on 7-col table) refused: Call to EndRow before all columns have been appended to!
+  Control 14b (old Appender kept across ALTER): ALTER succeeded; append(2 cols)=Ok(()), flush refused: Failed to append: table "stale_test" has 3 columns but 2 values were supplied
+  Control 14b (old Appender kept across ALTER): append(3 cols to stale 2-col appender) refused: Too many appends for chunk!
+  Control 13 (single-statement multi-ADD COLUMN in DuckDB 2.0) refused: Parser Error: Only one ALTER command per statement is supported
+  Control 3a (tx ALTER rollback): second ALTER failed with `Catalog Error: Column with name "id" already exists!`; columns after ROLLBACK = [("id", "BIGINT")]
+  Control 3b (tx ALTER commit): columns after COMMIT = [("id", "BIGINT"), ("c1", "VARCHAR"), ("c2", "DOUBLE")]
+  Control 3c (open Appender + BEGIN/ALTER on same connection): BEGIN=Ok(()), ALTER=Ok(()) (consumer still flushes & drops Appender before BEGIN so buffered rows flush and reopened Appender sees evolved columns)
+  Control 3d (consumer transactional rollback on 2nd ADD COLUMN failure): refused with `duckdb error: Catalog Error: Type with name NONEXISTENT_SQL_TYPE does not exist!
+Did you mean "time_ns"?
+
+LINE 1: ALTER TABLE events ADD COLUMN bad_col NONEXISTENT_SQL_TYPE
+                                              ^^^^^^^^^^^^^^^^^^^^`; DuckDB table and SchemaRegistry both remain at 5 columns
+  negative schema checks passed: schema error: unknown schema_id 99; schema error: schema_id 1 expects 5 values, got 4; schema_id 1 is already registered with a different definition
+test test_additive_schema_evolution_in_flight ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/zero_alloc_and_validation.rs (target/release/deps/zero_alloc_and_validation-1e602b35664f4e7b)
+
+running 1 test
+=== 1. CountingAlloc Positive & Negative Controls (Rust GlobalAlloc only) ===
+  negative control (no heap alloc): AllocSnapshot { alloc_calls: 0, alloc_bytes: 0, realloc_calls: 0, realloc_bytes: 0, dealloc_calls: 0 }
+  positive control (Box<[u8; 256]>): AllocSnapshot { alloc_calls: 1, alloc_bytes: 256, realloc_calls: 0, realloc_bytes: 0, dealloc_calls: 0 }
+
+=== 2. Alignment & Zero-Copy Pointer Provenance Across Queue ===
+  align_of::<ArchivedWireMessage>() = 8, sent_ptr = 0x108a13b40, recv_ptr = 0x108a13b40, len = 232
+  verified: all borrowed &str and &[u8] (and ValueRef::Text/Blob) pointers lie within [0x108a13b40, 0x108a13c28]
+  misaligned slice (ptr=0x108a12e41, mod 8 = 1) rejected: unaligned pointer: ptr 0x0000000108a12f09 unaligned for alignment 8
+
+=== 3. Corruption, Aligned Truncations & Exhaustive Sweeps (No access_unchecked) ===
+  empty slice rejected: subtree pointer overran range: ptr 0x0000000000000001 size 32 in range 0x0000000000000001..0x0000000000000001
+  1-byte slice rejected: subtree pointer overran range: ptr 0x0000000108a13b40 size 32 in range 0x0000000108a13b40..0x0000000108a13b41
+  half-truncated slice (len/2) rejected: unaligned pointer: ptr 0x0000000108a13b94 unaligned for alignment 8
+  len-1 truncated slice rejected: unaligned pointer: ptr 0x0000000108a13c07 unaligned for alignment 8
+  aligned end-truncation (-8 B) rejected: subtree pointer overran range: ptr 0x000000013350ac3a size 6463376 in range 0x0000000108a13b40..0x0000000108a13c00
+  aligned end-truncation (-16 B) rejected: subtree pointer overran range: ptr 0x0000000108a13c0f size 16 in range 0x0000000108a13b40..0x0000000108a13bf8
+  aligned end-truncation (-24 B) rejected: subtree pointer overran range: ptr 0x0000000108a13c00 size 0 in range 0x0000000108a13b40..0x0000000108a13bf0
+  aligned end-truncation (-32 B) rejected: subtree pointer overran range: ptr 0x0000000108a13bf8 size 0 in range 0x0000000108a13b40..0x0000000108a13be8
+  aligned end-truncation (-64 B) rejected: subtree pointer overran range: ptr 0x0000000108a13bdc size 2352 in range 0x0000000108a13b40..0x0000000108a13bc8
+  aligned end-truncation (-128 B) rejected: subtree pointer overran range: ptr 0x0000000108a13b9a size 0 in range 0x0000000108a13b40..0x0000000108a13b88
+  aligned front-truncation (+8 B) rejected: subtree pointer overran range: ptr 0x0000000108a13b40 size 16 in range 0x0000000108a13b48..0x0000000108a13b5c
+  aligned front-truncation (+16 B) rejected: subtree pointer overran range: ptr 0x0000000108a13b40 size 16 in range 0x0000000108a13b50..0x0000000108a13b5c
+  aligned front-truncation (+24 B) rejected: subtree pointer overran range: ptr 0x0000000108a13b40 size 16 in range 0x0000000108a13b58..0x0000000108a13b5c
+  aligned front-truncation (+32 B) rejected: subtree pointer overran range: ptr 0x0000000108a13b5c size 32 in range 0x0000000108a13b60..0x0000000108a13c08
+  aligned front-truncation (+64 B) rejected: subtree pointer overran range: ptr 0x0000000108a13b5c size 32 in range 0x0000000108a13b80..0x0000000108a13c08
+  aligned front-truncation (+128 B) rejected: subtree pointer overran range: ptr 0x0000000108a13b5c size 32 in range 0x0000000108a13bc0..0x0000000108a13c08
+  invalid UTF-8 inside ArchivedString rejected: invalid UTF-8
+  root values.len mutated alone (7 -> 10000) rejected: subtree pointer overran range: ptr 0x0000000108a13098 size 160000 in range 0x0000000108a1307c..0x0000000108a13108
+  root values.ptr (RelPtr) mutated alone (-65536) rejected: subtree pointer overran range: ptr 0x0000000108a03198 size 112 in range 0x0000000108a1317c..0x0000000108a13208
+  corrupted ArchivedWireValue enum discriminant rejected: invalid discriminant '254' for enum 'ArchivedWireValue'
+  sweep 7a (every prefix 0..232): total=232, rejected=232, accepted=0, accepted_with_changed_value=0
+  sweep 7b (single-bit flips): total=1856, rejected=490, accepted=1366 (changed_value=782, no_field_value_changed=584)
+  sweep 7c (whole-byte flips ^= 0xFF): total=232, rejected=111, accepted=121 (changed_value=48, no_field_value_changed=73)
+
+=== 4. Measured Consumer-Side Rust Heap Allocations Per Row ===
+  (NOTE: Rust GlobalAlloc only; bundled DuckDB C++ malloc/new, including its copy of strings/blobs into DataChunks, is NOT visible to Rust GlobalAlloc.)
+  Window A (rx.recv + rkyv::access + SchemaPlan::row_iter + BorrowedField::to_sql, 1000 rows, Rust GlobalAlloc only): alloc_calls=0, alloc_bytes=0, realloc_calls=0, dealloc_calls=0
+  Window B (rkyv::access_unchecked + SchemaPlan::row_iter + BorrowedField::to_sql, 1000 rows, Rust GlobalAlloc only): alloc_calls=0, alloc_bytes=0, realloc_calls=0, dealloc_calls=0
+  type sizes for Window C accounting: size_of::<BorrowedField>()=8, size_of::<ToSqlOutput>()=64
+  Window C1 (rkyv::access -> duckdb::Appender::append_row(appender_params_from_iter), 1000 rows, Rust GlobalAlloc only):
+    alloc_calls=3000 (3.00/row), realloc_calls=1000 (1.00/row), alloc_bytes=424000 (424.0 B/row), realloc_bytes=512000 (512.0 B/row), dealloc_calls=3000
+  Window C2 (comparison: rkyv::access -> duckdb::Appender::append_row([BorrowedField; 7]), 1000 rows, Rust GlobalAlloc only):
+    alloc_calls=3000 (3.00/row), realloc_calls=1000 (1.00/row), alloc_bytes=424000 (424.0 B/row), realloc_bytes=512000 (512.0 B/row), dealloc_calls=3000
+  HYPOTHESIS 1 VERDICT: FALSE as stated through duckdb::Appender::append_row (3 alloc + 1 realloc Rust ops/row); HELD for the rkyv zero-copy read + ValueRef borrow path only (0 Rust allocs/row).
+  Window C3 (full DuckDbConsumer::drain_validated incl. appender open, rx.recv, schema_id lookup, append_row, AlignedVec drop, flush; Rust GlobalAlloc only):
+    N=100:  alloc_calls=303, realloc_calls=100, alloc_bytes=42420, realloc_bytes=51200, dealloc_calls=403
+    N=1000: alloc_calls=3003, realloc_calls=1000, alloc_bytes=424020, realloc_bytes=512000, dealloc_calls=4003
+    decomposed: once-per-drain = 3 alloc (20 B), 3 dealloc; per-row = 3 alloc + 1 realloc, 4 dealloc (3 append_row Vecs + 1 producer AlignedVec drop)
+  Window D (DEVIATION — raw duckdb::ffi C appender bypassing duckdb-rs wrapper, 1000 rows, Rust GlobalAlloc only — C++ allocations invisible):
+    alloc_calls=0, realloc_calls=0, alloc_bytes=0, realloc_bytes=0, dealloc_calls=0
+    Window D read-back verified: all 1016 rows (row_id 0..1015), all 7 columns exact, 339 explicit WireValue::Null rows read back as SQL NULL
+
+=== 5. Benchmark: Access Plus Reading Every Field (Alternating Order) ===
+  [small (~243 B/row)] corpus: 100000 distinct AlignedVec messages, total=24266656 B (avg 242.7 B/row), alternating order
+  [small (~243 B/row)] rkyv::access + read all fields (10 runs x 100000 rows): min=32.98, median=35.26, mean=35.61, max=39.27, stddev=1.59 ns/row
+    per-run ns/row: ["39.27", "35.98", "34.52", "35.16", "36.14", "35.09", "35.37", "32.98", "34.65", "36.95"]
+  [small (~243 B/row)] rkyv::access_unchecked + read all fields (10 runs x 100000 rows): min=10.47, median=11.05, mean=11.12, max=12.54, stddev=0.59 ns/row
+    per-run ns/row: ["12.54", "11.38", "10.69", "10.74", "11.58", "10.99", "10.50", "10.47", "11.12", "11.22"]
+  [small (~243 B/row)] validation overhead (median delta): +24.21 ns/row (3.19x)
+  [large (1 KiB Str + 4 KiB Blob, ~5.3 KiB/row)] corpus: 10000 distinct AlignedVec messages, total=53200000 B (avg 5320.0 B/row), alternating order
+  [large (1 KiB Str + 4 KiB Blob, ~5.3 KiB/row)] rkyv::access + read all fields (10 runs x 10000 rows): min=94.23, median=105.88, mean=115.42, max=151.35, stddev=19.60 ns/row
+    per-run ns/row: ["151.35", "150.52", "126.25", "115.13", "106.01", "101.48", "101.41", "105.75", "94.23", "102.05"]
+  [large (1 KiB Str + 4 KiB Blob, ~5.3 KiB/row)] rkyv::access_unchecked + read all fields (10 runs x 10000 rows): min=23.44, median=27.90, mean=30.93, max=43.82, stddev=6.58 ns/row
+    per-run ns/row: ["27.76", "27.07", "23.83", "28.05", "23.44", "36.05", "37.53", "43.82", "25.50", "36.27"]
+  [large (1 KiB Str + 4 KiB Blob, ~5.3 KiB/row)] validation overhead (median delta): +77.97 ns/row (3.79x)
+
+=== 6. Context: 100,000-Row End-to-End DuckDB Appender Throughput ===
+  100,000 rows (rkyv::access + DuckDB Appender::append_row + flush, file-backed): 36.53 ms (365.3 ns/row, 2737795 rows/sec)
+test test_zero_allocation_archived_read_and_validation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+
+   Doc-tests p_opt_a_rkyv
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit=0
+```
 
 ---
 
