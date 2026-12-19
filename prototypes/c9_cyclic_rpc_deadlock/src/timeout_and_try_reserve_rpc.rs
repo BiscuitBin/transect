@@ -68,11 +68,11 @@ pub async fn call_peer_with_budget(
 ) -> Result<String, RpcError> {
     let permit = acquire_permit(peer_tx, budget.reserve).await?;
     let (peer_reply_tx, peer_reply_rx) = oneshot::channel();
+    stats.record_peer_query_sent();
     permit.send(RpcMsg::PeerQuery {
         req_id,
         reply: peer_reply_tx,
     });
-    stats.record_peer_query_sent();
 
     match tokio::time::timeout(budget.reply_timeout, peer_reply_rx).await {
         Ok(Ok(answer)) => Ok(format!("{name}<-{answer}")),

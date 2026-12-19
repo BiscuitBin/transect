@@ -2023,16 +2023,20 @@ async fn supp_fix3_split_async_capacity_1_burst_deadlocks_and_mitigations() {
         })
         .await
         .unwrap();
-    // Wait until ActorB has dequeued ActorA's real PeerQuery (#99) and parked at `reply_gate`,
-    // while ActorA is parked at `a_post_send` with its 1-slot mailbox empty and pending len == 1.
-    tokio::time::timeout(
-        Duration::from_millis(100),
-        orphan_pair
-            .stats_b
-            .wait_until(|s| s.peer_queries_handled >= 1),
-    )
+    // Wait until ActorA has recorded the real pending entry (#99) and sent PeerQuery, AND
+    // ActorB has dequeued PeerQuery (#99) and parked at `reply_gate`.
+    tokio::time::timeout(Duration::from_millis(100), async {
+        tokio::join!(
+            orphan_pair
+                .stats_a
+                .wait_until(|s| s.in_flight_current >= 1 && s.peer_queries_sent >= 1),
+            orphan_pair
+                .stats_b
+                .wait_until(|s| s.peer_queries_handled >= 1),
+        )
+    })
     .await
-    .expect("ActorB must receive ActorA's real PeerQuery #99");
+    .expect("ActorA must record #99 in flight and ActorB must receive PeerQuery #99");
     assert_eq!(orphan_pair.stats_a.snapshot().in_flight_current, 1);
 
     // Fill ActorA's 1-slot mailbox with real ExternalTrigger #100 before ActorB tries to reply.

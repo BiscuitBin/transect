@@ -160,18 +160,15 @@ async fn run_actor(
                         let actor_name = name;
                         stats.record_in_flight_enter();
                         pending_rpcs.spawn(async move {
-                            let (peer_reply_tx, peer_reply_rx) = oneshot::channel();
-                            if peer
-                                .send(RpcMsg::PeerQuery {
-                                    req_id,
-                                    reply: peer_reply_tx,
-                                })
-                                .await
-                                .is_err()
-                            {
+                            let Ok(permit) = peer.reserve().await else {
                                 return (reply, Err(RpcError::PeerClosed));
-                            }
+                            };
+                            let (peer_reply_tx, peer_reply_rx) = oneshot::channel();
                             stats_for_task.record_peer_query_sent();
+                            permit.send(RpcMsg::PeerQuery {
+                                req_id,
+                                reply: peer_reply_tx,
+                            });
                             if let Some(g) = gate {
                                 g.wait().await;
                             }

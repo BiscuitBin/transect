@@ -158,33 +158,38 @@ async fn run_actor(
                             SendPolicy::InlineSend => {
                                 pending.insert(corr_id, reply);
                                 stats.record_in_flight_enter();
-                                if peer_tx.send(query).await.is_err() {
-                                    stats.record_in_flight_exit();
-                                    if let Some(caller) = pending.remove(&corr_id) {
-                                        stats.record_external_trigger_completed();
-                                        let _ = caller.send(Err(RpcError::PeerClosed));
+                                match peer_tx.reserve().await {
+                                    Ok(permit) => {
+                                        stats.record_peer_query_sent();
+                                        permit.send(query);
+                                        if let Some(b) = post_query_send_barrier.take() {
+                                            b.wait().await;
+                                        }
                                     }
-                                } else {
-                                    stats.record_peer_query_sent();
-                                    if let Some(b) = post_query_send_barrier.take() {
-                                        b.wait().await;
+                                    Err(_) => {
+                                        stats.record_in_flight_exit();
+                                        if let Some(caller) = pending.remove(&corr_id) {
+                                            stats.record_external_trigger_completed();
+                                            let _ = caller.send(Err(RpcError::PeerClosed));
+                                        }
                                     }
                                 }
                             }
-                            SendPolicy::TrySend => match peer_tx.try_send(query) {
-                                Ok(()) => {
+                            SendPolicy::TrySend => match peer_tx.try_reserve() {
+                                Ok(permit) => {
                                     pending.insert(corr_id, reply);
                                     stats.record_in_flight_enter();
                                     stats.record_peer_query_sent();
+                                    permit.send(query);
                                     if let Some(b) = post_query_send_barrier.take() {
                                         b.wait().await;
                                     }
                                 }
-                                Err(TrySendError::Full(_)) => {
+                                Err(TrySendError::Full(())) => {
                                     stats.record_external_trigger_completed();
                                     let _ = reply.send(Err(RpcError::PeerOverloaded));
                                 }
-                                Err(TrySendError::Closed(_)) => {
+                                Err(TrySendError::Closed(())) => {
                                     stats.record_external_trigger_completed();
                                     let _ = reply.send(Err(RpcError::PeerClosed));
                                 }
@@ -195,8 +200,9 @@ async fn run_actor(
                                 let peer = peer_tx.clone();
                                 let s = Arc::clone(&stats);
                                 outbound_sends.spawn(async move {
-                                    if peer.send(query).await.is_ok() {
+                                    if let Ok(permit) = peer.reserve().await {
                                         s.record_peer_query_sent();
+                                        permit.send(query);
                                     }
                                 });
                             }
@@ -216,13 +222,15 @@ async fn run_actor(
                         };
                         match send_policy {
                             SendPolicy::InlineSend => {
-                                if peer_tx.send(reply_msg).await.is_ok() {
+                                if let Ok(permit) = peer_tx.reserve().await {
                                     stats.record_reply_sent();
+                                    permit.send(reply_msg);
                                 }
                             }
                             SendPolicy::TrySend => {
-                                if peer_tx.try_send(reply_msg).is_ok() {
+                                if let Ok(permit) = peer_tx.try_reserve() {
                                     stats.record_reply_sent();
+                                    permit.send(reply_msg);
                                 } else {
                                     // Shedding a PeerReply leaves the peer's pending entry
                                     // orphaned unless the peer enforces a reaper/timeout!
@@ -233,8 +241,9 @@ async fn run_actor(
                                 let peer = peer_tx.clone();
                                 let s = Arc::clone(&stats);
                                 outbound_sends.spawn(async move {
-                                    if peer.send(reply_msg).await.is_ok() {
+                                    if let Ok(permit) = peer.reserve().await {
                                         s.record_reply_sent();
+                                        permit.send(reply_msg);
                                     }
                                 });
                             }
