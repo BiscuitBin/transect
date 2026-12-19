@@ -113,10 +113,29 @@ impl<'a> Iterator for RowFieldIter<'a> {
 
 impl ExactSizeIterator for RowFieldIter<'_> {}
 
-/// Errors produced by [`SchemaRegistry`] lookups or schema evolution.
+/// Precomputed activation delta that does not mutate [`SchemaRegistry`] until
+/// DuckDB DDL succeeds.
+#[derive(Debug, Clone)]
+pub struct PendingActivation {
+    schema_id: u32,
+    expected_field_count: usize,
+    added_columns: Vec<ColumnDef>,
+    field_table_positions: Vec<usize>,
+}
+
+impl PendingActivation {
+    pub fn added_columns(&self) -> &[ColumnDef] {
+        &self.added_columns
+    }
+}
+
+/// Errors produced by [`SchemaRegistry`] lookups, registration, or evolution.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SchemaError {
     UnknownSchema(u32),
+    ConflictingRegistration {
+        schema_id: u32,
+    },
     FieldCountMismatch {
         schema_id: u32,
         expected: usize,
@@ -138,6 +157,10 @@ impl fmt::Display for SchemaError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnknownSchema(id) => write!(f, "unknown schema_id {id}"),
+            Self::ConflictingRegistration { schema_id } => write!(
+                f,
+                "schema_id {schema_id} is already registered with a different definition"
+            ),
             Self::FieldCountMismatch {
                 schema_id,
                 expected,
@@ -171,6 +194,11 @@ impl std::error::Error for SchemaError {}
 /// Maps `schema_id` -> [`SchemaPlan`] in O(1) via direct dense-index slice
 /// lookup, and computes additive `ALTER TABLE ADD COLUMN` deltas when a new
 /// pre-registered schema arrives in-flight.
+///
+/// Limitation: dense indexing by `schema_id as usize` gives O(1) unhashed
+/// lookups on the hot path, so registering a very large `schema_id` allocates
+/// a proportionally large lookup vector (incoming messages with unknown ids
+/// perform only a bounds-checked slice lookup and never allocate).
 #[derive(Debug, Clone)]
 pub struct SchemaRegistry {
     table_columns: Vec<ColumnDef>,
@@ -187,20 +215,31 @@ impl SchemaRegistry {
             known_schemas: Vec::new(),
         };
         let initial_id = initial_schema.schema_id;
-        registry.register_known_schema(initial_schema);
-        let _ = registry.activate_schema(initial_id)?;
+        registry.register_known_schema(initial_schema)?;
+        let pending = registry.plan_activation(initial_id)?;
+        registry.commit_activation(pending);
         Ok(registry)
     }
 
     /// Pre-register a schema definition that producers may emit later.
-    /// Does not alter the current table until a message with that `schema_id`
-    /// actually arrives and [`Self::activate_schema`] is called.
-    pub fn register_known_schema(&mut self, def: SchemaDef) {
+    ///
+    /// Rejects conflicting definitions for an already-registered or active
+    /// `schema_id`; re-registering an identical definition is idempotent.
+    pub fn register_known_schema(&mut self, def: SchemaDef) -> Result<(), SchemaError> {
         let idx = def.schema_id as usize;
+        if let Some(Some(existing)) = self.known_schemas.get(idx) {
+            if existing == &def {
+                return Ok(());
+            }
+            return Err(SchemaError::ConflictingRegistration {
+                schema_id: def.schema_id,
+            });
+        }
         if self.known_schemas.len() <= idx {
             self.known_schemas.resize(idx + 1, None);
         }
         self.known_schemas[idx] = Some(def);
+        Ok(())
     }
 
     /// Current table columns in DuckDB positional order.
@@ -217,29 +256,23 @@ impl SchemaRegistry {
             .and_then(|slot| slot.as_ref())
     }
 
-    /// Activate a pre-registered `schema_id`, appending any new additive columns
-    /// to the table schema and extending every previously active [`SchemaPlan`]
-    /// with `None` padding for the newly added columns.
+    /// Validate and compute the additive column delta for `schema_id` WITHOUT
+    /// mutating the registry. Call [`Self::commit_activation`] only after
+    /// DuckDB `ALTER TABLE` statements succeed.
     ///
-    /// Returns the list of newly added columns that must be applied via
-    /// `ALTER TABLE <table> ADD COLUMN ...`.
-    pub fn activate_schema(&mut self, schema_id: u32) -> Result<Vec<ColumnDef>, SchemaError> {
-        if self.plan_for(schema_id).is_some() {
-            return Ok(Vec::new());
-        }
-
+    /// Note: this one-time activation scan is O(cols^2) by column name; only
+    /// subsequent row lookups through [`Self::plan_for`] and [`SchemaPlan::row_iter`]
+    /// are O(1) per field.
+    pub fn plan_activation(&self, schema_id: u32) -> Result<PendingActivation, SchemaError> {
         let def = self
             .known_schemas
             .get(schema_id as usize)
             .and_then(|slot| slot.as_ref())
-            .cloned()
             .ok_or(SchemaError::UnknownSchema(schema_id))?;
 
         let mut added_columns: Vec<ColumnDef> = Vec::new();
         let mut field_table_positions: Vec<usize> = Vec::with_capacity(def.columns.len());
 
-        // Check for duplicate names within the incoming schema and resolve each
-        // field to an existing or newly appended table column position.
         for (i, col) in def.columns.iter().enumerate() {
             if def.columns[..i].iter().any(|prev| prev.name == col.name) {
                 return Err(SchemaError::DuplicateColumnName {
@@ -251,35 +284,43 @@ impl SchemaRegistry {
             field_table_positions.push(pos);
         }
 
-        // Commit the additive table columns and pad all existing active plans.
-        if !added_columns.is_empty() {
-            let added_count = added_columns.len();
-            self.table_columns.extend(added_columns.iter().cloned());
+        Ok(PendingActivation {
+            schema_id,
+            expected_field_count: def.columns.len(),
+            added_columns,
+            field_table_positions,
+        })
+    }
+
+    /// Commit a previously validated [`PendingActivation`], extending every
+    /// already-active [`SchemaPlan`] with `None` padding for newly added columns
+    /// and activating the compiled [`SchemaPlan`] for `pending.schema_id`.
+    pub fn commit_activation(&mut self, pending: PendingActivation) {
+        if !pending.added_columns.is_empty() {
+            let added_count = pending.added_columns.len();
+            self.table_columns.extend(pending.added_columns);
             for plan in self.active_plans.iter_mut().flatten() {
                 plan.col_to_field
                     .extend(std::iter::repeat_n(None, added_count));
             }
         }
 
-        // Build the new O(1) table-column -> field-index mapping for `schema_id`.
         let mut col_to_field = vec![None; self.table_columns.len()];
-        for (field_idx, &table_pos) in field_table_positions.iter().enumerate() {
+        for (field_idx, &table_pos) in pending.field_table_positions.iter().enumerate() {
             col_to_field[table_pos] = Some(field_idx);
         }
 
         let plan = SchemaPlan {
-            schema_id,
-            expected_field_count: def.columns.len(),
+            schema_id: pending.schema_id,
+            expected_field_count: pending.expected_field_count,
             col_to_field,
         };
 
-        let idx = schema_id as usize;
+        let idx = pending.schema_id as usize;
         if self.active_plans.len() <= idx {
             self.active_plans.resize(idx + 1, None);
         }
         self.active_plans[idx] = Some(plan);
-
-        Ok(added_columns)
     }
 
     /// Generate the `CREATE TABLE` DDL for the registry's current columns.

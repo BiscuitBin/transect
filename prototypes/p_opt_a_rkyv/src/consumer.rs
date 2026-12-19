@@ -4,7 +4,7 @@
 //! directly via `duckdb::appender_params_from_iter`.
 
 use crate::schema::{SchemaError, SchemaPlan, SchemaRegistry};
-use crate::wire::{ArchivedWireMessage, access_trusted, access_validated};
+use crate::wire::{ArchivedWireMessage, ArchivedWireValue, access_trusted, access_validated};
 use crossbeam_channel::Receiver;
 use duckdb::{Appender, Connection, appender_params_from_iter};
 use rkyv::rancor::Error as RkyvError;
@@ -21,14 +21,23 @@ pub enum AccessMode {
     TrustedUnchecked,
 }
 
-/// Counters recorded during a consumer drain run.
+/// Counters recorded during a consumer drain run (fixed-size; zero heap
+/// allocations on the hot path).
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct ConsumerStats {
     pub rows_appended: usize,
-    pub alter_count: usize,
+    /// Number of evolution episodes where the `Appender` was flushed, dropped,
+    /// altered, and reopened.
+    pub alter_episodes: usize,
+    /// Total number of `ALTER TABLE ... ADD COLUMN` SQL statements executed.
+    pub alter_statements: usize,
     pub v1_rows_before_alter: usize,
     pub v1_rows_after_alter: usize,
     pub v2_rows_appended: usize,
+    pub v3_rows_appended: usize,
+    /// `row_id` (first `Int64` value) of the first `schema_id = 1` row appended
+    /// after the first `ALTER TABLE` episode, if any.
+    pub first_v1_row_id_after_alter: Option<i64>,
 }
 
 /// Errors returned by the DuckDB consumer.
@@ -119,16 +128,8 @@ impl DuckDbConsumer {
         &self.table_name
     }
 
-    /// Drain all aligned buffers from `rx` until all senders disconnect.
-    ///
-    /// Whenever a message arrives with a registered-but-inactive `schema_id`,
-    /// the current `Appender` is flushed and dropped, `ALTER TABLE ADD COLUMN`
-    /// statements are executed for the additive columns, and a new `Appender`
-    /// is opened before appending the triggering row.
-    ///
-    /// If `on_alter_flag` is provided, it is set to `true` (`Ordering::Release`)
-    /// immediately after the `ALTER TABLE` completes and the new `Appender` is
-    /// opened.
+    /// Drain all aligned buffers from `rx` until all senders disconnect, using
+    /// validated `rkyv::access`.
     pub fn drain_validated(
         &mut self,
         rx: &Receiver<AlignedVec>,
@@ -165,8 +166,8 @@ impl DuckDbConsumer {
 
             let schema_id = msg.schema_id.to_native();
 
-            let altered = if self.registry.plan_for(schema_id).is_none() {
-                let (reopened, did_alter) = evolve_table(
+            let added_stmts = if self.registry.plan_for(schema_id).is_none() {
+                let (reopened, stmts) = evolve_table(
                     &self.conn,
                     &self.table_name,
                     &mut self.registry,
@@ -174,15 +175,16 @@ impl DuckDbConsumer {
                     schema_id,
                 )?;
                 appender = reopened;
-                did_alter
+                stmts
             } else {
-                false
+                0
             };
 
-            if altered {
-                stats.alter_count += 1;
+            if added_stmts > 0 {
+                stats.alter_episodes += 1;
+                stats.alter_statements += added_stmts;
             }
-            if let (true, Some(flag)) = (altered, on_alter_flag) {
+            if let (true, Some(flag)) = (added_stmts > 0, on_alter_flag) {
                 flag.store(true, Ordering::Release);
             }
 
@@ -193,13 +195,7 @@ impl DuckDbConsumer {
 
             append_archived_row(&mut appender, plan, msg)?;
             stats.rows_appended += 1;
-
-            match (schema_id, stats.alter_count) {
-                (1, 0) => stats.v1_rows_before_alter += 1,
-                (1, _) => stats.v1_rows_after_alter += 1,
-                (2, _) => stats.v2_rows_appended += 1,
-                _ => {}
-            }
+            record_schema_stats(&mut stats, schema_id, msg);
         }
 
         appender.flush()?;
@@ -207,22 +203,49 @@ impl DuckDbConsumer {
     }
 }
 
+fn record_schema_stats(stats: &mut ConsumerStats, schema_id: u32, msg: &ArchivedWireMessage) {
+    match (schema_id, stats.alter_episodes) {
+        (1, 0) => stats.v1_rows_before_alter += 1,
+        (1, _) => {
+            stats.v1_rows_after_alter += 1;
+            if stats.first_v1_row_id_after_alter.is_none()
+                && let Some(ArchivedWireValue::Int64(id)) = msg.values.as_slice().first()
+            {
+                stats.first_v1_row_id_after_alter = Some(id.to_native());
+            }
+        }
+        (2, _) => stats.v2_rows_appended += 1,
+        (3, _) => stats.v3_rows_appended += 1,
+        _ => {}
+    }
+}
+
+/// Flush the active `Appender`, apply additive `ALTER TABLE ADD COLUMN` DDL,
+/// commit the schema plan to `registry` ONLY after DDL succeeds, and reopen
+/// the `Appender`.
+///
+/// Note: if multiple columns are added and the second `ALTER TABLE` fails,
+/// DuckDB does not roll back earlier auto-committed DDL statements; that
+/// partial-migration limitation is recorded in `FINDINGS.md`.
 fn evolve_table<'conn>(
     conn: &'conn Connection,
     table_name: &str,
     registry: &mut SchemaRegistry,
     mut appender: Appender<'conn>,
     schema_id: u32,
-) -> Result<(Appender<'conn>, bool), ConsumerError> {
-    let added_columns = registry.activate_schema(schema_id)?;
-    if added_columns.is_empty() {
-        return Ok((appender, false));
+) -> Result<(Appender<'conn>, usize), ConsumerError> {
+    let pending = registry.plan_activation(schema_id)?;
+    let stmt_count = pending.added_columns().len();
+
+    if stmt_count == 0 {
+        registry.commit_activation(pending);
+        return Ok((appender, 0));
     }
 
     appender.flush()?;
     drop(appender);
 
-    for col in &added_columns {
+    for col in pending.added_columns() {
         let alter_sql = format!(
             "ALTER TABLE {} ADD COLUMN {} {}",
             table_name, col.name, col.sql_type
@@ -230,6 +253,7 @@ fn evolve_table<'conn>(
         conn.execute_batch(&alter_sql)?;
     }
 
+    registry.commit_activation(pending);
     let reopened = conn.appender(table_name)?;
-    Ok((reopened, true))
+    Ok((reopened, stmt_count))
 }
