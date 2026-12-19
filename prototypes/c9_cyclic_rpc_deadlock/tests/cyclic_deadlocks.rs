@@ -1473,11 +1473,11 @@ async fn supp_fix2_unbounded_vs_bounded_backpressure() {
             .unwrap();
         unb_rxs.push((id, rx));
     }
-    // Wait until ActorA has dequeued all N triggers into `pending_rpcs` while ActorB is STILL stalled.
+    // Wait until ActorA has spawned all N tasks into `pending_rpcs` while ActorB is STILL stalled.
     let stalled_snap = tokio::time::timeout(
         Duration::from_millis(500),
         unb.stats_a
-            .wait_until(|s| s.external_triggers_received >= N as u64),
+            .wait_until(|s| s.in_flight_high_water >= N as u64),
     )
     .await
     .expect("unbounded ActorA must accept all 1000 triggers despite stalled cap-1 peer");
@@ -1519,8 +1519,10 @@ async fn supp_fix2_unbounded_vs_bounded_backpressure() {
     }
     let bnd_stalled = tokio::time::timeout(
         Duration::from_millis(500),
-        bnd.stats_a
-            .wait_until(|s| s.external_triggers_received >= N as u64),
+        bnd.stats_a.wait_until(|s| {
+            s.external_triggers_received >= N as u64
+                && s.external_triggers_completed >= (N - CAP) as u64
+        }),
     )
     .await
     .expect("RejectAtCap ActorA must drain external triggers promptly");
@@ -1846,22 +1848,51 @@ async fn supp_fix3_split_async_capacity_1_burst_deadlocks_and_mitigations() {
 
     let try_start = Instant::now();
     entry_try.wait().await;
-    let (r_ta1, r_tb1) = tokio::time::timeout(
-        Duration::from_millis(100),
-        await_both_rpc_replies(ta1_rx, tb1_rx),
-    )
+    // Both actors MUST remain live and dequeue trigger #2 (unlike InlineSend, which deadlocked).
+    tokio::time::timeout(Duration::from_millis(100), async {
+        tokio::join!(
+            try_pair
+                .stats_a
+                .wait_until(|s| s.external_triggers_received >= 2),
+            try_pair
+                .stats_b
+                .wait_until(|s| s.external_triggers_received >= 2),
+        )
+    })
     .await
-    .expect("TrySend must break the cap-1 deadlock immediately");
+    .expect("TrySend must keep both actors live so both dequeue trigger #2");
     let try_elapsed = try_start.elapsed();
-    assert_eq!(r_ta1.unwrap(), Err(RpcError::PeerOverloaded));
-    assert_eq!(r_tb1.unwrap(), Err(RpcError::PeerOverloaded));
-    // Trigger #2 can now proceed without hanging (each may succeed or shed depending on overlap,
-    // so give it a short bounded wait to observe settlement without hanging).
-    let _ = tokio::time::timeout(
-        Duration::from_millis(50),
-        await_both_rpc_replies(ta2_rx, tb2_rx),
-    )
-    .await;
+
+    // Check trigger #1 caller outcomes: the first actor to run `try_send(PeerQuery)` MUST
+    // hit the peer's full 1-slot mailbox (`PeerOverloaded`). Once it loops back and dequeues
+    // trigger #2, the second actor's `try_send(PeerQuery)` may either also fail
+    // (`PeerOverloaded`), succeed and receive `Ok`, or succeed and then have its `PeerReply`
+    // shed (`replies_shed >= 1`, leaving an orphaned pending entry!).
+    let try_ta1 = tokio::time::timeout(Duration::from_millis(30), ta1_rx).await;
+    let try_tb1 = tokio::time::timeout(Duration::from_millis(30), tb1_rx).await;
+    let try_snap_a = try_pair.stats_a.snapshot();
+    let try_snap_b = try_pair.stats_b.snapshot();
+
+    let is_overloaded = |r: &Result<Result<Result<String, RpcError>, _>, _>| {
+        matches!(r, Ok(Ok(Err(RpcError::PeerOverloaded))))
+    };
+    let is_ok = |r: &Result<Result<Result<String, RpcError>, _>, _>| matches!(r, Ok(Ok(Ok(_))));
+    assert!(
+        is_overloaded(&try_ta1) || is_overloaded(&try_tb1),
+        "at least one actor must hit PeerOverloaded on the full cap-1 mailbox: A={try_ta1:?}, B={try_tb1:?}"
+    );
+    assert!(
+        !(is_ok(&try_ta1) && is_ok(&try_tb1)),
+        "both trigger #1 callers cannot succeed when both 1-slot mailboxes started full"
+    );
+    // If either trigger #1 caller timed out (orphaned), it MUST be explained by a shed PeerReply.
+    if try_ta1.is_err() || try_tb1.is_err() {
+        assert!(
+            try_snap_a.replies_shed + try_snap_b.replies_shed >= 1,
+            "an unresolved trigger #1 under TrySend must correspond to a shed PeerReply: A={try_snap_a:?}, B={try_snap_b:?}"
+        );
+    }
+    let _ = (ta2_rx, tb2_rx);
     try_pair.shutdown().await;
 
     // (2b) PeerReply TrySend cost: if ActorA's mailbox is full when ActorB sends PeerReply,
