@@ -1,0 +1,6 @@
+/target/
+*.profraw
+*.profdata
+*.node
+node_modules/
+.venv/

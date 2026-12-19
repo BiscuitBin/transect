@@ -1,0 +1,15 @@
+[workspace]
+
+[package]
+name = "p1_iceoryx2_arrow"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+arrow-array = "60.2.0"
+arrow-buffer = "60.2.0"
+arrow-ipc = "60.2.0"
+arrow-schema = "60.2.0"
+bytes = "1.12.2"
+iceoryx2 = "0.10.1"
