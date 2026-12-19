@@ -178,7 +178,7 @@ Of the **18** unit tests, **14 run on `current_thread`** (10 on real time, 4 on 
 | Test | Tokio Runtime Flavour | Proof Strength & Role |
 |---|---|---|
 | `test_mailbox_survives_panic_and_resets_state` | `current_thread` | Prompt test 1 (strong on `current_thread`: 4 synchronous `try_send`s run before the spawned supervisor is polled). |
-| `test_max_restart_intensity_trips_breaker` | `current_thread` | Prompt test 2. The prompt's own assertion (later sends fail) would pass with no supervision at all; the added join assertion rejects that. **Weak alone** on the off-by-one: all four panics can be buffered before the worker runs, so it never shows service between panics. |
+| `test_max_restart_intensity_trips_breaker` | `current_thread` | Prompt test 2. The prompt's own assertion (later sends fail) would pass with no supervision at all; the added join assertion rejects that. It rejects a limit one too low and one too high (mutants m3 and m4 below). **Weak alone** in one respect: all four panics can be buffered before the worker runs, so it never shows service between panics, and a supervisor that stopped early yet reported three restarts would pass. |
 | `test_off_by_one_serves_after_first_three_panics_and_stops_on_fourth` | `current_thread` | **Actual off-by-one proof** on `current_thread`: worker serves `1`, `2` after panics 1–3 and trips on panic 4. |
 | `test_mailbox_survives_panic_and_resets_state_multi_thread_live_burst` | `multi_thread` (`worker_threads = 2`) | Live post-spawn `try_send` burst (**weak alone** for pre-queued survival on `multi_thread` because the worker thread can race ahead of `try_send`). |
 | `test_mailbox_survives_panic_and_resets_state_multi_thread_pre_buffered` | `multi_thread` (`worker_threads = 2`) | **Actual pre-queued survival proof** on `multi_thread`: buffers all 4 commands via `Supervisor::new` before `tokio::spawn`. |
@@ -205,7 +205,7 @@ Of the **18** unit tests, **14 run on `current_thread`** (10 on real time, 4 on 
 ## Deviations from Prompt & Additions
 
 1. **Standalone crate override (Builder brief):** Built as a detached crate at `prototypes/c2_mailbox_panic_supervisor/` with an empty `[workspace]` table, its own `Cargo.toml`, `.gitignore`, and `Cargo.lock`, leaving the root workspace, `Justfile`, `docs/`, and existing crates untouched.
-2. **Cargo `panic` profile setting (read: Cargo Book, Profiles reference):** `Cargo.toml` declares `panic = "unwind"` on `[profile.dev]` and `[profile.release]`. Per the Cargo profiles reference, Cargo **ignores** the `panic` profile setting when building test targets and always compiles tests with unwind; those profile entries therefore govern non-test binaries and examples (such as `examples/abort_probe.rs`), not `cargo test`.
+2. **Cargo `panic` profile setting:** `Cargo.toml` declares `panic = "unwind"` on `[profile.dev]` and `[profile.release]`. Cargo ignores the `panic` profile setting when building test targets and compiles tests with unwind; those profile entries therefore govern non-test binaries and examples (such as `examples/abort_probe.rs`), not `cargo test`. The independent reviewer stated this of the Cargo profiles reference, and nobody in this spike opened that page, so the comment in `Cargo.toml` that cites it is unchecked as a citation. The behaviour itself is **(measured, local macOS)**: `cargo test --locked --config 'profile.dev.panic="abort"'` at `89f7f66` recompiled nothing and passed 18 of 18, where the same override makes `abort_probe` abort. So the prompt's "ensure `panic = "unwind"` is active for tests" needs no manifest setting in this crate.
 3. **`tokio` `test-util` in `[dev-dependencies]`:** Added `tokio = { version = "1", features = ["test-util"] }` exclusively under `[dev-dependencies]` for `start_paused = true` and `tokio::time::advance`. No crate other than `tokio` and `futures` is referenced anywhere in `Cargo.toml`.
 4. **Manager's additions (initial brief + Review Round 1):**
    - Returned typed `SupervisorExit` (`CleanShutdown { restarts }`, `MailboxClosed { restarts }`, `RestartLimitExceeded { restarts }`) from `Supervisor::run` / `JoinHandle`.
@@ -326,7 +326,7 @@ To see whether a test could pass against a wrong supervisor, the manager copied 
 | m6 | Restart discards what is still queued in the mailbox | 15 fail |
 | m7 | Window boundary exclusive (`>` for `>=`) | 3 fail |
 
-Every mutant is rejected. Before review round 1 (at `a12a66d`, 11 tests) m4 made seven tests hang for good on `tx.closed()`, which is why the timeouts were added, and nothing rejected m5.
+Every mutant is rejected. Before review round 1 the tests were weaker, also **(measured, local macOS)**, at `a12a66d` with its 11 tests: under m4 four tests reported `ok` and the run was still going when the manager killed it after 25 s (the other seven wait on `tx.closed()` or a reply with no deadline), which is why the timeouts were added; and under m5 all 11 tests passed, so nothing told a fixed bucket from a sliding window.
 
 ## Review record
 
