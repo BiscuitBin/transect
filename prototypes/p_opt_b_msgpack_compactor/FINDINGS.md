@@ -1,9 +1,9 @@
 # Prototype r3 Findings — Option B: Self-Describing MessagePack Rows + Consumer Columnar Compactor
 
 **Crate:** `prototypes/p_opt_b_msgpack_compactor`  
+**Code commit measured (final code):** `f961cb4` (prior round-1 numbers labelled with `445c3b3`)  
 **Toolchain & pinned versions:** `rustc 1.99.1`, `cargo 1.99.1`, `duckdb 1.20001.0` (bundled DuckDB), `arrow 60.2.0` (via `duckdb::arrow`), `rmp 0.8.15`, `rmp-serde 1.3.1`, `indexmap 2.15.0`, `crossbeam-channel 0.5.17`, `bytes 1.12.2`, `serde 1.0.230`, `serde_json 1.0.157`.  
 **Measurement machine (Builder Linux container):** Linux x86_64 (kernel `6.18.65`, KVM remote container), `Intel(R) Xeon(R) CPU @ 2.30GHz`, 4 logical cores (4 cores × 1 thread).  
-**Manager cross-check machine (from `reviews/manager-round1.md` on `d271fd4`):** macOS arm64, Apple M5 Pro, 18 logical cores (all 7 round-0 tests passed; round-1 tests pending manager rerun).  
 **`unsafe` code used:** **None (0 `unsafe` blocks anywhere in `src/` or `tests/`).** `rmp-serde` slice borrowing, `duckdb::vtab::arrow::ArrowBatchRegistration::new(RecordBatch)`, and safe Arrow builders required zero `unsafe`.
 
 ---
@@ -11,223 +11,199 @@
 ## 1. Hypothesis Verdicts
 
 ### Hypothesis 1 — Compact self-describing MessagePack wire payloads (~110–160 B) with decoupled producers
-**Verdict: PARTLY HELD**
+**Verdict: PARTLY HELD** (scoped to the measured 10-field `BenchEvent` fixture)
 
-- **What held:** Decoupled producers freely omit fields, reorder keys on the wire (verified: Producer B sends `ts` before `id`), introduce new columns on any row, and emit heterogeneous types with zero central schema registry. For our realistic 10-field event row (`BenchEvent`), the **row-only** named MessagePack map is **135 / 140.72 / 143 B** (min / mean / max) — squarely inside the prompt's 110–160 B target.
+- **What held:** Decoupled producers freely omit fields, reorder keys on the wire (verified: Producer B sends `ts` before `id`), introduce new columns on any row, and emit heterogeneous types with zero central schema registry. For our 10-field event row (`BenchEvent`), the **row-only** named MessagePack map is **135 / 140.72 / 143 B** (min / mean / max) — inside the prompt's 110–160 B target.
 - **What did not hold / cost of self-description:**
-  - Including the 16-byte frame header + 12-byte table name (`bench_events`) + compact MessagePack `FrameMetadata` (~14.7 B) pushes the **whole queued frame** to **175 / 183.41 / 187 B**, above the 110–160 B range.
-  - Self-description is expensive per row: **78 B (55.4%)** of the 140.72 B row is `1 B` map header + `77 B` repeated field names, while the actual 10 values average **62.72 B (44.6%)**. Encoding the exact same struct as a positional MessagePack array (`rmp_serde::to_vec`, no key names) is **58 / 63.72 / 66 B** — meaning self-describing keys add **+77.00 B/row (2.21×)** over positional encoding.
-  - Interestingly, once compacted into Arrow columns, the in-memory dense `RecordBatch` for 100,000 rows is **11.54 MB** (`12,101,632 B`), *smaller* than the row-only wire payload (**13.42 MB**) and whole-frame wire payload (**17.49 MB**) because repeated field names disappear in columnar form.
+  - Including the 16-byte frame header + 12-byte table name (`bench_events`) + compact MessagePack `FrameMetadata` (~14.7 B) pushes the **whole queued frame** to **175 / 183.41 / 187 B**, above 110–160 B.
+  - Self-description accounts for more than half of the row bytes: **78 B (55.4%)** of the 140.72 B row is `1 B` map header + `77 B` repeated field names, while the 10 values average **62.72 B (44.6%)**. Encoding the exact same struct as a positional MessagePack array (`rmp_serde::to_vec`, no key names) is **58 / 63.72 / 66 B** — self-describing keys add **+77.00 B/row (2.21×)**.
+  - Once compacted into Arrow columns (two 50,000-row batches), the **sum of both 50k `RecordBatch`es** is **11.54 MiB** (`12,101,632 B`; **peak single 50k batch = 5.77 MiB / `6,050,816 B`**), smaller than the 100,000-row wire payload (**13.42 MiB** row-only / **17.49 MiB** whole-frame) because repeated field names are eliminated in columnar form.
 
 ### Hypothesis 2 — Consumer `TableCompactor` into dense Arrow `RecordBatch`es + DuckDB schema evolution
-Split into three distinct parts as requested:
+Split into three parts:
 
 #### 2a. Per-row ingest (`TableCompactor` with watermark NULL-backfilling)
-**Verdict: PARTLY HELD (holds for hot-column subsets; degrades when rows touch random columns across wide tables)**
+**Verdict: PARTLY HELD** (holds for hot-column subsets; degrades when rows touch random columns across wide tables)
 
-- When each row populates a fixed hot subset of 4 columns while `total_cols` grows 1,000× (`10 → 100 → 1,000 → 10,000` columns), watermark ingest stays flat: **531.0 → 543.5 ns/row** (`1.02×` default threads; `580.3 → 559.4 ns/row`, `0.96×` on `--test-threads=1`), whereas the naive per-row NULL loop degrades linearly from **669.7 → 561,794.6 ns/row** (`838.89×` default; `774.83×` single-threaded).
-- **However**, when each row's 4 fields are spread pseudo-randomly across all `N` columns (`wm-sprd`), every revisit pays bulk `append_nulls(gap)` during ingest, pushing ingest from **641.0 ns/row** (10 cols) to **39,646.9 ns/row** (10,000 cols). It is still ~14× faster than naive at 10,000 cols (bulk `memset` beats per-row branching), but it is **not** `O(present_fields)` once all columns are actively visited across a batch.
-- On dense 10-field rows (`100,000` rows, 2 × 50,000 batches), clean compaction-only throughput (single timer, includes frame parse + atomic decode/validate + Arrow build + `finish_batch`) is **774,367 rows/s** median (`1,291.4 ns/row`, default threads) and **711,550 rows/s** (`1,405.4 ns/row`, `--test-threads=1`). Making rows atomic (A1, preventing mid-row errors from leaking values into the next row) costs **+180.6 to +192.4 ns/row (+14.7% to +17.5%)** relative to the unsafe unchecked-streaming baseline (`909,943 rows/s` default / `816,503 rows/s` single-threaded).
+- When each row populates a fixed hot subset of 4 columns while `total_cols` grows 1,000× (`10 → 100 → 1,000 → 10,000` columns), watermark ingest stays flat: median across 5 runs on Linux (`f961cb4`) is **554.0 → 573.1 ns/row** (`1.03×` default threads; **549.9 → 579.5 ns/row**, `1.05×` on `--test-threads=1`), whereas `NaiveTableCompactor` degrades linearly (**693.4 → 450,362.8 ns/row** default; **716.2 → 446,669.4 ns/row** single-thread).
+- When each row's 4 fields are spread pseudo-randomly across all `N` columns (`wm-sprd`), every revisit pays bulk `append_nulls(gap)` during ingest, pushing ingest from **673.1 ns/row** (10 cols) to **27,593.7 ns/row** (10,000 cols, ~41× growth). Compared like-for-like against `NaiveTableCompactor` on the **same spread input** (`nv-sprd`, **842,613.1 ns/row** at 10k cols), watermark spread ingest is still **~30.5×–32.0× faster** (bulk `memset` beats per-row branching), but it is **not** `O(present_fields)` once all columns are actively visited within one batch.
+- On dense 10-field rows (100,000 rows, two 50k batches, Linux `f961cb4`, 25 samples across 5 runs each): atomic compaction-only median is **718,693 rows/s** (`1,391.4 ns/row`, default threads) and **712,036 rows/s** (`1,404.4 ns/row`, `--test-threads=1`). Making rows atomic (A1, preventing mid-row errors from leaking values into the next row) costs **+175.6 ns/row (+14.4%)** default / **+195.2 ns/row (+16.1%)** single-thread over the unsafe unchecked-streaming baseline.
 
 #### 2b. Dense Arrow `RecordBatch` at flush
-**Verdict: FAILED for very wide sparse tables; HELD for moderate-width tables**
+**Verdict: FAILED for very wide sparse tables; HELD for bounded-size, moderate-width tables**
 
-- Finalizing a dense Arrow `RecordBatch` is fundamentally **`O(columns × rows)` in both time and memory**, regardless of watermark ingest:
-  - At `10,000` columns × `5,001` rows, `finish_batch()` alone takes **198.09–229.35 ms** (**~40,000–46,000 ns/row** amortized — ~75× slower than the `543 ns/row` hot ingest!), and the resulting dense `RecordBatch` consumes **388.69 MB** of RAM mostly for zero-filled NULL slots (`8 B × 5,001 × 10,000 ≈ 400 MB`).
-  - Flushing a 1,000-column × 5,001-row batch to on-disk DuckDB + `CHECKPOINT` takes **492.4–494.4 ms** (~10,000 rows/s, `38.98 MB` batch), vs **45.7–48.3 ms** at 10 columns (`0.52 MB` batch).
-- **Architectural takeaway:** Watermark backfilling is a strong win for moderate schemas (tens to low hundreds of columns) and across flushes (where columns absent from an entire batch are never materialized in that batch's `TableCompactor` at all and are NULL-filled by DuckDB's `INSERT BY NAME`). It does **not** solve unboundedly wide sparse key-value schemas (1,000–10,000+ columns active in a single batch); those require a `MAP`/`JSON`/sharded representation rather than dense Arrow columns.
+- Finalizing a dense Arrow `RecordBatch` is **`O(columns × rows)` in time and memory**, regardless of watermark ingest:
+  - At `10,000` columns × `5,001` rows (`f961cb4`, Linux 5-run median), `finish_batch()` alone takes **99.98 ms** (`wm-hot`), turning `573.1 ns/row` hot ingest into **20,568.5 ns/row** total (35.9× growth from 10 cols; `wm-sprd` total grows 70.1× to **47,346.9 ns/row**), and the dense `RecordBatch` uses **388.69 MiB** of RAM mostly for zero-filled NULL slots.
+  - Flushing a 1,000-column × 5,001-row batch to on-disk DuckDB + `CHECKPOINT` takes **476.6 ms** median (`465.0–489.0 ms`, `38.98 MiB` batch), vs **45.6 ms** at 10 columns (`0.52 MiB` batch).
+  - Additionally, Arrow's 32-bit `StringBuilder`/`BinaryBuilder` panics on `2 GiB` byte-offset overflow in a single column of one batch (E13), so a row-only flush threshold is insufficient without a byte budget.
+- **Architectural takeaway:** Watermark backfilling works well for moderate schemas (tens to low hundreds of columns) and across flushes (columns absent from an entire batch are not materialized in that batch's `TableCompactor` and are NULL-filled by DuckDB's `INSERT BY NAME`). Truly sparse wide tables (1,000–10,000+ active columns per batch) need a `MAP`/JSON/sharded layout instead of dense Arrow columns.
 
 #### 2c. Schema evolution and commit throughput in DuckDB
-**Verdict: HELD (with explicit operational caveats on cross-flush `ALTER COLUMN TYPE` and user-provided tables)**
+**Verdict: PARTLY HELD** (downgraded from round-1 `HELD` per manager & reviewer findings)
 
-- `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` + `ALTER TABLE ... ALTER COLUMN ... SET DATA TYPE` + `INSERT INTO ... BY NAME SELECT ... FROM arrow(?)` work cleanly across multiple flushes on an on-disk DuckDB database, **inside a single `BEGIN TRANSACTION` ... `COMMIT` / `ROLLBACK` transaction** (verified in `test_b7_flush_failure_transaction_and_batch_retention`: when `INSERT` fails on a cast error, DuckDB rolls back the preceding `ALTER TABLE ADD COLUMN` atomically!).
-- Full end-to-end throughput for 100,000 10-field rows (atomic compaction + two 50,000-row `ArrowVTab` `INSERT BY NAME` flushes + on-disk `CHECKPOINT`) is **305,814 rows/s** median (`327.0 ms`, default threads) and **300,638 rows/s** (`332.6 ms`, `--test-threads=1`) — slightly *faster* than fixed-schema `Appender::append_record_batch + CHECKPOINT` (**264,368–267,236 rows/s**, `374.2–378.3 ms`) while supporting arbitrary column subsets, column reordering, and casts!
-- Cross-flush `ALTER COLUMN ... SET DATA TYPE` **rewrites the entire existing column on disk**: on 1,000,000 existing rows + `CHECKPOINT` (Linux x86_64 4 cores), `BIGINT → DOUBLE` took **71.5–89.7 ms** and `BIGINT → VARCHAR` took **237.6–301.0 ms**. On multi-hundred-million-row tables, cross-flush type widening would stall flushes noticeably.
-- User-provided tables with types outside the compactor's inferred lattice (`INTEGER`, `SMALLINT`, `TIMESTAMP`, `DATE`, `UUID`, `DECIMAL`, etc.) must **never** be auto-rewritten to `VARCHAR` (A6); preserving their declared types and letting DuckDB cast (or atomically roll back the batch on cast failure) keeps user schemas intact.
+- **What held:**
+  - `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, `ALTER TABLE ... ALTER COLUMN ... SET DATA TYPE`, and `INSERT INTO ... BY NAME SELECT ... FROM arrow(?)` execute inside a single `BEGIN TRANSACTION` ... `COMMIT` / `ROLLBACK` transaction on on-disk DuckDB. When `INSERT` fails on a cast error, DuckDB atomically rolls back any preceding `ALTER TABLE ADD COLUMN` (`test_b7_flush_failure_transaction_and_batch_retention`).
+  - Full end-to-end throughput for 100,000 10-field rows on on-disk DuckDB + `CHECKPOINT` (`f961cb4`, Linux 25 samples across 5 runs) is **303,659 rows/s** median (`274,427–311,736`, default threads) and **303,162 rows/s** (`282,760–316,272`, `--test-threads=1`). This is **comparable to** fixed-schema `Appender::append_record_batch + CHECKPOINT` (**291,898 rows/s** median / `258,762–300,105` default; **288,454** / `273,289–296,896` single-thread — overlapping ranges, medians within ~4–5%), while supporting column omission, reordering, and casts.
+- **What did not hold / concrete limits (contradicting any blanket "never drops data / lossless" reading):**
+  - **Batch-level failure granularity in the consumer (D5):** A single row overflowing a `SMALLINT` column or failing a `TIMESTAMP` cast rolls back the entire batch (up to 50,000 rows), stops `run_single_table_consumer`, drops that batch inside the consumer, and leaves subsequent frames unread. A production consumer needs bisecting, a dead-letter path, or pre-flush validation against table constraints.
+  - **Flush-boundary dependence of `VARCHAR` fallback text (D2, E6):** Chained promotions (`Int64 → Float64 → VARCHAR`) produce `"42.0"` / `"9007199254740992.0"` inside one batch vs `"42"` / `"9007199254740993"` across a flush boundary; and Rust vs DuckDB float formatting still diverges on 0.019% of doubles (sign-bit NaNs and rare 16–17-digit ties) and on all BC (`< year 1`) timestamps.
+  - **Schema ownership ambiguity (D3, D4):** DuckDB's catalog does not record whether a column was declared by the user or inferred by the compactor. `DuckDbSink` decides solely by DuckDB column type (the 6 managed types `BOOLEAN`, `BIGINT`, `UBIGINT`, `DOUBLE`, `VARCHAR`, `BLOB`): user-declared `BIGINT` columns *are* altered to `VARCHAR` on string input (D4), while compactor-created `TIMESTAMP` columns are *not* altered across flushes even though in-batch `TIMESTAMP` promotes to `VARCHAR` (D3).
+  - **Nil-only brand-new table (E1b):** A brand-new table whose *very first* batch contains only nil columns falls back to `VARCHAR`, so a later integer batch stores text (`"7"`).
+  - **Cross-flush `ALTER COLUMN TYPE` rewrite cost (B8):** Rewriting 1,000,000 on-disk rows + `CHECKPOINT` on Linux (`f961cb4`, 5 runs) took **77.8 ms** (`73.5–92.7 ms`, default) / **65.4 ms** (`59.4–67.5 ms`, single-thread) for `BIGINT → DOUBLE`, and **230.0 ms** (`213.5–255.4 ms`, default) / **223.5 ms** (`221.8–240.3 ms`, single-thread) for `BIGINT → VARCHAR`. On very large tables, cross-flush type widening stalls flushes linearly with table size.
 
 ---
 
-## 2. Zero-Copy Borrowing Analysis (Manager Check #1)
+## 2. Faults and Limits That Remain
+
+Summary of every fault/limit identified across Round 1 and Round 2, whether it was fixed or pinned, and the asserting test that demonstrates it:
+
+| ID | What happens | Status | Asserting test |
+|---|---|---|---|
+| **A1** | Mid-row error previously leaked earlier fields into the next row | **Fixed** (atomic decode + validate; `+14–16%` overhead) | `test_a1_atomic_row_rejection_no_leak` |
+| **A2 / E1a** | Explicit all-nil batch into existing column previously demoted `BIGINT → VARCHAR` or triggered `DEFAULT` | **Fixed** (emits `DataType::Null`, projects `CAST(NULL AS <ty>)`) | `test_a2_all_null_column_preserves_type`, `test_e1_nil_with_default_and_all_nil_new_table` |
+| **E1b** | Brand-new table whose *very first* batch has only nil columns creates `VARCHAR` so later ints become text | **Pinned limit** | `test_e1_nil_with_default_and_all_nil_new_table` |
+| **A3 / D2** | Rust vs DuckDB `VARCHAR` formatting matches 100% on blobs & year `>= 1` timestamps, but differs on 0.019% of doubles (sign-bit NaNs, 16–17 digit ties) and 100% of BC (`< year 1`) timestamps | **Fixed for tested forms, not guaranteed (pinned)** | `test_a3_varchar_representation_parity`, `test_d2_varchar_formatter_parity_fuzz` |
+| **E6** | Chained `Int64 → Float64 → VARCHAR` stores `"42.0"` / `"9007199254740992.0"` in one batch vs `"42"` / `"9007199254740993"` across a flush boundary | **Pinned limit** | `test_e6_chained_promotion_boundary_dependence_pinned` |
+| **A4 / D6** | ASCII case folding merges `id`/`ID` and loses producer spelling (`userId → userid`); non-ASCII `É`/`é` stay distinct; empty key `""` rejected at row ingest | **Empty key fixed; folding & non-ASCII pinned** | `test_a4_case_colliding_keys_fold_and_merge`, `test_d6_key_names_empty_rejected_and_case_rules` |
+| **A5 / E12** | MessagePack `ext -1` decodes to `TIMESTAMP` (microseconds; sub-µs truncated); `ts96` `i64::MAX` µs renders as DuckDB `infinity`; `ts96` near `i64::MIN` underflows intermediate multiply and falls back to `Ext(-1)` | **Fixed for normal range; boundaries pinned** | `test_a5_msgpack_ext_timestamp_and_unknown_ext`, `test_e12_timestamp96_boundary_values_pinned` |
+| **A6 / D3 / D4** | Protection against `ALTER COLUMN` is by DuckDB type (outside the 6 managed types), NOT by table creator: user `BIGINT` *is* evolved to `VARCHAR` (D4), while compactor-created `TIMESTAMP` is *not* evolved across flushes (D3) | **Pinned** | `test_a6_user_provided_table_preserved_and_cast_errors`, `test_d3_timestamp_in_batch_vs_cross_flush`, `test_d4_user_table_managed_bigint_is_evolved` |
+| **D5** | One bad row failing a DuckDB cast at flush rolls back & drops the whole batch (up to 50k rows) and stops `run_single_table_consumer`, leaving unread frames in the channel | **Pinned limit** | `test_d5_consumer_flush_failure_drops_batch_and_stops` |
+| **D7** | Promotion log previously grew unboundedly (`O(rows)`) across batches | **Fixed** (aggregated per `(col, from, to, lossless)` with `occurrences`; cleared at `finish_batch`) | `test_d7_promotion_log_bounded_and_cleared_per_batch` |
+| **E2 / E11** | Malformed frames previously aborted consumer; rejected rows postponed timeout flush | **Fixed** (per-row rejection; deadline checked every iteration) | `test_e2_and_e11_malformed_frames_and_busy_timeout_flush`, `test_b1_timeout_flush_without_threshold` |
+| **E3 / E15** | `DOUBLE`-first then large `BIGINT` went unreported; `\|v\| > 2^53` falsely flagged exact `2^53 + 2` | **Fixed** (exact round-trip check in both arrival orders) | `test_e3_and_e15_exact_precision_loss_both_orders`, `test_int64_above_2_pow_53_widening_precision_loss`, `test_b8_cross_flush_bigint_to_double_and_alter_cost` |
+| **E4** | Nested MessagePack `[NaN, +inf, -inf]` becomes JSON `[null,null,null]`; duplicate nested map keys keep last value | **Pinned limit** | `test_e4_nested_json_lossy_edges_pinned` |
+| **E7** | Batch of only empty maps `[0x80]` previously failed `finish_batch` and lost row count | **Fixed** (`RecordBatchOptions::with_row_count`; `DEFAULT VALUES` on existing table, clear error on nonexistent table) | `test_e7_empty_map_batch` |
+| **E8** | Trailing bytes after a complete MessagePack map were previously ignored | **Fixed** (`ensure_eof` / `TrailingBytes` across all decoders) | `test_e8_trailing_bytes_rejected` |
+| **E9** | Failed nested `BEGIN` previously rolled back (and in DuckDB C++ invalidated) caller's open transaction; `duckdb 1.20001.0` `is_autocommit()` is hardcoded `true` | **Fixed** (`txid_current()` double-read guard before `BEGIN`, plus `began_tx` guard on `ROLLBACK`) | `test_e9_failed_begin_preserves_callers_transaction` |
+| **E10** | Out-of-band `ALTER TABLE` left sink schema cache stale and altered user columns | **Fixed** (catalog refresh on cache miss) | `test_e10_schema_cache_refreshes_on_miss` |
+| **E13** | `StringBuilder`/`BinaryBuilder` use 32-bit offsets: `2 GiB` of string/binary bytes in one column of one batch panics inside Arrow before row-count threshold | **Unfixed design limit** (needs byte-size flush threshold or `LargeStringBuilder`/`LargeBinaryBuilder`) | Not tested (2 GiB allocation omitted by instruction) |
+
+---
+
+## 3. Zero-Copy Borrowing Analysis (Manager Check #1)
 
 Verified with explicit pointer-range assertions (`buf.as_ptr() .. buf.as_ptr() + buf.len()`) in `test_zero_copy_borrowing_and_edge_cases` and `test_a5_msgpack_ext_timestamp_and_unknown_ext`:
 
 | Wire item | Borrowed zero-copy? | Details |
 |---|---|---|
 | `BorrowedFrame`: `table_name`, `metadata_bytes`, `row_bytes` | **Yes** | Sliced directly from `&[u8]` frame buffer after parsing the 16-byte header. |
-| Valid UTF-8 map keys (`&'a str`) | **Yes** | `StrictBorrowedKey` implements *only* `visit_borrowed_str` (no `visit_str`/`visit_string`). |
-| Valid UTF-8 string values (`&'a str`) | **Yes** | MessagePack strings are length-prefixed (`fixstr`/`str8`/`str16`/`str32`) with **no escape sequences**, so unlike JSON, strings with quotes, backslashes, newlines, or multibyte UTF-8 never require unescaping or copying. |
-| Binary values (`&'a [u8]`) | **Yes** | `bin8`/`bin16`/`bin32` via `visit_borrowed_bytes`. |
-| MessagePack `ext` payloads (`&'a [u8]`) | **Yes** | `rmp-serde` passes an `ExtDeserializer` yielding `(i8, &'de [u8])` zero-copy; unknown `ext` tags keep `data: &'a [u8]` inside the frame buffer, and timestamp `ext -1` decodes directly into an `i64` microsecond value. |
-| Invalid UTF-8 inside a MessagePack `str` **value** | **Cannot be borrowed as `&str`** | Rust `&str` requires valid UTF-8. In `rmp-serde 1.3.1` (`src/decode.rs:351-361`), `read_str_data` runs `str::from_utf8(buf)` and on `Err` falls back to `visitor.visit_borrowed_bytes(buf)`. Because `BorrowedValueVisitor` accepts borrowed bytes, `rmp-serde` silently turns a corrupt `str` value into `BorrowedValue::Bytes(&'a [u8])` (still zero-copy, but type-shifted to `Bytes`!). By contrast, our low-level `scan_row_rmp` (`rmp::decode`) inspects raw markers and returns `Err(RmpScanError::InvalidUtf8(_))`. |
-| Invalid UTF-8 inside a MessagePack `str` **map key** | **Rejected (`Utf8Error`)** | `StrictBorrowedKey` refuses `visit_borrowed_bytes`, so `rmp-serde` returns `Err(Error::Utf8Error(_))` and the row is rejected atomically. |
-| Nested MessagePack arrays/maps | **No (allocates)** | Cannot be represented as a single flat `&[T]` slice via serde; deserialized to `BorrowedValue::NestedJson(String)` via `serde_json`. (A raw low-level `rmp` scanner could borrow the raw nested MessagePack sub-slice zero-copy if desired, at the cost of storing raw MessagePack bytes instead of JSON text.) |
-| Streaming `io::Read` input (not `&[u8]`) | **No (allocates)** | `rmp-serde`'s `ReadReader` returns `Reference::Copied` into an internal buffer; zero-copy requires a contiguous `&[u8]` slice (such as `bytes::Bytes` from the channel). |
-| Per-row `Vec<(&'a str, BorrowedValue<'a>)>` spine for atomic rows | **Spine allocates, payloads zero-copy** | Atomic validation (A1) materializes one small `Vec` of field tuples per row before appending into Arrow builders; all string/binary/ext payloads inside the `Vec` remain zero-copy borrows until copied once into the Arrow builder's contiguous value buffer. |
+| Valid UTF-8 map keys (`&'a str`) | **Yes** | `StrictBorrowedKey` implements *only* `visit_borrowed_str`. |
+| Valid UTF-8 string values (`&'a str`) | **Yes** | MessagePack strings are length-prefixed with **no escape sequences**, so quotes, backslashes, newlines, and multibyte UTF-8 never force unescaping or copying. |
+| Binary values (`&'a [u8]`) & unknown `ext` payloads (`&'a [u8]`) | **Yes** | Borrowed directly via `visit_borrowed_bytes`. |
+| Invalid UTF-8 inside a MessagePack `str` **value** | **Cannot be borrowed as `&str`** | Rust `&str` requires UTF-8. In `rmp-serde 1.3.1` (`src/decode.rs:351-361`), `read_str_data` falls back to `visit_borrowed_bytes(buf)` — still zero-copy, but type-shifted to `BorrowedValue::Bytes`. Our low-level `scan_row_rmp` (`rmp::decode`) inspects raw markers and returns `Err(RmpScanError::InvalidUtf8(_))`. |
+| Invalid UTF-8 inside a MessagePack `str` **map key** | **Rejected (`Utf8Error`)** | `StrictBorrowedKey` rejects `visit_borrowed_bytes`; row rejected atomically. |
+| Nested MessagePack arrays/maps | **No (allocates, lossy on non-finite floats / dup keys)** | Deserialized via `serde_json::Value` into `NestedJson(String)` (see E4). |
+| Per-row `Vec<(&'a str, BorrowedValue<'a>)>` spine (A1) | **Spine allocates; payloads zero-copy** | Enables atomic validation before builder mutation (`+14–16%` over unsafe streaming); string/binary payloads are copied once into Arrow builder buffers. |
 
 ---
 
-## 3. Type-Conflict & Schema Evolution Policy
+## 4. Type-Conflict & Schema Evolution Policy
 
-### Chosen Policy Table
+### Policy Table
 
-| Existing Type (`from`) | Incoming Value (`to` trigger) | Resulting Type | Lossless? | Fallback Text Form (matches DuckDB `CAST(... AS VARCHAR)`) |
+| Existing Type (`from`) | Incoming Value | Resulting Type | Lossless? | Fallback Text Form |
 |---|---|---|---|---|
-| `NullOnly` (all-nil so far) | Any typed value `T` | `T` | Yes | N/A (deferred; all-nil batch emits `DataType::Null`, never alters existing column, defers new column creation until typed) |
-| `Int64` (`BIGINT`) | `Float64` (`DOUBLE`) | `Float64` (`DOUBLE`) | **Only for `\|v\| <= 2^53`** (`9,007,199,254,740,992`) | N/A; both in-batch (`TypePromotion.lossless = false`) and cross-flush (`FlushReport.lossy_widened_rows`) explicitly detect and report rows exceeding `2^53` |
-| `Float64` (`DOUBLE`) | `Int64` (`BIGINT`) | `Float64` (`DOUBLE`) | **Only for `\|v\| <= 2^53`** | N/A; in-batch flags `TypePromotion.lossless = false` if `\|v\| > 2^53` |
-| `Int64` (`BIGINT`) | `UInt64` (`UBIGINT`) (or vice-versa) | `Utf8` (`VARCHAR`) | Yes (exact decimal text) | Decimal digits (`"-5"`, `"18446744073709551615"`) |
-| `Int64` / `UInt64` | `Str`, `Bool`, `Bytes`, `Timestamp`, `NestedJson`, `Ext` | `Utf8` (`VARCHAR`) | Yes (text representation) | Decimal digits (`"42"`) |
-| `Float64` (`DOUBLE`) | `Str`, `Bool`, `Bytes`, `Timestamp`, `NestedJson`, `Ext` | `Utf8` (`VARCHAR`) | Mostly (shortest round-trip float text) | DuckDB-aligned: `42.0` -> `"42.0"`, `1e21` -> `"1e+21"`, `nan`/`inf`/`-inf`/`-0.0` |
-| `Boolean` (`BOOLEAN`) | Any non-Boolean | `Utf8` (`VARCHAR`) | Yes | `"true"` / `"false"` |
-| `Binary` (`BLOB`) | Any non-Binary | `Utf8` (`VARCHAR`) | Yes (reversible via DuckDB blob escape) | DuckDB `Blob::ToString`: printable ASCII (`32..=126` except `\`, `'`, `"`) verbatim, else `\xHH` uppercase (e.g., `b"\xde\xad"` -> `\xDE\xAD`) |
-| `TimestampMicros` (`TIMESTAMP`) | Incompatible (in-batch) | `Utf8` (`VARCHAR`) | Yes (to microsecond precision) | `"YYYY-MM-DD HH:MM:SS[.ffffff]"` UTC |
-| `Utf8` (`VARCHAR`) | Any primitive | `Utf8` (`VARCHAR`) | Yes | Formatted with the same DuckDB-aligned rules above; raw strings stored unquoted |
-| Any user-declared DuckDB type (`INTEGER`, `SMALLINT`, `TIMESTAMP`, `DATE`, `UUID`, `DECIMAL`, etc.) | Any incoming type | **Preserved (never altered)** | N/A | DuckDB attempts `CAST(col AS <user_type>)`; on failure, entire flush transaction rolls back atomically and caller keeps `&RecordBatch` |
+| `NullOnly` (all-nil so far) | Any typed `T` | `T` | Yes | N/A (existing all-nil column projects `CAST(NULL AS <ty>)`; new all-nil column deferred unless entire first batch of a new table is nil-only, which creates `VARCHAR` — E1b) |
+| `Int64` (`BIGINT`) | `Float64` (`DOUBLE`) | `Float64` (`DOUBLE`) | **Exact iff `(v as f64) as i128 == i128::from(v)`** (always exact for `\|v\| <= 2^53`, plus even/aligned powers above `2^53`) | N/A; actual precision-losing count reported in both `TypePromotion` (in-batch) and `FlushReport::lossy_widened_rows` (both cross-flush orders, E3/E15) |
+| `Float64` (`DOUBLE`) | `Int64` (`BIGINT`) | `Float64` (`DOUBLE`) | **Exact iff `(v as f64) as i128 == i128::from(v)`** | N/A; precision-losing count reported both in-batch and cross-flush (E3/E15) |
+| `Int64` / `UInt64` | Incompatible managed type (`Str`, `Bool`, `Bytes`, `UInt64`/`Int64`, etc.) | `Utf8` (`VARCHAR`) | Yes (exact decimal text) | Decimal digits (`"42"`, `"18446744073709551615"`) |
+| `Float64` (`DOUBLE`) | Incompatible managed type | `Utf8` (`VARCHAR`) | **Close, not guaranteed** (D2, E6) | DuckDB-aligned (`42.0`, `1e+21`, `nan`/`inf`/`-inf`/`-0.0`); 0.019% fuzz divergence on sign-bit NaNs & 16–17-digit last-ulp ties |
+| `Boolean` (`BOOLEAN`) | Incompatible managed type | `Utf8` (`VARCHAR`) | Yes | `"true"` / `"false"` |
+| `Binary` (`BLOB`) | Incompatible managed type | `Utf8` (`VARCHAR`) | Yes (0/20,002 fuzz mismatches) | DuckDB `Blob::ToString`: printable ASCII `32..=126` (except `\`, `'`, `"`) verbatim, else `\xHH` uppercase |
+| `TimestampMicros` (`TIMESTAMP`) — **in-batch** | Incompatible (e.g. `Str`) | `Utf8` (`VARCHAR`) | Yes for years `>= 1` to µs precision (sub-µs truncated; BC years differ from DuckDB `(BC)`) | `"YYYY-MM-DD HH:MM:SS[.ffffff]"` UTC |
+| `TIMESTAMP` — **cross-flush** (D3) | Incompatible (e.g. `"yesterday"`) | **Preserved (`TIMESTAMP`) — batch fails & rolls back** | N/A | DuckDB attempts `CAST(col AS TIMESTAMP)`; valid ISO strings insert, invalid strings reject the batch |
+| Existing column of any type **outside the 6 managed types** (`INTEGER`, `SMALLINT`, `TIMESTAMP`, `DATE`, `UUID`, `DECIMAL`, etc.) | Any incoming type | **Preserved (never altered)** | N/A | DuckDB casts into the declared type or rolls back the batch; note user-made columns whose type *is* one of the 6 managed types (e.g. `BIGINT`) **are** evolved (D4) |
 | SQL `NULL` in any widening | Any | Remains SQL `NULL` | Yes | Never stringified to `"null"` |
 
-### What happens to `i64` above `2^53` widened to `Float64`
-IEEE-754 `f64` has a 53-bit significand, so integers with `|v| > 9_007_199_254_740_992` (`2^53`) cannot be represented exactly. Both `test_int64_above_2_pow_53_widening_precision_loss` (in-batch) and `test_b8_cross_flush_bigint_to_double_and_alter_cost` (cross-flush) verify that `9_007_199_254_740_993` (`2^53 + 1`) rounds to `9_007_199_254_740_992.0` (loss of `1`), and `2^53 + 3` rounds to `2^53 + 4`. Both paths detect and record this explicitly (`TypePromotion { lossless: false }` in-batch; `FlushReport::lossy_widened_rows` cross-flush via a pre-`ALTER` range count query).
-
 ### Alternatives Considered & Rejected
-1. **Promote `Int64 + Float64` to `DECIMAL(38, s)` instead of `DOUBLE`:** Preserves large integers, but fixed scale `s` cannot represent arbitrary floating-point exponents (`1e21`, `1e-9`, `NaN`, `Inf`) and forces choosing a scale up front.
-2. **Promote `Int64 + Float64` directly to `VARCHAR` whenever `|v| > 2^53`:** Avoids precision loss, but breaks numeric SQL aggregations (`SUM`, `AVG`, `<`) on metric columns. Keeping `DOUBLE` + explicit lossy telemetry matches analytics expectations; a production system could add a strict config knob to fall back to `VARCHAR` or refuse lossy casts.
-3. **DuckDB `UNION(...)` column types:** Preserves distinct types per row without stringification, but Arrow/DuckDB `ArrowVTab` interop and downstream SQL ergonomics (every query needs `union_extract`) are poor for general analytics tables.
-4. **Split typed sibling columns (`metric__i64`, `metric__f64`, `metric__str`):** Completely lossless and avoids `ALTER COLUMN TYPE` table rewrites, at the cost of column explosion and breaking `SELECT metric` queries without a view layer. Worth considering if cross-flush `ALTER COLUMN` rewrite pauses on 100M+ row tables become unacceptable.
-5. **JSON-encode strings (`"\"hello\""`) in the `VARCHAR` fallback column:** Makes `"42"` vs `42` distinguishable, but makes normal string values awkward in SQL (`WHERE col = '"foo"'`). Unquoted `VARCHAR` is cleaner for SQL users, accepting that `"42"` and `42` coalesce once a column degrades to `VARCHAR`.
-6. **Caveat on A3 float formatting parity:** Matching DuckDB's C++ `duckdb_fmt` output in Rust (`format_f64_duckdb`) gives exact parity on common floats (`42.0`, `42.75`, `1e21`, `nan`, `inf`), but relying on two independent formatters to stay byte-identical across every float edge case and future DuckDB releases is inherently fragile. True guarantee would require routing in-batch `VARCHAR` fallback formatting through DuckDB or storing JSON/canonical text via `ALTER ... USING`.
+1. **`DECIMAL(38, s)` for `Int64 + Float64`:** Fixed scale cannot represent arbitrary float exponents (`1e21`, `NaN`, `Inf`).
+2. **Always promote `Int64 + Float64` to `VARCHAR` when precision is lost:** Breaks numeric SQL aggregations (`SUM`, `AVG`); keeping `DOUBLE` + exact loss telemetry fits analytics better.
+3. **DuckDB `UNION(...)` columns:** Poor Arrow interop and awkward SQL (`union_extract`).
+4. **Split typed sibling columns (`metric__i64`, `metric__f64`, `metric__str`):** Avoids `ALTER COLUMN` rewrites and flush-boundary text drift, at the cost of column explosion and requiring a view layer; worth reconsidering for 100M+ row tables.
+5. **JSON-encoding strings (`"\"hello\""`) in `VARCHAR` fallback:** Distinguishes `"42"` from `42` but breaks ergonomic SQL predicates (`WHERE col = 'foo'`).
 
 ---
 
-## 4. Deviations from the Prompt (and Why)
+## 5. Deviations from the Prompt (and Why)
 
-1. **16-byte frame header layout (`src/wire.rs`):** The prompt specified `[fixed 16-byte header (table_name_len, meta_len) | table_name | metadata_msgpack | row_msgpack_map]`. We filled the 16 bytes as: `magic: [u8; 4] = *b"TRB0"`, `version: u16 = 1`, `flags: u16 = 0`, `table_name_len: u32`, `meta_len: u32` (all little-endian).
-2. **Added dependency `serde_json = "1"`:** Used solely to serialize nested MessagePack arrays/maps into JSON text (`BorrowedValue::NestedJson`) so nested producer payloads do not crash the compactor.
-3. **Used `ArrowVTab` (`ArrowBatchRegistration`) instead of `Appender::append_record_batch`:** `duckdb::Appender::append_record_batch` requires the `RecordBatch` to have the exact same column count and positional order as the target DuckDB table, making it incompatible with `INSERT ... BY NAME` when later batches omit columns or reorder them. `duckdb 1.20001.0` provides the safe token-based `ArrowBatchRegistration::new(batch)` + `INSERT INTO "tbl" BY NAME SELECT ... FROM arrow(?)` table function (replacing older unsafe raw-pointer FFI APIs), which supports arbitrary subsets/reordering/casts AND measured faster than `Appender` in our 100k-row benchmark (`327 ms` vs `378 ms`).
-4. **`arrow 60.2.0` trait import:** `duckdb 1.20001.0` re-exports `arrow 60.2.0`, where `.len()` on builders requires `use duckdb::arrow::array::ArrayBuilder;`.
-5. **Atomic row validation by default (A1):** Added whole-row decode + case-folded duplicate key validation before mutating Arrow builders (instead of direct streaming into builders) so malformed/truncated rows never corrupt subsequent rows.
-6. **ASCII case folding (A4) & deferred `DataType::Null` (A2):** Folded column keys to ASCII lowercase to match DuckDB's case-insensitive catalog, and emitted `DataType::Null` for all-nil columns so nil-only batches never demote or prematurely type DuckDB columns.
-7. **Transactional `&RecordBatch` flush (B7):** Changed `flush_batch` to borrow `&RecordBatch` (so callers keep the batch on error) and wrapped DDL + `INSERT` in `BEGIN TRANSACTION` ... `COMMIT` / `ROLLBACK`.
+1. **16-byte frame header layout (`src/wire.rs`):** `magic: [u8; 4] = *b"TRB0"`, `version: u16 = 1`, `flags: u16 = 0`, `table_name_len: u32`, `meta_len: u32` (little-endian).
+2. **Added `serde_json = "1"`:** Serializes nested MessagePack arrays/maps into `NestedJson(String)` (with lossy limits pinned in E4).
+3. **Used `ArrowVTab` (`ArrowBatchRegistration::new` + `INSERT INTO ... BY NAME SELECT ... FROM arrow(?)`) instead of `Appender::append_record_batch`:** `Appender` requires exact positional column equality with the target table, breaking column omission/reordering/casts. `duckdb 1.20001.0`'s safe token-based `ArrowBatchRegistration` supports `INSERT BY NAME` and achieves throughput comparable to fixed-schema `Appender`.
+4. **`arrow 60.2.0` / `duckdb 1.20001.0` API findings:** `ArrayBuilder` trait import required for `.len()`; `rmp_serde::Deserializer<ReadRefReader>` lacks `into_inner()` so trailing-byte detection uses `deserialize_any(ExpectEofVisitor)`; `duckdb::Connection::is_autocommit()` is a stub hardcoded `true` so open caller transactions are detected via two `SELECT txid_current()` calls (E9).
+5. **Atomic row validation (A1), ASCII case folding (A4), empty-key rejection (D6), `DataType::Null` typed-NULL projection (A2/E1), bounded `promotions` (D7), transactional `&RecordBatch` flush (B7), and `run_single_table_consumer` with `recv_timeout` (B1/E2/E11).**
 
 ---
 
-## 5. Measured Results & Verbatim Test Output
+## 6. Measured Linux Results
 
-All numbers below were measured on:  
-**Linux x86_64 remote container (`6.18.65`), `Intel(R) Xeon(R) CPU @ 2.30GHz`, 4 logical cores, `rustc 1.99.1`, `--release --locked`.**
+**Machine:** Linux x86_64 remote container (`6.18.65`), `Intel(R) Xeon(R) CPU @ 2.30GHz`, 4 logical cores, `rustc 1.99.1`, `--release --locked`.
 
-### Summary Table (Default Parallel Threads vs `--test-threads=1`)
+### 6.1 Final Commit `f961cb4` — 5 Runs Default Threads + 5 Runs `--test-threads=1`
 
-| Metric (Linux x86_64, Xeon 2.30 GHz, 4 cores) | Default threads | `--test-threads=1` |
+Raw logs committed under `runs/linux/`:
+- `runs/linux/default-threads-run-{1..5}.txt` (5 × 5 = 25 inner throughput samples)
+- `runs/linux/single-thread-run-{1..5}.txt` (5 × 5 = 25 inner throughput samples)
+
+#### Wire Size & Memory (10-field `BenchEvent`, 100,000 rows, commit `f961cb4`)
+- Row-only named MessagePack map: **135 / 140.72 / 143 B** (min / mean / max; total **13.42 MiB** = `14,072,233 B`)
+  - Split: `1 B` map header + `77 B` key names (**55.4%**) + `62.72 B` values (**44.6%**)
+- Positional MessagePack array (`rmp_serde::to_vec`, no key names): **58 / 63.72 / 66 B** (self-describing overhead **+77.00 B/row**, **2.21×**)
+- Whole 16B-framed message (16B hdr + 12B table + meta + row): **175 / 183.41 / 187 B** (total **17.49 MiB** = `18,340,777 B`)
+- Arrow `RecordBatch` `get_array_memory_size`: **sum of two 50k batches = 11.54 MiB** (`12,101,632 B`); **peak single 50k batch = 5.77 MiB** (`6,050,816 B`)
+
+#### Throughput & 1M-Row `ALTER COLUMN` (commit `f961cb4`, aggregated across `runs/linux/`)
+
+| Metric (Linux x86_64, Xeon 2.30 GHz, 4 cores, commit `f961cb4`) | Default threads (5 files) | `--test-threads=1` (5 files) |
 |---|---|---|
-| 10-field row-only named msgpack (min / mean / max) | `135 / 140.72 / 143 B` | `135 / 140.72 / 143 B` |
-| 10-field row split: map hdr + keys / values | `1 B + 77 B (55.4%) / 62.72 B (44.6%)` | `1 B + 77 B (55.4%) / 62.72 B (44.6%)` |
-| 10-field positional msgpack array (min / mean / max) | `58 / 63.72 / 66 B` (`+77 B`, `2.21×` self-desc.) | `58 / 63.72 / 66 B` (`+77 B`, `2.21×` self-desc.) |
-| 10-field whole 16B-framed message (min / mean / max) | `175 / 183.41 / 187 B` | `175 / 183.41 / 187 B` |
-| 100k rows `RecordBatch` RAM vs wire (row / frame) | `11.54 MB` vs `13.42 MB` / `17.49 MB` | `11.54 MB` vs `13.42 MB` / `17.49 MB` |
-| 100k compaction-only, atomic (min / med / max rows/s) | `750,923 / 774,367 / 780,251` (`1,291.4 ns/r`) | `696,535 / 711,550 / 718,377` (`1,405.4 ns/r`) |
-| 100k compaction-only, unchecked streaming (med rows/s) | `909,943` (`1,099.0 ns/r`; atomic `+17.5%`) | `816,503` (`1,224.7 ns/r`; atomic `+14.7%`) |
-| 100k end-to-end on-disk `ArrowVTab` + `CHECKPOINT` (min / med / max) | `297,807 / 305,814 / 313,344 rows/s` | `297,387 / 300,638 / 307,063 rows/s` |
-| 100k end-to-end fixed-schema `Appender` + `CHECKPOINT` (1 run) | `264,368 rows/s` (`378.3 ms`) | `267,236 rows/s` (`374.2 ms`) |
-| Sparse ingest ratio `10,000 / 10` cols (wm-hot vs naive) | `1.02×` vs `838.89×` | `0.96×` vs `774.83×` |
-| Sparse 10,000 cols × 5,001 rows `finish_batch` & batch RAM | `198.09 ms` (`40,161 ns/r` tot), `388.69 MB` | `229.35 ms` (`46,430 ns/r` tot), `388.69 MB` |
-| Sparse 1,000 cols × 5,001 rows DuckDB flush + `CHECKPOINT` | `494.4 ms` (`38.98 MB` batch) | `492.4 ms` (`38.98 MB` batch) |
-| 1,000,000-row on-disk `ALTER COLUMN` + `CHECKPOINT` (`BIGINT→DOUBLE` / `→VARCHAR`) | `89.7 ms` / `301.0 ms` | `71.5 ms` / `237.6 ms` |
+| 100k compaction-only, atomic (min / med / max rows/s, n=25) | `445,451 / 718,693 / 735,067` (med `1,391.4 ns/r`) | `667,480 / 712,036 / 737,698` (med `1,404.4 ns/r`) |
+| 100k compaction-only, unchecked streaming (min / med / max rows/s, n=25) | `494,120 / 822,502 / 848,176` (med `1,215.8 ns/r`; atomic `+14.4%`) | `692,024 / 827,002 / 840,319` (med `1,209.2 ns/r`; atomic `+16.1%`) |
+| 100k end-to-end `ArrowVTab BY NAME` + `CHECKPOINT` (min / med / max rows/s, n=25) | `274,427 / 303,659 / 311,736` | `282,760 / 303,162 / 316,272` |
+| 100k end-to-end fixed-schema `Appender` + `CHECKPOINT` (min / med / max rows/s, n=25) | `258,762 / 291,898 / 300,105` | `273,289 / 288,454 / 296,896` |
+| 1,000,000-row on-disk `ALTER COLUMN BIGINT→DOUBLE` + `CHECKPOINT` (n=5) | `73.5 / 77.8 / 92.7 ms` | `59.4 / 65.4 / 67.5 ms` |
+| 1,000,000-row on-disk `ALTER COLUMN BIGINT→VARCHAR` + `CHECKPOINT` (n=5) | `213.5 / 230.0 / 255.4 ms` | `221.8 / 223.5 / 240.3 ms` |
 
-### Verbatim Output — `cargo test --release --locked -- --nocapture` (default threads, Linux x86_64 4 cores)
+#### Sparse Column Scaling (commit `f961cb4`, 5-run medians across `runs/linux/`, 4 present fields, 5,000 measured rows + 1 seed row = 5,001 batch rows)
 
-```text
-[A5] MessagePack ext -1 (ts32/ts64/ts96) -> DuckDB TIMESTAMP & unknown ext zero-copy OK: [(Some("2023-09-12 06:06:56"), None), (Some("2023-11-14 22:13:20.123456"), None), (Some("1969-12-31 00:00:00.5"), None), (None, Some("ext(42,\\xCA\\xFE\\xBA\\xBE)"))]
-[A6] SMALLINT overflow error (expected): duckdb error: Conversion Error: Type INT64 with value 40000 can't be cast because the value is out of range for the destination type INT16 when casting from source column small
-[A6] invalid TIMESTAMP cast error (expected): duckdb error: Conversion Error: invalid timestamp field format: "not-a-timestamp", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column seen_at
-[A6] user-provided table schema preserved and failed batches rolled back cleanly: [(1, "2026-01-01 00:00:00", 7), (2, "2026-01-02 03:04:05", 8), (3, "2023-09-12 06:06:56", 9)]
-[B7] transactional DDL+DML rollback & batch retention verified (...); ALTER TABLE was rolled back, caller retained 2-row batch, subsequent flush succeeded.
-[B8 part 1] cross-flush BIGINT->DOUBLE flagged lossy_widened_rows=[("val", 1)]; stored 9007199254740993 -> 9007199254740992
-[B1] timeout flush verified: 17 rows committed after 80ms timeout with sender still open (ConsumerStats { rows_ingested: 17, rows_rejected: 0, threshold_flushes: 0, timeout_flushes: 1, final_flushes: 0 })
-[sparse-union threshold=50000] 30,000 interleaved rows (376 producer switches, 1 flush(es)) -> DuckDB OK: col_a=20000, col_b=10000 (sum=144985000), col_c=10000 (sum=24997500), col_d=200 (sum=20100)
-[A3] in-batch vs cross-flush VARCHAR parity verified: ("42.0", "\\xDE\\xAD", "hi\\x5Cx", "true", "1e+21", "2023-09-12 06:06:56")
-[sparse-union threshold=7000] 30,000 interleaved rows (2770 producer switches, 5 flush(es)) -> DuckDB OK: col_a=20000, col_b=10000 (sum=144985000), col_c=10000 (sum=24997500), col_d=200 (sum=20100)
-[i64>2^53] exact=9007199254740993 -> DOUBLE 9007199254740992 (loss=1), flagged lossless=false
-[multi-flush] 4 flushes (3,500 rows) verified on disk: ADD COLUMN, omitted column -> NULL, cross-flush ALTER COLUMN, post-widening narrower inserts.
-[B8 part 2 (linux/x86_64, CPU: Intel(R) Xeon(R) CPU @ 2.30GHz, logical cores: 4)] 1,000,000-row on-disk ALTER COLUMN + CHECKPOINT: BIGINT->DOUBLE = 89.7 ms | BIGINT->VARCHAR = 301.0 ms
-[zero-copy] verified pointer bounds for BorrowedFrame, BorrowedRow (rmp-serde), scan_row_rmp (rmp), invalid-UTF-8 str fallback -> Bytes, invalid-UTF-8 key -> Utf8Error, and nested container -> allocating JSON String
-[type-promotion] verified all 502 rows in DuckDB: metric=DOUBLE, another_col=VARCHAR
+**Default threads (5-run medians):**
 
-=== Throughput & Wire-Size Benchmark (linux/x86_64, CPU: Intel(R) Xeon(R) CPU @ 2.30GHz, logical cores: 4) ===
-10-field row schema: event_id(i64), ts_us(i64), user_id(i64), event_type(str), region(str), path(str), status(i64), latency_ms(f64), ok(bool), bytes_out(i64)
-Wire size (row-only named msgpack map):  min=135 B, mean=140.72 B, max=143 B
-  row split (B6): map_hdr=1 B + key_names=77 B (55.4%) + values=62.72 B (44.6%)
-Wire size (positional msgpack array):    min=58 B, mean=63.72 B, max=66 B (self-describing cost = +77.00 B/row, 2.21x)
-Wire size (whole 16B-framed message):    min=175 B, mean=183.41 B, max=187 B
-  compaction-only run 1/5: atomic=133.2 ms (750923 rows/s, 1331.7 ns/row) | unchecked-streaming=110.1 ms (907960 rows/s, 1101.4 ns/row)
-  compaction-only run 2/5: atomic=128.4 ms (778947 rows/s, 1283.8 ns/row) | unchecked-streaming=109.9 ms (909943 rows/s, 1099.0 ns/row)
-  compaction-only run 3/5: atomic=129.1 ms (774367 rows/s, 1291.4 ns/row) | unchecked-streaming=112.4 ms (889737 rows/s, 1123.9 ns/row)
-  compaction-only run 4/5: atomic=129.7 ms (771143 rows/s, 1296.8 ns/row) | unchecked-streaming=109.0 ms (917782 rows/s, 1089.6 ns/row)
-  compaction-only run 5/5: atomic=128.2 ms (780251 rows/s, 1281.6 ns/row) | unchecked-streaming=108.8 ms (918714 rows/s, 1088.5 ns/row)
-Compaction-only summary (5 runs, single timer, includes frame parse + decode + Arrow build + finish_batch):
-  atomic (default): min=750923, median=774367, max=780251 rows/s (median 1291.4 ns/row)
-  unchecked-streaming (A1 baseline): median 909943 rows/s (1099.0 ns/row) -> atomic overhead = +192.4 ns/row (+17.5%)
-Memory vs wire for 100,000 rows (B2): RecordBatch get_array_memory_size = 11.54 MB (12101632 B) | wire row-only = 13.42 MB (14072233 B) | wire whole-frame = 17.49 MB (18340777 B)
-  end-to-end run 1/5 (atomic compact + ArrowVTab BY NAME + CHECKPOINT): 335.0 ms (298480 rows/s)
-  end-to-end run 2/5 (atomic compact + ArrowVTab BY NAME + CHECKPOINT): 327.0 ms (305814 rows/s)
-  end-to-end run 3/5 (atomic compact + ArrowVTab BY NAME + CHECKPOINT): 335.8 ms (297807 rows/s)
-  end-to-end run 4/5 (atomic compact + ArrowVTab BY NAME + CHECKPOINT): 322.3 ms (310292 rows/s)
-  end-to-end run 5/5 (atomic compact + ArrowVTab BY NAME + CHECKPOINT): 319.1 ms (313344 rows/s)
-End-to-end summary (5 runs, on-disk DuckDB + CHECKPOINT): min=297807, median=305814, max=313344 rows/s
-Comparison (fixed-schema Appender::append_record_batch + CHECKPOINT, 1 run): 378.3 ms (264368 rows/s)
+| cols | wm-hot ns/r | wm-hot fin | wm-hot tot* | wm-sprd ns/r | sprd fin | wm-sprd tot* | nv-hot ns/r | nv-sprd ns/r | batch MiB | ddb flush (med, range) |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 10 | 554.0 | 0.08 ms | 573.0 | 673.1 | 0.01 ms | 675.3 | 693.4 | 757.2 | 0.52 MiB | 45.6 ms (43.7–50.0) |
+| 100 | 563.4 | 0.84 ms | 729.8 | 1,302.5 | 0.09 ms | 1,325.5 | 2,569.3 | 2,877.0 | 4.01 MiB | 92.1 ms (90.4–105.7) |
+| 1,000 | 566.2 | 9.20 ms | 2,425.1 | 6,040.1 | 3.09 ms | 6,657.9 | 24,610.1 | 30,116.2 | 38.98 MiB | 476.6 ms (465.0–489.0) |
+| 10,000 | 573.1 | 99.98 ms | 20,568.5 | 27,593.7 | 99.42 ms | 47,346.9 | 450,362.8 | 842,613.1 | 388.69 MiB | skipped* |
 
-=== O(present_fields) Sparse Column Scaling Benchmark (linux/x86_64, CPU: Intel(R) Xeon(R) CPU @ 2.30GHz, logical cores: 4) ===
-present_fields=4, measured_rows=5000, reps=3 (median reported, after warm-up)
-  cols |  wm-hot ns/r | wm-hot fin |   wm-hot tot |  wm-sprd ns/r |   sprd fin |   wm-sprd tot |   naive ns/r |    naive tot |  batch MB |  ddb flush
-    10 |        531.0 |    0.08 ms |        547.8 |         641.0 |    0.01 ms |         643.5 |        669.7 |        672.0 |   0.52 MB |    45.7 ms
-   100 |        548.2 |    0.95 ms |        737.3 |        1298.8 |    0.09 ms |        1317.7 |       2966.8 |       2985.6 |   4.01 MB |    99.1 ms
-  1000 |        571.0 |    8.96 ms |       2363.0 |        5940.2 |    3.11 ms |        6562.4 |      30231.5 |      30491.2 |  38.98 MB |   494.4 ms
- 10000 |        543.5 |  198.09 ms |      40161.2 |       39646.9 |  169.02 ms |       73451.0 |     561794.6 |     564284.2 | 388.69 MB |   skipped*
-Ingest ratio (10,000 cols / 10 cols): watermark-hot = 1.02x (bound < 5.0x), naive = 838.89x (expected > 20.0x).
+**`--test-threads=1` (5-run medians):**
 
-test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.94s
-```
+| cols | wm-hot ns/r | wm-hot fin | wm-hot tot* | wm-sprd ns/r | sprd fin | wm-sprd tot* | nv-hot ns/r | nv-sprd ns/r | batch MiB | ddb flush (med, range) |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 10 | 549.9 | 0.09 ms | 564.3 | 668.0 | 0.01 ms | 669.9 | 716.2 | 814.3 | 0.52 MiB | 47.3 ms (44.2–49.9) |
+| 100 | 576.1 | 0.89 ms | 755.0 | 1,344.9 | 0.10 ms | 1,364.6 | 2,908.0 | 2,881.8 | 4.01 MiB | 92.6 ms (90.8–94.7) |
+| 1,000 | 575.5 | 8.44 ms | 2,243.2 | 5,825.4 | 3.12 ms | 6,453.3 | 26,605.5 | 30,002.7 | 38.98 MiB | 473.2 ms (450.7–519.3) |
+| 10,000 | 579.5 | 99.93 ms | 20,561.3 | 26,350.8 | 91.85 ms | 46,245.1 | 446,669.4 | 843,093.0 | 388.69 MiB | skipped* |
 
-### Verbatim Output — `cargo test --release --locked -- --test-threads=1 --nocapture` (Linux x86_64 4 cores)
+`tot*` = per-rep median of `(5,000-row ingest + finish_batch) / 5,001 batch rows` (seed row push excluded from ingest). Like-for-like spread ingest speedup at 10,000 columns (`nv-sprd / wm-sprd`): **30.5×** (default threads) / **32.0×** (`--test-threads=1`).
 
-```text
-[B8 part 2 (linux/x86_64, CPU: Intel(R) Xeon(R) CPU @ 2.30GHz, logical cores: 4)] 1,000,000-row on-disk ALTER COLUMN + CHECKPOINT: BIGINT->DOUBLE = 71.5 ms | BIGINT->VARCHAR = 237.6 ms
+### 6.2 Historical Baseline — Round-1 Commit `445c3b3` (retained for comparison)
 
-=== Throughput & Wire-Size Benchmark (linux/x86_64, CPU: Intel(R) Xeon(R) CPU @ 2.30GHz, logical cores: 4) ===
-  compaction-only run 1/5: atomic=140.5 ms (711550 rows/s, 1405.4 ns/row) | unchecked-streaming=118.8 ms (841651 rows/s, 1188.1 ns/row)
-  compaction-only run 2/5: atomic=142.9 ms (699717 rows/s, 1429.1 ns/row) | unchecked-streaming=123.7 ms (808158 rows/s, 1237.4 ns/row)
-  compaction-only run 3/5: atomic=139.2 ms (718377 rows/s, 1392.0 ns/row) | unchecked-streaming=123.2 ms (811724 rows/s, 1231.9 ns/row)
-  compaction-only run 4/5: atomic=143.6 ms (696535 rows/s, 1435.7 ns/row) | unchecked-streaming=122.5 ms (816503 rows/s, 1224.7 ns/row)
-  compaction-only run 5/5: atomic=139.7 ms (715585 rows/s, 1397.5 ns/row) | unchecked-streaming=121.2 ms (825244 rows/s, 1211.8 ns/row)
-Compaction-only summary (5 runs, single timer, includes frame parse + decode + Arrow build + finish_batch):
-  atomic (default): min=696535, median=711550, max=718377 rows/s (median 1405.4 ns/row)
-  unchecked-streaming (A1 baseline): median 816503 rows/s (1224.7 ns/row) -> atomic overhead = +180.6 ns/row (+14.7%)
-  end-to-end run 1/5: 331.6 ms (301542 rows/s)
-  end-to-end run 2/5: 332.6 ms (300638 rows/s)
-  end-to-end run 3/5: 325.7 ms (307063 rows/s)
-  end-to-end run 4/5: 332.7 ms (300613 rows/s)
-  end-to-end run 5/5: 336.3 ms (297387 rows/s)
-End-to-end summary (5 runs, on-disk DuckDB + CHECKPOINT): min=297387, median=300638, max=307063 rows/s
-Comparison (fixed-schema Appender::append_record_batch + CHECKPOINT, 1 run): 374.2 ms (267236 rows/s)
-
-=== O(present_fields) Sparse Column Scaling Benchmark (linux/x86_64, CPU: Intel(R) Xeon(R) CPU @ 2.30GHz, logical cores: 4) ===
-  cols |  wm-hot ns/r | wm-hot fin |   wm-hot tot |  wm-sprd ns/r |   sprd fin |   wm-sprd tot |   naive ns/r |    naive tot |  batch MB |  ddb flush
-    10 |        580.3 |    0.13 ms |        605.6 |         699.9 |    0.02 ms |         703.4 |        708.8 |        712.0 |   0.52 MB |    48.3 ms
-   100 |        594.8 |    0.99 ms |        792.0 |        2040.0 |    0.16 ms |        2071.1 |       3015.9 |       3033.2 |   4.01 MB |    97.1 ms
-  1000 |        572.8 |   14.69 ms |       3511.0 |        8103.7 |    4.68 ms |        9040.5 |      31785.0 |      32030.9 |  38.98 MB |   492.4 ms
- 10000 |        559.4 |  229.35 ms |      46429.5 |       40449.9 |  165.55 ms |       73560.9 |     549214.8 |     551579.2 | 388.69 MB |   skipped*
-Ingest ratio (10,000 cols / 10 cols): watermark-hot = 0.96x (bound < 5.0x), naive = 774.83x (expected > 20.0x).
-
-test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.96s
-```
+Measured on the same Linux x86_64 4-core container at commit `445c3b3` (single run each mode; note `445c3b3` preceded E8 trailing-byte check and D6 empty-key check):
+- Atomic compaction-only (5 inner runs): default `750,923 / 774,367 / 780,251 rows/s` (`1,291.4 ns/r`); `--test-threads=1` `696,535 / 711,550 / 718,377 rows/s` (`1,405.4 ns/r`).
+- `ArrowVTab BY NAME` end-to-end (5 inner runs): default `297,807 / 305,814 / 313,344 rows/s`; `--test-threads=1` `297,387 / 300,638 / 307,063 rows/s`.
+- Single `Appender` run at `445c3b3`: default `264,368 rows/s` (`378.3 ms`); `--test-threads=1` `267,236 rows/s` (`374.2 ms`).
+- 1M-row `ALTER COLUMN` at `445c3b3`: default `89.7 ms` (`DOUBLE`) / `301.0 ms` (`VARCHAR`); `--test-threads=1` `71.5 ms` / `237.6 ms`.
 
 ---
 
-## 6. What Could Not Be Tested / Open Limits
+## 7. What Could Not Be Tested / Open Limits
 
-- **macOS arm64 round-1 numbers:** This remote container is Linux x86_64; Apple Silicon timings for the final 16-test suite will be observed when the manager reruns `cargo test --release --locked -- --nocapture`.
-- **10,000-column DuckDB flush:** Skipped in `test_sparse_watermark_o_present_fields_scaling` to keep test runtime reasonable; 10, 100, and 1,000 columns are flushed and checkpointed to on-disk DuckDB.
-- **Multi-table routing and bounded-channel backpressure:** Tested single-table multi-producer ingestion (`user_events`) and timeout flushing (`timeout_events`); multi-table demultiplexing across dozens of concurrent tables with memory budgets was out of scope for this spike.
-- **Sub-microsecond timestamp precision:** MessagePack `timestamp64`/`timestamp96` support nanosecond precision, which we truncate to microseconds to match DuckDB's standard `TIMESTAMP` type (using `TIMESTAMP_NS` would preserve nanoseconds if required).
-- **Non-ASCII column identifier case folding & SQL injection stress:** Case folding uses ASCII lowercase (`to_ascii_lowercase()`); SQL identifiers are double-quote escaped (`quote_ident`), though adversarial Unicode identifier edge cases were not fuzzed.
-- **Crash recovery / power-loss durability:** `CHECKPOINT` durability was exercised normally; abrupt `SIGKILL` recovery was not tested.
-- **Concurrent readers during `ALTER COLUMN TYPE`:** DuckDB single-process writer + concurrent reader contention during a 1M-row column rewrite was not measured.
+- **10,000-column DuckDB flush:** Skipped in `test_sparse_watermark_o_present_fields_scaling` to keep automated test runtime reasonable; 10, 100, and 1,000 columns are flushed and checkpointed to on-disk DuckDB.
+- **2 GiB single-column string/binary overflow (E13):** Documented from Arrow source (`StringBuilder`/`BinaryBuilder` 32-bit offsets); intentionally not allocated in unit tests.
+- **Multi-table routing & bounded-channel backpressure:** Tested single-table multi-producer ingestion and timeout flushing; multi-table demultiplexing under global memory budgets was out of scope.
+- **Sub-microsecond timestamp precision:** MessagePack `timestamp64`/`timestamp96` nanoseconds truncate to microseconds to match DuckDB `TIMESTAMP`.
+- **Crash recovery / `SIGKILL` WAL durability** and **concurrent reader contention during 1M-row `ALTER COLUMN TYPE`** were not tested.
+
+---
+
+## Local macOS results (manager)
+
+*(Placeholder left intentionally blank for the manager to fill after `DONE` with five runs each way on Apple Silicon.)*
