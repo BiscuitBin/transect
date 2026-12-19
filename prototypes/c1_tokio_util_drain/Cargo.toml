@@ -1,0 +1,12 @@
+[package]
+name = "c1_tokio_util_drain"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Standalone crate: opt out of the parent repository's Cargo workspace.
+[workspace]
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+tokio-util = { version = "0.7", features = ["rt"] }
