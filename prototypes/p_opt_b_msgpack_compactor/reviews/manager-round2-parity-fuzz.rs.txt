@@ -1,0 +1,101 @@
+// Manager's scratch probe (never committed as a test): does the compactor's Rust-side text
+// formatting equal DuckDB's own CAST(... AS VARCHAR) for many values, not just four?
+use p_opt_b_msgpack_compactor::{format_blob_duckdb, format_f64_duckdb, format_timestamp_micros_duckdb};
+use duckdb::Connection;
+
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> u64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; self.0 }
+}
+
+#[test]
+fn fuzz_f64_parity() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch("CREATE TABLE f (v DOUBLE)").unwrap();
+    let mut rng = Rng(0x1234_5678_9abc_def1);
+    let mut vals: Vec<f64> = vec![0.0, -0.0, 1.0, -1.0, 42.0, 0.1, 0.5, 1e15, 1e16, 1e17, 9.999999999999998e15, 1e-4, 1e-5, 9.9999e-5, 1.5e21, 123456789012345680.0, 1e22, 1e23, 5e-324, f64::MAX, f64::MIN_POSITIVE, 0.30000000000000004, 1e100, 1.7976931348623157e308, 100000.0, 1e7, 12345678.9, 0.001, 0.0001234, 2.5e-7, f64::NAN, f64::INFINITY, f64::NEG_INFINITY];
+    for _ in 0..60_000 { vals.push(f64::from_bits(rng.next())); }                       // random bit patterns
+    for _ in 0..60_000 { let m = (rng.next() % 2_000_000) as f64 - 1_000_000.0; let d = 10f64.powi((rng.next() % 9) as i32); vals.push(m / d); } // short decimals
+    for _ in 0..40_000 { let e = (rng.next() % 60) as i32 - 30; let m = (rng.next() % 100_000) as f64 / 1000.0; vals.push(m * 10f64.powi(e)); } // wide exponents
+    for _ in 0..40_000 { vals.push((rng.next() as i64 >> (rng.next() % 60)) as f64); } // integers as floats
+    {
+        let mut app = conn.appender("f").unwrap();
+        for v in &vals { app.append_row([*v]).unwrap(); }
+        app.flush().unwrap();
+    }
+    let mut stmt = conn.prepare("SELECT v, v::VARCHAR FROM f").unwrap();
+    let mut rows = stmt.query([]).unwrap();
+    let (mut n, mut bad) = (0usize, 0usize);
+    let mut examples = Vec::new();
+    while let Some(r) = rows.next().unwrap() {
+        let v: f64 = r.get(0).unwrap();
+        let d: String = r.get(1).unwrap();
+        let ours = format_f64_duckdb(v);
+        n += 1;
+        if ours != d { bad += 1; if examples.len() < 25 { examples.push(format!("{v:e}: ours={ours} duckdb={d}")); } }
+    }
+    println!("[fuzz f64] {n} values, {bad} mismatches ({:.3}%)", bad as f64 * 100.0 / n as f64);
+    for e in &examples { println!("   {e}"); }
+}
+
+#[test]
+fn fuzz_timestamp_parity() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch("CREATE TABLE t (us BIGINT)").unwrap();
+    let mut rng = Rng(0xfeed_beef_1234_5677);
+    // year 0001 .. 9999 in micros, plus edges
+    let lo: i64 = -62_135_596_800_000_000; let hi: i64 = 253_402_300_799_999_999;
+    let mut vals: Vec<i64> = vec![0, 1, -1, 999_999, 1_000_000, -1_000_000, lo, hi, 951_782_400_000_000, -86_400_000_000, 1_700_000_000_123_456, 1_700_000_000_100_000];
+    for _ in 0..100_000 { let span = (hi - lo) as u64; vals.push(lo + (rng.next() % span) as i64); }
+    // beyond 4 digit years and BC
+    for _ in 0..2_000 { vals.push(hi + (rng.next() % 1_000_000_000_000_000_000) as i64); }
+    for _ in 0..2_000 { vals.push(lo - (rng.next() % 1_000_000_000_000_000_000) as i64); }
+    {
+        let mut app = conn.appender("t").unwrap();
+        for v in &vals { app.append_row([*v]).unwrap(); }
+        app.flush().unwrap();
+    }
+    let mut stmt = conn.prepare("SELECT us, try(make_timestamp(us)::VARCHAR) FROM t").unwrap();
+    let mut rows = stmt.query([]).unwrap();
+    let (mut n, mut bad, mut ddb_null) = (0usize, 0usize, 0usize);
+    let mut examples = Vec::new();
+    while let Some(r) = rows.next().unwrap() {
+        let us: i64 = r.get(0).unwrap();
+        let d: Option<String> = r.get(1).unwrap();
+        let ours = format_timestamp_micros_duckdb(us);
+        n += 1;
+        match d {
+            None => ddb_null += 1,
+            Some(d) => if ours != d { bad += 1; if examples.len() < 15 { examples.push(format!("{us}: ours={ours} duckdb={d}")); } }
+        }
+    }
+    println!("[fuzz timestamp] {n} values, {bad} mismatches, {ddb_null} DuckDB could not render");
+    for e in &examples { println!("   {e}"); }
+}
+
+#[test]
+fn fuzz_blob_parity() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch("CREATE TABLE b (v BLOB)").unwrap();
+    let mut rng = Rng(0x0bad_cafe_dead_beef);
+    let mut vals: Vec<Vec<u8>> = vec![vec![], (0u8..=255).collect()];
+    for _ in 0..20_000 { let len = (rng.next() % 24) as usize; vals.push((0..len).map(|_| rng.next() as u8).collect()); }
+    {
+        let mut app = conn.appender("b").unwrap();
+        for v in &vals { app.append_row([v.as_slice()]).unwrap(); }
+        app.flush().unwrap();
+    }
+    let mut stmt = conn.prepare("SELECT v, v::VARCHAR FROM b").unwrap();
+    let mut rows = stmt.query([]).unwrap();
+    let (mut n, mut bad) = (0usize, 0usize);
+    let mut examples = Vec::new();
+    while let Some(r) = rows.next().unwrap() {
+        let v: Vec<u8> = r.get(0).unwrap();
+        let d: String = r.get(1).unwrap();
+        let ours = format_blob_duckdb(&v);
+        n += 1;
+        if ours != d { bad += 1; if examples.len() < 10 { examples.push(format!("{v:?}: ours={ours} duckdb={d}")); } }
+    }
+    println!("[fuzz blob] {n} values, {bad} mismatches");
+    for e in &examples { println!("   {e}"); }
+}

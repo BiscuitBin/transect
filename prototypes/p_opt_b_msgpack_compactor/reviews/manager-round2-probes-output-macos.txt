@@ -1,0 +1,60 @@
+
+running 6 tests
+test p2_1_timestamp_then_string_in_batch_vs_cross_flush ... 
+[p2.1] column created by the compactor as TIMESTAMP, then a string arrives
+  in-batch flush -> Ok(FlushReport { created_table: true, added_columns: [], altered_columns: [], skipped_null_columns: [], lossy_widened_rows: [], rows_inserted: 2 })
+  SQL> SELECT id, "at", typeof("at") FROM inb ORDER BY id
+    BigInt(0) | Text("2023-09-12 06:06:56") | Text("VARCHAR")
+    BigInt(1) | Text("yesterday") | Text("VARCHAR")
+  cross flush1 -> Ok(true)
+  cross flush2 (2 rows, one good) -> Err("duckdb error: Conversion Error: invalid timestamp field format: \"yesterday\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column at")
+  SQL> SELECT id, "at", typeof("at") FROM xfl ORDER BY id
+    BigInt(0) | Timestamp(Microsecond, 1694498816000000) | Text("TIMESTAMP")
+ok
+test p2_2_user_made_bigint_column_gets_a_string ... 
+[p2.2] user-made table (id BIGINT, qty BIGINT, note VARCHAR); a row arrives with qty = 'many'
+  flush -> Ok([("qty", "BIGINT", "VARCHAR")])
+  SQL> SELECT column_name, data_type FROM information_schema.columns WHERE table_name='orders'
+    Text("id") | Text("BIGINT")
+    Text("qty") | Text("VARCHAR")
+    Text("note") | Text("VARCHAR")
+  SQL> SELECT * FROM orders ORDER BY id
+    BigInt(1) | Text("5") | Text("x")
+    BigInt(2) | Text("many") | Null
+ok
+test p2_3_consumer_when_a_flush_fails ... 
+[p2.3] consumer loop: user table (id INTEGER, small SMALLINT); 5 good rows and 1 overflow row in one batch, then 3 more good rows
+  consumer returned -> Err("duckdb error: Conversion Error: Type INT64 with value 99999 can't be cast because the value is out of range for the destination type INT16 when casting from source column small")
+  frames left unread in the channel: 3
+  SQL> SELECT count(*) FROM u
+    BigInt(0)
+ok
+test p2_4_names ... 
+[p2.4] key names: mixed case, non-ASCII case pair, empty key, quote in key
+  row with É then row with é -> Ok(())
+  flush -> Ok(true)
+  SQL> SELECT column_name FROM information_schema.columns WHERE table_name='n'
+    Text("userid")
+    Text("É")
+    Text("we\"ird")
+    Text("é")
+  push row with empty key -> Ok(())
+  flush -> Err("duckdb error: Parser Error: zero-length delimited identifier")
+ok
+test p2_5_promotion_log_growth ... 
+[p2.5] promotions vector after 3 batches of 20,000 rows with a big integer into a DOUBLE column
+  after batch 0: rows in batch 20001, promotions().len() = 20000
+  after batch 1: rows in batch 20001, promotions().len() = 40000
+  after batch 2: rows in batch 20001, promotions().len() = 60000
+ok
+test p2_6_mixed_numeric_fallbacks ... 
+[p2.6] u64 above i64::MAX into BIGINT and DOUBLE columns; bool then int
+  promotions: ["a Int64->Utf8 lossless=true", "b Float64->Utf8 lossless=true", "c Boolean->Utf8 lossless=true"]
+  flush -> Ok(true)
+  SQL> SELECT id, a, typeof(a), b, typeof(b), c, typeof(c) FROM m ORDER BY id
+    BigInt(0) | Text("1") | Text("VARCHAR") | Text("1.5") | Text("VARCHAR") | Text("true") | Text("VARCHAR")
+    BigInt(1) | Text("18446744073709551615") | Text("VARCHAR") | Text("18446744073709551615") | Text("VARCHAR") | Text("1") | Text("VARCHAR")
+ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+

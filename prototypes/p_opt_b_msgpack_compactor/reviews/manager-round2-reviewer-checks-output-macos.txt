@@ -1,0 +1,77 @@
+
+running 8 tests
+test e10_stale_schema_cache ... 
+[E10] t(id INTEGER); flush; user adds n SMALLINT on the same connection; flush {n:1}; flush {n:1.25}
+  flush {n:1} -> Ok([("n", "BIGINT")])
+  flush {n:1.25} -> Ok([("n", "BIGINT", "DOUBLE")])
+  SQL> SELECT column_name, data_type FROM information_schema.columns WHERE table_name='t'
+    Text("id") | Text("INTEGER")
+    Text("n") | Text("DOUBLE")
+  SQL> SELECT * FROM t ORDER BY id
+    Int(1) | Null
+    Int(2) | Double(1.0)
+    Int(3) | Double(1.25)
+ok
+test e1_nil_into_column_with_default ... 
+[E1] t(id BIGINT, n BIGINT DEFAULT 99); flush {id:1, n:nil}
+  flush -> Ok(["n"])
+  flush (nil beside a typed value) -> Ok(2)
+  SQL> SELECT id, n FROM t ORDER BY id
+    BigInt(1) | BigInt(99)
+    BigInt(2) | Null
+    BigInt(3) | BigInt(7)
+[E1b] new table, first batch {n:nil}, second batch {n:7}
+  flush1 -> Ok(true)
+  flush2 -> Ok(1)
+  SQL> SELECT n, typeof(n) FROM t2
+    Null | Text("VARCHAR")
+    Text("7") | Text("VARCHAR")
+ok
+test e3_double_first_then_big_int ... 
+[E3] flush {x:1.5} then flush {x:9007199254740993}
+  promotions recorded by the compactor: 0
+  flush2 -> lossy_widened_rows = Ok([])
+  SQL> SELECT id, x::DECIMAL(20,0) FROM t ORDER BY id
+    BigInt(0) | Decimal(Decimal { width: 20, scale: 0, value: 2 })
+    BigInt(1) | Decimal(Decimal { width: 20, scale: 0, value: 9007199254740992 })
+ok
+test e4_nested_non_finite_and_duplicate_keys ... 
+[E4] nested array [NaN, +inf, -inf] and nested map with a repeated key
+  -> Ok("[(\"x\", NestedJson(\"[null,null,null]\"))]")
+  -> Ok("[(\"x\", NestedJson(\"{\\\"k\\\":2}\"))]")
+ok
+test e6_chained_promotion_depends_on_boundary ... 
+[E6] rows x=42, x=1.5, x='s': one batch against a flush after the first row
+  one: flush -> Ok([])
+  SQL> SELECT id, x, y FROM one ORDER BY id
+    BigInt(0) | Text("42.0") | Text("9007199254740992.0")
+    BigInt(1) | Text("1.5") | Text("1.5")
+    BigInt(2) | Text("s") | Text("s")
+  two: flush -> Ok([("x", "BIGINT", "VARCHAR"), ("y", "BIGINT", "VARCHAR")])
+  SQL> SELECT id, x, y FROM two ORDER BY id
+    BigInt(0) | Text("42") | Text("9007199254740993")
+    BigInt(1) | Text("1.5") | Text("1.5")
+    BigInt(2) | Text("s") | Text("s")
+ok
+test e7_empty_map_batch ... 
+[E7] a batch made only of empty maps [0x80]
+  push [0x80] -> Ok(()), row_count = 1
+  finish_batch -> Err("arrow error: Invalid argument error: must either specify a row count or at least one column")
+  row_count after = 0; finish_batch again -> Ok(None)
+ok
+test e8_trailing_bytes ... 
+[E8] {a:1} followed by {b:2} in one row buffer; and followed by reserved marker c1
+  BorrowedRow::from_slice -> Ok(1)
+  push_row_bytes -> Ok(())
+  push_row_bytes with c1 suffix -> Ok(())
+  rows = 2, columns = 1
+ok
+test e9_callers_open_transaction ... 
+[E9] caller has BEGIN + INSERT open on the sink's connection, then flush_batch is called
+  flush -> Err("duckdb error: TransactionContext Error: cannot start a transaction within a transaction")
+  caller COMMIT -> Err("TransactionContext Error: cannot commit - no transaction is active")
+  SQL> SELECT id FROM t ORDER BY id
+ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+

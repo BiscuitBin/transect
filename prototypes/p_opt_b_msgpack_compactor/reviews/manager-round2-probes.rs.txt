@@ -1,0 +1,114 @@
+// Manager's round-2 scratch probes: print what happens.
+use p_opt_b_msgpack_compactor::{encode_row_pairs, encode_frame_pairs, run_single_table_consumer, ConsumerConfig, DuckDbSink, FrameMetadata, TableCompactor, WireValue};
+use std::time::Duration;
+
+fn dump(sink: &DuckDbSink, sql: &str) {
+    match sink.conn().prepare(sql) {
+        Err(e) => println!("  SQL> {sql}\n    ERROR {e}"),
+        Ok(mut stmt) => {
+            println!("  SQL> {sql}");
+            match stmt.query([]) {
+                Err(e) => println!("    ERROR {e}"),
+                Ok(mut rows) => while let Ok(Some(r)) = rows.next() {
+                    let mut cells = Vec::new();
+                    let mut i = 0;
+                    while let Ok(v) = r.get::<_, duckdb::types::Value>(i) { cells.push(format!("{v:?}")); i += 1; }
+                    println!("    {}", cells.join(" | "));
+                }
+            }
+        }
+    }
+}
+fn row(p: &[(&str, WireValue<'_>)]) -> Vec<u8> { encode_row_pairs(p).unwrap() }
+fn ts_row(id: i64) -> Vec<u8> {
+    let mut r = Vec::new();
+    rmp::encode::write_map_len(&mut r, 2).unwrap();
+    rmp::encode::write_str(&mut r, "id").unwrap(); rmp::encode::write_sint(&mut r, id).unwrap();
+    rmp::encode::write_str(&mut r, "at").unwrap(); r.extend_from_slice(&[0xd6, 0xff, 0x65, 0x00, 0x00, 0x00]);
+    r
+}
+
+#[test]
+fn p2_1_timestamp_then_string_in_batch_vs_cross_flush() {
+    println!("\n[p2.1] column created by the compactor as TIMESTAMP, then a string arrives");
+    let mut sink = DuckDbSink::open_in_memory().unwrap();
+    let mut c = TableCompactor::new("inb", usize::MAX);
+    c.push_row_bytes(&ts_row(0)).unwrap();
+    c.push_row_bytes(&row(&[("id", WireValue::Int(1)), ("at", WireValue::Str("yesterday"))])).unwrap();
+    println!("  in-batch flush -> {:?}", sink.flush_batch("inb", &c.finish_batch().unwrap().unwrap()).map_err(|e| e.to_string().lines().next().unwrap().to_owned()));
+    dump(&sink, "SELECT id, \"at\", typeof(\"at\") FROM inb ORDER BY id");
+    let mut c = TableCompactor::new("xfl", usize::MAX);
+    c.push_row_bytes(&ts_row(0)).unwrap();
+    println!("  cross flush1 -> {:?}", sink.flush_batch("xfl", &c.finish_batch().unwrap().unwrap()).map(|r| r.created_table).map_err(|e| e.to_string()));
+    c.push_row_bytes(&row(&[("id", WireValue::Int(1)), ("at", WireValue::Str("yesterday"))])).unwrap();
+    c.push_row_bytes(&row(&[("id", WireValue::Int(2))])).unwrap();
+    println!("  cross flush2 (2 rows, one good) -> {:?}", sink.flush_batch("xfl", &c.finish_batch().unwrap().unwrap()).map_err(|e| e.to_string().lines().next().unwrap().to_owned()));
+    dump(&sink, "SELECT id, \"at\", typeof(\"at\") FROM xfl ORDER BY id");
+}
+
+#[test]
+fn p2_2_user_made_bigint_column_gets_a_string() {
+    println!("\n[p2.2] user-made table (id BIGINT, qty BIGINT, note VARCHAR); a row arrives with qty = 'many'");
+    let mut sink = DuckDbSink::open_in_memory().unwrap();
+    sink.conn().execute_batch("CREATE TABLE orders (id BIGINT, qty BIGINT, note VARCHAR); INSERT INTO orders VALUES (1, 5, 'x')").unwrap();
+    let mut c = TableCompactor::new("orders", usize::MAX);
+    c.push_row_bytes(&row(&[("id", WireValue::Int(2)), ("qty", WireValue::Str("many"))])).unwrap();
+    println!("  flush -> {:?}", sink.flush_batch("orders", &c.finish_batch().unwrap().unwrap()).map(|r| r.altered_columns).map_err(|e| e.to_string()));
+    dump(&sink, "SELECT column_name, data_type FROM information_schema.columns WHERE table_name='orders'");
+    dump(&sink, "SELECT * FROM orders ORDER BY id");
+}
+
+#[test]
+fn p2_3_consumer_when_a_flush_fails() {
+    println!("\n[p2.3] consumer loop: user table (id INTEGER, small SMALLINT); 5 good rows and 1 overflow row in one batch, then 3 more good rows");
+    let mut sink = DuckDbSink::open_in_memory().unwrap();
+    sink.conn().execute_batch("CREATE TABLE u (id INTEGER, small SMALLINT)").unwrap();
+    let (tx, rx) = crossbeam_channel::bounded::<bytes::Bytes>(64);
+    for i in 0..9i64 {
+        let small = if i == 3 { 99_999 } else { i };
+        tx.send(encode_frame_pairs("u", &FrameMetadata::new(1, i as u64, 0), &[("id", WireValue::Int(i)), ("small", WireValue::Int(small))]).unwrap()).unwrap();
+    }
+    drop(tx);
+    let res = run_single_table_consumer("u", &rx, &mut sink, ConsumerConfig { flush_threshold: 6, flush_timeout: Duration::from_secs(5) }, |_| {});
+    println!("  consumer returned -> {:?}", res.map_err(|e| e.lines().next().unwrap().to_owned()));
+    println!("  frames left unread in the channel: {}", rx.len());
+    dump(&sink, "SELECT count(*) FROM u");
+}
+
+#[test]
+fn p2_4_names() {
+    println!("\n[p2.4] key names: mixed case, non-ASCII case pair, empty key, quote in key");
+    let mut sink = DuckDbSink::open_in_memory().unwrap();
+    let mut c = TableCompactor::new("n", usize::MAX);
+    c.push_row_bytes(&row(&[("userId", WireValue::Int(1)), ("É", WireValue::Int(2)), ("we\"ird", WireValue::Int(3))])).unwrap();
+    println!("  row with É then row with é -> {:?}", c.push_row_bytes(&row(&[("é", WireValue::Int(4))])).map_err(|e| e.to_string()));
+    println!("  flush -> {:?}", sink.flush_batch("n", &c.finish_batch().unwrap().unwrap()).map(|r| r.created_table).map_err(|e| e.to_string().lines().next().unwrap().to_owned()));
+    dump(&sink, "SELECT column_name FROM information_schema.columns WHERE table_name='n'");
+    let mut c = TableCompactor::new("n2", usize::MAX);
+    println!("  push row with empty key -> {:?}", c.push_row_bytes(&row(&[("", WireValue::Int(1)), ("id", WireValue::Int(1))])).map_err(|e| e.to_string()));
+    println!("  flush -> {:?}", sink.flush_batch("n2", &c.finish_batch().unwrap().unwrap()).map(|r| r.created_table).map_err(|e| e.to_string().lines().next().unwrap().to_owned()));
+}
+
+#[test]
+fn p2_5_promotion_log_growth() {
+    println!("\n[p2.5] promotions vector after 3 batches of 20,000 rows with a big integer into a DOUBLE column");
+    let mut c = TableCompactor::new("g", usize::MAX);
+    for b in 0..3 {
+        c.push_row_bytes(&row(&[("v", WireValue::Float(0.5))])).unwrap();
+        for _ in 0..20_000 { c.push_row_bytes(&row(&[("v", WireValue::Int(9_007_199_254_740_993))])).unwrap(); }
+        let n = c.finish_batch().unwrap().unwrap().num_rows();
+        println!("  after batch {b}: rows in batch {n}, promotions().len() = {}", c.promotions().len());
+    }
+}
+
+#[test]
+fn p2_6_mixed_numeric_fallbacks() {
+    println!("\n[p2.6] u64 above i64::MAX into BIGINT and DOUBLE columns; bool then int");
+    let mut sink = DuckDbSink::open_in_memory().unwrap();
+    let mut c = TableCompactor::new("m", usize::MAX);
+    c.push_row_bytes(&row(&[("id", WireValue::Int(0)), ("a", WireValue::Int(1)), ("b", WireValue::Float(1.5)), ("c", WireValue::Bool(true))])).unwrap();
+    c.push_row_bytes(&row(&[("id", WireValue::Int(1)), ("a", WireValue::UInt(u64::MAX)), ("b", WireValue::UInt(u64::MAX)), ("c", WireValue::Int(1))])).unwrap();
+    println!("  promotions: {:?}", c.promotions().iter().map(|p| format!("{} {}->{} lossless={}", p.column, p.from, p.to, p.lossless)).collect::<Vec<_>>());
+    println!("  flush -> {:?}", sink.flush_batch("m", &c.finish_batch().unwrap().unwrap()).map(|r| r.created_table).map_err(|e| e.to_string()));
+    dump(&sink, "SELECT id, a, typeof(a), b, typeof(b), c, typeof(c) FROM m ORDER BY id");
+}

@@ -1,0 +1,131 @@
+// Manager's scratch checks of the Codex reviewer's read-only findings: print what happens.
+use p_opt_b_msgpack_compactor::{encode_row_pairs, BorrowedRow, DuckDbSink, TableCompactor, WireValue};
+
+fn dump(sink: &DuckDbSink, sql: &str) {
+    match sink.conn().prepare(sql) {
+        Err(e) => println!("  SQL> {sql}\n    ERROR {e}"),
+        Ok(mut stmt) => {
+            println!("  SQL> {sql}");
+            match stmt.query([]) {
+                Err(e) => println!("    ERROR {e}"),
+                Ok(mut rows) => while let Ok(Some(r)) = rows.next() {
+                    let mut cells = Vec::new();
+                    let mut i = 0;
+                    while let Ok(v) = r.get::<_, duckdb::types::Value>(i) { cells.push(format!("{v:?}")); i += 1; }
+                    println!("    {}", cells.join(" | "));
+                }
+            }
+        }
+    }
+}
+fn row(p: &[(&str, WireValue<'_>)]) -> Vec<u8> { encode_row_pairs(p).unwrap() }
+fn first(e: impl ToString) -> String { e.to_string().lines().next().unwrap_or("").to_owned() }
+
+#[test]
+fn e1_nil_into_column_with_default() {
+    println!("\n[E1] t(id BIGINT, n BIGINT DEFAULT 99); flush {{id:1, n:nil}}");
+    let mut sink = DuckDbSink::open_in_memory().unwrap();
+    sink.conn().execute_batch("CREATE TABLE t (id BIGINT, n BIGINT DEFAULT 99)").unwrap();
+    let mut c = TableCompactor::new("t", usize::MAX);
+    c.push_row_bytes(&row(&[("id", WireValue::Int(1)), ("n", WireValue::Null)])).unwrap();
+    println!("  flush -> {:?}", sink.flush_batch("t", &c.finish_batch().unwrap().unwrap()).map(|r| r.skipped_null_columns).map_err(first));
+    c.push_row_bytes(&row(&[("id", WireValue::Int(2)), ("n", WireValue::Null)])).unwrap();
+    c.push_row_bytes(&row(&[("id", WireValue::Int(3)), ("n", WireValue::Int(7))])).unwrap();
+    println!("  flush (nil beside a typed value) -> {:?}", sink.flush_batch("t", &c.finish_batch().unwrap().unwrap()).map(|r| r.rows_inserted).map_err(first));
+    dump(&sink, "SELECT id, n FROM t ORDER BY id");
+    println!("[E1b] new table, first batch {{n:nil}}, second batch {{n:7}}");
+    let mut c = TableCompactor::new("t2", usize::MAX);
+    c.push_row_bytes(&row(&[("n", WireValue::Null)])).unwrap();
+    println!("  flush1 -> {:?}", sink.flush_batch("t2", &c.finish_batch().unwrap().unwrap()).map(|r| r.created_table).map_err(first));
+    c.push_row_bytes(&row(&[("n", WireValue::Int(7))])).unwrap();
+    println!("  flush2 -> {:?}", sink.flush_batch("t2", &c.finish_batch().unwrap().unwrap()).map(|r| r.rows_inserted).map_err(first));
+    dump(&sink, "SELECT n, typeof(n) FROM t2");
+}
+
+#[test]
+fn e3_double_first_then_big_int() {
+    println!("\n[E3] flush {{x:1.5}} then flush {{x:9007199254740993}}");
+    let mut sink = DuckDbSink::open_in_memory().unwrap();
+    let mut c = TableCompactor::new("t", usize::MAX);
+    c.push_row_bytes(&row(&[("id", WireValue::Int(0)), ("x", WireValue::Float(1.5))])).unwrap();
+    sink.flush_batch("t", &c.finish_batch().unwrap().unwrap()).unwrap();
+    c.push_row_bytes(&row(&[("id", WireValue::Int(1)), ("x", WireValue::Int(9_007_199_254_740_993))])).unwrap();
+    println!("  promotions recorded by the compactor: {}", c.promotions().len());
+    let r = sink.flush_batch("t", &c.finish_batch().unwrap().unwrap());
+    println!("  flush2 -> lossy_widened_rows = {:?}", r.map(|r| r.lossy_widened_rows).map_err(first));
+    dump(&sink, "SELECT id, x::DECIMAL(20,0) FROM t ORDER BY id");
+}
+
+#[test]
+fn e6_chained_promotion_depends_on_boundary() {
+    println!("\n[E6] rows x=42, x=1.5, x='s': one batch against a flush after the first row");
+    let mut sink = DuckDbSink::open_in_memory().unwrap();
+    for (name, split) in [("one", false), ("two", true)] {
+        let mut c = TableCompactor::new(name, usize::MAX);
+        c.push_row_bytes(&row(&[("id", WireValue::Int(0)), ("x", WireValue::Int(42)), ("y", WireValue::Int(9_007_199_254_740_993))])).unwrap();
+        if split { sink.flush_batch(name, &c.finish_batch().unwrap().unwrap()).unwrap(); }
+        c.push_row_bytes(&row(&[("id", WireValue::Int(1)), ("x", WireValue::Float(1.5)), ("y", WireValue::Float(1.5))])).unwrap();
+        c.push_row_bytes(&row(&[("id", WireValue::Int(2)), ("x", WireValue::Str("s")), ("y", WireValue::Str("s"))])).unwrap();
+        println!("  {name}: flush -> {:?}", sink.flush_batch(name, &c.finish_batch().unwrap().unwrap()).map(|r| r.altered_columns).map_err(first));
+        dump(&sink, &format!("SELECT id, x, y FROM {name} ORDER BY id"));
+    }
+}
+
+#[test]
+fn e7_empty_map_batch() {
+    println!("\n[E7] a batch made only of empty maps [0x80]");
+    let mut c = TableCompactor::new("t", usize::MAX);
+    println!("  push [0x80] -> {:?}, row_count = {}", c.push_row_bytes(&[0x80]).map_err(first), c.row_count());
+    println!("  finish_batch -> {:?}", c.finish_batch().map(|b| b.map(|b| (b.num_rows(), b.num_columns()))).map_err(first));
+    println!("  row_count after = {}; finish_batch again -> {:?}", c.row_count(), c.finish_batch().map(|b| b.map(|b| b.num_rows())).map_err(first));
+}
+
+#[test]
+fn e8_trailing_bytes() {
+    println!("\n[E8] {{a:1}} followed by {{b:2}} in one row buffer; and followed by reserved marker c1");
+    let buf: &[u8] = &[0x81, 0xa1, b'a', 0x01, 0x81, 0xa1, b'b', 0x02];
+    println!("  BorrowedRow::from_slice -> {:?}", BorrowedRow::from_slice(buf).map(|r| r.fields.len()).map_err(first));
+    let mut c = TableCompactor::new("t", usize::MAX);
+    println!("  push_row_bytes -> {:?}", c.push_row_bytes(buf).map_err(first));
+    println!("  push_row_bytes with c1 suffix -> {:?}", c.push_row_bytes(&[0x81, 0xa1, b'a', 0x01, 0xc1]).map_err(first));
+    println!("  rows = {}, columns = {}", c.row_count(), c.column_count());
+}
+
+#[test]
+fn e9_callers_open_transaction() {
+    println!("\n[E9] caller has BEGIN + INSERT open on the sink's connection, then flush_batch is called");
+    let mut sink = DuckDbSink::open_in_memory().unwrap();
+    sink.conn().execute_batch("CREATE TABLE t (id BIGINT); BEGIN; INSERT INTO t VALUES (123)").unwrap();
+    let mut c = TableCompactor::new("t", usize::MAX);
+    c.push_row_bytes(&row(&[("id", WireValue::Int(1))])).unwrap();
+    println!("  flush -> {:?}", sink.flush_batch("t", &c.finish_batch().unwrap().unwrap()).map(|r| r.rows_inserted).map_err(first));
+    println!("  caller COMMIT -> {:?}", sink.conn().execute_batch("COMMIT").map_err(first));
+    dump(&sink, "SELECT id FROM t ORDER BY id");
+}
+
+#[test]
+fn e10_stale_schema_cache() {
+    println!("\n[E10] t(id INTEGER); flush; user adds n SMALLINT on the same connection; flush {{n:1}}; flush {{n:1.25}}");
+    let mut sink = DuckDbSink::open_in_memory().unwrap();
+    sink.conn().execute_batch("CREATE TABLE t (id INTEGER)").unwrap();
+    let mut c = TableCompactor::new("t", usize::MAX);
+    c.push_row_bytes(&row(&[("id", WireValue::Int(1))])).unwrap();
+    sink.flush_batch("t", &c.finish_batch().unwrap().unwrap()).unwrap();
+    sink.conn().execute_batch("ALTER TABLE t ADD COLUMN n SMALLINT").unwrap();
+    c.push_row_bytes(&row(&[("id", WireValue::Int(2)), ("n", WireValue::Int(1))])).unwrap();
+    println!("  flush {{n:1}} -> {:?}", sink.flush_batch("t", &c.finish_batch().unwrap().unwrap()).map(|r| r.added_columns).map_err(first));
+    c.push_row_bytes(&row(&[("id", WireValue::Int(3)), ("n", WireValue::Float(1.25))])).unwrap();
+    println!("  flush {{n:1.25}} -> {:?}", sink.flush_batch("t", &c.finish_batch().unwrap().unwrap()).map(|r| r.altered_columns).map_err(first));
+    dump(&sink, "SELECT column_name, data_type FROM information_schema.columns WHERE table_name='t'");
+    dump(&sink, "SELECT * FROM t ORDER BY id");
+}
+
+#[test]
+fn e4_nested_non_finite_and_duplicate_keys() {
+    println!("\n[E4] nested array [NaN, +inf, -inf] and nested map with a repeated key");
+    let mut b = vec![0x81, 0xa1, b'x', 0x93];
+    for v in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] { b.push(0xcb); b.extend_from_slice(&v.to_be_bytes()); }
+    println!("  -> {:?}", BorrowedRow::from_slice(&b).map(|r| format!("{:?}", r.fields)).map_err(first));
+    let m: &[u8] = &[0x81, 0xa1, b'x', 0x82, 0xa1, b'k', 0x01, 0xa1, b'k', 0x02];
+    println!("  -> {:?}", BorrowedRow::from_slice(m).map(|r| format!("{:?}", r.fields)).map_err(first));
+}
