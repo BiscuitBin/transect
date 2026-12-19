@@ -413,9 +413,9 @@ running 0 tests
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 ```
 
-Commits after `d088df2` change only this file and add `runs/macos/`. The manager reran the command on the commit that added this section; see the last line of this section.
+Commits after `d088df2` change only this file and add `runs/macos/`.
 
-Rerun on the commit that adds this section: recorded in the commit that follows it.
+**Rerun on the commit that added this section (`a6c79f8`), measured (local macOS):** `cargo test --release --locked -- --nocapture` gave **10 passed, 0 failed**; log in [`runs/macos/final_run_at_a6c79f8.log`](runs/macos/final_run_at_a6c79f8.log). In that run the coalesced appender gain was 3.18x on `STANDARD` and 15.31x on `FULL`, the `FORCE CHECKPOINT` took 240.42 ms, `send()` p99 was 0.0005 ms with capacity 4,000, and the longest `send()` with capacity 16 was 236.66 ms. The one commit after `a6c79f8` adds only that log and this paragraph, so it is the eleventh macOS run and is not part of the ten-run ranges above.
 
 ---
 
