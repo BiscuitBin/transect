@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort, SupervisionEvent};
+use ractor::{Actor, ActorId, ActorProcessingErr, ActorRef, RpcReplyPort, SupervisionEvent};
 
 /// Default registered name for the supervised cache worker.
 pub const PRIMARY_CACHE_NAME: &str = "primary_cache";
@@ -94,6 +94,19 @@ impl PoolSupervisorArgs {
     }
 }
 
+/// Payload details captured from a [`SupervisionEvent::ActorTerminated`] event.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TerminationRecord {
+    /// Actor ID of the terminated child.
+    pub actor_id: ActorId,
+    /// Whether `SupervisionEvent::ActorTerminated` carried `Some(BoxedState)`.
+    pub has_boxed_state: bool,
+    /// State extracted from `BoxedState::take::<BTreeMap<String, String>>()`, if present and matching.
+    pub recovered_state: Option<BTreeMap<String, String>>,
+    /// Exit reason carried by `SupervisionEvent::ActorTerminated`.
+    pub exit_reason: Option<String>,
+}
+
 /// Messages accepted by [`PoolSupervisor`].
 #[derive(Debug)]
 pub enum PoolSupervisorMsg {
@@ -103,6 +116,8 @@ pub enum PoolSupervisorMsg {
     GetLastFailureReason(RpcReplyPort<Option<String>>),
     /// Typed RPC returning the number of `SupervisionEvent::ActorTerminated` events observed.
     GetTerminatedCount(RpcReplyPort<usize>),
+    /// Typed RPC returning payload details of the most recent `ActorTerminated` event.
+    GetLastTermination(RpcReplyPort<Option<TerminationRecord>>),
 }
 
 /// Internal state of [`PoolSupervisor`].
@@ -112,6 +127,7 @@ pub struct PoolSupervisorState {
     restart_count: usize,
     terminated_count: usize,
     last_failure_reason: Option<String>,
+    last_termination: Option<TerminationRecord>,
     current_worker: Option<ActorRef<CacheWorkerMsg>>,
 }
 
@@ -144,6 +160,7 @@ impl Actor for PoolSupervisor {
             restart_count: 0,
             terminated_count: 0,
             last_failure_reason: None,
+            last_termination: None,
             current_worker: Some(worker),
         })
     }
@@ -167,6 +184,10 @@ impl Actor for PoolSupervisor {
                 let _ = reply.send(state.terminated_count);
                 Ok(())
             }
+            PoolSupervisorMsg::GetLastTermination(reply) => {
+                let _ = reply.send(state.last_termination.clone());
+                Ok(())
+            }
         }
     }
 
@@ -186,6 +207,20 @@ impl Actor for PoolSupervisor {
             }
             SupervisionEvent::ActorFailed(who, panic_reason) => {
                 let reason_text = panic_reason.to_string();
+                let is_current_worker = state
+                    .current_worker
+                    .as_ref()
+                    .is_some_and(|cur| cur.get_id() == who.get_id());
+                if !is_current_worker {
+                    tracing::warn!(
+                        actor_id = ?who.get_id(),
+                        name = ?who.get_name(),
+                        reason = %reason_text,
+                        "ignoring ActorFailed from non-current linked child"
+                    );
+                    return Ok(());
+                }
+
                 tracing::warn!(
                     actor_id = ?who.get_id(),
                     name = ?who.get_name(),
@@ -195,6 +230,8 @@ impl Actor for PoolSupervisor {
 
                 state.last_failure_reason = Some(reason_text);
 
+                // Propagate spawn errors (e.g. competing registration) so the escalation
+                // behavior in ractor can be observed directly.
                 let (replacement, _worker_handle) = Actor::spawn_linked(
                     Some(state.worker_name.clone()),
                     CacheWorker,
@@ -207,14 +244,26 @@ impl Actor for PoolSupervisor {
                 state.current_worker = Some(replacement);
                 state.restart_count += 1;
             }
-            SupervisionEvent::ActorTerminated(who, _last_state, exit_reason) => {
+            SupervisionEvent::ActorTerminated(who, mut last_state, exit_reason) => {
+                let has_boxed_state = last_state.is_some();
+                let recovered_state = last_state
+                    .as_mut()
+                    .and_then(|boxed| boxed.take::<BTreeMap<String, String>>().ok());
+
                 tracing::info!(
                     actor_id = ?who.get_id(),
                     name = ?who.get_name(),
+                    has_boxed_state,
                     reason = ?exit_reason,
-                    "supervised worker terminated cleanly; supervisor remains alive"
+                    "supervised worker terminated; supervisor remains alive"
                 );
                 state.terminated_count += 1;
+                state.last_termination = Some(TerminationRecord {
+                    actor_id: who.get_id(),
+                    has_boxed_state,
+                    recovered_state,
+                    exit_reason,
+                });
                 if state
                     .current_worker
                     .as_ref()
@@ -245,8 +294,34 @@ impl Actor for PoolSupervisor {
     }
 }
 
+/// Negative-control supervisor that spawns a named [`CacheWorker`] but does **not**
+/// override `Actor::handle_supervisor_evt`, inheriting `ractor`'s default self-stop behavior.
+#[derive(Debug, Default)]
+pub struct DefaultSupervisor;
+
+impl Actor for DefaultSupervisor {
+    type Msg = ();
+    type State = ();
+    type Arguments = String;
+
+    async fn pre_start(
+        &self,
+        myself: ActorRef<Self::Msg>,
+        worker_name: Self::Arguments,
+    ) -> Result<Self::State, ActorProcessingErr> {
+        let (_worker, _worker_handle) =
+            Actor::spawn_linked(Some(worker_name), CacheWorker, (), myself.get_cell())
+                .await
+                .map_err(|err| -> ActorProcessingErr { Box::new(err) })?;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Arc;
     use std::time::{Duration, Instant};
 
     use ractor::rpc::CallResult;
@@ -254,8 +329,8 @@ mod tests {
     use tokio::sync::Mutex;
 
     use super::{
-        CacheWorker, CacheWorkerMsg, PRIMARY_CACHE_NAME, PoolSupervisor, PoolSupervisorArgs,
-        PoolSupervisorMsg,
+        CacheWorker, CacheWorkerMsg, DefaultSupervisor, PRIMARY_CACHE_NAME, PoolSupervisor,
+        PoolSupervisorArgs, PoolSupervisorMsg, TerminationRecord,
     };
 
     /// Serializes any test that registers the shared literal name `"primary_cache"` in
@@ -272,16 +347,51 @@ mod tests {
         Fut: std::future::Future<Output = Option<T>>,
     {
         let start = Instant::now();
-        loop {
-            if let Some(value) = predicate().await {
-                return value;
+        match tokio::time::timeout(deadline, async {
+            loop {
+                if let Some(value) = predicate().await {
+                    return value;
+                }
+                tokio::time::sleep(POLL_INTERVAL).await;
             }
-            assert!(
-                start.elapsed() < deadline,
-                "timed out after {:?} waiting for: {description}",
-                start.elapsed()
-            );
-            tokio::time::sleep(POLL_INTERVAL).await;
+        })
+        .await
+        {
+            Ok(value) => value,
+            Err(_) => panic!(
+                "timed out after {:?} (deadline {:?}) waiting for: {description}",
+                start.elapsed(),
+                deadline
+            ),
+        }
+    }
+
+    async fn poll_until_yielding<F, Fut, T>(
+        deadline: Duration,
+        description: &str,
+        mut predicate: F,
+    ) -> T
+    where
+        F: FnMut() -> Fut,
+        Fut: std::future::Future<Output = Option<T>>,
+    {
+        let start = Instant::now();
+        match tokio::time::timeout(deadline, async {
+            loop {
+                if let Some(value) = predicate().await {
+                    return value;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        {
+            Ok(value) => value,
+            Err(_) => panic!(
+                "timed out after {:?} (deadline {:?}) waiting for: {description}",
+                start.elapsed(),
+                deadline
+            ),
         }
     }
 
@@ -307,6 +417,16 @@ mod tests {
             .await
             .expect("GetLastFailureReason RPC send should succeed")
             .expect("GetLastFailureReason RPC should return a reply before timeout")
+    }
+
+    async fn get_last_termination(
+        supervisor: &ActorRef<PoolSupervisorMsg>,
+    ) -> Option<TerminationRecord> {
+        supervisor
+            .call(PoolSupervisorMsg::GetLastTermination, Some(RPC_TIMEOUT))
+            .await
+            .expect("GetLastTermination RPC send should succeed")
+            .expect("GetLastTermination RPC should return a reply before timeout")
     }
 
     async fn cache_get(worker: &ActorRef<CacheWorkerMsg>, key: &str) -> Option<String> {
@@ -392,7 +512,7 @@ mod tests {
 
         // 4. Poll with a deadline until PoolSupervisor reports restart_count >= 1
         //    AND "primary_cache" is re-registered as a distinct live actor.
-        let (restart_count, worker_cell_after) = poll_until(
+        let (restart_count, worker_cell_after) = poll_until_yielding(
             POLL_DEADLINE,
             "PoolSupervisor restart_count == 1 and primary_cache re-registered",
             || async {
@@ -408,7 +528,7 @@ mod tests {
             },
         )
         .await;
-        let recovery_elapsed = crash_sent_at.elapsed();
+        let recovery_observed = crash_sent_at.elapsed();
 
         assert_eq!(
             restart_count, 1,
@@ -420,14 +540,6 @@ mod tests {
             "respawned worker must have a fresh ActorId"
         );
 
-        let failure_reason = get_last_failure_reason(&supervisor)
-            .await
-            .expect("supervisor should record panic reason");
-        assert!(
-            failure_reason.contains("simulated crash in CacheWorker::handle"),
-            "unexpected panic reason captured by supervisor: {failure_reason}"
-        );
-
         // 5. Look up "primary_cache" again via ractor::registry::where_is and assert
         //    Get("k") returns None (clean respawned state) while PoolSupervisor
         //    remained the exact same live actor throughout.
@@ -437,9 +549,18 @@ mod tests {
         let worker_after: ActorRef<CacheWorkerMsg> = looked_up_after.clone().into();
 
         let value_after = cache_get(&worker_after, "k").await;
+        let first_get_ok = crash_sent_at.elapsed();
         assert_eq!(
             value_after, None,
             "respawned CacheWorker must start with clean state"
+        );
+
+        let failure_reason = get_last_failure_reason(&supervisor)
+            .await
+            .expect("supervisor should record panic reason");
+        assert!(
+            failure_reason.contains("simulated crash in CacheWorker::handle"),
+            "unexpected panic reason captured by supervisor: {failure_reason}"
         );
 
         // Confirm normal RPC/cast traffic resumes on the respawned actor.
@@ -474,8 +595,8 @@ mod tests {
         ));
 
         println!(
-            "[c4 measurement] primary_cache crash-to-recovery latency: {:?}",
-            recovery_elapsed
+            "[c4 measurement] primary_cache crash-sent -> recovery-observed: {:?}, first-Get-ok: {:?}",
+            recovery_observed, first_get_ok
         );
 
         shutdown_supervisor(supervisor, supervisor_handle, PRIMARY_CACHE_NAME).await;
@@ -496,9 +617,22 @@ mod tests {
 
         let worker_cell =
             ractor::registry::where_is(worker_name).expect("worker should be registered");
+        let worker_id = worker_cell.get_id();
         wait_until_running(&worker_cell, "worker Running").await;
 
-        // Gracefully stop the worker (triggers SupervisionEvent::ActorTerminated).
+        let worker_ref: ActorRef<CacheWorkerMsg> = worker_cell.clone().into();
+        worker_ref
+            .cast(CacheWorkerMsg::Put(
+                "before_stop".to_string(),
+                "saved".to_string(),
+            ))
+            .expect("Put should succeed");
+        assert_eq!(
+            cache_get(&worker_ref, "before_stop").await,
+            Some("saved".to_string())
+        );
+
+        // Gracefully stop the worker (triggers SupervisionEvent::ActorTerminated with Some(BoxedState)).
         worker_cell.stop(Some("graceful test stop".to_string()));
 
         let terminated = poll_until(
@@ -517,7 +651,97 @@ mod tests {
             "cleanly stopped worker should be unregistered"
         );
 
+        let record = get_last_termination(&supervisor)
+            .await
+            .expect("supervisor should record termination payload");
+        assert_eq!(record.actor_id, worker_id);
+        assert!(
+            record.has_boxed_state,
+            "graceful stop should carry Some(BoxedState)"
+        );
+        assert_eq!(
+            record.recovered_state,
+            Some(BTreeMap::from([(
+                "before_stop".to_string(),
+                "saved".to_string()
+            )]))
+        );
+        assert_eq!(record.exit_reason.as_deref(), Some("graceful test stop"));
+
         // Supervisor trapped ActorTerminated instead of executing default self-stop.
+        assert_eq!(supervisor.get_id(), supervisor_id);
+        assert_eq!(supervisor.get_status(), ActorStatus::Running);
+        assert!(!supervisor_handle.is_finished());
+
+        shutdown_supervisor(supervisor, supervisor_handle, worker_name).await;
+    }
+
+    #[tokio::test]
+    async fn worker_kill_emits_actor_terminated_with_boxed_state_and_killed_reason() {
+        let worker_name = "c4_test_kill_event";
+        let (supervisor, supervisor_handle) = Actor::spawn(
+            None,
+            PoolSupervisor,
+            PoolSupervisorArgs::with_worker_name(worker_name),
+        )
+        .await
+        .expect("supervisor should start");
+        let supervisor_id = supervisor.get_id();
+        wait_until_running(&supervisor.get_cell(), "supervisor Running").await;
+
+        let worker_cell = ractor::registry::where_is(worker_name).expect("worker registered");
+        let worker_id = worker_cell.get_id();
+        wait_until_running(&worker_cell, "worker Running").await;
+
+        let worker_ref: ActorRef<CacheWorkerMsg> = worker_cell.clone().into();
+        worker_ref
+            .cast(CacheWorkerMsg::Put(
+                "before_kill".to_string(),
+                "present".to_string(),
+            ))
+            .expect("Put should succeed");
+        assert_eq!(
+            cache_get(&worker_ref, "before_kill").await,
+            Some("present".to_string())
+        );
+
+        // Killing a running worker exits `processing_loop` via `ActorPortMessage::Signal`
+        // (`actor.rs:953-955` -> `932` -> `832-836`), delivering
+        // `SupervisionEvent::ActorTerminated(cell, Some(BoxedState), Some("killed"))`
+        // rather than `ActorFailed` (and skips `post_stop`).
+        worker_cell.kill();
+
+        let terminated = poll_until(
+            POLL_DEADLINE,
+            "supervisor to observe ActorTerminated after kill()",
+            || async {
+                let count = get_terminated_count(&supervisor).await;
+                (count >= 1).then_some(count)
+            },
+        )
+        .await;
+
+        assert_eq!(terminated, 1);
+        assert_eq!(get_restart_count(&supervisor).await, 0);
+        assert!(ractor::registry::where_is(worker_name).is_none());
+
+        let record = get_last_termination(&supervisor)
+            .await
+            .expect("supervisor should record kill termination payload");
+        assert_eq!(record.actor_id, worker_id);
+        assert!(
+            record.has_boxed_state,
+            "killing a running actor via Signal::Kill delivers Some(BoxedState) in ractor 0.16.6"
+        );
+        assert_eq!(
+            record.recovered_state,
+            Some(BTreeMap::from([(
+                "before_kill".to_string(),
+                "present".to_string()
+            )]))
+        );
+        assert_eq!(record.exit_reason.as_deref(), Some("killed"));
+
         assert_eq!(supervisor.get_id(), supervisor_id);
         assert_eq!(supervisor.get_status(), ActorStatus::Running);
         assert!(!supervisor_handle.is_finished());
@@ -539,7 +763,8 @@ mod tests {
         wait_until_running(&supervisor.get_cell(), "supervisor Running").await;
 
         let mut seen_ids = Vec::new();
-        let mut latencies = Vec::new();
+        let mut observed_latencies = Vec::new();
+        let mut first_get_latencies = Vec::new();
 
         let initial_cell =
             ractor::registry::where_is(worker_name).expect("initial worker registered");
@@ -568,7 +793,7 @@ mod tests {
                 .cast(CacheWorkerMsg::SimulateCrash)
                 .expect("SimulateCrash should succeed");
 
-            let next_cell = poll_until(
+            let next_cell = poll_until_yielding(
                 POLL_DEADLINE,
                 "supervisor restart and fresh worker registration",
                 || async {
@@ -583,17 +808,19 @@ mod tests {
                 },
             )
             .await;
-            latencies.push(sent.elapsed());
+            observed_latencies.push(sent.elapsed());
 
+            let next_ref: ActorRef<CacheWorkerMsg> = next_cell.clone().into();
+            let get_val = cache_get(&next_ref, "round").await;
+            first_get_latencies.push(sent.elapsed());
+
+            assert_eq!(get_val, None);
             assert_eq!(get_restart_count(&supervisor).await, expected_restarts);
             assert!(
                 !seen_ids.contains(&next_cell.get_id()),
                 "each respawn must allocate a distinct ActorId"
             );
             seen_ids.push(next_cell.get_id());
-
-            let next_ref: ActorRef<CacheWorkerMsg> = next_cell.into();
-            assert_eq!(cache_get(&next_ref, "round").await, None);
         }
 
         assert_eq!(supervisor.get_id(), supervisor_id);
@@ -601,8 +828,8 @@ mod tests {
         assert!(!supervisor_handle.is_finished());
 
         println!(
-            "[c4 measurement] 5 consecutive crash-to-recovery latencies: {:?}",
-            latencies
+            "[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: {:?}, first-Get-ok: {:?}",
+            observed_latencies, first_get_latencies
         );
 
         shutdown_supervisor(supervisor, supervisor_handle, worker_name).await;
@@ -645,8 +872,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn queued_rpc_behind_crash_fails_fast_with_sender_error() {
-        let worker_name = "c4_test_inflight_rpc_crash";
+    async fn queued_rpc_behind_crash_returns_sender_error() {
+        let worker_name = "c4_test_queued_rpc_sender_error";
         let (supervisor, supervisor_handle) = Actor::spawn(
             None,
             PoolSupervisor,
@@ -660,7 +887,10 @@ mod tests {
         wait_until_running(&cell_before, "worker Running").await;
         let worker_before: ActorRef<CacheWorkerMsg> = cell_before.into();
 
-        // Queue a crash immediately followed by an RPC call with a 2s timeout.
+        // On `current_thread`, both `cast(SimulateCrash)` and the synchronous send inside
+        // `call(Get)` execute before yielding to the worker task. Thus `Get` is admitted to
+        // the mailbox behind `SimulateCrash` and its `RpcReplyPort` is dropped when the
+        // crashing worker drops `ActorPortSet`, yielding `Ok(CallResult::SenderError)`.
         worker_before
             .cast(CacheWorkerMsg::SimulateCrash)
             .expect("SimulateCrash cast should succeed");
@@ -673,19 +903,15 @@ mod tests {
             .await;
         let elapsed = started.elapsed();
 
-        // Either the worker already transitioned to Stopping (SendErr) or the queued message
-        // was flushed when ActorPortSet dropped (CallResult::SenderError). Neither should
-        // hang until the 2s RPC timeout.
-        match call_outcome {
-            Ok(CallResult::SenderError) | Err(MessagingErr::SendErr(_)) => {}
-            other => panic!("expected SenderError or SendErr on crashing worker, got {other:?}"),
-        }
+        assert!(
+            matches!(call_outcome, Ok(CallResult::SenderError)),
+            "expected Ok(CallResult::SenderError) for queued RPC behind crash, got {call_outcome:?}"
+        );
         assert!(
             elapsed < Duration::from_secs(1),
-            "RPC to crashing actor should fail fast instead of hitting timeout (took {elapsed:?})"
+            "queued RPC behind crash should fail fast instead of hitting 2s timeout (took {elapsed:?})"
         );
 
-        // Wait for recovery before teardown.
         poll_until(POLL_DEADLINE, "worker recovery", || async {
             if get_restart_count(&supervisor).await < 1 {
                 return None;
@@ -696,6 +922,168 @@ mod tests {
         .await;
 
         shutdown_supervisor(supervisor, supervisor_handle, worker_name).await;
+    }
+
+    #[tokio::test]
+    async fn rpc_to_already_stopped_worker_returns_send_err() {
+        let worker_name = "c4_test_stopped_rpc_send_err";
+        let (supervisor, supervisor_handle) = Actor::spawn(
+            None,
+            PoolSupervisor,
+            PoolSupervisorArgs::with_worker_name(worker_name),
+        )
+        .await
+        .expect("supervisor should start");
+
+        let cell_before = ractor::registry::where_is(worker_name).expect("worker registered");
+        let id_before = cell_before.get_id();
+        wait_until_running(&cell_before, "worker Running").await;
+        let worker_before: ActorRef<CacheWorkerMsg> = cell_before.clone().into();
+
+        worker_before
+            .cast(CacheWorkerMsg::SimulateCrash)
+            .expect("SimulateCrash cast should succeed");
+
+        poll_until(POLL_DEADLINE, "crashed worker to reach Stopped", || async {
+            (cell_before.get_status() == ActorStatus::Stopped).then_some(())
+        })
+        .await;
+
+        let call_outcome = worker_before
+            .call(
+                |reply| CacheWorkerMsg::Get("k".to_string(), reply),
+                Some(RPC_TIMEOUT),
+            )
+            .await;
+        assert!(
+            matches!(call_outcome, Err(MessagingErr::SendErr(_))),
+            "expected Err(MessagingErr::SendErr) on already-stopped worker, got {call_outcome:?}"
+        );
+
+        poll_until(POLL_DEADLINE, "worker recovery", || async {
+            if get_restart_count(&supervisor).await < 1 {
+                return None;
+            }
+            let cell = ractor::registry::where_is(worker_name)?;
+            (cell.get_id() != id_before && cell.get_status() == ActorStatus::Running).then_some(())
+        })
+        .await;
+
+        shutdown_supervisor(supervisor, supervisor_handle, worker_name).await;
+    }
+
+    #[tokio::test]
+    async fn cast_queued_behind_crash_returns_ok_and_is_silently_dropped() {
+        let worker_name = "c4_test_cast_behind_crash";
+        let (supervisor, supervisor_handle) = Actor::spawn(
+            None,
+            PoolSupervisor,
+            PoolSupervisorArgs::with_worker_name(worker_name),
+        )
+        .await
+        .expect("supervisor should start");
+
+        let cell_before = ractor::registry::where_is(worker_name).expect("worker registered");
+        let id_before = cell_before.get_id();
+        wait_until_running(&cell_before, "worker Running").await;
+        let worker_before: ActorRef<CacheWorkerMsg> = cell_before.into();
+
+        // On `current_thread`, `cast(Put)` executes before the worker polls `SimulateCrash`,
+        // so `cast` admits the message into the unbounded mailbox and returns `Ok(())`.
+        worker_before
+            .cast(CacheWorkerMsg::SimulateCrash)
+            .expect("SimulateCrash cast should succeed");
+        let put_result = worker_before.cast(CacheWorkerMsg::Put(
+            "after_crash".to_string(),
+            "lost_value".to_string(),
+        ));
+        assert!(
+            put_result.is_ok(),
+            "cast queued behind an unprocessed crash is admitted and returns Ok(()), got {put_result:?}"
+        );
+
+        let cell_after = poll_until(POLL_DEADLINE, "worker recovery", || async {
+            if get_restart_count(&supervisor).await < 1 {
+                return None;
+            }
+            let cell = ractor::registry::where_is(worker_name)?;
+            (cell.get_id() != id_before && cell.get_status() == ActorStatus::Running)
+                .then_some(cell)
+        })
+        .await;
+
+        let worker_after: ActorRef<CacheWorkerMsg> = cell_after.into();
+        assert_eq!(
+            cache_get(&worker_after, "after_crash").await,
+            None,
+            "the Put cast that returned Ok(()) was silently dropped on worker panic"
+        );
+
+        shutdown_supervisor(supervisor, supervisor_handle, worker_name).await;
+    }
+
+    #[tokio::test]
+    async fn default_supervisor_stops_itself_when_child_crashes() {
+        let worker_name = "c4_test_default_sup_crash";
+        let (supervisor, supervisor_handle) =
+            Actor::spawn(None, DefaultSupervisor, worker_name.to_string())
+                .await
+                .expect("DefaultSupervisor should start");
+        wait_until_running(&supervisor.get_cell(), "DefaultSupervisor Running").await;
+
+        let worker_cell =
+            ractor::registry::where_is(worker_name).expect("child worker should be registered");
+        wait_until_running(&worker_cell, "child worker Running").await;
+        let worker_ref: ActorRef<CacheWorkerMsg> = worker_cell.into();
+
+        worker_ref
+            .cast(CacheWorkerMsg::Put("k".to_string(), "v".to_string()))
+            .expect("Put should succeed");
+        assert_eq!(cache_get(&worker_ref, "k").await, Some("v".to_string()));
+
+        // Trigger panic in child; DefaultSupervisor inherits `myself.stop(None)` on ActorFailed.
+        worker_ref
+            .cast(CacheWorkerMsg::SimulateCrash)
+            .expect("SimulateCrash should succeed");
+
+        tokio::time::timeout(POLL_DEADLINE, supervisor_handle)
+            .await
+            .expect("DefaultSupervisor should exit within deadline when child panics")
+            .expect("DefaultSupervisor join handle should complete cleanly");
+
+        assert_eq!(supervisor.get_status(), ActorStatus::Stopped);
+        assert!(
+            matches!(supervisor.cast(()), Err(MessagingErr::SendErr(_))),
+            "stopped DefaultSupervisor must reject further messages"
+        );
+        assert!(
+            ractor::registry::where_is(worker_name).is_none(),
+            "child worker name must remain absent because DefaultSupervisor exited instead of respawning"
+        );
+    }
+
+    #[tokio::test]
+    async fn default_supervisor_stops_itself_when_child_stops_cleanly() {
+        let worker_name = "c4_test_default_sup_stop";
+        let (supervisor, supervisor_handle) =
+            Actor::spawn(None, DefaultSupervisor, worker_name.to_string())
+                .await
+                .expect("DefaultSupervisor should start");
+        wait_until_running(&supervisor.get_cell(), "DefaultSupervisor Running").await;
+
+        let worker_cell =
+            ractor::registry::where_is(worker_name).expect("child worker should be registered");
+        wait_until_running(&worker_cell, "child worker Running").await;
+
+        worker_cell.stop(Some("normal stop".to_string()));
+
+        tokio::time::timeout(POLL_DEADLINE, supervisor_handle)
+            .await
+            .expect("DefaultSupervisor should exit within deadline when child stops")
+            .expect("DefaultSupervisor join handle should complete cleanly");
+
+        assert_eq!(supervisor.get_status(), ActorStatus::Stopped);
+        assert!(ractor::registry::where_is(worker_name).is_none());
     }
 
     #[tokio::test]
@@ -721,8 +1109,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn worker_kill_emits_actor_terminated_not_actor_failed() {
-        let worker_name = "c4_test_kill_event";
+    async fn supervisor_ignores_actor_failed_from_non_current_linked_child() {
+        let worker_name = "c4_test_non_current_child";
         let (supervisor, supervisor_handle) = Actor::spawn(
             None,
             PoolSupervisor,
@@ -730,32 +1118,36 @@ mod tests {
         )
         .await
         .expect("supervisor should start");
-        let supervisor_id = supervisor.get_id();
         wait_until_running(&supervisor.get_cell(), "supervisor Running").await;
 
-        let worker_cell = ractor::registry::where_is(worker_name).expect("worker registered");
-        wait_until_running(&worker_cell, "worker Running").await;
+        let primary_cell =
+            ractor::registry::where_is(worker_name).expect("primary worker should be registered");
+        let primary_id = primary_cell.get_id();
+        wait_until_running(&primary_cell, "primary worker Running").await;
 
-        // `Signal::Kill` maps to `ActorErr::Cancelled` -> `SupervisionEvent::ActorTerminated`
-        // (with reason `Some("killed")` and no `BoxedState`), NOT `ActorFailed`.
-        worker_cell.kill();
+        // Attach a second unnamed linked child to the same supervisor and crash it.
+        let (extra_worker, extra_handle) =
+            Actor::spawn_linked(None, CacheWorker, (), supervisor.get_cell())
+                .await
+                .expect("extra linked child should spawn");
+        wait_until_running(&extra_worker.get_cell(), "extra worker Running").await;
 
-        let terminated = poll_until(
-            POLL_DEADLINE,
-            "supervisor to observe ActorTerminated after kill()",
-            || async {
-                let count = get_terminated_count(&supervisor).await;
-                (count >= 1).then_some(count)
-            },
-        )
-        .await;
+        extra_worker
+            .cast(CacheWorkerMsg::SimulateCrash)
+            .expect("SimulateCrash on extra worker should succeed");
+        tokio::time::timeout(POLL_DEADLINE, extra_handle)
+            .await
+            .expect("extra worker should finish after panic")
+            .expect("extra worker join handle should finish");
 
-        assert_eq!(terminated, 1);
+        // Supervisor should have processed the ActorFailed for `extra_worker`, ignored it,
+        // remained alive, kept `restart_count == 0`, and left the primary worker untouched.
         assert_eq!(get_restart_count(&supervisor).await, 0);
-        assert!(ractor::registry::where_is(worker_name).is_none());
-        assert_eq!(supervisor.get_id(), supervisor_id);
         assert_eq!(supervisor.get_status(), ActorStatus::Running);
         assert!(!supervisor_handle.is_finished());
+        let still_primary =
+            ractor::registry::where_is(worker_name).expect("primary worker must remain registered");
+        assert_eq!(still_primary.get_id(), primary_id);
 
         shutdown_supervisor(supervisor, supervisor_handle, worker_name).await;
     }
@@ -773,7 +1165,8 @@ mod tests {
         let supervisor_id = supervisor.get_id();
         wait_until_running(&supervisor.get_cell(), "supervisor Running").await;
 
-        let mut latencies = Vec::with_capacity(10);
+        let mut observed_latencies = Vec::with_capacity(10);
+        let mut first_get_latencies = Vec::with_capacity(10);
 
         for expected_restarts in 1..=10 {
             let current_cell =
@@ -798,7 +1191,7 @@ mod tests {
                 .cast(CacheWorkerMsg::SimulateCrash)
                 .expect("SimulateCrash should succeed");
 
-            let next_cell = poll_until(
+            let next_cell = poll_until_yielding(
                 POLL_DEADLINE,
                 "multi_thread crash recovery",
                 || async {
@@ -813,11 +1206,14 @@ mod tests {
                 },
             )
             .await;
-            latencies.push(sent.elapsed());
+            observed_latencies.push(sent.elapsed());
 
-            assert_eq!(get_restart_count(&supervisor).await, expected_restarts);
             let next_ref: ActorRef<CacheWorkerMsg> = next_cell.into();
-            assert_eq!(cache_get(&next_ref, "iter").await, None);
+            let get_val = cache_get(&next_ref, "iter").await;
+            first_get_latencies.push(sent.elapsed());
+
+            assert_eq!(get_val, None);
+            assert_eq!(get_restart_count(&supervisor).await, expected_restarts);
         }
 
         assert_eq!(supervisor.get_id(), supervisor_id);
@@ -825,10 +1221,270 @@ mod tests {
         assert!(!supervisor_handle.is_finished());
 
         println!(
-            "[c4 measurement] multi_thread (4 workers) 10x crash-to-recovery latencies: {:?}",
-            latencies
+            "[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: {:?}, first-Get-ok: {:?}",
+            observed_latencies, first_get_latencies
         );
 
         shutdown_supervisor(supervisor, supervisor_handle, worker_name).await;
+    }
+
+    #[derive(Debug, Default)]
+    struct CallerOutcomeTally {
+        where_is_none: usize,
+        send_err: usize,
+        sender_error: usize,
+        timeout: usize,
+        success: usize,
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn caller_resumes_rpc_traffic_through_crashes_without_consulting_supervisor() {
+        let worker_name = "c4_test_caller_view_through_crashes";
+        let crashes_to_inject = 5usize;
+
+        let (supervisor, supervisor_handle) = Actor::spawn(
+            None,
+            PoolSupervisor,
+            PoolSupervisorArgs::with_worker_name(worker_name),
+        )
+        .await
+        .expect("supervisor should start");
+        wait_until_running(&supervisor.get_cell(), "supervisor Running").await;
+
+        let stop_caller = Arc::new(AtomicBool::new(false));
+        let succeeded_ids: Arc<Mutex<BTreeSet<ActorId>>> = Arc::new(Mutex::new(BTreeSet::new()));
+
+        let caller_stop = Arc::clone(&stop_caller);
+        let caller_ids = Arc::clone(&succeeded_ids);
+        let caller_name = worker_name.to_string();
+
+        // Ordinary caller: ONLY uses `ractor::registry::where_is` + `call(Get)` with RPC_TIMEOUT.
+        // Never queries `PoolSupervisor` or `GetRestartCount`.
+        let caller_task = tokio::spawn(async move {
+            let mut tally = CallerOutcomeTally::default();
+            while !caller_stop.load(Ordering::Acquire) {
+                let Some(cell) = ractor::registry::where_is(&caller_name) else {
+                    tally.where_is_none += 1;
+                    tokio::task::yield_now().await;
+                    continue;
+                };
+                let id = cell.get_id();
+                let worker: ActorRef<CacheWorkerMsg> = cell.into();
+                match worker
+                    .call(
+                        |reply| CacheWorkerMsg::Get("probe".to_string(), reply),
+                        Some(RPC_TIMEOUT),
+                    )
+                    .await
+                {
+                    Ok(CallResult::Success(_)) => {
+                        tally.success += 1;
+                        caller_ids.lock().await.insert(id);
+                    }
+                    Ok(CallResult::SenderError) => {
+                        tally.sender_error += 1;
+                    }
+                    Ok(CallResult::Timeout) => {
+                        tally.timeout += 1;
+                    }
+                    Err(MessagingErr::SendErr(_)) => {
+                        tally.send_err += 1;
+                    }
+                    Err(other) => {
+                        panic!("unexpected messaging error in caller loop: {other:?}");
+                    }
+                }
+            }
+            tally
+        });
+
+        let mut expected_ids = Vec::with_capacity(crashes_to_inject + 1);
+        let initial_cell =
+            ractor::registry::where_is(worker_name).expect("initial worker registered");
+        let mut current_id = initial_cell.get_id();
+        expected_ids.push(current_id);
+
+        // Wait until the caller has observed a successful RPC on the initial worker.
+        poll_until_yielding(
+            POLL_DEADLINE,
+            "caller to complete an RPC on initial worker",
+            || async {
+                succeeded_ids
+                    .lock()
+                    .await
+                    .contains(&current_id)
+                    .then_some(())
+            },
+        )
+        .await;
+
+        for round in 1..=crashes_to_inject {
+            let cell_to_crash = poll_until_yielding(
+                POLL_DEADLINE,
+                "current worker visible to crash driver",
+                || async {
+                    let cell = ractor::registry::where_is(worker_name)?;
+                    (cell.get_id() == current_id).then_some(cell)
+                },
+            )
+            .await;
+            let worker_ref: ActorRef<CacheWorkerMsg> = cell_to_crash.into();
+            worker_ref
+                .cast(CacheWorkerMsg::SimulateCrash)
+                .expect("SimulateCrash cast should succeed");
+
+            // Wait until a distinct replacement worker appears AND the independent caller
+            // has completed at least one successful `call(Get)` on that replacement.
+            let next_id = poll_until_yielding(
+                POLL_DEADLINE,
+                &format!("caller to resume Ok(Success) after crash {round}"),
+                || async {
+                    let cell = ractor::registry::where_is(worker_name)?;
+                    let id = cell.get_id();
+                    if id == current_id {
+                        return None;
+                    }
+                    succeeded_ids.lock().await.contains(&id).then_some(id)
+                },
+            )
+            .await;
+
+            current_id = next_id;
+            expected_ids.push(current_id);
+        }
+
+        stop_caller.store(true, Ordering::Release);
+        let tally = tokio::time::timeout(POLL_DEADLINE, caller_task)
+            .await
+            .expect("caller task should stop within deadline")
+            .expect("caller task should not panic");
+
+        let observed_generations = succeeded_ids.lock().await.len();
+
+        println!(
+            "[c4 measurement] caller-view tally across {crashes_to_inject} crashes (multi_thread, 4 workers): \
+             where_is_none={}, send_err={}, sender_error={}, timeout={}, success={}, distinct_workers_served={}",
+            tally.where_is_none,
+            tally.send_err,
+            tally.sender_error,
+            tally.timeout,
+            tally.success,
+            observed_generations
+        );
+
+        assert_eq!(tally.timeout, 0, "caller must observe zero RPC timeouts");
+        assert_eq!(
+            observed_generations,
+            crashes_to_inject + 1,
+            "caller must observe Ok(Success) on initial worker and after every crash"
+        );
+        assert!(tally.success >= crashes_to_inject + 1);
+        assert_eq!(get_restart_count(&supervisor).await, crashes_to_inject);
+
+        shutdown_supervisor(supervisor, supervisor_handle, worker_name).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn competing_name_registration_during_respawn_terminates_supervisor() {
+        let worker_name = "c4_test_name_squatter";
+        let (supervisor, mut supervisor_handle) = Actor::spawn(
+            None,
+            PoolSupervisor,
+            PoolSupervisorArgs::with_worker_name(worker_name),
+        )
+        .await
+        .expect("supervisor should start");
+        wait_until_running(&supervisor.get_cell(), "supervisor Running").await;
+
+        let stop_squatter = Arc::new(AtomicBool::new(false));
+        let squatter_attempts = Arc::new(AtomicUsize::new(0));
+
+        let sq_stop = Arc::clone(&stop_squatter);
+        let sq_attempts = Arc::clone(&squatter_attempts);
+        let sq_name = worker_name.to_string();
+
+        // Competing task continuously trying to claim `worker_name` in the window between
+        // the crashed worker's synchronous unregistration and PoolSupervisor's respawn.
+        let squatter_task = tokio::spawn(async move {
+            while !sq_stop.load(Ordering::Acquire) {
+                sq_attempts.fetch_add(1, Ordering::Relaxed);
+                match Actor::spawn(Some(sq_name.clone()), CacheWorker, ()).await {
+                    Ok((squatter_ref, squatter_handle)) => {
+                        return Some((squatter_ref, squatter_handle));
+                    }
+                    Err(SpawnErr::ActorAlreadyRegistered(_)) => {
+                        tokio::task::yield_now().await;
+                    }
+                    Err(other) => {
+                        panic!("unexpected squatter spawn error: {other:?}");
+                    }
+                }
+            }
+            None
+        });
+
+        let mut crashes_sent = 0usize;
+        let mut last_crashed_id: Option<ActorId> = None;
+        let deadline = Instant::now() + POLL_DEADLINE;
+        while !supervisor_handle.is_finished() && Instant::now() < deadline {
+            if let Some(cell) = ractor::registry::where_is(worker_name) {
+                let id = cell.get_id();
+                // Only crash each supervised worker generation once (never crash the squatter).
+                if last_crashed_id != Some(id)
+                    && cell
+                        .try_get_supervisor()
+                        .is_some_and(|sup| sup.get_id() == supervisor.get_id())
+                {
+                    let worker: ActorRef<CacheWorkerMsg> = cell.into();
+                    if worker.cast(CacheWorkerMsg::SimulateCrash).is_ok() {
+                        last_crashed_id = Some(id);
+                        crashes_sent += 1;
+                    }
+                }
+            }
+            tokio::task::yield_now().await;
+        }
+
+        stop_squatter.store(true, Ordering::Release);
+        let squatter_result = tokio::time::timeout(POLL_DEADLINE, squatter_task)
+            .await
+            .expect("squatter task should finish")
+            .expect("squatter task should not panic");
+        let attempts = squatter_attempts.load(Ordering::Relaxed);
+
+        let (squatter_ref, squatter_handle) = squatter_result.unwrap_or_else(|| {
+            panic!(
+                "squatter did not win name '{worker_name}' within {:?} after {attempts} spawn attempts and {crashes_sent} crashes",
+                POLL_DEADLINE
+            )
+        });
+
+        // Because PoolSupervisor propagates `SpawnErr::ActorAlreadyRegistered` via `?`,
+        // `handle_supervisor_evt` returns Err -> ractor terminates the supervisor.
+        tokio::time::timeout(POLL_DEADLINE, &mut supervisor_handle)
+            .await
+            .expect("supervisor should terminate after respawn fails with ActorAlreadyRegistered")
+            .expect("supervisor join handle should complete without panic");
+
+        assert_eq!(supervisor.get_status(), ActorStatus::Stopped);
+        let current_owner = ractor::registry::where_is(worker_name)
+            .expect("squatter should own worker_name in registry");
+        assert_eq!(current_owner.get_id(), squatter_ref.get_id());
+        assert!(current_owner.try_get_supervisor().is_none());
+
+        println!(
+            "[c4 measurement] competing registration won '{worker_name}' after {attempts} spawn attempts and {crashes_sent} crashes; PoolSupervisor terminated (status={:?})",
+            supervisor.get_status()
+        );
+
+        // Clean up the squatter so the global registry is left empty.
+        squatter_ref
+            .stop_and_wait(Some("squatter cleanup".to_string()), Some(POLL_DEADLINE))
+            .await
+            .expect("squatter stop_and_wait should complete");
+        squatter_handle
+            .await
+            .expect("squatter join handle should complete");
+        assert!(ractor::registry::where_is(worker_name).is_none());
     }
 }
