@@ -1070,6 +1070,186 @@ fn run_sigkill_isolation(transport: Transport) {
     );
 }
 
+#[cfg(target_os = "linux")]
+fn resolve_producer_task_dir(pid: u32) -> String {
+    let task_root = format!("/proc/{pid}/task");
+    let pid_str = pid.to_string();
+    let mut fallback_non_main: Option<String> = None;
+
+    if let Ok(entries) = std::fs::read_dir(&task_root) {
+        for entry in entries.flatten() {
+            let tid_name = entry.file_name();
+            let Some(tid_str) = tid_name.to_str() else {
+                continue;
+            };
+            let dir = format!("{task_root}/{tid_str}");
+            if let Ok(comm) = std::fs::read_to_string(format!("{dir}/comm")) {
+                if comm.trim().starts_with("producer_child") {
+                    return dir;
+                }
+            }
+            if tid_str != pid_str && fallback_non_main.is_none() {
+                fallback_non_main = Some(dir);
+            }
+        }
+    }
+
+    fallback_non_main.unwrap_or_else(|| format!("/proc/{pid}"))
+}
+
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+struct LinuxKillProcStats {
+    sendmsg: usize,
+    sendto: usize,
+    write: usize,
+    running: usize,
+    other: usize,
+    other_syscalls: BTreeMap<String, usize>,
+    stat_states: BTreeMap<String, usize>,
+    syscall_errors: Vec<String>,
+    stat_errors: Vec<String>,
+    total_victim_after_kill: usize,
+    min_victim_after_kill: Option<usize>,
+    max_victim_after_kill: Option<usize>,
+}
+
+#[cfg(target_os = "linux")]
+impl LinuxKillProcStats {
+    fn sample_before_kill(&mut self, pid: u32) {
+        #[cfg(target_arch = "x86_64")]
+        const SYS_WRITE: i64 = 1;
+        #[cfg(target_arch = "x86_64")]
+        const SYS_SENDTO: i64 = 44;
+        #[cfg(target_arch = "x86_64")]
+        const SYS_SENDMSG: i64 = 46;
+
+        #[cfg(target_arch = "aarch64")]
+        const SYS_WRITE: i64 = 64;
+        #[cfg(target_arch = "aarch64")]
+        const SYS_SENDTO: i64 = 206;
+        #[cfg(target_arch = "aarch64")]
+        const SYS_SENDMSG: i64 = 211;
+
+        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+        const SYS_WRITE: i64 = -999;
+        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+        const SYS_SENDTO: i64 = -998;
+        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+        const SYS_SENDMSG: i64 = -997;
+
+        // `libtest` runs `producer_child_entrypoint` on a dedicated test worker
+        // thread while the main thread (TID == PID) waits in `futex(202)`.
+        // Inspect the producer thread under `/proc/<pid>/task/<tid>/`, falling
+        // back to `/proc/<pid>/` if the process is single-threaded.
+        let target_dir = resolve_producer_task_dir(pid);
+        let syscall_path = format!("{target_dir}/syscall");
+        match std::fs::read_to_string(&syscall_path) {
+            Ok(raw) => {
+                let tok = raw.split_whitespace().next().unwrap_or("");
+                if tok == "running" {
+                    self.running += 1;
+                } else if let Ok(nr) = tok.parse::<i64>() {
+                    match nr {
+                        SYS_SENDMSG => self.sendmsg += 1,
+                        SYS_SENDTO => self.sendto += 1,
+                        SYS_WRITE => self.write += 1,
+                        _ => {
+                            self.other += 1;
+                            *self.other_syscalls.entry(nr.to_string()).or_default() += 1;
+                        }
+                    }
+                } else {
+                    self.other += 1;
+                    *self
+                        .other_syscalls
+                        .entry(format!("unparsed({tok:?})"))
+                        .or_default() += 1;
+                }
+            }
+            Err(err) => {
+                self.syscall_errors.push(err.to_string());
+            }
+        }
+
+        let stat_path = format!("{target_dir}/stat");
+        match std::fs::read_to_string(&stat_path) {
+            Ok(raw) => {
+                if let Some(state) = raw
+                    .rfind(')')
+                    .and_then(|idx| raw[idx + 1..].split_whitespace().next())
+                {
+                    *self.stat_states.entry(state.to_string()).or_default() += 1;
+                } else {
+                    self.stat_errors
+                        .push(format!("unparseable {stat_path}: {:?}", raw.trim()));
+                }
+            }
+            Err(err) => {
+                self.stat_errors.push(err.to_string());
+            }
+        }
+    }
+
+    fn record_victim_after_kill(&mut self, count: usize) {
+        self.total_victim_after_kill += count;
+        self.min_victim_after_kill = Some(self.min_victim_after_kill.map_or(count, |m| m.min(count)));
+        self.max_victim_after_kill = Some(self.max_victim_after_kill.map_or(count, |m| m.max(count)));
+    }
+
+    fn format_summary(&self) -> String {
+        let send_total = self.sendmsg + self.sendto + self.write;
+        let other_detail = if self.other_syscalls.is_empty() {
+            String::new()
+        } else {
+            let items: Vec<String> = self
+                .other_syscalls
+                .iter()
+                .map(|(k, v)| format!("{k}:{v}"))
+                .collect();
+            format!("[{}]", items.join(","))
+        };
+        let stat_detail = if self.stat_states.is_empty() {
+            "none".to_string()
+        } else {
+            let items: Vec<String> = self
+                .stat_states
+                .iter()
+                .map(|(k, v)| format!("{k}:{v}"))
+                .collect();
+            format!("{{{}}}", items.join(","))
+        };
+        let mut err_part = String::new();
+        if !self.syscall_errors.is_empty() {
+            err_part.push_str(&format!(
+                " syscall_read_err={}({:?})",
+                self.syscall_errors.len(),
+                self.syscall_errors[0]
+            ));
+        }
+        if !self.stat_errors.is_empty() {
+            err_part.push_str(&format!(
+                " stat_read_err={}({:?})",
+                self.stat_errors.len(),
+                self.stat_errors[0]
+            ));
+        }
+        let after_range = match (self.min_victim_after_kill, self.max_victim_after_kill) {
+            (Some(lo), Some(hi)) => format!("min={lo},max={hi}"),
+            _ => "none".to_string(),
+        };
+        format!(
+            "proc_at_kill=(send_syscall={send_total}[sendmsg={},sendto={},write={}] running={} other={}{other_detail} stat={stat_detail}{err_part}) victim_frames_after_kill={}({after_range})",
+            self.sendmsg,
+            self.sendto,
+            self.write,
+            self.running,
+            self.other,
+            self.total_victim_after_kill,
+        )
+    }
+}
+
 /// R1 unpaced SIGKILL round: victim #2 streams 1 MiB+ batches in a tight loop
 /// with no sleeps and no markers; the parent kills it unsynchronised after
 /// receiving a few batches, repeated 20 times per transport.
@@ -1088,6 +1268,8 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
     let mut max_truncated: Option<usize> = None;
     let mut total_victim_batches = 0usize;
     let mut min_post_kill_sends = [usize::MAX; 3];
+    #[cfg(target_os = "linux")]
+    let mut linux_kill_stats = LinuxKillProcStats::default();
     #[cfg(not(target_os = "linux"))]
     let mut macos_shm_unlinks = 0usize;
 
@@ -1195,6 +1377,8 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
         let mut kill_at: Option<Instant> = None;
         let mut child2_killed = false;
         let mut kill_ts_ns = 0u64;
+        #[cfg(target_os = "linux")]
+        let mut victim_before_kill = 0usize;
 
         let surviving_complete = |map: &BTreeMap<u32, Vec<u64>>| -> bool {
             [1u32, 3, 4]
@@ -1214,6 +1398,11 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
             if !child2_killed {
                 if let Some(target) = kill_at {
                     if now >= target {
+                        #[cfg(target_os = "linux")]
+                        {
+                            linux_kill_stats.sample_before_kill(child2_pid);
+                            victim_before_kill = received.get(&2).map(Vec::len).unwrap_or(0);
+                        }
                         let pid = Pid::from_raw(child2_pid as i32).expect("valid child2 pid");
                         kill_process(pid, Signal::KILL).expect("kill -9 child2");
                         kill_ts_ns = monotonic_now_ns();
@@ -1404,6 +1593,11 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
             transport.as_str()
         );
         total_victim_batches += victim_seqs.len();
+        #[cfg(target_os = "linux")]
+        {
+            let after_kill = victim_seqs.len().saturating_sub(victim_before_kill);
+            linux_kill_stats.record_victim_after_kill(after_kill);
+        }
 
         // Verify every survivor delivered exact 0..SURVIVING_BATCHES in order
         // AND sent at least one batch AFTER `kill_ts_ns`.
@@ -1491,10 +1685,15 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
         "n/a".to_string()
     };
 
+    #[cfg(target_os = "linux")]
+    let linux_diag = format!(" {}", linux_kill_stats.format_summary());
+    #[cfg(not(target_os = "linux"))]
+    let linux_diag = "";
+
     println!(
         "[sigkill_unpaced] transport={} PASS | rounds={} kills_with_partial_frame={}/{} \
          truncated_bytes=({}) min_post_kill_sends={{#1:{}, #3:{}, #4:{}}} \
-         total_victim_batches_verified={} shm_names_unlinked={} open_fds=({}->{})",
+         total_victim_batches_verified={} shm_names_unlinked={} open_fds=({}->{}){}",
         transport.as_str(),
         ROUNDS,
         partial_frame_kills,
@@ -1507,6 +1706,7 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
         leak_report,
         fds_before_all,
         fds_after_all,
+        linux_diag,
     );
 }
 
