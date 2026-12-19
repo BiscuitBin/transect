@@ -454,6 +454,101 @@ fn spawn_child(
     cmd.spawn().expect("spawn producer child process")
 }
 
+/// Panic-safe guard that kills (SIGKILL) and reaps every spawned child process
+/// on drop so a failing or timed-out test never leaves orphan producers behind.
+struct ChildGuard {
+    children: Vec<Option<Child>>,
+}
+
+impl ChildGuard {
+    fn new() -> Self {
+        Self {
+            children: Vec::new(),
+        }
+    }
+
+    fn push(&mut self, child: Child) -> usize {
+        let idx = self.children.len();
+        self.children.push(Some(child));
+        idx
+    }
+
+    fn id(&self, idx: usize) -> u32 {
+        self.children[idx]
+            .as_ref()
+            .expect("child already reaped")
+            .id()
+    }
+
+    fn take_stdout(&mut self, idx: usize) -> Option<std::process::ChildStdout> {
+        self.children[idx]
+            .as_mut()
+            .expect("child already reaped")
+            .stdout
+            .take()
+    }
+
+    /// Poll `try_wait` until the child exits or `deadline` expires (panicking
+    /// on expiry, after which `Drop` kills and reaps all remaining children).
+    fn wait_with_deadline(
+        &mut self,
+        idx: usize,
+        deadline: Instant,
+        label: &str,
+    ) -> std::process::ExitStatus {
+        loop {
+            let child = self.children[idx]
+                .as_mut()
+                .expect("child already reaped");
+            match child.try_wait().expect("try_wait child") {
+                Some(status) => {
+                    self.children[idx] = None;
+                    return status;
+                }
+                None => {
+                    assert!(
+                        Instant::now() < deadline,
+                        "timed out waiting for {label} (pid={}) to exit",
+                        child.id()
+                    );
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+            }
+        }
+    }
+}
+
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        for slot in &mut self.children {
+            if let Some(mut child) = slot.take() {
+                if matches!(child.try_wait(), Ok(None)) {
+                    if let Some(pid) = Pid::from_raw(child.id() as i32) {
+                        let _ = kill_process(pid, Signal::KILL);
+                    }
+                    let _ = child.wait();
+                }
+            }
+        }
+    }
+}
+
+fn wait_thread_with_deadline(
+    handle: std::thread::JoinHandle<()>,
+    done: &AtomicBool,
+    deadline: Instant,
+    label: &str,
+) {
+    while !done.load(Ordering::Acquire) {
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for helper thread {label} to finish"
+        );
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let _ = handle.join();
+}
+
 #[test]
 fn test_recv_timeout_expires() {
     let _serial = SERIAL_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -512,9 +607,13 @@ fn run_sigkill_isolation(transport: Transport) {
     const ROWS: usize = 512;
     const OVERALL_TIMEOUT: Duration = Duration::from_secs(20);
 
+    // Single deadline bounding spawn, receipt, EOF handling, watcher join, and child reaping.
+    let deadline = Instant::now() + OVERALL_TIMEOUT;
+
     let dir = tempfile::tempdir().unwrap();
     let sock_path = dir.path().join("p2.sock");
     let mut consumer = AnyConsumer::bind(transport, &sock_path);
+    let mut children = ChildGuard::new();
 
     let parent_pid = std::process::id();
 
@@ -523,7 +622,7 @@ fn run_sigkill_isolation(transport: Transport) {
     // they are actively writing before, during, and after child #2's SIGKILL.
     // Child #2 sends 5 batches immediately, then begins its paced mid-write
     // victim batch #5 and prints MID_WRITE_MARKER once chunk 1 is on the wire.
-    let mut child1 = spawn_child(
+    let c1 = children.push(spawn_child(
         "sigkill_worker",
         transport,
         &sock_path,
@@ -534,8 +633,8 @@ fn run_sigkill_isolation(transport: Transport) {
             (ENV_STAGGER_MS, "3".to_string()),
         ],
         false,
-    );
-    let mut child2 = spawn_child(
+    ));
+    let c2 = children.push(spawn_child(
         "sigkill_worker",
         transport,
         &sock_path,
@@ -546,8 +645,8 @@ fn run_sigkill_isolation(transport: Transport) {
             (ENV_KILL_AFTER, VICTIM_PRE_KILL_BATCHES.to_string()),
         ],
         true,
-    );
-    let mut child3 = spawn_child(
+    ));
+    let c3 = children.push(spawn_child(
         "sigkill_worker",
         transport,
         &sock_path,
@@ -558,8 +657,8 @@ fn run_sigkill_isolation(transport: Transport) {
             (ENV_STAGGER_MS, "3".to_string()),
         ],
         false,
-    );
-    let mut child4 = spawn_child(
+    ));
+    let c4 = children.push(spawn_child(
         "sigkill_worker",
         transport,
         &sock_path,
@@ -570,16 +669,22 @@ fn run_sigkill_isolation(transport: Transport) {
             (ENV_STAGGER_MS, "3".to_string()),
         ],
         false,
-    );
+    ));
 
-    let child2_pid = child2.id();
-    for pid in [child1.id(), child2_pid, child3.id(), child4.id()] {
-        assert_ne!(pid, parent_pid, "producer must be a separate OS process");
+    let child2_pid = children.id(c2);
+    for idx in [c1, c2, c3, c4] {
+        assert_ne!(
+            children.id(idx),
+            parent_pid,
+            "producer must be a separate OS process"
+        );
     }
 
     let child2_mid_write = Arc::new(AtomicBool::new(false));
     let child2_mid_write_flag = Arc::clone(&child2_mid_write);
-    let child2_stdout = child2.stdout.take().expect("child2 piped stdout");
+    let watcher_done = Arc::new(AtomicBool::new(false));
+    let watcher_done_flag = Arc::clone(&watcher_done);
+    let child2_stdout = children.take_stdout(c2).expect("child2 piped stdout");
     let stdout_watcher = std::thread::spawn(move || {
         let reader = BufReader::new(child2_stdout);
         for line in reader.lines().map_while(std::result::Result::ok) {
@@ -588,9 +693,9 @@ fn run_sigkill_isolation(transport: Transport) {
                 break;
             }
         }
+        watcher_done_flag.store(true, Ordering::Release);
     });
 
-    let deadline = Instant::now() + OVERALL_TIMEOUT;
     let mut received: BTreeMap<u32, Vec<u64>> = BTreeMap::new();
     let mut child2_killed = false;
     let mut observed_partial_bytes_before_kill = 0usize;
@@ -638,6 +743,9 @@ fn run_sigkill_isolation(transport: Transport) {
                 let pid = Pid::from_raw(child2_pid as i32).expect("valid child2 pid");
                 kill_process(pid, Signal::KILL).expect("kill -9 child2");
                 child2_killed = true;
+                if surviving_complete(&received) {
+                    break;
+                }
             }
         }
 
@@ -696,9 +804,9 @@ fn run_sigkill_isolation(transport: Transport) {
         }
     }
 
-    // Reap child #2 and verify it died by SIGKILL (signal 9).
-    let status2 = child2.wait().expect("wait child2");
-    let _ = stdout_watcher.join();
+    // Reap child #2 under the same overall deadline and verify SIGKILL (signal 9).
+    let status2 = children.wait_with_deadline(c2, deadline, "victim child #2");
+    wait_thread_with_deadline(stdout_watcher, &watcher_done, deadline, "child2 stdout watcher");
     assert_eq!(
         status2.signal(),
         Some(9),
@@ -706,19 +814,28 @@ fn run_sigkill_isolation(transport: Transport) {
         transport.as_str()
     );
 
-    // Pump until consumer observes EOF on child #2's closed socket.
-    let eof_deadline = Instant::now() + Duration::from_secs(2);
-    while consumer.stats().partial_frames_discarded == 0 && Instant::now() < eof_deadline {
+    // Pump until consumer observes EOF on child #2's closed socket (bounded by the same deadline).
+    while consumer.stats().partial_frames_discarded == 0 {
+        assert!(
+            Instant::now() < deadline,
+            "[{}] timed out waiting for EOF on killed child #2 (stats={:?})",
+            transport.as_str(),
+            consumer.stats()
+        );
         consumer.poll_nonblocking().expect("poll_nonblocking eof");
         std::thread::sleep(Duration::from_millis(2));
     }
 
-    // Reap surviving children and verify clean exit.
-    for (idx, child) in [(1, &mut child1), (3, &mut child3), (4, &mut child4)] {
-        let st = child.wait().expect("wait surviving child");
+    // Reap surviving children under the same overall deadline and verify clean exit.
+    for (label, idx) in [
+        ("surviving child #1", c1),
+        ("surviving child #3", c3),
+        ("surviving child #4", c4),
+    ] {
+        let st = children.wait_with_deadline(idx, deadline, label);
         assert!(
             st.success(),
-            "[{}] surviving child #{idx} exited abnormally: {st:?}",
+            "[{}] {label} exited abnormally: {st:?}",
             transport.as_str()
         );
     }
@@ -808,11 +925,15 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
     let mut macos_shm_unlinks = 0usize;
 
     for round in 0..ROUNDS {
+        // One deadline bounding spawn through receipt, EOF drain, and child reaping.
+        let deadline = Instant::now() + ROUND_TIMEOUT;
+
         let dir = tempfile::tempdir().unwrap();
         let sock_path = dir.path().join("p2.sock");
         let mut consumer = AnyConsumer::bind(transport, &sock_path);
+        let mut children = ChildGuard::new();
 
-        let mut child1 = spawn_child(
+        let c1 = children.push(spawn_child(
             "sigkill_worker",
             transport,
             &sock_path,
@@ -823,8 +944,8 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
                 (ENV_STAGGER_MS, "2".to_string()),
             ],
             false,
-        );
-        let mut child2 = spawn_child(
+        ));
+        let c2 = children.push(spawn_child(
             "sigkill_unpaced_victim",
             transport,
             &sock_path,
@@ -833,8 +954,8 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
                 (ENV_ROWS, VICTIM_ROWS.to_string()),
             ],
             false,
-        );
-        let mut child3 = spawn_child(
+        ));
+        let c3 = children.push(spawn_child(
             "sigkill_worker",
             transport,
             &sock_path,
@@ -845,8 +966,8 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
                 (ENV_STAGGER_MS, "2".to_string()),
             ],
             false,
-        );
-        let mut child4 = spawn_child(
+        ));
+        let c4 = children.push(spawn_child(
             "sigkill_worker",
             transport,
             &sock_path,
@@ -857,14 +978,17 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
                 (ENV_STAGGER_MS, "2".to_string()),
             ],
             false,
-        );
+        ));
 
-        let child2_pid = child2.id();
-        for pid in [child1.id(), child2_pid, child3.id(), child4.id()] {
-            assert_ne!(pid, parent_pid, "producer must be a separate OS process");
+        let child2_pid = children.id(c2);
+        for idx in [c1, c2, c3, c4] {
+            assert_ne!(
+                children.id(idx),
+                parent_pid,
+                "producer must be a separate OS process"
+            );
         }
 
-        let deadline = Instant::now() + ROUND_TIMEOUT;
         let kill_after_recv = 3 + (round % 3);
         let mut kill_at: Option<Instant> = None;
         let mut child2_killed = false;
@@ -900,7 +1024,11 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
 
             let remaining = deadline.saturating_duration_since(Instant::now());
             let step_timeout = if let (false, Some(target)) = (child2_killed, kill_at) {
-                remaining.min(target.saturating_duration_since(Instant::now()).max(Duration::from_micros(50)))
+                remaining.min(
+                    target
+                        .saturating_duration_since(Instant::now())
+                        .max(Duration::from_micros(50)),
+                )
             } else {
                 remaining
             };
@@ -949,7 +1077,9 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
                         kill_at = Some(Instant::now() + Duration::from_micros(jitter_us));
                     }
                 }
-                Err(IpcError::Timeout) if !child2_killed && kill_at.is_some() && Instant::now() < deadline => {
+                Err(IpcError::Timeout)
+                    if !child2_killed && kill_at.is_some() && Instant::now() < deadline =>
+                {
                     continue;
                 }
                 Err(err) => {
@@ -962,8 +1092,8 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
             }
         }
 
-        // Reap victim and confirm SIGKILL (9).
-        let status2 = child2.wait().expect("wait child2");
+        // Reap victim under the same deadline and confirm SIGKILL (9).
+        let status2 = children.wait_with_deadline(c2, deadline, "unpaced victim child #2");
         assert_eq!(
             status2.signal(),
             Some(9),
@@ -971,25 +1101,32 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
             transport.as_str()
         );
 
-        // Reap surviving children and confirm clean exit.
-        for (idx, child) in [(1, &mut child1), (3, &mut child3), (4, &mut child4)] {
-            let st = child.wait().expect("wait surviving child");
+        // Reap surviving children under the same deadline and confirm clean exit.
+        for (label, idx) in [
+            ("unpaced survivor #1", c1),
+            ("unpaced survivor #3", c3),
+            ("unpaced survivor #4", c4),
+        ] {
+            let st = children.wait_with_deadline(idx, deadline, label);
             assert!(
                 st.success(),
-                "[{} unpaced round {round}] surviving child #{idx} exited abnormally: {st:?}",
+                "[{} unpaced round {round}] {label} exited abnormally: {st:?}",
                 transport.as_str()
             );
         }
 
         // Drain any remaining complete victim frames already buffered before
-        // SIGKILL and process EOF on all closed sockets.
+        // SIGKILL and process EOF on all closed sockets under the same deadline.
         while consumer.stats().active_connections > 0 {
             assert!(
                 Instant::now() < deadline,
                 "[{} unpaced round {round}] timed out draining EOFs",
                 transport.as_str()
             );
-            match consumer.recv_timeout(Duration::from_millis(5)) {
+            let rem = deadline
+                .saturating_duration_since(Instant::now())
+                .min(Duration::from_millis(5));
+            match consumer.recv_timeout(rem) {
                 Ok((meta, batch, mapped_range)) => {
                     let (producer_id, seq, _ts) = decode_meta(&meta);
                     assert_eq!(
@@ -1124,11 +1261,13 @@ fn run_single_benchmark(transport: Transport, batch_bytes: usize, rows: usize) -
     assert_eq!(TOTAL_TARGET_BYTES % batch_bytes as u64, 0);
     let batch_count = TOTAL_TARGET_BYTES / batch_bytes as u64;
 
+    let deadline = Instant::now() + Duration::from_secs(120);
     let dir = tempfile::tempdir().unwrap();
     let sock_path = dir.path().join("p2.sock");
     let mut consumer = AnyConsumer::bind(transport, &sock_path);
+    let mut children = ChildGuard::new();
 
-    let child = spawn_child(
+    let c_idx = children.push(spawn_child(
         "bench_worker",
         transport,
         &sock_path,
@@ -1137,12 +1276,13 @@ fn run_single_benchmark(transport: Transport, batch_bytes: usize, rows: usize) -
             (ENV_ROWS, rows.to_string()),
         ],
         true,
-    );
-    assert_ne!(child.id(), std::process::id());
+    ));
+    assert_ne!(children.id(c_idx), std::process::id());
+    let bench_stdout = children.take_stdout(c_idx).expect("bench child stdout");
 
     // Receive warmup batch so measurement starts after child `execve` completes.
     let (warm_meta, warm_batch, warm_range) = consumer
-        .recv_timeout(Duration::from_secs(30))
+        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
         .expect("warmup recv");
     let (_, warm_seq, _) = decode_meta(&warm_meta);
     assert_eq!(warm_seq, u64::MAX);
@@ -1159,10 +1299,9 @@ fn run_single_benchmark(transport: Transport, batch_bytes: usize, rows: usize) -
 
     let bench_start = Instant::now();
     for expected_seq in 0..batch_count {
+        let rem = deadline.saturating_duration_since(Instant::now());
         let r0 = Instant::now();
-        let (meta, batch, _mapped_range) = consumer
-            .recv_timeout(Duration::from_secs(60))
-            .expect("bench recv");
+        let (meta, batch, _mapped_range) = consumer.recv_timeout(rem).expect("bench recv");
         let recv_ns = r0.elapsed().as_nanos() as u64;
         let now_mono = monotonic_now_ns();
 
@@ -1206,13 +1345,11 @@ fn run_single_benchmark(transport: Transport, batch_bytes: usize, rows: usize) -
     assert_eq!(total_rows, batch_count * rows as u64);
     assert_eq!(consumer.live_mappings(), 0);
 
-    let output = child.wait_with_output().expect("wait bench child");
-    assert!(
-        output.status.success(),
-        "bench child failed: {:?}",
-        output.status
-    );
-    let stdout_str = String::from_utf8_lossy(&output.stdout);
+    let status = children.wait_with_deadline(c_idx, deadline, "bench child");
+    assert!(status.success(), "bench child failed: {status:?}");
+    let mut stdout_str = String::new();
+    std::io::Read::read_to_string(&mut BufReader::new(bench_stdout), &mut stdout_str)
+        .expect("read bench child stdout");
     let send_latency_line = stdout_str
         .lines()
         .find(|l| l.starts_with("PRODUCER_SEND_LATENCY"))
