@@ -10,7 +10,7 @@ This is a findings-only spike. It adopts no design and the branch is never merge
 - The round-trip figure only sees the starvation in that arrangement. With the caller spawned onto the same two workers, round-trip p99 stayed at 0.04 or less (remote) and 4.82 or less (local), and the damage moved to the caller's own timer, 195 to 254 late at p99. The prompt's assertion would have failed there while the runtime was just as starved.
 - In the prompt's literal shape (bursts back to back with no yield), one to three pings were sent in the 800 to 960 ms the load ran, where 160 or more were due, and the round trip never rose above 2.81. A latency probe that cannot send does not record the stall.
 
-**Hypothesis 2, `spawn_blocking`: the latency claim held at 8 tasks and failed at 256; the thread-growth and semaphore clauses held.**
+**Hypothesis 2, `spawn_blocking`: held. The latency claim held at 8 tasks, where the prompt states it; at 256 tasks with no gate it did not, which is the oversubscription the hypothesis and the prompt's closing note predict; the semaphore clause held.**
 
 - At 8 tasks, round-trip p99 was 2.92 to 4.09 (remote) and 0.04 to 0.06 (local), under the 15 ms ceiling in every run.
 - At 256 tasks with no gate, p99 was 13.82 to 95.94 (remote, over 15 in 2 of 3 runs) and 15.38 to 116.60 (local, over 15 in 3 of 3), with up to 256 bursts burning at once and up to 512 threads, which is Tokio's default cap on the blocking pool (*read*).
@@ -318,7 +318,7 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; fini
 ### Repository Product-Crate Rules Check
 
 - **`unsafe` code:** **None.** Zero `unsafe` blocks anywhere in `prototypes/c7_cpu_starvation/`.
-- **Product-crate clippy rules (`clippy.toml` at repo root):** Running `cargo clippy` inherits the repo root's `clippy.toml`, which disallows `std::collections::HashSet` (used here for `ThreadId` because `std::thread::ThreadId` does not implement `Ord`) and `assert!` / `assert_eq!` (used in input preconditions, warm-up timeout failure, and tests).
+- **Product-crate clippy rules (`clippy.toml` at repo root):** The builder reports that running `cargo clippy` inside the prototype inherits the repo root's `clippy.toml` (the manager did not rerun it; the manager read the file and it does contain both rules), which disallows `std::collections::HashSet` (used here for `ThreadId` because `std::thread::ThreadId` does not implement `Ord`) and `assert!` / `assert_eq!` (used in input preconditions, warm-up timeout failure, and tests).
 - **Dependencies:** Confined strictly to `prototypes/c7_cpu_starvation/Cargo.toml` and `prototypes/c7_cpu_starvation/Cargo.lock`.
 
 ---
@@ -419,7 +419,7 @@ About 160 pings were due in 800 ms; one to three were sent. The round-trip figur
 
 These are the passages the explanations above lean on. They were read, not instrumented: which queue a given wake-up actually took in these runs was not observed.
 
-- `src/task/yield_now.rs`: a yielding task's waker is handed to the scheduler, "which wakes deferred tasks only after it has run out of ready tasks and polled the driver". That is why the default test's `yield_now` between bursts lets timers fire at each burst boundary, and why the unyielding shape does not.
+- `src/task/yield_now.rs`: a yielding task's waker is handed to the scheduler, "which wakes deferred tasks only after it has run out of ready tasks and polled the driver". So in the default test a worker polls the timer driver once per pass over its ready tasks, and in the unyielding shape not until its queue is empty. *Inference:* the default test's timer lateness of 115 to 155 ms at p50 on both machines fits one driver poll every three to four 40 ms bursts, which is one pass over a worker's share of the eight tasks; this was not instrumented.
 - `src/runtime/scheduler/multi_thread/worker.rs`, `schedule_task`: a wake-up from a thread that holds no worker core goes to the inject queue; a wake-up from a worker goes to that worker's LIFO slot unless it is a yield. The `block_on` probe is the first case, the spawned probe the second.
 - `src/runtime/builder.rs`: `max_blocking_threads` defaults to 512, and a busy worker polls the driver once every `event_interval` tasks.
 
