@@ -104,7 +104,7 @@ Resolution: Fixed in `8a04873` (`tests/test_p3_python_ffi.py`) and updated in `F
 
 ## Outcome (manager, after the builder's fixes)
 
-- The builder fixed R1 to R9 in `8a04873`, `f5452cc` and `7128e05`; none was rebutted. The manager read the changed tests and the Rust diff and found each resolution above to match the code.
+- The builder fixed R1 to R9 in `8a04873`, `f5452cc` and `7128e05`; none was rebutted. The manager read the whole final test file and the Rust diff and found each resolution above to match the code. The numbers quoted in the R1 resolution come from a remote run that is not the one quoted in `FINDINGS.md`, so they differ from it.
 - R6 needed a second round: the `10x` relative bound the manager had suggested failed on macOS at `8a04873` (Polars first export 85.79 us against 8.38 us, 10.24x). It was replaced by a bound against a measured copy of the same bytes, and the size trend is reported in `FINDINGS.md`, not hidden.
 - At `7128e05` the suite passes on both machines: 9 passed on remote Linux (builder) and 9 passed on local macOS arm64 in six runs out of six (manager). No test is skipped or marked `xfail`.
 - Not re-reviewed: the Codex reviewer saw `2f8b355` only. The fixes were checked by the manager alone.
