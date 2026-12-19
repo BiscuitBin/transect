@@ -55,7 +55,7 @@ Use one deadline from spawn through receipt, EOF handling and reaping: poll `try
 
 Record the kill instant with `monotonic_now_ns()` and assert that each of children #1, #3 and #4 delivered at least one batch whose `send_ns` is later than the kill instant. Print the count per survivor.
 
-**Resolution:**
+**Resolution:** fixed in a560ee5: recorded `kill_ts_ns = monotonic_now_ns()` immediately after `SIGKILL`, asserted that each of children #1, #3, and #4 delivered at least one batch with `send_ns > kill_ts_ns` in both the paced round and all 20 unpaced rounds, and printed the per-survivor post-kill send counts (`post_kill_sends={#1:..., #3:..., #4:...}` and `min_post_kill_sends`).
 
 ### R4. Survivor batches are outside the hypothesis's size range
 
