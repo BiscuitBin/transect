@@ -1510,8 +1510,24 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
     );
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReadMode {
+    PageProbe,
+    FullRead,
+}
+
+impl ReadMode {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::PageProbe => "page_probe",
+            Self::FullRead => "full_read",
+        }
+    }
+}
+
 #[derive(Debug)]
 struct BenchResult {
+    mode: ReadMode,
     transport: Transport,
     batch_bytes: usize,
     batch_count: u64,
@@ -1542,10 +1558,21 @@ where
         .unwrap_or_else(|e| panic!("failed to parse `{key}` in `{line}`: {e:?}"))
 }
 
-fn run_single_benchmark(transport: Transport, batch_bytes: usize, rows: usize) -> BenchResult {
+fn run_single_benchmark(
+    transport: Transport,
+    batch_bytes: usize,
+    rows: usize,
+    mode: ReadMode,
+) -> BenchResult {
     const TOTAL_TARGET_BYTES: u64 = 1024 * 1024 * 1024; // 1 GiB = 1,073,741,824 bytes (> 1.07 GB)
     assert_eq!(TOTAL_TARGET_BYTES % batch_bytes as u64, 0);
     let batch_count = TOTAL_TARGET_BYTES / batch_bytes as u64;
+
+    let expected_id_sum: u64 = (0..rows as i64).fold(0u64, |acc, v| acc.wrapping_add(v as u64));
+    let expected_val_bits_sum: u64 = (0..rows).fold(0u64, |acc, i| {
+        let bits = ((i as f64) * 0.5 + 1.0).to_bits();
+        acc.wrapping_add(bits)
+    });
 
     let deadline = Instant::now() + Duration::from_secs(120);
     let dir = tempfile::tempdir().unwrap();
@@ -1609,9 +1636,6 @@ fn run_single_benchmark(transport: Transport, batch_bytes: usize, rows: usize) -
         assert_eq!(seq, expected_seq, "out-of-order batch in benchmark");
         assert_eq!(batch.num_rows(), rows);
 
-        // Touch and verify 1 row per 4 KiB page of BOTH columns (512 * 8B = 4 KiB)
-        // plus the final row so `scm_rights_shm` pays the real consumer minor
-        // page-fault cost of actually reading every mapped page of the batch.
         let ids = batch
             .column(0)
             .as_any()
@@ -1622,17 +1646,44 @@ fn run_single_benchmark(transport: Transport, batch_bytes: usize, rows: usize) -
             .as_any()
             .downcast_ref::<Float64Array>()
             .unwrap();
-        let mut r = 0usize;
-        while r < rows {
-            assert_eq!(ids.value(r), r as i64);
-            assert_eq!(vals.value(r).to_bits(), ((r as f64) * 0.5 + 1.0).to_bits());
-            r += 512;
+
+        match mode {
+            ReadMode::PageProbe => {
+                // Touch and verify 1 row per 4 KiB page of BOTH columns (512 * 8B = 4 KiB)
+                // plus the final row so `scm_rights_shm` touches every mapped 4 KiB page.
+                let mut r = 0usize;
+                while r < rows {
+                    assert_eq!(ids.value(r), r as i64);
+                    assert_eq!(vals.value(r).to_bits(), ((r as f64) * 0.5 + 1.0).to_bits());
+                    r += 512;
+                }
+                assert_eq!(ids.value(rows - 1), (rows - 1) as i64);
+                assert_eq!(
+                    vals.value(rows - 1).to_bits(),
+                    (((rows - 1) as f64) * 0.5 + 1.0).to_bits()
+                );
+            }
+            ReadMode::FullRead => {
+                // Read every single 8-byte value of BOTH columns (100% of the 1 GiB
+                // Arrow data) and check wrapping sums against the expected totals.
+                let mut id_sum = 0u64;
+                for &v in ids.values().iter() {
+                    id_sum = id_sum.wrapping_add(v as u64);
+                }
+                let mut val_bits_sum = 0u64;
+                for &v in vals.values().iter() {
+                    val_bits_sum = val_bits_sum.wrapping_add(v.to_bits());
+                }
+                assert_eq!(
+                    id_sum, expected_id_sum,
+                    "full_read id sum mismatch at seq={expected_seq}"
+                );
+                assert_eq!(
+                    val_bits_sum, expected_val_bits_sum,
+                    "full_read val bits sum mismatch at seq={expected_seq}"
+                );
+            }
         }
-        assert_eq!(ids.value(rows - 1), (rows - 1) as i64);
-        assert_eq!(
-            vals.value(rows - 1).to_bits(),
-            (((rows - 1) as f64) * 0.5 + 1.0).to_bits()
-        );
 
         total_rows += batch.num_rows() as u64;
         drop(batch);
@@ -1669,6 +1720,7 @@ fn run_single_benchmark(transport: Transport, batch_bytes: usize, rows: usize) -
     let throughput_mib_s = (TOTAL_TARGET_BYTES as f64 / (1024.0 * 1024.0)) / secs;
 
     BenchResult {
+        mode,
         transport,
         batch_bytes,
         batch_count,
@@ -1695,7 +1747,6 @@ fn test_throughput_benchmark() {
     let machine = host_machine_label();
     println!("=========================================================================");
     println!("Prototype 2 Throughput Benchmark (1 GiB = 1,073,741,824 B Arrow data/run)");
-    println!("Consumer touches every 4 KiB page of both columns on every batch");
     println!("Machine: {machine}");
     println!("=========================================================================");
 
@@ -1706,45 +1757,59 @@ fn test_throughput_benchmark() {
 
     let mut results = Vec::new();
     let mut printed_sockbuf = [false; 2];
-    for &(batch_bytes, rows) in cases {
-        for (t_idx, transport) in [Transport::FramedStream, Transport::ScmRightsShm]
-            .into_iter()
-            .enumerate()
-        {
-            let res = run_single_benchmark(transport, batch_bytes, rows);
-            if !printed_sockbuf[t_idx] {
+
+    for (mode, banner) in [
+        (
+            ReadMode::PageProbe,
+            "--- Mode: page_probe (1 row per 4 KiB page + final row of both columns) ---",
+        ),
+        (
+            ReadMode::FullRead,
+            "--- Mode: full_read (wrapping sum over every value of both columns, verified) ---",
+        ),
+    ] {
+        println!("{banner}");
+        for &(batch_bytes, rows) in cases {
+            for (t_idx, transport) in [Transport::FramedStream, Transport::ScmRightsShm]
+                .into_iter()
+                .enumerate()
+            {
+                let res = run_single_benchmark(transport, batch_bytes, rows, mode);
+                if !printed_sockbuf[t_idx] {
+                    println!(
+                        "effective_sockbuf transport={:<14} producer(SO_SNDBUF={}, SO_RCVBUF={}) consumer(SO_SNDBUF={}, SO_RCVBUF={})",
+                        res.transport.as_str(),
+                        res.prod_sockbuf.0,
+                        res.prod_sockbuf.1,
+                        res.cons_sockbuf.0,
+                        res.cons_sockbuf.1,
+                    );
+                    printed_sockbuf[t_idx] = true;
+                }
                 println!(
-                    "effective_sockbuf transport={:<14} producer(SO_SNDBUF={}, SO_RCVBUF={}) consumer(SO_SNDBUF={}, SO_RCVBUF={})",
+                    "mode={:<10} transport={:<14} batch={:>4} KiB batches={:>5} bytes={} parent_elapsed={:.3}s producer_elapsed={:.3}s \
+                     throughput={:>8.1} MB/s ({:>8.1} MiB/s) | recv p50={:>7.2}us p99={:>8.2}us | \
+                     transit p50={:>8.2}us p99={:>9.2}us | send p50={:>7.2}us p99={:>8.2}us",
+                    res.mode.as_str(),
                     res.transport.as_str(),
-                    res.prod_sockbuf.0,
-                    res.prod_sockbuf.1,
-                    res.cons_sockbuf.0,
-                    res.cons_sockbuf.1,
+                    res.batch_bytes / 1024,
+                    res.batch_count,
+                    res.total_arrow_bytes,
+                    res.elapsed.as_secs_f64(),
+                    res.producer_elapsed_s,
+                    res.throughput_mb_s,
+                    res.throughput_mib_s,
+                    res.recv_p50_us,
+                    res.recv_p99_us,
+                    res.transit_p50_us,
+                    res.transit_p99_us,
+                    res.send_p50_us,
+                    res.send_p99_us,
                 );
-                printed_sockbuf[t_idx] = true;
+                results.push(res);
             }
-            println!(
-                "transport={:<14} batch={:>4} KiB batches={:>5} bytes={} parent_elapsed={:.3}s producer_elapsed={:.3}s \
-                 throughput={:>8.1} MB/s ({:>8.1} MiB/s) | recv p50={:>7.2}us p99={:>8.2}us | \
-                 transit p50={:>8.2}us p99={:>9.2}us | send p50={:>7.2}us p99={:>8.2}us",
-                res.transport.as_str(),
-                res.batch_bytes / 1024,
-                res.batch_count,
-                res.total_arrow_bytes,
-                res.elapsed.as_secs_f64(),
-                res.producer_elapsed_s,
-                res.throughput_mb_s,
-                res.throughput_mib_s,
-                res.recv_p50_us,
-                res.recv_p99_us,
-                res.transit_p50_us,
-                res.transit_p99_us,
-                res.send_p50_us,
-                res.send_p99_us,
-            );
-            results.push(res);
         }
     }
 
-    assert_eq!(results.len(), 4);
+    assert_eq!(results.len(), 8);
 }
