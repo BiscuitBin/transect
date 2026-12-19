@@ -1,0 +1,26 @@
+[build-system]
+requires = ["maturin>=1.8,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "p3-python-ffi"
+version = "0.1.0"
+description = "Prototype 3: PyO3 + pyo3-arrow zero-copy FFI, GIL release, and fork() safety"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "maturin>=1.8,<2.0",
+    "polars>=1.0",
+    "pyarrow>=18.0",
+    "pytest>=8.0",
+]
+
+[tool.maturin]
+module-name = "p3_python_ffi"
+features = ["pyo3/extension-module"]
+locked = true
+
+[tool.uv]
+package = false
