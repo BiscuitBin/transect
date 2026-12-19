@@ -1,5 +1,149 @@
 # Prototype c9 Findings: Cyclic Bounded-Mailbox Actor Deadlocks & Prevention in Tokio
 
+## Summary and local macOS results (manager)
+
+This section is the manager's. The rest of the file is the builder's and reports the remote Linux machine. Each figure is labelled *measured (local macOS)*: produced on the manager's machine and seen by the manager; *measured (remote Linux)*: produced on the builder's remote machine and reported by the builder, not seen by the manager; or *read*: taken from the code.
+
+### Which hypotheses held
+
+| # | Hypothesis | Verdict | What decides it |
+| --- | --- | --- | --- |
+| 1 | Two actors that each await the other's reply inline deadlock although neither mailbox is full | **Held.** Certain when both enter the handler together; a matter of timing otherwise | `test_inline_mutual_rpc_deadlocks`, the 3-second hold test and the acyclic control. Without the in-actor barrier 47.2% of trials deadlocked, *measured (local macOS)*, and 60.6%, *measured (remote Linux)* |
+| 2 | Fire-and-forget sends deadlock on full bounded mailboxes with no reply awaited | **Held.** Same split between certain and timing-dependent | `test_bounded_forward_cycle_deadlocks`, the 3-second hold test, the capacity-4 control, and the variant where external traffic fills the mailboxes |
+| 3 | Timeouts on `reserve` and on the reply break the cycle with a typed error and both actors recover | **Held for recovery. The prompt's reading that the burst resolves with an error for both callers is false**: one caller succeeds in 41 of 100 runs, *measured (local macOS)*, and 40 of 50, *measured (remote Linux)* | `test_timeout_and_try_reserve_recovers_cleanly` with its standing-cycle checkpoint |
+| 4 | `select!` over `recv` and a `JoinSet` of outbound calls lets both mutual calls succeed | **Held**, at the price of mailbox backpressure | `test_non_blocking_select_resolves_mutual_rpc_without_error` with its gate; `supp_fix2_unbounded_vs_bounded_backpressure` for the price |
+| — | Third pattern the prompt's title promises: split request and response messages | **Partly.** Removes the hypothesis 1 deadlock; with inline sends it deadlocks at capacity 1 on the query send and on the reply send | The three `supp_fix3_*` tests |
+
+No test needed `unsafe`. The prototype does use what the product forbids in two places, *read*: `#[allow(clippy::too_many_arguments)]` twice and `Mutex::lock().unwrap()` twice in `src/`.
+
+### Local machine and pass rates
+
+Apple M5 Pro, 18 cores, macOS 26.4, `rustc 1.99.1 (58cf8f9c3 2026-10-13)`, `cargo 1.99.1`, `tokio 1.54.2` from the committed `Cargo.lock`. Other agents were building and testing on the machine throughout. Command: `cargo test --locked -- --nocapture` in this directory ("parallel"), and the same with `--test-threads=1` ("serial"). All *measured (local macOS)*.
+
+| Commit | Tests | Parallel runs passed | Serial runs passed |
+| --- | ---: | ---: | ---: |
+| `8dc3ec0` first suite | 13 | 100 / 100 | 50 / 50 |
+| `40dbc58` after review 1 | 20 | 100 / 100 | 50 / 50 |
+| `8ed9505` after review 2 | 21 | 100 / 100 | **49 / 50** |
+| `4b9917f` after the race fix (code last changed in `e8f3120`) | 21 | 100 / 100 | 100 / 100 |
+
+The builder reports 50 / 50 at `8dc3ec0`, `1d1f02d`, `b5f1d8c` and `e8f3120`, *measured (remote Linux)*.
+
+**The one local failure.** Serial run 23 at `8ed9505` failed in `supp_fix3_split_async_capacity_1_burst_deadlocks_and_mitigations` at `tests/cyclic_deadlocks.rs:2036`: `in_flight_current` read 0 where 1 was asserted. It never failed remotely, and 300 isolated repeats of that test here did not reproduce it, *measured (local macOS)*. Cause, *read*: the actor sent its query before recording the pending entry, so the peer could be seen handling the query first. It was a fault in the test's instrumentation, not in a claim. The builder fixed it in `e8f3120` by reserving a mailbox permit, recording, then sending (see "Review 3"); 200 of 200 runs then passed here.
+
+### Timing against the prompt's bounds, at `4b9917f`
+
+Milliseconds, min / median / max. Local columns are 100 runs each, *measured (local macOS)*; the remote column is 50 runs at `e8f3120`, *measured (remote Linux)*.
+
+| Quantity | Bound | Local parallel | Local serial | Remote Linux |
+| --- | --- | --- | --- | --- |
+| Test 1: when the 150 ms guard fired | must fire | 151.65 / 157.25 / 161.58 | 151.00 / 157.06 / 161.42 | 151.36 / 151.61 / 152.00 |
+| Test 2: when the 150 ms guard fired | must fire | 151.21 / 157.26 / 161.46 | 151.17 / 157.12 / 161.77 | 151.45 / 151.81 / 152.15 |
+| Test 3: cyclic burst resolved | 40 to 120 | 41.60 / 48.47 / 51.09 | 41.72 / 49.21 / 51.18 | 41.33 / 41.53 / 41.75 |
+| Test 3: recovery call | under 30 | 0.01 / 0.02 / 0.25 | 0.02 / 0.08 / 0.14 | 0.10 / 0.215 / 0.40 |
+| Test 4: both mutual calls succeeded | under 100 | 0.05 / 0.08 / 0.64 | 0.06 / 0.17 / 0.58 | 0.15 / 0.345 / 0.56 |
+| Hypothesis 1 deadlock held, then checked | 3,000 | 3000.41 / 3009.01 / 3011.43 | 3000.61 / 3008.85 / 3011.71 | 3000.84 / 3001.89 / 3002.35 |
+
+No prompt bound came close to failing here: the worst local values across 200 runs were 51.18 ms against 120 ms, 0.25 ms against 30 ms and 0.64 ms against 100 ms.
+
+**The deadlocks are deadlocks, not slowness.** In both 3-second hold tests every progress counter was identical before and after the hold in 200 of 200 runs. A process running only those two tests used 0.00 s of user and 0.00 s of system CPU over 3.12 s of wall time, three times out of three, at `4b9917f`, *measured (local macOS)*. The matching controls (cycle removed, same completion condition) finished in at most 1.53 ms in 200 of 200 runs.
+
+### Where the two platforms differ
+
+| Observation | Local macOS | Remote Linux |
+| --- | --- | --- |
+| Test 3 outcome: both callers `Timeout` | 59 of 100 parallel; 96 of 100 serial | 10 of 50 |
+| Test 3 outcome: one caller `Ok`, the other `Timeout` | 41 of 100 parallel; 4 of 100 serial | 40 of 50 |
+| Hypothesis 1 without the barrier: trials deadlocked | 944 of 2,000 (47.2%) parallel; 867 of 2,000 (43.4%) serial | 606 of 1,000 (60.6%) |
+| Hypothesis 2 without the barrier: trials deadlocked | 1,867 of 2,000 (93.3%) parallel; 1,889 of 2,000 (94.5%) serial | 786 of 1,000 (78.6%) |
+| The 150 ms guard in tests 1 and 2 fires late by | 1.0 to 11.8 ms | 1.4 to 2.2 ms |
+| A 40 ms reply timeout resolves the cycle after | 41.6 to 51.2 ms | 41.3 to 41.8 ms |
+| Timed `reserve`, 20 ms budget, three items shed | 68.58 to 91.45 ms | 62.81 to 65.01 ms |
+
+Local figures are at `4b9917f`, *measured (local macOS)*; remote figures at `e8f3120`, *measured (remote Linux)*. Timers fire later and less evenly on the busy Mac; no bound failed because of it. The un-barriered deadlock rates are not stable properties: across the four commits measured, hypothesis 1 ran from 25% to 47% here and from 61% to 75% remotely. Treat them as "often", not as rates. Why the test 3 split differs between platforms and between parallel and serial runs was not investigated.
+
+Other distributions at `4b9917f`, *measured (local macOS)*, 200 runs:
+
+- The standing-cycle checkpoint in test 3 (both queries sent, neither handled, neither trigger completed) held in 200 of 200.
+- Unequal reply timeouts (A 40 ms, B 80 ms): A `Timeout` and B `Ok` in 200 of 200.
+- `select!` with an unbounded `JoinSet`, peer stalled, mailbox capacity 1: the actor accepted all 1,000 triggers (high-water mark 1,000) in 200 of 200.
+- Split messages with `try_send`, four callers, both mailboxes full: one `Ok` and three `PeerOverloaded` in 182 runs; two and two in 13; one `Ok`, two `PeerOverloaded` and one caller left unresolved for good in 5.
+- Neither sensitivity test put any trial in its `undetermined` bucket (0 of 8,000).
+- `try_reserve` on the capacity-1 forward cycle: both actors delivered one item and shed three in 180 runs; in the other 20 one actor delivered two or three. The builder saw one and three in 50 of 50, *measured (remote Linux)*.
+
+### What the tests show about each way out
+
+All *measured (local macOS)* at `4b9917f` unless marked.
+
+- **Timeouts (hypothesis 3).** The cycle breaks only when a timer fires, so a symmetric mutual call always costs the full reply timeout and always fails at least one caller. The peer still handles the query whose caller has given up. A timed `reserve` stalls the actor's loop for one budget per item it sheds. `try_reserve` on a capacity-1 mailbox shed three of four items on a healthy one-way burst with no cycle at all, in 200 of 200 runs.
+- **`select!` and `JoinSet` (hypothesis 4).** Both calls succeed in well under a millisecond. Unbounded, it removes mailbox backpressure. Capped by pausing `recv`, the hypothesis 1 deadlock returns; capped by rejecting, it does not, and the rejected callers get `PeerOverloaded`. The spawned future must own its data, *read*.
+- **Split request and response messages.** No task per call, but the answer now travels through a bounded mailbox. With inline sends both actors blocked inside the reply send at capacity 1; an answer sent on a `oneshot` cannot block that way. With `try_send` a shed reply left its caller unresolved and its pending entry stuck. Handing the sends to tasks worked, which is the `JoinSet` cost again.
+- **Read across the three,** the manager's inference, not a tested claim: every variant that survived both deadlocks at capacity 1 either never waits on a peer's mailbox from the receive loop and buffers without bound, or sheds work, or pays a timeout. None kept bounded mailboxes, lossless delivery and a prompt answer together on a cycle.
+
+### Deviations from the prompt, in one place
+
+- The prototype is a standalone crate here, not a module in existing scaffolding (maintainer's ruling).
+- Mailbox capacities are 4 and 1 as the requirements say. The hypothesis text says 2; `supp_capacity_2_matches_hypothesis` shows both deadlocks at 2 as well.
+- The "simultaneous" trigger is a `Barrier` inside each actor's handler, which the prompt allows.
+- Test 2 sends one `ForwardBatch(4)` to each actor, reading "a burst of `ForwardBatch(4)` commands" as one command per actor.
+- Test 3 asserts that at least one caller errs and never both succeed, not that both err (see hypothesis 3 above).
+- `JoinSet` is used, not `FuturesUnordered`; `tokio` is the only dependency.
+- Seventeen supplementary tests and a third prevention pattern were added at the manager's and the reviewer's request.
+
+### Reviews
+
+A read-only reviewer on a different tool (Codex, `gpt-6-astra`) read the suite twice, at `8dc3ec0` and at `40dbc58`, and the manager read every diff. Round 1 found one required test that did not prove its hypothesis (test 4 did not show the two outbound calls overlapping); round 2 found another (test 3 sampled its counters after the cycle had resolved). Both are fixed and listed with the other findings under "Review 1" and "Review 2". "Review 3" is the local failure above. The race fix in `e8f3120` was read by the manager and not sent to the reviewer.
+
+### Local run on the final code
+
+`cargo test --locked -- --nocapture` at `4b9917f`, *measured (local macOS)*. The commit that adds this section changes only this file. The four required tests' lines are whole; the supplementary tests are listed by result, with six of their printed lines.
+
+```text
+running 21 tests
+[test_non_blocking_select_resolves_mutual_rpc_without_error] elapsed=0.14ms (bound=100ms) | while_gated=(A:sent=1,done=0,inflight=1; B:sent=1,done=0,inflight=1) | caller_a=Ok(ActorA<-pong-from-ActorB#1) | caller_b=Ok(ActorB<-pong-from-ActorA#2) | ActorA=RpcSnapshot { loop_iterations: 3, external_triggers_received: 1, peer_queries_sent: 1, peer_queries_handled: 1, external_triggers_completed: 1, in_flight_current: 0, in_flight_high_water: 1, replies_sent: 0, replies_shed: 0 } | ActorB=RpcSnapshot { loop_iterations: 3, external_triggers_received: 1, peer_queries_sent: 1, peer_queries_handled: 1, external_triggers_completed: 1, in_flight_current: 0, in_flight_high_water: 1, replies_sent: 0, replies_shed: 0 }
+[test_timeout_and_try_reserve_recovers_cleanly] cycle_elapsed=51.06ms (bound=40..120ms) | standing=(A:sent=1,handled=0,done=0; B:sent=1,handled=0,done=0) | caller_a=Err(RpcError::Timeout) | caller_b=Err(RpcError::Timeout) | recovery_elapsed=0.03ms (bound=30ms) | recovery=Ok(ActorA<-pong-from-ActorB) | ActorA=RpcSnapshot { loop_iterations: 3, external_triggers_received: 2, peer_queries_sent: 2, peer_queries_handled: 1, external_triggers_completed: 2, in_flight_current: 0, in_flight_high_water: 0, replies_sent: 0, replies_shed: 0 } | ActorB=RpcSnapshot { loop_iterations: 3, external_triggers_received: 1, peer_queries_sent: 1, peer_queries_handled: 2, external_triggers_completed: 1, in_flight_current: 0, in_flight_high_water: 0, replies_sent: 0, replies_shed: 0 }
+[test_bounded_forward_cycle_deadlocks] elapsed=155.60ms (guard=150ms, external_sends_completed=true) | awaiting: ActorA & ActorB to each complete ForwardBatch(4) and receive 4 ForwardedItems (via watch::Receiver::wait_for, zero oneshots) | ActorA=ForwardSnapshot { loop_iterations: 1, batches_started: 1, items_send_attempted: 2, items_sent: 1, items_shed: 0, items_received: 0, external_noops_received: 0, batches_completed: 0 } | ActorB=ForwardSnapshot { loop_iterations: 1, batches_started: 1, items_send_attempted: 2, items_sent: 1, items_shed: 0, items_received: 0, external_noops_received: 0, batches_completed: 0 }
+[test_inline_mutual_rpc_deadlocks] elapsed=156.82ms (guard=150ms, external_sends_completed=true, external_sends=0.004ms) | awaiting: both external caller oneshot::Receiver replies (reply_a_rx, reply_b_rx) via tokio::join! after sending both ExternalTriggers inside the 150ms guard | ActorA=RpcSnapshot { loop_iterations: 1, external_triggers_received: 1, peer_queries_sent: 1, peer_queries_handled: 0, external_triggers_completed: 0, in_flight_current: 0, in_flight_high_water: 0, replies_sent: 0, replies_shed: 0 } | ActorB=RpcSnapshot { loop_iterations: 1, external_triggers_received: 1, peer_queries_sent: 1, peer_queries_handled: 0, external_triggers_completed: 0, in_flight_current: 0, in_flight_high_water: 0, replies_sent: 0, replies_shed: 0 }
+test supp_capacity_2_matches_hypothesis ... ok
+test supp_case1_control_without_cycle_completes_promptly ... ok
+test supp_case1_real_deadlock_multi_second_and_zero_progress ... ok
+test supp_case1_sequential_schedule_succeeds_deterministically ... ok
+test supp_case1_timing_interleaving_sensitivity ... ok
+test supp_case2_control_without_cycle_completes_promptly ... ok
+test supp_case2_external_traffic_fills_mailboxes_deadlocks ... ok
+test supp_case2_real_deadlock_multi_second_and_zero_progress ... ok
+test supp_case2_timing_interleaving_sensitivity ... ok
+test supp_fix1_bounded_forward_cycle_surfaces_peer_overloaded_and_recovers ... ok
+test supp_fix1_rpc_surfaces_peer_overloaded_when_mailbox_saturated ... ok
+test supp_fix1_unequal_reply_timeouts_deterministic_winner ... ok
+test supp_fix2_select_under_capacity_1_and_burst ... ok
+test supp_fix2_unbounded_vs_bounded_backpressure ... ok
+test supp_fix3_split_async_capacity_1_burst_deadlocks_and_mitigations ... ok
+test supp_fix3_split_async_reply_send_deadlocks_at_capacity_1 ... ok
+test supp_fix3_split_async_resolves_mutual_rpc_at_capacity_4 ... ok
+test test_bounded_forward_cycle_deadlocks ... ok
+test test_inline_mutual_rpc_deadlocks ... ok
+test test_non_blocking_select_resolves_mutual_rpc_without_error ... ok
+test test_timeout_and_try_reserve_recovers_cleanly ... ok
+[supp_fix1_unequal_reply_timeouts_deterministic_winner] elapsed=45.99ms (A=40ms, B=80ms) | caller_a=Err(RpcError::Timeout) | caller_b=Ok(ActorB<-pong-from-ActorA#2)
+[supp_fix3_split_async_reply_send_deadlocks_at_capacity_1] InlineSend_reply_deadlocked=158.57ms (queries_handled=(1,1), replies_sent=(0,0)) | OffloadSend_4_ok=0.18ms
+[supp_fix2_unbounded_vs_bounded_backpressure] N=1000 cap=1 | unbounded(accepted=1000, high_water=1000, drain_elapsed=18.67ms) | RejectAtCap(4)(high_water=4, ok=4, overloaded=996, elapsed=17.30ms; mutual_cap1_ok=0.07ms) | PauseRecvAtCap(1)(deadlocked_elapsed=159.43ms, sent=(1,1), handled=(0,0))
+[supp_fix3_split_async_cap1_burst] InlineSend_query_deadlocked=158.46ms | TrySend_4callers=(ok=1,overloaded=3,orphaned=0,live=0.15ms) | real_orphan_proof=(replies_shed=1,in_flight_stuck=1) | OffloadSend_4x2_ok=0.25ms
+[supp_case1_timing_interleaving_sensitivity] trials=20 | deadlocked=9 | succeeded_without_deadlock=11 | undetermined=0 | total_elapsed=312.98ms
+[supp_case2_timing_interleaving_sensitivity] sequential_elapsed=0.582ms | trials=20 | deadlocked=16 | succeeded_without_deadlock=4 | undetermined=0 | total_elapsed=591.54ms
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.11s
+```
+
+### Not known
+
+- Anything on the `current_thread` runtime, with more than two worker threads, or with more than two actors in a cycle.
+- Cancellation, a peer that panics or exits mid-call, and a panicking task in the `JoinSet`.
+- Sustained overload: the 1,000-trigger test is one burst.
+- Linux on Arm, and macOS on an idle machine.
+- Whether a timeout-and-retry policy on both sides livelocks: no test retries.
+
+---
+
 ## Measurement Environment & Toolchain (Remote Builder Machine)
 
 All measured timings and stability counts in this document were recorded on the remote builder machine (kept separate from any local manager measurements added later):
