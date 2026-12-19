@@ -1,12 +1,16 @@
 //! Corruption safety, lazy-validation contract (M3), seeded PRNG fuzz tests with
-//! silent-corruption breakdown (M4), `catch_unwind` positive control (M5), and
-//! non-canonical frame acceptance characterization (M7).
+//! silent-corruption breakdown (M4), `catch_unwind` positive control (M5),
+//! non-canonical frame acceptance characterization (M7 / R1a), work amplification +
+//! `validate_strict` benchmark (R1b/c), builder flag/poison safety (R2), and iterator
+//! `size_hint` contract (R8).
 
 use p_opt_c_rowtape::{
     FLAG_HAS_OFFSET_TABLE, FLAG_NAMED, HEADER_LEN, MAGIC_VERSION, RowTapeBuilder, RowTapeView,
     TapeError, TapeValue, TypeTag,
 };
+use std::hint::black_box;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::time::Instant;
 
 /// Deterministic SplitMix64 PRNG (zero extra dependencies).
 struct Rng {
@@ -40,6 +44,17 @@ impl Rng {
             chunk.copy_from_slice(&bytes[..chunk.len()]);
         }
     }
+}
+
+fn header_h(flags: u16, columns: u16, total: u32) -> Vec<u8> {
+    let mut h = Vec::with_capacity(HEADER_LEN);
+    h.extend_from_slice(&[0x52, 0x01]); // MAGIC_VERSION (0x0152 LE)
+    h.extend_from_slice(&flags.to_le_bytes());
+    h.extend_from_slice(&0u32.to_le_bytes()); // schema_id = 0
+    h.extend_from_slice(&columns.to_le_bytes());
+    h.extend_from_slice(&0u16.to_le_bytes()); // meta_len = 0
+    h.extend_from_slice(&total.to_le_bytes());
+    h
 }
 
 fn make_valid_positional(with_offsets: bool) -> Vec<u8> {
@@ -109,6 +124,7 @@ fn exercise_untrusted_no_panic(bytes: &[u8]) -> Result<(), TapeError> {
         for item in view.iter().take(64) {
             let _ = item;
         }
+        let _ = view.validate_strict();
         view.validate_all()
     }));
 
@@ -121,9 +137,6 @@ fn exercise_untrusted_no_panic(bytes: &[u8]) -> Result<(), TapeError> {
     }
 }
 
-/// Returns true iff `mutated` decodes to the exact same column count, mode, column names (if named),
-/// and bit-exact column values as `orig`. (Differences only in `schema_id`, `meta`, or unused
-/// zero-byte-tag offsets still leave column values identical and are reported separately.)
 fn decoded_columns_identical(orig: &[u8], mutated: &[u8]) -> bool {
     let Ok(ov) = RowTapeView::parse(orig) else {
         return false;
@@ -162,8 +175,7 @@ fn decoded_columns_identical(orig: &[u8], mutated: &[u8]) -> bool {
 
 #[test]
 fn test_fuzz_and_corruption_safety() {
-    // M5: Positive control proving `catch_unwind` catches panics in this profile
-    // (guards against vacuous checks under `panic = "abort"`).
+    // M5: Positive control proving `catch_unwind` catches panics in this profile.
     let unwind_probe = catch_unwind(|| -> () {
         panic!("catch_unwind positive control");
     });
@@ -177,11 +189,15 @@ fn test_fuzz_and_corruption_safety() {
     let named_valid = make_valid_named(true);
     let named_compact = make_valid_named(false);
 
-    // Sanity check: all four valid fixtures validate cleanly.
+    // Sanity check: all four valid fixtures validate cleanly under both modes.
     assert!(exercise_untrusted_no_panic(&pos_valid).is_ok());
     assert!(exercise_untrusted_no_panic(&pos_compact).is_ok());
     assert!(exercise_untrusted_no_panic(&named_valid).is_ok());
     assert!(exercise_untrusted_no_panic(&named_compact).is_ok());
+    assert!(RowTapeView::parse_strict(&pos_valid).is_ok());
+    assert!(RowTapeView::parse_strict(&pos_compact).is_ok());
+    assert!(RowTapeView::parse_strict(&named_valid).is_ok());
+    assert!(RowTapeView::parse_strict(&named_compact).is_ok());
 
     // ---- 1. Hand-picked deterministic corruption cases ----
 
@@ -242,15 +258,12 @@ fn test_fuzz_and_corruption_safety() {
         ));
     }
 
-    // M3: Cases 1f..1k explicitly verify the lazy validation contract:
-    // `RowTapeView::parse` returns `Ok(view)`, accessing the corrupted column returns the
-    // specific `Err(...)`, unaffected columns still decode cleanly, and `parse_validated`
-    // returns the same `Err(...)`.
+    // M3: Cases 1f..1k explicitly verify the lazy validation contract.
 
     // 1f. Invalid type tag (8, 42, 255) on column 2.
     for bad_tag in [8u8, 42u8, 255u8] {
         let mut bad = pos_valid.clone();
-        let tags_start = HEADER_LEN + 8; // meta = "meta-xyz" (8 bytes)
+        let tags_start = HEADER_LEN + 8;
         bad[tags_start + 2] = bad_tag;
 
         let view = RowTapeView::parse(&bad).expect("lazy parse succeeds on header-valid frame");
@@ -258,7 +271,6 @@ fn test_fuzz_and_corruption_safety() {
             view.column(2),
             Err(TapeError::InvalidTag { column: 2, tag }) if tag == bad_tag
         ));
-        // Unaffected columns still read cleanly.
         assert_eq!(view.column(0).unwrap(), TapeValue::I64(-123_456_789));
         assert_eq!(view.column(6).unwrap(), TapeValue::Utf8("hello-utf8-🦀-世界"));
         assert!(matches!(
@@ -267,10 +279,10 @@ fn test_fuzz_and_corruption_safety() {
         ));
     }
 
-    // 1g. Out-of-bounds offset in offset table (past payload and u32::MAX) on column 0.
+    // 1g. Out-of-bounds offset in offset table on column 0.
     for bad_off in [999_999u32, u32::MAX] {
         let mut bad = pos_valid.clone();
-        let offsets_start = HEADER_LEN + 8 + 8; // header + meta(8) + tags(8)
+        let offsets_start = HEADER_LEN + 8 + 8;
         bad[offsets_start..offsets_start + 4].copy_from_slice(&bad_off.to_le_bytes());
 
         let view = RowTapeView::parse(&bad).expect("lazy parse succeeds on header-valid frame");
@@ -286,7 +298,7 @@ fn test_fuzz_and_corruption_safety() {
         ));
     }
 
-    // 1h. Out-of-bounds u32 string length prefix (including u32::MAX overflow) on column 6.
+    // 1h. Out-of-bounds u32 string length prefix on column 6.
     for bad_str_len in [10_000u32, u32::MAX] {
         let mut bad = pos_valid.clone();
         let offsets_start = HEADER_LEN + 8 + 8;
@@ -347,7 +359,7 @@ fn test_fuzz_and_corruption_safety() {
     // 1j. Invalid UTF-8 in Named Mode column name (column 0).
     {
         let mut bad = named_valid.clone();
-        let offsets_start = HEADER_LEN + 10 + 5; // meta(10) + tags(5)
+        let offsets_start = HEADER_LEN + 10 + 5;
         let payload_start = offsets_start + 5 * 4;
         bad[payload_start + 2] = 0xC0;
         bad[payload_start + 3] = 0xAF;
@@ -367,14 +379,14 @@ fn test_fuzz_and_corruption_safety() {
         ));
     }
 
-    // 1k. Truncated 8-byte fixed-width I64 (2-column row: col 0 BoolTrue intact, col 1 I64 truncated).
+    // 1k. Truncated 8-byte fixed-width I64 (2-column row: col 0 intact, col 1 truncated).
     {
         let mut bad = Vec::with_capacity(64);
         let mut b = RowTapeBuilder::positional_in_vec(&mut bad, 1, 2, &[]).unwrap();
         b.put_bool(true).unwrap();
         b.put_i64(42).unwrap();
         b.finish().unwrap();
-        bad.pop(); // drop 1 byte of the 8-byte i64
+        bad.pop();
         let new_len = bad.len() as u32;
         bad[12..16].copy_from_slice(&new_len.to_le_bytes());
 
@@ -399,7 +411,7 @@ fn test_fuzz_and_corruption_safety() {
     }
 
     // ---- 2. Seeded PRNG randomized corruption & fuzzing (M4) ----
-    const SEED: u64 = 0x524F_5754_4150_4501; // "ROWTAPE\x01"
+    const SEED: u64 = 0x524F_5754_4150_4501;
     let mut rng = Rng::new(SEED);
     let templates = [&pos_valid, &pos_compact, &named_valid, &named_compact];
 
@@ -429,7 +441,6 @@ fn test_fuzz_and_corruption_safety() {
     let mut random_stats = ClassStats::default();
     let mut header_valid_stats = ClassStats::default();
 
-    // 2a. 4,000 random truncations (raw and with header total_len patched to truncated size).
     for _ in 0..4_000 {
         let base = templates[rng.gen_range(templates.len())];
         let cut = rng.gen_range(base.len());
@@ -441,10 +452,6 @@ fn test_fuzz_and_corruption_safety() {
         trunc_stats.record(exercise_untrusted_no_panic(&slice));
     }
 
-    // 2b. 6,000 random bit flips (1 to 4 flipped bits per trial) on valid frames.
-    // M4: Split accepted bit-flip mutants into:
-    //   (a) decodes to exact same column values (e.g. flip hit schema_id, meta, or unused 0B-tag offset)
-    //   (b) decodes to different column values (silent data corruption without a checksum)
     for _ in 0..6_000 {
         let orig = templates[rng.gen_range(templates.len())];
         let mut mutated = orig.clone();
@@ -465,7 +472,6 @@ fn test_fuzz_and_corruption_safety() {
         bitflip_stats.record(res);
     }
 
-    // 2c. 5,000 completely random byte buffers (lengths 0..=512).
     for _ in 0..5_000 {
         let len = rng.gen_range(513);
         let mut raw = vec![0u8; len];
@@ -473,7 +479,6 @@ fn test_fuzz_and_corruption_safety() {
         random_stats.record(exercise_untrusted_no_panic(&raw));
     }
 
-    // 2d. 5,000 header-valid random-body frames (reaches deep tag/offset/UTF-8 decoding paths).
     for _ in 0..5_000 {
         let len = HEADER_LEN + rng.gen_range(256);
         let mut raw = vec![0u8; len];
@@ -508,14 +513,8 @@ fn test_fuzz_and_corruption_safety() {
         + header_valid_stats.accepted;
 
     assert_eq!(bitflip_same_values + bitflip_diff_values, bitflip_stats.accepted);
-    assert_eq!(
-        trunc_stats.accepted, 0,
-        "truncated frames must never validate cleanly"
-    );
-    assert_eq!(
-        random_stats.accepted, 0,
-        "completely random buffers should not pass magic + total_len + body validation"
-    );
+    assert_eq!(trunc_stats.accepted, 0, "truncated frames must never validate cleanly");
+    assert_eq!(random_stats.accepted, 0, "completely random buffers should not validate cleanly");
 
     println!("\n=== test_fuzz_and_corruption_safety ===");
     println!("PRNG seed: 0x{SEED:016x} | Total trials: {total_cases} | Panics: 0");
@@ -560,96 +559,319 @@ fn test_fuzz_and_corruption_safety() {
     );
 }
 
-/// M7: Characterizes memory-safe but non-canonical frames accepted by `validate_all()` today.
+/// M7 & R1(a): Byte-exact constructions of all five Codex non-canonical frames, proving
+/// `parse_validated` accepts them (memory safety only) and `parse_strict` rejects every one.
 #[test]
 fn test_non_canonical_accepted_frames() {
-    fn build_raw_frame(flags: u16, tags: &[TypeTag], offsets: Option<&[u32]>, payload: &[u8]) -> Vec<u8> {
-        let col_count = tags.len() as u16;
-        let offsets_bytes = offsets.map_or(0, |o| o.len() * 4);
-        let total_len = (HEADER_LEN + tags.len() + offsets_bytes + payload.len()) as u32;
-        let mut buf = Vec::with_capacity(total_len as usize);
-        buf.extend_from_slice(&MAGIC_VERSION.to_le_bytes());
-        buf.extend_from_slice(&flags.to_le_bytes());
-        buf.extend_from_slice(&1u32.to_le_bytes()); // schema_id
-        buf.extend_from_slice(&col_count.to_le_bytes());
-        buf.extend_from_slice(&0u16.to_le_bytes()); // meta_len
-        buf.extend_from_slice(&total_len.to_le_bytes());
-        for t in tags {
-            buf.push(*t as u8);
-        }
-        if let Some(offs) = offsets {
-            for off in offs {
-                buf.extend_from_slice(&off.to_le_bytes());
-            }
-        }
-        buf.extend_from_slice(payload);
+    // 1. Shared payload: H(2,2,34) || 03 03 || LE32(0) || LE32(0) || LE64(42)
+    let mut shared = header_h(2, 2, 34);
+    shared.extend_from_slice(&[0x03, 0x03]);
+    shared.extend_from_slice(&0u32.to_le_bytes());
+    shared.extend_from_slice(&0u32.to_le_bytes());
+    shared.extend_from_slice(&42i64.to_le_bytes());
+    assert_eq!(shared.len(), 34);
+    let v_shared = RowTapeView::parse_validated(&shared).expect("shared payload accepted by validate_all");
+    assert_eq!(v_shared.column(0).unwrap(), TapeValue::I64(42));
+    assert_eq!(v_shared.column(1).unwrap(), TapeValue::I64(42));
+    assert!(matches!(
+        RowTapeView::parse_strict(&shared),
+        Err(TapeError::NonCanonicalOffset {
+            column: 1,
+            expected_offset: 8,
+            actual_offset: 0
+        })
+    ));
+
+    // 2. Partial overlap: H(2,2,38) || 03 03 || LE32(0) || LE32(4) || twelve zero bytes
+    let mut partial = header_h(2, 2, 38);
+    partial.extend_from_slice(&[0x03, 0x03]);
+    partial.extend_from_slice(&0u32.to_le_bytes());
+    partial.extend_from_slice(&4u32.to_le_bytes());
+    partial.extend_from_slice(&[0u8; 12]);
+    assert_eq!(partial.len(), 38);
+    let v_partial = RowTapeView::parse_validated(&partial).expect("partial overlap accepted by validate_all");
+    assert_eq!(v_partial.column(0).unwrap(), TapeValue::I64(0));
+    assert_eq!(v_partial.column(1).unwrap(), TapeValue::I64(0));
+    assert!(matches!(
+        RowTapeView::parse_strict(&partial),
+        Err(TapeError::NonCanonicalOffset {
+            column: 1,
+            expected_offset: 8,
+            actual_offset: 4
+        })
+    ));
+
+    // 3. Decreasing offsets: H(2,2,42) || 03 03 || LE32(8) || LE32(0) || LE64(11) || LE64(22)
+    let mut decreasing = header_h(2, 2, 42);
+    decreasing.extend_from_slice(&[0x03, 0x03]);
+    decreasing.extend_from_slice(&8u32.to_le_bytes());
+    decreasing.extend_from_slice(&0u32.to_le_bytes());
+    decreasing.extend_from_slice(&11i64.to_le_bytes());
+    decreasing.extend_from_slice(&22i64.to_le_bytes());
+    assert_eq!(decreasing.len(), 42);
+    let v_dec = RowTapeView::parse_validated(&decreasing).expect("decreasing offsets accepted by validate_all");
+    assert_eq!(v_dec.column(0).unwrap(), TapeValue::I64(22));
+    assert_eq!(v_dec.column(1).unwrap(), TapeValue::I64(11));
+    assert!(matches!(
+        RowTapeView::parse_strict(&decreasing),
+        Err(TapeError::NonCanonicalOffset {
+            column: 0,
+            expected_offset: 0,
+            actual_offset: 8
+        })
+    ));
+
+    // 4. Unused prefix: H(2,1,37) || 03 || LE32(8) || LE64(11) || LE64(22)
+    let mut unused_prefix = header_h(2, 1, 37);
+    unused_prefix.push(0x03);
+    unused_prefix.extend_from_slice(&8u32.to_le_bytes());
+    unused_prefix.extend_from_slice(&11i64.to_le_bytes());
+    unused_prefix.extend_from_slice(&22i64.to_le_bytes());
+    assert_eq!(unused_prefix.len(), 37);
+    let v_pre = RowTapeView::parse_validated(&unused_prefix).expect("unused prefix accepted by validate_all");
+    assert_eq!(v_pre.column(0).unwrap(), TapeValue::I64(22));
+    assert!(matches!(
+        RowTapeView::parse_strict(&unused_prefix),
+        Err(TapeError::NonCanonicalOffset {
+            column: 0,
+            expected_offset: 0,
+            actual_offset: 8
+        })
+    ));
+
+    // 5. Trailing payload: H(0,0,17) || ff
+    let mut trailing = header_h(0, 0, 17);
+    trailing.push(0xff);
+    assert_eq!(trailing.len(), 17);
+    let v_trail = RowTapeView::parse_validated(&trailing).expect("trailing payload accepted by validate_all");
+    assert_eq!(v_trail.col_count(), 0);
+    assert!(matches!(
+        RowTapeView::parse_strict(&trailing),
+        Err(TapeError::TrailingPayload {
+            consumed: 0,
+            payload_len: 1
+        })
+    ));
+}
+
+/// R1(b) & R1(c): Measures aliased-offset UTF-8 work amplification under `validate_all`
+/// vs O(frame) immediate rejection under `validate_strict`, plus strict vs non-strict
+/// cost on 100,000 canonical 10-column rows.
+#[test]
+fn test_r1_work_amplification_and_validate_strict() {
+    fn build_aliased_utf8_frame(cols: u16, str_len: usize) -> Vec<u8> {
+        let total = HEADER_LEN + usize::from(cols) + usize::from(cols) * 4 + 4 + str_len;
+        let mut buf = header_h(FLAG_HAS_OFFSET_TABLE, cols, total as u32);
+        buf.resize(HEADER_LEN + usize::from(cols), TypeTag::Utf8 as u8);
+        buf.resize(HEADER_LEN + usize::from(cols) + usize::from(cols) * 4, 0u8); // all offsets = 0
+        buf.extend_from_slice(&(str_len as u32).to_le_bytes());
+        buf.resize(total, b'a');
         buf
     }
 
-    // 1. Aliased offsets: 3 I64 columns all pointing to payload offset 0.
-    let aliased = build_raw_frame(
-        FLAG_HAS_OFFSET_TABLE,
-        &[TypeTag::I64, TypeTag::I64, TypeTag::I64],
-        Some(&[0, 0, 0]),
-        &999i64.to_le_bytes(),
-    );
-    let v_aliased = RowTapeView::parse_validated(&aliased).expect("aliased offsets are accepted");
-    assert_eq!(v_aliased.column(0).unwrap(), TapeValue::I64(999));
-    assert_eq!(v_aliased.column(1).unwrap(), TapeValue::I64(999));
-    assert_eq!(v_aliased.column(2).unwrap(), TapeValue::I64(999));
+    println!("\n=== test_r1_work_amplification_and_validate_strict ===");
 
-    // 2. Non-monotonic / reversed offsets: col 0 at offset 8, col 1 at offset 0.
-    let mut rev_payload = Vec::new();
-    rev_payload.extend_from_slice(&111i64.to_le_bytes());
-    rev_payload.extend_from_slice(&222i64.to_le_bytes());
-    let reversed = build_raw_frame(
-        FLAG_HAS_OFFSET_TABLE,
-        &[TypeTag::I64, TypeTag::I64],
-        Some(&[8, 0]),
-        &rev_payload,
-    );
-    let v_rev = RowTapeView::parse_validated(&reversed).expect("non-monotonic offsets are accepted");
-    assert_eq!(v_rev.column(0).unwrap(), TapeValue::I64(222));
-    assert_eq!(v_rev.column(1).unwrap(), TapeValue::I64(111));
+    for cols in [4_096u16, 65_535u16] {
+        const STR_LEN: usize = 65_536;
+        let frame = build_aliased_utf8_frame(cols, STR_LEN);
+        let logical_bytes = (cols as u64) * (STR_LEN as u64);
+        let amp_factor = logical_bytes as f64 / frame.len() as f64;
 
-    // 3. Overlapping Bytes slices: col 0 reads payload[0..12] (len=8 -> bytes 4..12),
-    // col 1 starts at offset 4 with len=4 encoded inside col 0's payload bytes.
-    let mut overlap_payload = Vec::new();
-    overlap_payload.extend_from_slice(&8u32.to_le_bytes()); // offset 0: len=8
-    overlap_payload.extend_from_slice(&4u32.to_le_bytes()); // offset 4: also len=4 for col 1!
-    overlap_payload.extend_from_slice(&[0xAA, 0xBB, 0xCC, 0xDD]); // offset 8..12
-    let overlapping = build_raw_frame(
-        FLAG_HAS_OFFSET_TABLE,
-        &[TypeTag::Bytes, TypeTag::Bytes],
-        Some(&[0, 4]),
-        &overlap_payload,
-    );
-    let v_ov = RowTapeView::parse_validated(&overlapping).expect("overlapping slices are accepted");
-    assert_eq!(
-        v_ov.column(0).unwrap(),
-        TapeValue::Bytes(&[4, 0, 0, 0, 0xAA, 0xBB, 0xCC, 0xDD])
-    );
-    assert_eq!(
-        v_ov.column(1).unwrap(),
-        TapeValue::Bytes(&[0xAA, 0xBB, 0xCC, 0xDD])
-    );
+        let view = RowTapeView::parse(&frame).unwrap();
 
-    // 4. Unreferenced trailing payload bytes WITH offset table.
-    let mut trailing_payload = 42i64.to_le_bytes().to_vec();
-    trailing_payload.extend_from_slice(&[0xDE; 32]);
-    let trailing_with_offsets = build_raw_frame(
-        FLAG_HAS_OFFSET_TABLE,
-        &[TypeTag::I64],
-        Some(&[0]),
-        &trailing_payload,
-    );
-    let v_tw = RowTapeView::parse_validated(&trailing_with_offsets)
-        .expect("unreferenced trailing bytes with offset table are accepted");
-    assert_eq!(v_tw.column(0).unwrap(), TapeValue::I64(42));
+        let t0 = Instant::now();
+        view.validate_all()
+            .expect("non-strict validate_all accepts aliased UTF-8 frame");
+        let non_strict_ms = t0.elapsed().as_secs_f64() * 1_000.0;
 
-    // 5. Unreferenced trailing payload bytes WITHOUT offset table (compact mode).
-    let trailing_compact = build_raw_frame(0, &[TypeTag::I64], None, &trailing_payload);
-    let v_tc = RowTapeView::parse_validated(&trailing_compact)
-        .expect("trailing payload bytes in compact mode are accepted");
-    assert_eq!(v_tc.column(0).unwrap(), TapeValue::I64(42));
+        let t1 = Instant::now();
+        let strict_err = view
+            .validate_strict()
+            .expect_err("validate_strict must reject aliased offsets immediately");
+        let strict_us = t1.elapsed().as_secs_f64() * 1_000_000.0;
+
+        assert!(matches!(
+            strict_err,
+            TapeError::NonCanonicalOffset {
+                column: 1,
+                expected_offset: 65_540,
+                actual_offset: 0
+            }
+        ));
+
+        println!(
+            "Aliased UTF-8 ({cols} cols -> 1x 64 KiB str): frame={} B, validate_all scanned={} B ({:.0}x amp) in {:.2} ms | validate_strict rejected in {:.2} us",
+            frame.len(),
+            logical_bytes,
+            amp_factor,
+            non_strict_ms,
+            strict_us
+        );
+    }
+
+    // Compare validate_all vs validate_strict cost on 100,000 canonical 10-column varied rows.
+    const ROWS: usize = 100_000;
+    const RUNS: usize = 5;
+    let pool = [
+        "hello-ascii-worker-001",
+        "日本語テキスト🚀🔥",
+        "café naïve résumé — über",
+        "col7-target-payload-αβγδ-1234567890",
+    ];
+    let mut arena = Vec::with_capacity(ROWS * 240);
+    let mut ranges = Vec::with_capacity(ROWS);
+    let mut scratch = Vec::with_capacity(512);
+    for i in 0..ROWS {
+        let mut b =
+            RowTapeBuilder::positional_in_vec(&mut scratch, 42, 10, b"tenant=acme;v=1!").unwrap();
+        b.put_i64(i as i64).unwrap();
+        b.put_bool(i % 2 == 0).unwrap();
+        b.put_f64((i as f64) * 0.25).unwrap();
+        b.put_timestamp_us(1_700_000_000_000_000 + i as i64).unwrap();
+        b.put_str(pool[i % pool.len()]).unwrap();
+        b.put_bytes(&[0xde, 0xad, 0xbe, 0xef]).unwrap();
+        b.put_null().unwrap();
+        b.put_str(pool[(i + 1) % pool.len()]).unwrap();
+        b.put_i64(-(i as i64)).unwrap();
+        b.put_bytes(&[1, 2, 3]).unwrap();
+        let len = b.finish().unwrap();
+        let start = arena.len();
+        arena.extend_from_slice(&scratch[..len]);
+        ranges.push((start, start + len));
+    }
+
+    let mut non_strict_ns = Vec::with_capacity(RUNS);
+    let mut strict_ns = Vec::with_capacity(RUNS);
+    for _ in 0..RUNS {
+        let t0 = Instant::now();
+        let mut ok_count = 0usize;
+        for &(s, e) in &ranges {
+            let v = RowTapeView::parse_validated(black_box(&arena[s..e])).unwrap();
+            ok_count += black_box(v.col_count());
+        }
+        black_box(ok_count);
+        non_strict_ns.push(t0.elapsed().as_nanos() as f64 / ROWS as f64);
+
+        let t1 = Instant::now();
+        let mut ok_count_s = 0usize;
+        for &(s, e) in &ranges {
+            let v = RowTapeView::parse_strict(black_box(&arena[s..e])).unwrap();
+            ok_count_s += black_box(v.col_count());
+        }
+        black_box(ok_count_s);
+        strict_ns.push(t1.elapsed().as_nanos() as f64 / ROWS as f64);
+    }
+    non_strict_ns.sort_by(f64::total_cmp);
+    strict_ns.sort_by(f64::total_cmp);
+
+    println!(
+        "Canonical 10-col rows (5 runs x 100k): parse_validated min={:.2}, median={:.2}, max={:.2} ns/row | parse_strict min={:.2}, median={:.2}, max={:.2} ns/row",
+        non_strict_ns[0],
+        non_strict_ns[RUNS / 2],
+        non_strict_ns[RUNS - 1],
+        strict_ns[0],
+        strict_ns[RUNS / 2],
+        strict_ns[RUNS - 1]
+    );
+}
+
+/// R2: Verifies builder rejects reserved flags in `begin` and poisons itself on first failed write.
+#[test]
+fn test_r2_builder_flags_and_poisoning() {
+    // 1. Reserved flag bit 0x0004 rejected at begin().
+    let mut buf = Vec::with_capacity(64);
+    assert!(matches!(
+        RowTapeBuilder::begin(&mut buf, 0, 0, &[], 0x0004),
+        Err(TapeError::InvalidFlags { flags: 0x0004 })
+    ));
+
+    // 2. 21-byte slice: fits header(16) + tag(1) + offset(4) = 21, fails on put_i64(1),
+    // then finish_slice() must fail with BuilderPoisoned instead of finalizing a truncated frame.
+    let mut slice = [0u8; 21];
+    let mut sb = RowTapeBuilder::positional_in_slice(&mut slice, 0, 1, &[]).unwrap();
+    assert!(matches!(
+        sb.put_i64(1),
+        Err(TapeError::BufferTooSmall { .. })
+    ));
+    assert!(matches!(
+        sb.finish_slice(),
+        Err(TapeError::BuilderPoisoned)
+    ));
+
+    // 3. 2-column Named Mode: oversized name (65536 bytes) fails with LengthOverflow,
+    // poisoning the builder so the next put_named_i64 and finish both return BuilderPoisoned.
+    let oversized_name = "a".repeat(65_536);
+    let mut nb = RowTapeBuilder::named_in_vec(&mut buf, 0, 2, &[]).unwrap();
+    assert!(matches!(
+        nb.put_named_i64(&oversized_name, 1),
+        Err(TapeError::LengthOverflow {
+            field: "name_len",
+            len: 65_536
+        })
+    ));
+    assert!(matches!(
+        nb.put_named_i64("k", 2),
+        Err(TapeError::BuilderPoisoned)
+    ));
+    assert!(matches!(nb.finish(), Err(TapeError::BuilderPoisoned)));
+}
+
+/// R8: Verifies both `RowTapeIter` and `RowTapeNamedIter` honor `size_hint` bounds even on error.
+#[test]
+fn test_r8_iterator_size_hint_after_error() {
+    // Positional 2-col frame with invalid tag at col 0.
+    let mut pos = Vec::with_capacity(64);
+    let mut b = RowTapeBuilder::positional_in_vec(&mut pos, 1, 2, &[]).unwrap();
+    b.put_i64(10).unwrap();
+    b.put_i64(20).unwrap();
+    b.finish().unwrap();
+    pos[HEADER_LEN] = 0xFF; // corrupt col 0 tag
+
+    let view = RowTapeView::parse(&pos).unwrap();
+    let mut it = view.iter();
+    assert_eq!(it.size_hint(), (0, Some(2)));
+    assert!(matches!(
+        it.next(),
+        Some(Err(TapeError::InvalidTag { column: 0, tag: 0xFF }))
+    ));
+    assert_eq!(it.size_hint(), (0, Some(0)));
+    assert!(it.next().is_none());
+
+    // Positional 2-col frame with valid col 0 and invalid tag at col 1.
+    let mut pos2 = Vec::with_capacity(64);
+    let mut b2 = RowTapeBuilder::positional_in_vec(&mut pos2, 1, 2, &[]).unwrap();
+    b2.put_i64(10).unwrap();
+    b2.put_i64(20).unwrap();
+    b2.finish().unwrap();
+    pos2[HEADER_LEN + 1] = 0xEE; // corrupt col 1 tag
+
+    let view2 = RowTapeView::parse(&pos2).unwrap();
+    let mut it2 = view2.iter();
+    assert_eq!(it2.size_hint(), (0, Some(2)));
+    assert_eq!(it2.next().unwrap().unwrap(), TapeValue::I64(10));
+    assert_eq!(it2.size_hint(), (0, Some(1)));
+    assert!(matches!(
+        it2.next(),
+        Some(Err(TapeError::InvalidTag { column: 1, tag: 0xEE }))
+    ));
+    assert_eq!(it2.size_hint(), (0, Some(0)));
+    assert!(it2.next().is_none());
+
+    // Named 2-col frame with invalid tag at col 0.
+    let mut named = Vec::with_capacity(64);
+    let mut nb = RowTapeBuilder::named_in_vec(&mut named, 0, 2, &[]).unwrap();
+    nb.put_named_i64("a", 1).unwrap();
+    nb.put_named_i64("b", 2).unwrap();
+    nb.finish().unwrap();
+    named[HEADER_LEN] = 0xFE;
+
+    let nview = RowTapeView::parse(&named).unwrap();
+    let mut nit = nview.iter_named().unwrap();
+    assert_eq!(nit.size_hint(), (0, Some(2)));
+    assert!(matches!(
+        nit.next(),
+        Some(Err(TapeError::InvalidTag { column: 0, tag: 0xFE }))
+    ));
+    assert_eq!(nit.size_hint(), (0, Some(0)));
+    assert!(nit.next().is_none());
 }

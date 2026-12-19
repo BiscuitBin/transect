@@ -349,6 +349,14 @@ fn test_zero_heap_alloc_streaming_encode_decode() {
         delta_slice.allocs, 0,
         "expected 0 heap allocations for &mut [u8] slice sink, got {delta_slice:?}"
     );
+    assert_eq!(
+        delta_slice.reallocs, 0,
+        "expected 0 reallocs for &mut [u8] slice sink, got {delta_slice:?}"
+    );
+    assert_eq!(
+        delta_slice.deallocs, 0,
+        "expected 0 deallocs for &mut [u8] slice sink, got {delta_slice:?}"
+    );
 
     // ---- 3. Counted Named Mode encode + decode ----
     let mut total_bytes_named: u64 = 0;
@@ -372,6 +380,14 @@ fn test_zero_heap_alloc_streaming_encode_decode() {
     assert_eq!(
         delta_named.allocs, 0,
         "expected 0 heap allocations for Named Mode encode+decode, got {delta_named:?}"
+    );
+    assert_eq!(
+        delta_named.reallocs, 0,
+        "expected 0 reallocs for Named Mode encode+decode, got {delta_named:?}"
+    );
+    assert_eq!(
+        delta_named.deallocs, 0,
+        "expected 0 deallocs for Named Mode encode+decode, got {delta_named:?}"
     );
 
     // ---- 4. Compact mode (no offset table) size comparison ----
@@ -415,7 +431,8 @@ fn test_zero_heap_alloc_streaming_encode_decode() {
         total_bytes_compact += b.finish().unwrap() as u64;
     }
 
-    // ---- 5. Proof that O(1) view.column(7) does NOT touch columns 0..6 ----
+    // ---- 5. Proof that O(1) view.column(7) does NOT touch columns 0..6 (incl. R3 u32::MAX proof) ----
+    // 5a. Invalid UTF-8 in cols 0..6: proves UTF-8 is not validated for earlier columns.
     let mut b =
         RowTapeBuilder::positional_in_vec(&mut scratch, SCHEMA_ID, 10, META_BYTES).unwrap();
     for _ in 0..7 {
@@ -426,14 +443,15 @@ fn test_zero_heap_alloc_streaming_encode_decode() {
     b.put_bool(true).unwrap();
     b.finish().unwrap();
 
-    let payload_start = 16 + META_BYTES.len() + 10 + 10 * 4;
-    let mut corrupted = scratch.clone();
-    let mut cursor = payload_start;
+    let payload_start_idx = 16 + META_BYTES.len() + 10 + 10 * 4;
+    let mut corrupted_utf8 = scratch.clone();
+    let mut cursor = payload_start_idx;
     for _ in 0..7 {
-        corrupted[cursor + 4..cursor + 12].fill(0xFF);
+        corrupted_utf8[cursor + 4..cursor + 12].fill(0xFF);
         cursor += 12;
     }
-    let lazy_view = RowTapeView::parse(&corrupted).expect("O(1) parse skips payload validation");
+    let lazy_view =
+        RowTapeView::parse(&corrupted_utf8).expect("O(1) parse skips payload validation");
     assert_eq!(
         lazy_view
             .column(7)
@@ -448,11 +466,67 @@ fn test_zero_heap_alloc_streaming_encode_decode() {
         );
     }
 
+    // 5b. R3 decisive proof: corrupt length prefixes of columns 0..6 to u32::MAX.
+    // Indexed mode MUST still read column 7 directly via offset table; compact mode MUST fail
+    // because sequential skipping reads column 0's length prefix.
+    let mut corrupted_lens_idx = scratch.clone();
+    let mut cursor = payload_start_idx;
+    for _ in 0..7 {
+        corrupted_lens_idx[cursor..cursor + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        cursor += 12;
+    }
+    let idx_view = RowTapeView::parse(&corrupted_lens_idx).unwrap();
+    assert_eq!(
+        idx_view
+            .column(7)
+            .expect("indexed column(7) must bypass u32::MAX length prefixes in cols 0..6"),
+        TapeValue::Utf8("col7-untouched-🚀")
+    );
+    for c in 0..7 {
+        assert!(
+            matches!(idx_view.column(c), Err(TapeError::TruncatedPayload { column, .. }) if column == c),
+            "expected TruncatedPayload for u32::MAX length at column {c}"
+        );
+    }
+
+    let mut compact_scratch = Vec::with_capacity(512);
+    let mut bc = RowTapeBuilder::positional_compact_in_vec(
+        &mut compact_scratch,
+        SCHEMA_ID,
+        10,
+        META_BYTES,
+    )
+    .unwrap();
+    for _ in 0..7 {
+        bc.put_str("AAAAAAAA").unwrap();
+    }
+    bc.put_str("col7-untouched-🚀").unwrap();
+    bc.put_i64(999).unwrap();
+    bc.put_bool(true).unwrap();
+    bc.finish().unwrap();
+
+    let payload_start_compact = 16 + META_BYTES.len() + 10;
+    let mut cursor = payload_start_compact;
+    for _ in 0..7 {
+        compact_scratch[cursor..cursor + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        cursor += 12;
+    }
+    let compact_view = RowTapeView::parse(&compact_scratch).unwrap();
+    assert!(
+        matches!(
+            compact_view.column(7),
+            Err(TapeError::TruncatedPayload { column: 0, .. })
+        ),
+        "compact column(7) must fail when skipping corrupted col 0 length prefix"
+    );
+
     // ---- 6. M15 Baseline: Vec<OwnedValue> construction + encode allocation & timing ----
     let before_owned = AllocSnapshot::now();
     let mut owned_sink_acc = 0usize;
     for i in 0..ROWS {
-        owned_sink_acc ^= black_box(build_and_encode_owned_baseline(&mut scratch, black_box(i)));
+        let len = build_and_encode_owned_baseline(&mut scratch, black_box(i));
+        let bytes = black_box(&scratch[..len]);
+        owned_sink_acc ^= bytes.len();
     }
     black_box(owned_sink_acc);
     let delta_owned = before_owned.delta(AllocSnapshot::now());
@@ -461,7 +535,7 @@ fn test_zero_heap_alloc_streaming_encode_decode() {
         "expected Vec<OwnedValue> baseline to allocate >1 time per row, got {delta_owned:?}"
     );
 
-    // ---- 7. M1 Fix: Pre-encode ALL 100,000 varied rows into a contiguous arena before timing ----
+    // ---- 7. M1 & R5 Fix: Pre-encode ALL 100,000 varied rows into an arena; black_box finished frame bytes ----
     let mut arena: Vec<u8> = Vec::with_capacity(total_bytes_offset_table as usize);
     let mut ranges: Vec<(usize, usize)> = Vec::with_capacity(ROWS);
     for i in 0..ROWS {
@@ -479,20 +553,24 @@ fn test_zero_heap_alloc_streaming_encode_decode() {
     let mut col0_varied_ns = Vec::with_capacity(TIMING_RUNS);
 
     for _ in 0..TIMING_RUNS {
-        // Streaming RowTapeBuilder encode across 100k varied rows (0 allocs).
+        // Streaming RowTapeBuilder encode across 100k varied rows (R5: black_box finished slice).
         let t0 = Instant::now();
         let mut sink_acc = 0usize;
         for i in 0..ROWS {
-            sink_acc ^= black_box(encode_varied_row_streaming(&mut scratch, black_box(i)));
+            let len = encode_varied_row_streaming(&mut scratch, black_box(i));
+            let frame = black_box(&scratch[..len]);
+            sink_acc ^= frame.len();
         }
         black_box(sink_acc);
         encode_stream_ns.push(t0.elapsed().as_nanos() as f64 / ROWS as f64);
 
-        // Owned Vec<OwnedValue> build + encode across 100k varied rows (M15 baseline).
+        // Owned Vec<OwnedValue> build + encode across 100k varied rows (M15 & R5).
         let t_own = Instant::now();
         let mut own_acc = 0usize;
         for i in 0..ROWS {
-            own_acc ^= black_box(build_and_encode_owned_baseline(&mut scratch, black_box(i)));
+            let len = build_and_encode_owned_baseline(&mut scratch, black_box(i));
+            let frame = black_box(&scratch[..len]);
+            own_acc ^= frame.len();
         }
         black_box(own_acc);
         encode_owned_ns.push(t_own.elapsed().as_nanos() as f64 / ROWS as f64);
