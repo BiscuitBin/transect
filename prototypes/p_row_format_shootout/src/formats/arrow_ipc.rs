@@ -15,11 +15,12 @@ use duckdb::arrow::array::{
 use duckdb::arrow::compute::concat_batches;
 use duckdb::arrow::datatypes::Schema;
 use duckdb::arrow::ipc::reader::StreamReader;
-use duckdb::arrow::ipc::writer::StreamWriter;
+use duckdb::arrow::ipc::writer::{IpcWriteOptions, StreamWriter};
+use duckdb::arrow::ipc::MetadataVersion;
 use duckdb::arrow::record_batch::RecordBatch;
 use duckdb::Connection;
 
-use crate::formats::{recv_with_deadline, ConsumeSummary, InstrumentedConsumeStats};
+use crate::formats::{recv_with_deadline, ConsumeSummary, FlushReasons, InstrumentedConsumeStats};
 use crate::workload::{
     fold_envelope_checksum, LogicalEvent, COMMIT_WINDOW_MS, COMMIT_WINDOW_ROWS,
 };
@@ -49,9 +50,25 @@ fn build_single_row_batch(event: &LogicalEvent, schema: &Arc<Schema>) -> RecordB
     RecordBatch::try_new(Arc::clone(schema), columns).expect("1-row RecordBatch")
 }
 
+/// Returns `IpcWriteOptions` for the given buffer alignment (8, 16, 32, or 64) on Metadata V5.
+pub fn ipc_options_for_alignment(alignment: usize) -> IpcWriteOptions {
+    IpcWriteOptions::try_new(alignment, false, MetadataVersion::V5)
+        .expect("valid IPC alignment options")
+}
+
 /// Encodes the 32-byte metadata envelope prefix followed by a full self-contained 1-row Arrow IPC
-/// stream (Schema message + RecordBatch message + 8-byte EOS marker).
+/// stream using default `IpcWriteOptions` (64-byte alignment, Metadata V5).
 pub fn encode_event(event: &LogicalEvent, schema: &Arc<Schema>) -> Bytes {
+    encode_event_with_options(event, schema, IpcWriteOptions::default())
+}
+
+/// Encodes the 32-byte metadata envelope prefix followed by a full self-contained 1-row Arrow IPC
+/// stream using explicit `IpcWriteOptions`.
+pub fn encode_event_with_options(
+    event: &LogicalEvent,
+    schema: &Arc<Schema>,
+    options: IpcWriteOptions,
+) -> Bytes {
     let table_bytes = event.envelope.table_name.as_bytes();
     let table_len = u16::try_from(table_bytes.len()).expect("table_name fits in u16");
 
@@ -66,7 +83,8 @@ pub fn encode_event(event: &LogicalEvent, schema: &Arc<Schema>) -> Bytes {
     let batch = build_single_row_batch(event, schema);
     {
         let mut writer =
-            StreamWriter::try_new(&mut buf, schema.as_ref()).expect("Arrow IPC StreamWriter");
+            StreamWriter::try_new_with_options(&mut buf, schema.as_ref(), options)
+                .expect("Arrow IPC StreamWriter");
         writer.write(&batch).expect("Arrow IPC write");
         writer.finish().expect("Arrow IPC finish");
     }
@@ -74,35 +92,40 @@ pub fn encode_event(event: &LogicalEvent, schema: &Arc<Schema>) -> Bytes {
     Bytes::from(buf)
 }
 
-/// Computes the exact byte length of the Arrow IPC Schema message (+ EOS) for `schema`.
-pub fn schema_plus_eos_bytes(schema: &Arc<Schema>) -> usize {
+/// Computes the exact byte length of the Arrow IPC Schema message (+ EOS) for `schema` and `options`.
+pub fn schema_plus_eos_bytes_with_options(schema: &Arc<Schema>, options: IpcWriteOptions) -> usize {
     let mut buf = Vec::new();
     {
         let mut writer =
-            StreamWriter::try_new(&mut buf, schema.as_ref()).expect("Arrow IPC StreamWriter");
+            StreamWriter::try_new_with_options(&mut buf, schema.as_ref(), options)
+                .expect("Arrow IPC StreamWriter");
         writer.finish().expect("Arrow IPC finish");
     }
     buf.len()
 }
 
 /// Size-only diagnostic helper: returns the exact byte length of the Arrow IPC `RecordBatch`
-/// message alone (with the IPC Schema message and EOS marker elided) for a single row.
-///
-/// Computed by writing the same 1-row batch once vs twice into a `StreamWriter` and taking the
-/// difference: `(Schema + Batch + Batch + EOS) - (Schema + Batch + EOS) == Batch`.
-pub fn record_batch_only_ipc_bytes(event: &LogicalEvent, schema: &Arc<Schema>) -> usize {
+/// message alone (with the IPC Schema message and EOS marker elided) for a single row under
+/// `options`.
+pub fn record_batch_only_ipc_bytes_with_options(
+    event: &LogicalEvent,
+    schema: &Arc<Schema>,
+    options: IpcWriteOptions,
+) -> usize {
     let batch = build_single_row_batch(event, schema);
     let mut one = Vec::with_capacity(2048);
     {
         let mut writer =
-            StreamWriter::try_new(&mut one, schema.as_ref()).expect("Arrow IPC StreamWriter");
+            StreamWriter::try_new_with_options(&mut one, schema.as_ref(), options.clone())
+                .expect("Arrow IPC StreamWriter");
         writer.write(&batch).expect("write 1");
         writer.finish().expect("finish 1");
     }
     let mut two = Vec::with_capacity(4096);
     {
         let mut writer =
-            StreamWriter::try_new(&mut two, schema.as_ref()).expect("Arrow IPC StreamWriter");
+            StreamWriter::try_new_with_options(&mut two, schema.as_ref(), options)
+                .expect("Arrow IPC StreamWriter");
         writer.write(&batch).expect("write 1");
         writer.write(&batch).expect("write 2");
         writer.finish().expect("finish 2");
@@ -168,18 +191,28 @@ pub fn decode_and_coalesce_isolated(messages: &[Bytes], schema: &Arc<Schema>) ->
     checksum
 }
 
-/// Uninstrumented headline E2E consumer: decodes 1-row IPC messages, coalesces via
-/// `concat_batches` every `COMMIT_WINDOW_ROWS` rows or `COMMIT_WINDOW_MS` ms, and writes via
-/// `Appender::append_record_batch`.
+/// Uninstrumented headline E2E consumer using default `COMMIT_WINDOW_ROWS` / `COMMIT_WINDOW_MS`.
 pub fn consume_to_duckdb(
     rx: &Receiver<Bytes>,
     conn: &mut Connection,
     schema: &Arc<Schema>,
 ) -> duckdb::Result<ConsumeSummary> {
-    let window_dur = Duration::from_millis(COMMIT_WINDOW_MS);
-    let mut window: Vec<RecordBatch> = Vec::with_capacity(COMMIT_WINDOW_ROWS);
+    consume_to_duckdb_with_window(rx, conn, schema, COMMIT_WINDOW_ROWS, COMMIT_WINDOW_MS)
+}
+
+/// Uninstrumented consumer with configurable coalesce window (used by coalescing unit tests).
+pub fn consume_to_duckdb_with_window(
+    rx: &Receiver<Bytes>,
+    conn: &mut Connection,
+    schema: &Arc<Schema>,
+    max_window_rows: usize,
+    window_ms: u64,
+) -> duckdb::Result<ConsumeSummary> {
+    let window_dur = Duration::from_millis(window_ms);
+    let mut window: Vec<RecordBatch> = Vec::with_capacity(max_window_rows);
     let mut rows_committed = 0usize;
     let mut commits = 0usize;
+    let mut flush_reasons = FlushReasons::default();
     let mut envelope_checksum = 0u64;
 
     loop {
@@ -189,6 +222,7 @@ pub fn consume_to_duckdb(
         };
         let deadline = Instant::now() + window_dur;
         let mut disconnected = false;
+        let mut hit_deadline = false;
 
         let (env, batch) = decode_envelope_and_batch(first.as_ref());
         envelope_checksum = fold_envelope_checksum(
@@ -200,7 +234,7 @@ pub fn consume_to_duckdb(
         );
         window.push(batch);
 
-        while window.len() < COMMIT_WINDOW_ROWS {
+        while window.len() < max_window_rows {
             match recv_with_deadline(rx, deadline, window.len()) {
                 Ok(msg) => {
                     let (env, batch) = decode_envelope_and_batch(msg.as_ref());
@@ -213,12 +247,23 @@ pub fn consume_to_duckdb(
                     );
                     window.push(batch);
                 }
-                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Timeout) => {
+                    hit_deadline = true;
+                    break;
+                }
                 Err(RecvTimeoutError::Disconnected) => {
                     disconnected = true;
                     break;
                 }
             }
+        }
+
+        if window.len() >= max_window_rows {
+            flush_reasons.row_cap += 1;
+        } else if hit_deadline {
+            flush_reasons.deadline += 1;
+        } else {
+            flush_reasons.disconnect += 1;
         }
 
         let merged = concat_batches(schema, &window).expect("concat_batches");
@@ -241,24 +286,28 @@ pub fn consume_to_duckdb(
         }
     }
 
+    debug_assert_eq!(flush_reasons.total(), commits);
     Ok(ConsumeSummary {
         rows_committed,
         commits,
+        flush_reasons,
         envelope_checksum,
     })
 }
 
 /// Separate instrumented consumer run reporting per-phase decode+concat, append, and commit times.
+/// `run_start` must be captured strictly before producers are released.
 pub fn consume_to_duckdb_instrumented(
     rx: &Receiver<Bytes>,
     conn: &mut Connection,
     schema: &Arc<Schema>,
+    run_start: Instant,
 ) -> duckdb::Result<InstrumentedConsumeStats> {
-    let total_start = Instant::now();
     let window_dur = Duration::from_millis(COMMIT_WINDOW_MS);
     let mut window: Vec<RecordBatch> = Vec::with_capacity(COMMIT_WINDOW_ROWS);
     let mut rows_committed = 0usize;
     let mut commits = 0usize;
+    let mut flush_reasons = FlushReasons::default();
     let mut envelope_checksum = 0u64;
     let mut window_rows = Vec::new();
     let mut decode_stage_ns = 0u128;
@@ -272,6 +321,7 @@ pub fn consume_to_duckdb_instrumented(
         };
         let deadline = Instant::now() + window_dur;
         let mut disconnected = false;
+        let mut hit_deadline = false;
 
         let t0 = Instant::now();
         let (env, batch) = decode_envelope_and_batch(first.as_ref());
@@ -300,12 +350,23 @@ pub fn consume_to_duckdb_instrumented(
                     window.push(batch);
                     decode_stage_ns += t_dec.elapsed().as_nanos();
                 }
-                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Timeout) => {
+                    hit_deadline = true;
+                    break;
+                }
                 Err(RecvTimeoutError::Disconnected) => {
                     disconnected = true;
                     break;
                 }
             }
+        }
+
+        if window.len() >= COMMIT_WINDOW_ROWS {
+            flush_reasons.row_cap += 1;
+        } else if hit_deadline {
+            flush_reasons.deadline += 1;
+        } else {
+            flush_reasons.disconnect += 1;
         }
 
         let t_cat = Instant::now();
@@ -340,11 +401,12 @@ pub fn consume_to_duckdb_instrumented(
     Ok(InstrumentedConsumeStats {
         rows_committed,
         commits,
+        flush_reasons,
         envelope_checksum,
         window_rows,
         decode_stage_ns,
         append_ns,
         commit_ns,
-        total_wall_ns: total_start.elapsed().as_nanos(),
+        total_wall_ns: run_start.elapsed().as_nanos(),
     })
 }

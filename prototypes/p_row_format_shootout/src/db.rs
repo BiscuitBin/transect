@@ -1,12 +1,13 @@
-//! DuckDB setup, Arrow schema, and verification queries shared across all 4 runners.
+//! DuckDB setup, Arrow schema, and verification queries shared across all runners.
 
 use std::path::Path;
 use std::sync::Arc;
 
 use duckdb::arrow::datatypes::{DataType, Field, Schema};
+use duckdb::vtab::arrow::ArrowVTab;
 use duckdb::Connection;
 
-use crate::workload::ExpectedStats;
+use crate::workload::{ExpectedStats, LogicalEvent};
 
 pub const CREATE_EVENTS_SQL: &str = "
 CREATE TABLE events (
@@ -42,6 +43,19 @@ pub fn open_fresh_db(path: &Path) -> duckdb::Result<Connection> {
     let conn = Connection::open(path)?;
     conn.execute_batch(CREATE_EVENTS_SQL)?;
     Ok(conn)
+}
+
+/// Opens a fresh on-disk DuckDB database and registers `ArrowVTab` upfront during setup
+/// (strictly outside any benchmark timer).
+pub fn open_fresh_db_with_arrow_vtab(path: &Path) -> duckdb::Result<Connection> {
+    let conn = open_fresh_db(path)?;
+    conn.register_table_function::<ArrowVTab>("arrow")?;
+    Ok(conn)
+}
+
+/// Queries the runtime bundled DuckDB version via `SELECT version()`.
+pub fn query_duckdb_version(conn: &Connection) -> duckdb::Result<String> {
+    conn.query_row("SELECT version()", [], |row| row.get(0))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,4 +121,146 @@ pub fn verify_events_table(
         error_count,
         sum_payload_bytes,
     })
+}
+
+/// Untimed row-level verification: reads the entire `events` table ordered by `event_id` and
+/// compares all 10 columns against `expected_events` (which must be sorted by `event_id`).
+pub fn verify_all_rows_exact(
+    conn: &Connection,
+    expected_events: &[&LogicalEvent],
+    format_name: &str,
+) -> duckdb::Result<()> {
+    let mut stmt = conn.prepare(
+        "SELECT event_id, user_id, latency_ms, score, is_error, status_code, service, endpoint, trace_id, payload_tag \
+         FROM events ORDER BY event_id",
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut seen = 0usize;
+
+    while let Some(row) = rows.next()? {
+        assert!(
+            seen < expected_events.len(),
+            "[{format_name}] stored table has more rows than expected ({})",
+            expected_events.len()
+        );
+        let exp = &expected_events[seen].row;
+
+        let event_id: i64 = row.get(0)?;
+        let user_id: i64 = row.get(1)?;
+        let latency_ms: f64 = row.get(2)?;
+        let score: Option<f64> = row.get(3)?;
+        let is_error: bool = row.get(4)?;
+        let status_code: i32 = row.get(5)?;
+        let service: String = row.get(6)?;
+        let endpoint: String = row.get(7)?;
+        let trace_id: Option<String> = row.get(8)?;
+        let payload_tag: Vec<u8> = row.get(9)?;
+
+        assert_eq!(event_id, exp.event_id, "[{format_name}] row {seen} event_id");
+        assert_eq!(user_id, exp.user_id, "[{format_name}] row {seen} user_id");
+        assert_eq!(
+            latency_ms.to_bits(),
+            exp.latency_ms.to_bits(),
+            "[{format_name}] row {seen} latency_ms"
+        );
+        assert_eq!(
+            score.map(f64::to_bits),
+            exp.score.map(f64::to_bits),
+            "[{format_name}] row {seen} score"
+        );
+        assert_eq!(is_error, exp.is_error, "[{format_name}] row {seen} is_error");
+        assert_eq!(
+            status_code, exp.status_code,
+            "[{format_name}] row {seen} status_code"
+        );
+        assert_eq!(service, exp.service, "[{format_name}] row {seen} service");
+        assert_eq!(endpoint, exp.endpoint, "[{format_name}] row {seen} endpoint");
+        assert_eq!(trace_id, exp.trace_id, "[{format_name}] row {seen} trace_id");
+        assert_eq!(
+            payload_tag, exp.payload_tag,
+            "[{format_name}] row {seen} payload_tag"
+        );
+
+        seen += 1;
+    }
+
+    assert_eq!(
+        seen,
+        expected_events.len(),
+        "[{format_name}] row-level scan saw {seen} rows, expected {}",
+        expected_events.len()
+    );
+    Ok(())
+}
+
+/// Untimed row-level verification for the drifted 100k workload where rows with
+/// `(event_id - 1) % 10 < 3` omit `score` and `trace_id` (so both must be SQL NULL).
+pub fn verify_all_rows_exact_drifted(
+    conn: &Connection,
+    expected_events: &[&LogicalEvent],
+    format_name: &str,
+) -> duckdb::Result<()> {
+    let mut stmt = conn.prepare(
+        "SELECT event_id, user_id, latency_ms, score, is_error, status_code, service, endpoint, trace_id, payload_tag \
+         FROM events ORDER BY event_id",
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut seen = 0usize;
+
+    while let Some(row) = rows.next()? {
+        assert!(seen < expected_events.len());
+        let exp = &expected_events[seen].row;
+        let omit_optional = (exp.event_id - 1) % 10 < 3;
+        let exp_score = if omit_optional { None } else { exp.score };
+        let exp_trace = if omit_optional {
+            None
+        } else {
+            exp.trace_id.as_deref()
+        };
+
+        let event_id: i64 = row.get(0)?;
+        let user_id: i64 = row.get(1)?;
+        let latency_ms: f64 = row.get(2)?;
+        let score: Option<f64> = row.get(3)?;
+        let is_error: bool = row.get(4)?;
+        let status_code: i32 = row.get(5)?;
+        let service: String = row.get(6)?;
+        let endpoint: String = row.get(7)?;
+        let trace_id: Option<String> = row.get(8)?;
+        let payload_tag: Vec<u8> = row.get(9)?;
+
+        assert_eq!(event_id, exp.event_id, "[{format_name}] row {seen} event_id");
+        assert_eq!(user_id, exp.user_id, "[{format_name}] row {seen} user_id");
+        assert_eq!(
+            latency_ms.to_bits(),
+            exp.latency_ms.to_bits(),
+            "[{format_name}] row {seen} latency_ms"
+        );
+        assert_eq!(
+            score.map(f64::to_bits),
+            exp_score.map(f64::to_bits),
+            "[{format_name}] row {seen} score"
+        );
+        assert_eq!(is_error, exp.is_error, "[{format_name}] row {seen} is_error");
+        assert_eq!(
+            status_code, exp.status_code,
+            "[{format_name}] row {seen} status_code"
+        );
+        assert_eq!(service, exp.service, "[{format_name}] row {seen} service");
+        assert_eq!(endpoint, exp.endpoint, "[{format_name}] row {seen} endpoint");
+        assert_eq!(
+            trace_id.as_deref(),
+            exp_trace,
+            "[{format_name}] row {seen} trace_id"
+        );
+        assert_eq!(
+            payload_tag, exp.payload_tag,
+            "[{format_name}] row {seen} payload_tag"
+        );
+
+        seen += 1;
+    }
+
+    assert_eq!(seen, expected_events.len());
+    Ok(())
 }

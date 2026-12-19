@@ -1,7 +1,8 @@
 //! Format 4: `MsgPackDynamic` — `rmp-serde` (MessagePack) named field-value map supporting
-//! missing and extra columns per row. Consumer compacts rows into Arrow `ArrayBuilder`s in
-//! 50,000-row windows and flushes one dense `RecordBatch` via DuckDB's `Appender::append_record_batch`
-//! (or optionally via `ArrowVTab` `arrow(?)` scan for diagnostic comparison).
+//! missing-key and unknown-key tolerance for a fixed schema. Consumer compacts rows into Arrow
+//! `ArrayBuilder`s in 50,000-row windows and flushes one dense `RecordBatch` via DuckDB's
+//! `Appender::append_record_batch` (or via `ArrowVTab` `arrow(?)` scan for diagnostic comparison;
+//! `ArrowVTab` is registered upfront during DB setup before any timer starts).
 
 use std::hint::black_box;
 use std::sync::Arc;
@@ -9,20 +10,15 @@ use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use crossbeam_channel::{Receiver, RecvTimeoutError};
-use duckdb::arrow::array::{
-    ArrayRef, BinaryBuilder, BooleanBuilder, Float64Builder, Int32Builder, Int64Builder,
-    StringBuilder,
-};
 use duckdb::arrow::datatypes::Schema;
-use duckdb::arrow::record_batch::RecordBatch;
-use duckdb::vtab::arrow::{ArrowBatchRegistration, ArrowVTab};
+use duckdb::vtab::arrow::ArrowBatchRegistration;
 use duckdb::Connection;
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Serialize, Serializer};
 
 use crate::formats::{
-    recv_with_deadline, serde_bytes_wire, serde_opt_bytes_wire, ConsumeSummary,
-    InstrumentedConsumeStats,
+    recv_with_deadline, serde_bytes_wire, serde_opt_bytes_wire, ArrowRowCompactor, ConsumeSummary,
+    FlushReasons, InstrumentedConsumeStats,
 };
 use crate::workload::{
     fold_envelope_checksum, LogicalEvent, COMMIT_WINDOW_MS, COMMIT_WINDOW_ROWS,
@@ -119,11 +115,11 @@ pub struct MsgPackEnvelopeDe<'a> {
     pub table_name: &'a str,
 }
 
-/// Dynamic named-map row decoder:
+/// Fixed-schema named-map row decoder with missing-key and unknown-key tolerance:
 /// - Every field has `#[serde(default)]` so missing columns per row decode as `None`.
-/// - Unknown / extra columns in the MessagePack map are ignored cleanly by Serde.
+/// - Unknown / extra columns in the MessagePack map are ignored and dropped by Serde.
 /// - Strings and binary blobs borrow directly (`#[serde(borrow)]`) from the wire buffer.
-/// - Type mismatches on known fields return `Err` from `rmp_serde::from_slice` (fail-fast).
+/// - Type mismatches on known fields return `Err(TypeMismatch(_))` from `rmp_serde::from_slice`.
 #[derive(Deserialize)]
 pub struct MsgPackRowDe<'a> {
     #[serde(default)]
@@ -222,82 +218,22 @@ pub fn decode_event(bytes: &[u8]) -> Result<MsgPackMessageDe<'_>, rmp_serde::dec
     rmp_serde::from_slice(bytes)
 }
 
-/// Compacts decoded named-map rows into pre-sized columnar Arrow `ArrayBuilder`s.
-pub struct ArrowRowCompactor {
-    event_id: Int64Builder,
-    user_id: Int64Builder,
-    latency_ms: Float64Builder,
-    score: Float64Builder,
-    is_error: BooleanBuilder,
-    status_code: Int32Builder,
-    service: StringBuilder,
-    endpoint: StringBuilder,
-    trace_id: StringBuilder,
-    payload_tag: BinaryBuilder,
-    len: usize,
-}
-
-impl ArrowRowCompactor {
-    pub fn with_capacity(cap: usize) -> Self {
-        Self {
-            event_id: Int64Builder::with_capacity(cap),
-            user_id: Int64Builder::with_capacity(cap),
-            latency_ms: Float64Builder::with_capacity(cap),
-            score: Float64Builder::with_capacity(cap),
-            is_error: BooleanBuilder::with_capacity(cap),
-            status_code: Int32Builder::with_capacity(cap),
-            service: StringBuilder::with_capacity(cap, cap * 16),
-            endpoint: StringBuilder::with_capacity(cap, cap * 32),
-            trace_id: StringBuilder::with_capacity(cap, cap * 32),
-            payload_tag: BinaryBuilder::with_capacity(cap, cap * 24),
-            len: 0,
-        }
-    }
-
-    #[inline]
-    pub fn len(&self) -> usize {
-        self.len
-    }
-
-    #[inline]
-    pub fn is_empty(&self) -> bool {
-        self.len == 0
-    }
-
-    #[inline]
-    pub fn push(&mut self, row: &MsgPackRowDe<'_>) {
-        // Non-nullable columns fall back to zero/empty values if a drifted row omits them;
-        // nullable columns (`score`, `trace_id`) append Arrow NULL on absence.
-        self.event_id.append_value(row.event_id.unwrap_or_default());
-        self.user_id.append_value(row.user_id.unwrap_or_default());
-        self.latency_ms
-            .append_value(row.latency_ms.unwrap_or_default());
-        self.score.append_option(row.score);
-        self.is_error.append_value(row.is_error.unwrap_or_default());
-        self.status_code
-            .append_value(row.status_code.unwrap_or_default());
-        self.service.append_value(row.service.unwrap_or(""));
-        self.endpoint.append_value(row.endpoint.unwrap_or(""));
-        self.trace_id.append_option(row.trace_id);
-        self.payload_tag.append_value(row.payload_tag.unwrap_or(&[]));
-        self.len += 1;
-    }
-
-    pub fn finish_batch(mut self, schema: &Arc<Schema>) -> RecordBatch {
-        let columns: Vec<ArrayRef> = vec![
-            Arc::new(self.event_id.finish()),
-            Arc::new(self.user_id.finish()),
-            Arc::new(self.latency_ms.finish()),
-            Arc::new(self.score.finish()),
-            Arc::new(self.is_error.finish()),
-            Arc::new(self.status_code.finish()),
-            Arc::new(self.service.finish()),
-            Arc::new(self.endpoint.finish()),
-            Arc::new(self.trace_id.finish()),
-            Arc::new(self.payload_tag.finish()),
-        ];
-        RecordBatch::try_new(Arc::clone(schema), columns).expect("compacted RecordBatch")
-    }
+#[inline]
+fn push_msgpack_row(compactor: &mut ArrowRowCompactor, row: &MsgPackRowDe<'_>) {
+    // Non-nullable columns fall back to zero/empty values if a drifted row omits them;
+    // nullable columns (`score`, `trace_id`) append Arrow NULL on absence.
+    compactor.push_values(
+        row.event_id.unwrap_or_default(),
+        row.user_id.unwrap_or_default(),
+        row.latency_ms.unwrap_or_default(),
+        row.score,
+        row.is_error.unwrap_or_default(),
+        row.status_code.unwrap_or_default(),
+        row.service.unwrap_or(""),
+        row.endpoint.unwrap_or(""),
+        row.trace_id,
+        row.payload_tag.unwrap_or(&[]),
+    );
 }
 
 /// Isolated consumer named-map decode + Arrow `ArrayBuilder` compaction benchmark (no DuckDB IO).
@@ -315,7 +251,7 @@ pub fn decode_and_coalesce_isolated(messages: &[Bytes], schema: &Arc<Schema>) ->
             env.ingested_ts_us,
             env.table_name,
         );
-        compactor.push(&decoded.row);
+        push_msgpack_row(&mut compactor, &decoded.row);
         if compactor.len() >= COMMIT_WINDOW_ROWS {
             let batch = compactor.finish_batch(schema);
             black_box(batch);
@@ -331,21 +267,38 @@ pub fn decode_and_coalesce_isolated(messages: &[Bytes], schema: &Arc<Schema>) ->
     checksum
 }
 
-/// Uninstrumented headline E2E consumer: decodes named MessagePack maps, compacts into Arrow
-/// `ArrayBuilder`s in 50,000-row / 250-ms windows, and flushes each dense `RecordBatch` to DuckDB.
+/// Uninstrumented headline E2E consumer using default `COMMIT_WINDOW_ROWS` / `COMMIT_WINDOW_MS`.
+/// When `flush_path == ArrowFlushPath::ArrowVTabScan`, the caller must register `ArrowVTab`
+/// ("arrow") on `conn` before calling this function (so setup stays outside benchmark timers).
 pub fn consume_to_duckdb(
     rx: &Receiver<Bytes>,
     conn: &mut Connection,
     schema: &Arc<Schema>,
     flush_path: ArrowFlushPath,
 ) -> duckdb::Result<ConsumeSummary> {
-    if flush_path == ArrowFlushPath::ArrowVTabScan {
-        conn.register_table_function::<ArrowVTab>("arrow")?;
-    }
+    consume_to_duckdb_with_window(
+        rx,
+        conn,
+        schema,
+        flush_path,
+        COMMIT_WINDOW_ROWS,
+        COMMIT_WINDOW_MS,
+    )
+}
 
-    let window_dur = Duration::from_millis(COMMIT_WINDOW_MS);
+/// Uninstrumented consumer with configurable coalesce window.
+pub fn consume_to_duckdb_with_window(
+    rx: &Receiver<Bytes>,
+    conn: &mut Connection,
+    schema: &Arc<Schema>,
+    flush_path: ArrowFlushPath,
+    max_window_rows: usize,
+    window_ms: u64,
+) -> duckdb::Result<ConsumeSummary> {
+    let window_dur = Duration::from_millis(window_ms);
     let mut rows_committed = 0usize;
     let mut commits = 0usize;
+    let mut flush_reasons = FlushReasons::default();
     let mut envelope_checksum = 0u64;
 
     loop {
@@ -355,7 +308,8 @@ pub fn consume_to_duckdb(
         };
         let deadline = Instant::now() + window_dur;
         let mut disconnected = false;
-        let mut compactor = ArrowRowCompactor::with_capacity(COMMIT_WINDOW_ROWS);
+        let mut hit_deadline = false;
+        let mut compactor = ArrowRowCompactor::with_capacity(max_window_rows);
 
         let decoded = decode_event(first.as_ref()).expect("rmp_serde::from_slice");
         envelope_checksum = fold_envelope_checksum(
@@ -365,9 +319,9 @@ pub fn consume_to_duckdb(
             decoded.envelope.ingested_ts_us,
             decoded.envelope.table_name,
         );
-        compactor.push(&decoded.row);
+        push_msgpack_row(&mut compactor, &decoded.row);
 
-        while compactor.len() < COMMIT_WINDOW_ROWS {
+        while compactor.len() < max_window_rows {
             match recv_with_deadline(rx, deadline, compactor.len()) {
                 Ok(msg) => {
                     let decoded = decode_event(msg.as_ref()).expect("rmp_serde::from_slice");
@@ -378,14 +332,25 @@ pub fn consume_to_duckdb(
                         decoded.envelope.ingested_ts_us,
                         decoded.envelope.table_name,
                     );
-                    compactor.push(&decoded.row);
+                    push_msgpack_row(&mut compactor, &decoded.row);
                 }
-                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Timeout) => {
+                    hit_deadline = true;
+                    break;
+                }
                 Err(RecvTimeoutError::Disconnected) => {
                     disconnected = true;
                     break;
                 }
             }
+        }
+
+        if compactor.len() >= max_window_rows {
+            flush_reasons.row_cap += 1;
+        } else if hit_deadline {
+            flush_reasons.deadline += 1;
+        } else {
+            flush_reasons.disconnect += 1;
         }
 
         let batch = compactor.finish_batch(schema);
@@ -413,28 +378,28 @@ pub fn consume_to_duckdb(
         }
     }
 
+    debug_assert_eq!(flush_reasons.total(), commits);
     Ok(ConsumeSummary {
         rows_committed,
         commits,
+        flush_reasons,
         envelope_checksum,
     })
 }
 
 /// Separate instrumented consumer run reporting per-phase decode+compact, append, and commit times.
+/// `run_start` must be captured strictly before producers are released.
 pub fn consume_to_duckdb_instrumented(
     rx: &Receiver<Bytes>,
     conn: &mut Connection,
     schema: &Arc<Schema>,
     flush_path: ArrowFlushPath,
+    run_start: Instant,
 ) -> duckdb::Result<InstrumentedConsumeStats> {
-    if flush_path == ArrowFlushPath::ArrowVTabScan {
-        conn.register_table_function::<ArrowVTab>("arrow")?;
-    }
-
-    let total_start = Instant::now();
     let window_dur = Duration::from_millis(COMMIT_WINDOW_MS);
     let mut rows_committed = 0usize;
     let mut commits = 0usize;
+    let mut flush_reasons = FlushReasons::default();
     let mut envelope_checksum = 0u64;
     let mut window_rows_vec = Vec::new();
     let mut decode_stage_ns = 0u128;
@@ -448,6 +413,7 @@ pub fn consume_to_duckdb_instrumented(
         };
         let deadline = Instant::now() + window_dur;
         let mut disconnected = false;
+        let mut hit_deadline = false;
 
         let t0 = Instant::now();
         let mut compactor = ArrowRowCompactor::with_capacity(COMMIT_WINDOW_ROWS);
@@ -459,7 +425,7 @@ pub fn consume_to_duckdb_instrumented(
             decoded.envelope.ingested_ts_us,
             decoded.envelope.table_name,
         );
-        compactor.push(&decoded.row);
+        push_msgpack_row(&mut compactor, &decoded.row);
         decode_stage_ns += t0.elapsed().as_nanos();
 
         while compactor.len() < COMMIT_WINDOW_ROWS {
@@ -474,15 +440,26 @@ pub fn consume_to_duckdb_instrumented(
                         decoded.envelope.ingested_ts_us,
                         decoded.envelope.table_name,
                     );
-                    compactor.push(&decoded.row);
+                    push_msgpack_row(&mut compactor, &decoded.row);
                     decode_stage_ns += t_dec.elapsed().as_nanos();
                 }
-                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Timeout) => {
+                    hit_deadline = true;
+                    break;
+                }
                 Err(RecvTimeoutError::Disconnected) => {
                     disconnected = true;
                     break;
                 }
             }
+        }
+
+        if compactor.len() >= COMMIT_WINDOW_ROWS {
+            flush_reasons.row_cap += 1;
+        } else if hit_deadline {
+            flush_reasons.deadline += 1;
+        } else {
+            flush_reasons.disconnect += 1;
         }
 
         let t_fin = Instant::now();
@@ -522,11 +499,12 @@ pub fn consume_to_duckdb_instrumented(
     Ok(InstrumentedConsumeStats {
         rows_committed,
         commits,
+        flush_reasons,
         envelope_checksum,
         window_rows: window_rows_vec,
         decode_stage_ns,
         append_ns,
         commit_ns,
-        total_wall_ns: total_start.elapsed().as_nanos(),
+        total_wall_ns: run_start.elapsed().as_nanos(),
     })
 }
