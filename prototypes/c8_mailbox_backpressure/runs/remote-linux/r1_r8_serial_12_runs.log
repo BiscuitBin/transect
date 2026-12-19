@@ -1,0 +1,1020 @@
+=== SEQ RUN 1 ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-7832a1c8f8a9614a)
+
+running 3 tests
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... 
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    278.831ms |    558.088ms |    558.088ms |          -
+BoundedBackpressure       |       50 |    0 |    282.311ms |    562.811ms |    562.811ms |          -
+BoundedLoadShed           |        9 |   41 |     57.143ms |    101.697ms |    101.697ms |    0.016ms
+BoundedReserveWithTimeout |       11 |   39 |     68.006ms |    124.844ms |    124.844ms |   26.510ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=535.365ms, max_queue_wait=546.747ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=540.126ms, max_queue_wait=551.466ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=101.697ms, max_queue_wait=91.181ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=124.844ms, max_queue_wait=90.533ms, peak_queued_waiting=8
+ok
+test tests::supplementary_r1_r2_r3_r5_r6_r7_r8_diagnostics ... 
+=== R1: Admission Wait vs Queue Wait vs Post-Admission Mailbox Residence ===
+  Unbounded                : max_admit=0.006ms (acc_max=0.006ms, rej_min=-, rej_max=-), max_queue_wait=548.783ms, max_mailbox_residence=548.782ms
+  BoundedBackpressure      : max_admit=464.656ms (acc_max=464.656ms, rej_min=-, rej_max=-), max_queue_wait=553.837ms, max_mailbox_residence=91.663ms
+  BoundedLoadShed          : max_admit=0.005ms (acc_max=0.005ms, rej_min=0.000ms, rej_max=0.003ms), max_queue_wait=89.446ms, max_mailbox_residence=89.446ms
+  BoundedReserveWithTimeout: max_admit=27.124ms (acc_max=21.626ms, rej_min=26.790ms, rej_max=27.124ms), max_queue_wait=88.580ms, max_mailbox_residence=88.581ms
+
+=== R2: Live Request Counts & Sampled Mailbox Depth ===
+  Unbounded                : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=49, max_capacity=None
+  BoundedBackpressure      : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedLoadShed          : constructed=50, shed_dropped=41, peak_alive=11, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedReserveWithTimeout: constructed=11, shed_dropped=0, peak_alive=9, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+
+=== R3: Error Kind Counts ===
+  Unbounded                : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedBackpressure      : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedLoadShed          : mailbox_full=41, reserve_timeout=0, actor_closed=0
+  BoundedReserveWithTimeout: mailbox_full=0, reserve_timeout=39, actor_closed=0
+
+=== R5: Barrier Entry Spread & Admission/Dequeue Timeline ===
+  Unbounded                : entry_spread=0.094ms
+  BoundedBackpressure      : entry_spread=0.125ms
+  BoundedLoadShed          : entry_spread=0.168ms
+  BoundedReserveWithTimeout: entry_spread=0.167ms
+  BoundedLoadShed accepted admission offsets (9): [0.005ms, 0.049ms, 0.053ms, 0.055ms, 0.056ms, 0.058ms, 0.061ms, 0.061ms, 0.064ms]
+  BoundedLoadShed actor dequeue offsets      (9): [0.011ms, 11.388ms, 22.661ms, 34.093ms, 45.348ms, 55.605ms, 66.921ms, 78.206ms, 89.510ms]
+  BoundedReserveWithTimeout admission offsets(11): [0.006ms, 0.054ms, 0.059ms, 0.059ms, 0.063ms, 0.067ms, 0.068ms, 0.071ms, 0.073ms, 10.398ms, 21.704ms]
+  BoundedReserveWithTimeout dequeue offsets  (11): [0.016ms, 10.382ms, 21.688ms, 32.346ms, 43.619ms, 54.999ms, 65.242ms, 76.472ms, 87.725ms, 98.979ms, 110.242ms]
+
+=== R6: Measured Actor Service Time (sleep(10ms)) ===
+  Unbounded                : min=10.279ms, mean=11.192ms, max=11.600ms
+  BoundedBackpressure      : min=10.358ms, mean=11.256ms, max=11.631ms
+  BoundedLoadShed          : min=10.248ms, mean=11.188ms, max=11.423ms
+  BoundedReserveWithTimeout: min=10.235ms, mean=11.048ms, max=11.440ms
+
+=== R7 (Derived): Callers Exceeding 200ms Upstream Deadline (from recorded latencies) ===
+  Unbounded                : 33/50 callers > 200ms
+  BoundedBackpressure      : 33/50 callers > 200ms
+  BoundedLoadShed          : 0/50 callers > 200ms
+  BoundedReserveWithTimeout: 0/50 callers > 200ms
+
+=== R8: Inner vs Caller-Observed Rejection Max Latency ===
+  Unbounded                : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedBackpressure      : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedLoadShed          : inner_rejected_max=0.003ms, caller_observed_rejected_max=0.004ms
+  BoundedReserveWithTimeout: inner_rejected_max=27.124ms, caller_observed_rejected_max=27.124ms
+ok
+test tests::supplementary_r4_tunable_reserve_windows ... 
+=== R4: BoundedReserveWithTimeout Window Sweep vs BoundedBackpressure ===
+Mode / Window             | Accepted | Shed | Accepted Max |   Shed Max | Peak Live | Constructed |    Max Admit
+--------------------------+----------+------+--------------+------------+-----------+-------------+-------------
+Reserve(25ms)             |       11 |   39 |    124.257ms |   25.810ms |         9 |          11 |     25.810ms
+Reserve(55ms)             |       14 |   36 |    156.455ms |   55.954ms |         9 |          14 |     55.954ms
+Reserve(105ms)            |       18 |   32 |    202.778ms |  106.188ms |         9 |          18 |    106.188ms
+Reserve(1000ms)           |       50 |    0 |    560.562ms |          - |         9 |          50 |    459.773ms
+BoundedBackpressure       |       50 |    0 |    563.601ms |          - |        50 |          50 |    462.810ms
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.32s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+=== SEQ RUN 2 ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-7832a1c8f8a9614a)
+
+running 3 tests
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... 
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    278.900ms |    558.105ms |    558.105ms |          -
+BoundedBackpressure       |       50 |    0 |    281.535ms |    561.205ms |    561.205ms |          -
+BoundedLoadShed           |        9 |   41 |     55.428ms |    100.460ms |    100.460ms |    0.012ms
+BoundedReserveWithTimeout |       11 |   39 |     67.275ms |    122.845ms |    122.845ms |   25.987ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=535.607ms, max_queue_wait=546.836ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=538.777ms, max_queue_wait=549.970ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=100.460ms, max_queue_wait=89.086ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=122.845ms, max_queue_wait=89.888ms, peak_queued_waiting=8
+ok
+test tests::supplementary_r1_r2_r3_r5_r6_r7_r8_diagnostics ... 
+=== R1: Admission Wait vs Queue Wait vs Post-Admission Mailbox Residence ===
+  Unbounded                : max_admit=0.006ms (acc_max=0.006ms, rej_min=-, rej_max=-), max_queue_wait=550.515ms, max_mailbox_residence=550.515ms
+  BoundedBackpressure      : max_admit=458.315ms (acc_max=458.315ms, rej_min=-, rej_max=-), max_queue_wait=548.858ms, max_mailbox_residence=90.633ms
+  BoundedLoadShed          : max_admit=0.007ms (acc_max=0.007ms, rej_min=0.000ms, rej_max=0.003ms), max_queue_wait=88.241ms, max_mailbox_residence=88.240ms
+  BoundedReserveWithTimeout: max_admit=27.028ms (acc_max=22.644ms, rej_min=26.808ms, rej_max=27.028ms), max_queue_wait=89.572ms, max_mailbox_residence=89.572ms
+
+=== R2: Live Request Counts & Sampled Mailbox Depth ===
+  Unbounded                : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=49, max_capacity=None
+  BoundedBackpressure      : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedLoadShed          : constructed=50, shed_dropped=41, peak_alive=11, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedReserveWithTimeout: constructed=11, shed_dropped=0, peak_alive=9, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+
+=== R3: Error Kind Counts ===
+  Unbounded                : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedBackpressure      : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedLoadShed          : mailbox_full=41, reserve_timeout=0, actor_closed=0
+  BoundedReserveWithTimeout: mailbox_full=0, reserve_timeout=39, actor_closed=0
+
+=== R5: Barrier Entry Spread & Admission/Dequeue Timeline ===
+  Unbounded                : entry_spread=0.089ms
+  BoundedBackpressure      : entry_spread=0.131ms
+  BoundedLoadShed          : entry_spread=0.178ms
+  BoundedReserveWithTimeout: entry_spread=0.168ms
+  BoundedLoadShed accepted admission offsets (9): [0.007ms, 0.040ms, 0.048ms, 0.052ms, 0.055ms, 0.055ms, 0.057ms, 0.058ms, 0.060ms]
+  BoundedLoadShed actor dequeue offsets      (9): [0.014ms, 10.357ms, 21.581ms, 33.026ms, 43.268ms, 54.530ms, 65.796ms, 77.069ms, 88.300ms]
+  BoundedReserveWithTimeout admission offsets(11): [0.005ms, 0.048ms, 0.054ms, 0.058ms, 0.061ms, 0.065ms, 0.069ms, 0.072ms, 0.076ms, 11.431ms, 22.723ms]
+  BoundedReserveWithTimeout dequeue offsets  (11): [0.012ms, 11.414ms, 22.707ms, 33.390ms, 44.629ms, 55.891ms, 67.143ms, 78.414ms, 89.648ms, 100.859ms, 112.088ms]
+
+=== R6: Measured Actor Service Time (sleep(10ms)) ===
+  Unbounded                : min=10.299ms, mean=11.229ms, max=11.460ms
+  BoundedBackpressure      : min=10.221ms, mean=11.168ms, max=11.469ms
+  BoundedLoadShed          : min=10.235ms, mean=11.072ms, max=11.437ms
+  BoundedReserveWithTimeout: min=10.646ms, mean=11.205ms, max=11.395ms
+
+=== R7 (Derived): Callers Exceeding 200ms Upstream Deadline (from recorded latencies) ===
+  Unbounded                : 33/50 callers > 200ms
+  BoundedBackpressure      : 33/50 callers > 200ms
+  BoundedLoadShed          : 0/50 callers > 200ms
+  BoundedReserveWithTimeout: 0/50 callers > 200ms
+
+=== R8: Inner vs Caller-Observed Rejection Max Latency ===
+  Unbounded                : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedBackpressure      : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedLoadShed          : inner_rejected_max=0.003ms, caller_observed_rejected_max=0.005ms
+  BoundedReserveWithTimeout: inner_rejected_max=27.028ms, caller_observed_rejected_max=27.028ms
+ok
+test tests::supplementary_r4_tunable_reserve_windows ... 
+=== R4: BoundedReserveWithTimeout Window Sweep vs BoundedBackpressure ===
+Mode / Window             | Accepted | Shed | Accepted Max |   Shed Max | Peak Live | Constructed |    Max Admit
+--------------------------+----------+------+--------------+------------+-----------+-------------+-------------
+Reserve(25ms)             |       11 |   39 |    124.424ms |   26.063ms |         9 |          11 |     26.063ms
+Reserve(55ms)             |       13 |   37 |    146.187ms |   56.079ms |         9 |          13 |     56.079ms
+Reserve(105ms)            |       18 |   32 |    202.872ms |  106.322ms |         9 |          18 |    106.322ms
+Reserve(1000ms)           |       50 |    0 |    561.050ms |          - |         9 |          50 |    460.343ms
+BoundedBackpressure       |       50 |    0 |    562.395ms |          - |        50 |          50 |    460.648ms
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.30s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+=== SEQ RUN 3 ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-7832a1c8f8a9614a)
+
+running 3 tests
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... 
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    282.760ms |    565.044ms |    565.044ms |          -
+BoundedBackpressure       |       50 |    0 |    278.962ms |    559.101ms |    559.101ms |          -
+BoundedLoadShed           |        9 |   41 |     55.476ms |    100.630ms |    100.630ms |    0.003ms
+BoundedReserveWithTimeout |       11 |   39 |     67.234ms |    122.652ms |    122.652ms |   26.086ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=542.451ms, max_queue_wait=553.751ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=536.614ms, max_queue_wait=547.840ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=100.630ms, max_queue_wait=89.171ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=122.652ms, max_queue_wait=89.769ms, peak_queued_waiting=8
+ok
+test tests::supplementary_r1_r2_r3_r5_r6_r7_r8_diagnostics ... 
+=== R1: Admission Wait vs Queue Wait vs Post-Admission Mailbox Residence ===
+  Unbounded                : max_admit=0.009ms (acc_max=0.009ms, rej_min=-, rej_max=-), max_queue_wait=548.762ms, max_mailbox_residence=548.762ms
+  BoundedBackpressure      : max_admit=462.866ms (acc_max=462.866ms, rej_min=-, rej_max=-), max_queue_wait=552.836ms, max_mailbox_residence=90.951ms
+  BoundedLoadShed          : max_admit=0.005ms (acc_max=0.005ms, rej_min=0.000ms, rej_max=0.005ms), max_queue_wait=89.609ms, max_mailbox_residence=89.609ms
+  BoundedReserveWithTimeout: max_admit=27.170ms (acc_max=21.613ms, rej_min=25.795ms, rej_max=27.170ms), max_queue_wait=89.865ms, max_mailbox_residence=89.866ms
+
+=== R2: Live Request Counts & Sampled Mailbox Depth ===
+  Unbounded                : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=49, max_capacity=None
+  BoundedBackpressure      : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedLoadShed          : constructed=50, shed_dropped=41, peak_alive=11, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedReserveWithTimeout: constructed=11, shed_dropped=0, peak_alive=9, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+
+=== R3: Error Kind Counts ===
+  Unbounded                : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedBackpressure      : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedLoadShed          : mailbox_full=41, reserve_timeout=0, actor_closed=0
+  BoundedReserveWithTimeout: mailbox_full=0, reserve_timeout=39, actor_closed=0
+
+=== R5: Barrier Entry Spread & Admission/Dequeue Timeline ===
+  Unbounded                : entry_spread=0.195ms
+  BoundedBackpressure      : entry_spread=0.104ms
+  BoundedLoadShed          : entry_spread=0.206ms
+  BoundedReserveWithTimeout: entry_spread=0.146ms
+  BoundedLoadShed accepted admission offsets (9): [0.006ms, 0.059ms, 0.063ms, 0.066ms, 0.069ms, 0.071ms, 0.074ms, 0.077ms, 0.080ms]
+  BoundedLoadShed actor dequeue offsets      (9): [0.013ms, 11.444ms, 22.726ms, 33.195ms, 44.504ms, 55.848ms, 67.148ms, 78.349ms, 89.689ms]
+  BoundedReserveWithTimeout admission offsets(11): [0.006ms, 0.021ms, 0.032ms, 0.035ms, 0.039ms, 0.043ms, 0.046ms, 0.050ms, 0.053ms, 10.354ms, 21.668ms]
+  BoundedReserveWithTimeout dequeue offsets  (11): [0.016ms, 10.339ms, 21.654ms, 32.501ms, 43.765ms, 55.151ms, 66.405ms, 77.630ms, 88.966ms, 100.220ms, 111.488ms]
+
+=== R6: Measured Actor Service Time (sleep(10ms)) ===
+  Unbounded                : min=10.225ms, mean=11.198ms, max=11.420ms
+  BoundedBackpressure      : min=10.338ms, mean=11.251ms, max=11.469ms
+  BoundedLoadShed          : min=10.412ms, mean=11.113ms, max=11.423ms
+  BoundedReserveWithTimeout: min=10.292ms, mean=11.163ms, max=11.450ms
+
+=== R7 (Derived): Callers Exceeding 200ms Upstream Deadline (from recorded latencies) ===
+  Unbounded                : 33/50 callers > 200ms
+  BoundedBackpressure      : 33/50 callers > 200ms
+  BoundedLoadShed          : 0/50 callers > 200ms
+  BoundedReserveWithTimeout: 0/50 callers > 200ms
+
+=== R8: Inner vs Caller-Observed Rejection Max Latency ===
+  Unbounded                : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedBackpressure      : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedLoadShed          : inner_rejected_max=0.005ms, caller_observed_rejected_max=0.006ms
+  BoundedReserveWithTimeout: inner_rejected_max=27.170ms, caller_observed_rejected_max=27.170ms
+ok
+test tests::supplementary_r4_tunable_reserve_windows ... 
+=== R4: BoundedReserveWithTimeout Window Sweep vs BoundedBackpressure ===
+Mode / Window             | Accepted | Shed | Accepted Max |   Shed Max | Peak Live | Constructed |    Max Admit
+--------------------------+----------+------+--------------+------------+-----------+-------------+-------------
+Reserve(25ms)             |       11 |   39 |    124.000ms |   25.963ms |         9 |          11 |     25.963ms
+Reserve(55ms)             |       14 |   36 |    155.614ms |   57.111ms |         9 |          14 |     57.111ms
+Reserve(105ms)            |       18 |   32 |    204.315ms |  105.962ms |         9 |          18 |    105.962ms
+Reserve(1000ms)           |       50 |    0 |    563.584ms |          - |         9 |          50 |    462.903ms
+BoundedBackpressure       |       50 |    0 |    560.598ms |          - |        50 |          50 |    459.138ms
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.31s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+=== SEQ RUN 4 ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-7832a1c8f8a9614a)
+
+running 3 tests
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... 
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    280.365ms |    560.409ms |    560.409ms |          -
+BoundedBackpressure       |       50 |    0 |    280.573ms |    560.870ms |    560.870ms |          -
+BoundedLoadShed           |        9 |   41 |     55.493ms |     99.608ms |     99.608ms |    0.006ms
+BoundedReserveWithTimeout |       11 |   39 |     67.027ms |    123.165ms |    123.165ms |   26.041ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=537.946ms, max_queue_wait=549.177ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=538.342ms, max_queue_wait=549.601ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=99.608ms, max_queue_wait=88.219ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=123.165ms, max_queue_wait=89.428ms, peak_queued_waiting=8
+ok
+test tests::supplementary_r1_r2_r3_r5_r6_r7_r8_diagnostics ... 
+=== R1: Admission Wait vs Queue Wait vs Post-Admission Mailbox Residence ===
+  Unbounded                : max_admit=0.012ms (acc_max=0.012ms, rej_min=-, rej_max=-), max_queue_wait=547.659ms, max_mailbox_residence=547.658ms
+  BoundedBackpressure      : max_admit=461.846ms (acc_max=461.846ms, rej_min=-, rej_max=-), max_queue_wait=551.257ms, max_mailbox_residence=90.722ms
+  BoundedLoadShed          : max_admit=0.005ms (acc_max=0.005ms, rej_min=0.000ms, rej_max=0.002ms), max_queue_wait=89.319ms, max_mailbox_residence=89.319ms
+  BoundedReserveWithTimeout: max_admit=27.085ms (acc_max=21.646ms, rej_min=26.840ms, rej_max=27.085ms), max_queue_wait=89.761ms, max_mailbox_residence=89.763ms
+
+=== R2: Live Request Counts & Sampled Mailbox Depth ===
+  Unbounded                : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=49, max_capacity=None
+  BoundedBackpressure      : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedLoadShed          : constructed=50, shed_dropped=41, peak_alive=11, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedReserveWithTimeout: constructed=11, shed_dropped=0, peak_alive=9, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+
+=== R3: Error Kind Counts ===
+  Unbounded                : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedBackpressure      : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedLoadShed          : mailbox_full=41, reserve_timeout=0, actor_closed=0
+  BoundedReserveWithTimeout: mailbox_full=0, reserve_timeout=39, actor_closed=0
+
+=== R5: Barrier Entry Spread & Admission/Dequeue Timeline ===
+  Unbounded                : entry_spread=0.107ms
+  BoundedBackpressure      : entry_spread=0.136ms
+  BoundedLoadShed          : entry_spread=0.164ms
+  BoundedReserveWithTimeout: entry_spread=0.181ms
+  BoundedLoadShed accepted admission offsets (9): [0.005ms, 0.052ms, 0.062ms, 0.065ms, 0.067ms, 0.070ms, 0.072ms, 0.073ms, 0.076ms]
+  BoundedLoadShed actor dequeue offsets      (9): [0.053ms, 11.391ms, 21.665ms, 33.100ms, 44.345ms, 55.610ms, 66.870ms, 78.126ms, 89.395ms]
+  BoundedReserveWithTimeout admission offsets(11): [0.007ms, 0.073ms, 0.078ms, 0.079ms, 0.083ms, 0.087ms, 0.088ms, 0.092ms, 0.092ms, 10.406ms, 21.741ms]
+  BoundedReserveWithTimeout dequeue offsets  (11): [0.017ms, 10.391ms, 21.725ms, 32.379ms, 43.603ms, 54.837ms, 66.178ms, 77.421ms, 88.842ms, 100.169ms, 111.407ms]
+
+=== R6: Measured Actor Service Time (sleep(10ms)) ===
+  Unbounded                : min=10.242ms, mean=11.173ms, max=11.431ms
+  BoundedBackpressure      : min=10.228ms, mean=11.219ms, max=11.405ms
+  BoundedLoadShed          : min=10.266ms, mean=11.075ms, max=11.427ms
+  BoundedReserveWithTimeout: min=10.340ms, mean=11.150ms, max=11.410ms
+
+=== R7 (Derived): Callers Exceeding 200ms Upstream Deadline (from recorded latencies) ===
+  Unbounded                : 33/50 callers > 200ms
+  BoundedBackpressure      : 33/50 callers > 200ms
+  BoundedLoadShed          : 0/50 callers > 200ms
+  BoundedReserveWithTimeout: 0/50 callers > 200ms
+
+=== R8: Inner vs Caller-Observed Rejection Max Latency ===
+  Unbounded                : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedBackpressure      : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedLoadShed          : inner_rejected_max=0.002ms, caller_observed_rejected_max=0.004ms
+  BoundedReserveWithTimeout: inner_rejected_max=27.085ms, caller_observed_rejected_max=27.086ms
+ok
+test tests::supplementary_r4_tunable_reserve_windows ... 
+=== R4: BoundedReserveWithTimeout Window Sweep vs BoundedBackpressure ===
+Mode / Window             | Accepted | Shed | Accepted Max |   Shed Max | Peak Live | Constructed |    Max Admit
+--------------------------+----------+------+--------------+------------+-----------+-------------+-------------
+Reserve(25ms)             |       11 |   39 |    122.230ms |   25.948ms |         9 |          11 |     25.948ms
+Reserve(55ms)             |       14 |   36 |    157.373ms |   56.774ms |         9 |          14 |     56.774ms
+Reserve(105ms)            |       18 |   32 |    200.968ms |  106.648ms |         9 |          18 |    106.648ms
+Reserve(1000ms)           |       50 |    0 |    561.301ms |          - |         9 |          50 |    459.207ms
+BoundedBackpressure       |       50 |    0 |    562.847ms |          - |        50 |          50 |    460.846ms
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.30s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+=== SEQ RUN 5 ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-7832a1c8f8a9614a)
+
+running 3 tests
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... 
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    281.482ms |    563.963ms |    563.963ms |          -
+BoundedBackpressure       |       50 |    0 |    283.302ms |    562.776ms |    562.776ms |          -
+BoundedLoadShed           |        9 |   41 |     54.652ms |     99.806ms |     99.806ms |    0.005ms
+BoundedReserveWithTimeout |       11 |   39 |     66.164ms |    122.544ms |    122.544ms |   27.018ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=541.458ms, max_queue_wait=552.691ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=540.254ms, max_queue_wait=551.487ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=99.806ms, max_queue_wait=88.543ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=122.544ms, max_queue_wait=88.607ms, peak_queued_waiting=8
+ok
+test tests::supplementary_r1_r2_r3_r5_r6_r7_r8_diagnostics ... 
+=== R1: Admission Wait vs Queue Wait vs Post-Admission Mailbox Residence ===
+  Unbounded                : max_admit=0.006ms (acc_max=0.006ms, rej_min=-, rej_max=-), max_queue_wait=546.556ms, max_mailbox_residence=546.555ms
+  BoundedBackpressure      : max_admit=461.346ms (acc_max=461.346ms, rej_min=-, rej_max=-), max_queue_wait=551.761ms, max_mailbox_residence=90.971ms
+  BoundedLoadShed          : max_admit=0.006ms (acc_max=0.006ms, rej_min=0.000ms, rej_max=0.003ms), max_queue_wait=90.605ms, max_mailbox_residence=90.604ms
+  BoundedReserveWithTimeout: max_admit=26.078ms (acc_max=22.626ms, rej_min=25.757ms, rej_max=26.078ms), max_queue_wait=90.865ms, max_mailbox_residence=90.865ms
+
+=== R2: Live Request Counts & Sampled Mailbox Depth ===
+  Unbounded                : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=49, max_capacity=None
+  BoundedBackpressure      : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedLoadShed          : constructed=50, shed_dropped=41, peak_alive=11, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedReserveWithTimeout: constructed=11, shed_dropped=0, peak_alive=9, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+
+=== R3: Error Kind Counts ===
+  Unbounded                : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedBackpressure      : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedLoadShed          : mailbox_full=41, reserve_timeout=0, actor_closed=0
+  BoundedReserveWithTimeout: mailbox_full=0, reserve_timeout=39, actor_closed=0
+
+=== R5: Barrier Entry Spread & Admission/Dequeue Timeline ===
+  Unbounded                : entry_spread=0.086ms
+  BoundedBackpressure      : entry_spread=0.181ms
+  BoundedLoadShed          : entry_spread=0.164ms
+  BoundedReserveWithTimeout: entry_spread=0.200ms
+  BoundedLoadShed accepted admission offsets (9): [0.007ms, 0.021ms, 0.029ms, 0.034ms, 0.035ms, 0.040ms, 0.040ms, 0.045ms, 0.045ms]
+  BoundedLoadShed actor dequeue offsets      (9): [0.017ms, 11.376ms, 22.684ms, 34.106ms, 45.492ms, 56.791ms, 68.062ms, 79.303ms, 90.650ms]
+  BoundedReserveWithTimeout admission offsets(11): [0.006ms, 0.055ms, 0.060ms, 0.065ms, 0.066ms, 0.069ms, 0.073ms, 0.076ms, 0.077ms, 11.411ms, 22.706ms]
+  BoundedReserveWithTimeout dequeue offsets  (11): [0.017ms, 11.395ms, 22.690ms, 34.402ms, 45.700ms, 57.120ms, 68.377ms, 79.679ms, 90.942ms, 102.234ms, 112.504ms]
+
+=== R6: Measured Actor Service Time (sleep(10ms)) ===
+  Unbounded                : min=10.203ms, mean=11.150ms, max=11.443ms
+  BoundedBackpressure      : min=10.224ms, mean=11.232ms, max=11.427ms
+  BoundedLoadShed          : min=11.233ms, mean=11.333ms, max=11.438ms
+  BoundedReserveWithTimeout: min=10.251ms, mean=11.248ms, max=11.701ms
+
+=== R7 (Derived): Callers Exceeding 200ms Upstream Deadline (from recorded latencies) ===
+  Unbounded                : 33/50 callers > 200ms
+  BoundedBackpressure      : 33/50 callers > 200ms
+  BoundedLoadShed          : 0/50 callers > 200ms
+  BoundedReserveWithTimeout: 0/50 callers > 200ms
+
+=== R8: Inner vs Caller-Observed Rejection Max Latency ===
+  Unbounded                : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedBackpressure      : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedLoadShed          : inner_rejected_max=0.003ms, caller_observed_rejected_max=0.005ms
+  BoundedReserveWithTimeout: inner_rejected_max=26.078ms, caller_observed_rejected_max=26.084ms
+ok
+test tests::supplementary_r4_tunable_reserve_windows ... 
+=== R4: BoundedReserveWithTimeout Window Sweep vs BoundedBackpressure ===
+Mode / Window             | Accepted | Shed | Accepted Max |   Shed Max | Peak Live | Constructed |    Max Admit
+--------------------------+----------+------+--------------+------------+-----------+-------------+-------------
+Reserve(25ms)             |       11 |   39 |    123.382ms |   26.037ms |         9 |          11 |     26.037ms
+Reserve(55ms)             |       14 |   36 |    155.469ms |   55.922ms |         9 |          14 |     55.922ms
+Reserve(105ms)            |       18 |   32 |    201.432ms |  106.849ms |         9 |          18 |    106.849ms
+Reserve(1000ms)           |       50 |    0 |    560.643ms |          - |         9 |          50 |    461.029ms
+BoundedBackpressure       |       50 |    0 |    563.366ms |          - |        50 |          50 |    463.003ms
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.31s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+=== SEQ RUN 6 ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-7832a1c8f8a9614a)
+
+running 3 tests
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... 
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    279.164ms |    558.651ms |    558.651ms |          -
+BoundedBackpressure       |       50 |    0 |    278.788ms |    559.642ms |    559.642ms |          -
+BoundedLoadShed           |        9 |   41 |     55.588ms |    100.751ms |    100.751ms |    0.004ms
+BoundedReserveWithTimeout |       11 |   39 |     68.121ms |    123.385ms |    123.385ms |   26.013ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=536.025ms, max_queue_wait=547.337ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=537.029ms, max_queue_wait=548.366ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=100.751ms, max_queue_wait=89.341ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=123.385ms, max_queue_wait=90.628ms, peak_queued_waiting=8
+ok
+test tests::supplementary_r1_r2_r3_r5_r6_r7_r8_diagnostics ... 
+=== R1: Admission Wait vs Queue Wait vs Post-Admission Mailbox Residence ===
+  Unbounded                : max_admit=0.004ms (acc_max=0.004ms, rej_min=-, rej_max=-), max_queue_wait=549.455ms, max_mailbox_residence=549.454ms
+  BoundedBackpressure      : max_admit=458.431ms (acc_max=458.431ms, rej_min=-, rej_max=-), max_queue_wait=548.766ms, max_mailbox_residence=90.694ms
+  BoundedLoadShed          : max_admit=0.004ms (acc_max=0.004ms, rej_min=0.000ms, rej_max=0.003ms), max_queue_wait=88.565ms, max_mailbox_residence=88.565ms
+  BoundedReserveWithTimeout: max_admit=26.200ms (acc_max=22.693ms, rej_min=25.967ms, rej_max=26.200ms), max_queue_wait=89.967ms, max_mailbox_residence=89.968ms
+
+=== R2: Live Request Counts & Sampled Mailbox Depth ===
+  Unbounded                : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=49, max_capacity=None
+  BoundedBackpressure      : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedLoadShed          : constructed=50, shed_dropped=41, peak_alive=11, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedReserveWithTimeout: constructed=11, shed_dropped=0, peak_alive=9, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+
+=== R3: Error Kind Counts ===
+  Unbounded                : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedBackpressure      : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedLoadShed          : mailbox_full=41, reserve_timeout=0, actor_closed=0
+  BoundedReserveWithTimeout: mailbox_full=0, reserve_timeout=39, actor_closed=0
+
+=== R5: Barrier Entry Spread & Admission/Dequeue Timeline ===
+  Unbounded                : entry_spread=0.083ms
+  BoundedBackpressure      : entry_spread=0.154ms
+  BoundedLoadShed          : entry_spread=0.210ms
+  BoundedReserveWithTimeout: entry_spread=0.154ms
+  BoundedLoadShed accepted admission offsets (9): [0.005ms, 0.048ms, 0.052ms, 0.054ms, 0.057ms, 0.060ms, 0.062ms, 0.066ms, 0.068ms]
+  BoundedLoadShed actor dequeue offsets      (9): [0.010ms, 10.386ms, 21.631ms, 33.137ms, 44.391ms, 55.664ms, 66.981ms, 77.275ms, 88.633ms]
+  BoundedReserveWithTimeout admission offsets(11): [0.005ms, 0.052ms, 0.053ms, 0.058ms, 0.062ms, 0.063ms, 0.067ms, 0.067ms, 0.071ms, 11.479ms, 22.767ms]
+  BoundedReserveWithTimeout dequeue offsets  (11): [0.013ms, 11.461ms, 22.750ms, 33.512ms, 44.771ms, 56.062ms, 67.461ms, 78.717ms, 90.038ms, 101.303ms, 111.556ms]
+
+=== R6: Measured Actor Service Time (sleep(10ms)) ===
+  Unbounded                : min=10.235ms, mean=11.207ms, max=11.522ms
+  BoundedBackpressure      : min=10.224ms, mean=11.174ms, max=11.408ms
+  BoundedLoadShed          : min=10.284ms, mean=11.111ms, max=11.496ms
+  BoundedReserveWithTimeout: min=10.245ms, mean=11.157ms, max=11.407ms
+
+=== R7 (Derived): Callers Exceeding 200ms Upstream Deadline (from recorded latencies) ===
+  Unbounded                : 33/50 callers > 200ms
+  BoundedBackpressure      : 33/50 callers > 200ms
+  BoundedLoadShed          : 0/50 callers > 200ms
+  BoundedReserveWithTimeout: 0/50 callers > 200ms
+
+=== R8: Inner vs Caller-Observed Rejection Max Latency ===
+  Unbounded                : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedBackpressure      : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedLoadShed          : inner_rejected_max=0.003ms, caller_observed_rejected_max=0.042ms
+  BoundedReserveWithTimeout: inner_rejected_max=26.200ms, caller_observed_rejected_max=26.200ms
+ok
+test tests::supplementary_r4_tunable_reserve_windows ... 
+=== R4: BoundedReserveWithTimeout Window Sweep vs BoundedBackpressure ===
+Mode / Window             | Accepted | Shed | Accepted Max |   Shed Max | Peak Live | Constructed |    Max Admit
+--------------------------+----------+------+--------------+------------+-----------+-------------+-------------
+Reserve(25ms)             |       11 |   39 |    124.104ms |   25.921ms |         9 |          11 |     25.921ms
+Reserve(55ms)             |       14 |   36 |    158.004ms |   56.900ms |         9 |          14 |     56.900ms
+Reserve(105ms)            |       18 |   32 |    202.546ms |  106.963ms |         9 |          18 |    106.963ms
+Reserve(1000ms)           |       50 |    0 |    560.172ms |          - |         9 |          50 |    460.660ms
+BoundedBackpressure       |       50 |    0 |    563.633ms |          - |        50 |          50 |    463.214ms
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.31s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+=== SEQ RUN 7 ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-7832a1c8f8a9614a)
+
+running 3 tests
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... 
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    276.469ms |    555.938ms |    555.938ms |          -
+BoundedBackpressure       |       50 |    0 |    282.912ms |    563.131ms |    563.131ms |          -
+BoundedLoadShed           |        9 |   41 |     56.574ms |    100.832ms |    100.832ms |    0.006ms
+BoundedReserveWithTimeout |       11 |   39 |     68.158ms |    123.578ms |    123.578ms |   25.985ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=533.476ms, max_queue_wait=544.693ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=540.556ms, max_queue_wait=551.806ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=100.832ms, max_queue_wait=90.393ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=123.578ms, max_queue_wait=89.635ms, peak_queued_waiting=8
+ok
+test tests::supplementary_r1_r2_r3_r5_r6_r7_r8_diagnostics ... 
+=== R1: Admission Wait vs Queue Wait vs Post-Admission Mailbox Residence ===
+  Unbounded                : max_admit=0.010ms (acc_max=0.010ms, rej_min=-, rej_max=-), max_queue_wait=550.206ms, max_mailbox_residence=550.205ms
+  BoundedBackpressure      : max_admit=459.061ms (acc_max=459.061ms, rej_min=-, rej_max=-), max_queue_wait=548.102ms, max_mailbox_residence=90.834ms
+  BoundedLoadShed          : max_admit=0.006ms (acc_max=0.006ms, rej_min=0.000ms, rej_max=0.002ms), max_queue_wait=90.393ms, max_mailbox_residence=90.392ms
+  BoundedReserveWithTimeout: max_admit=26.150ms (acc_max=22.650ms, rej_min=25.844ms, rej_max=26.150ms), max_queue_wait=88.757ms, max_mailbox_residence=88.757ms
+
+=== R2: Live Request Counts & Sampled Mailbox Depth ===
+  Unbounded                : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=49, max_capacity=None
+  BoundedBackpressure      : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedLoadShed          : constructed=50, shed_dropped=41, peak_alive=11, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedReserveWithTimeout: constructed=11, shed_dropped=0, peak_alive=9, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+
+=== R3: Error Kind Counts ===
+  Unbounded                : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedBackpressure      : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedLoadShed          : mailbox_full=41, reserve_timeout=0, actor_closed=0
+  BoundedReserveWithTimeout: mailbox_full=0, reserve_timeout=39, actor_closed=0
+
+=== R5: Barrier Entry Spread & Admission/Dequeue Timeline ===
+  Unbounded                : entry_spread=0.076ms
+  BoundedBackpressure      : entry_spread=0.152ms
+  BoundedLoadShed          : entry_spread=0.200ms
+  BoundedReserveWithTimeout: entry_spread=0.198ms
+  BoundedLoadShed accepted admission offsets (9): [0.007ms, 0.038ms, 0.045ms, 0.048ms, 0.051ms, 0.054ms, 0.057ms, 0.057ms, 0.060ms]
+  BoundedLoadShed actor dequeue offsets      (9): [0.015ms, 11.394ms, 22.678ms, 34.110ms, 45.365ms, 56.604ms, 67.844ms, 79.190ms, 90.452ms]
+  BoundedReserveWithTimeout admission offsets(11): [0.007ms, 0.056ms, 0.062ms, 0.066ms, 0.067ms, 0.070ms, 0.074ms, 0.078ms, 0.081ms, 11.446ms, 22.736ms]
+  BoundedReserveWithTimeout dequeue offsets  (11): [0.018ms, 11.427ms, 22.719ms, 33.473ms, 44.724ms, 55.011ms, 66.280ms, 77.547ms, 88.838ms, 100.115ms, 111.405ms]
+
+=== R6: Measured Actor Service Time (sleep(10ms)) ===
+  Unbounded                : min=10.236ms, mean=11.222ms, max=11.459ms
+  BoundedBackpressure      : min=10.294ms, mean=11.153ms, max=11.416ms
+  BoundedLoadShed          : min=11.230ms, mean=11.316ms, max=11.485ms
+  BoundedReserveWithTimeout: min=10.279ms, mean=11.154ms, max=11.452ms
+
+=== R7 (Derived): Callers Exceeding 200ms Upstream Deadline (from recorded latencies) ===
+  Unbounded                : 33/50 callers > 200ms
+  BoundedBackpressure      : 33/50 callers > 200ms
+  BoundedLoadShed          : 0/50 callers > 200ms
+  BoundedReserveWithTimeout: 0/50 callers > 200ms
+
+=== R8: Inner vs Caller-Observed Rejection Max Latency ===
+  Unbounded                : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedBackpressure      : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedLoadShed          : inner_rejected_max=0.002ms, caller_observed_rejected_max=0.004ms
+  BoundedReserveWithTimeout: inner_rejected_max=26.150ms, caller_observed_rejected_max=26.150ms
+ok
+test tests::supplementary_r4_tunable_reserve_windows ... 
+=== R4: BoundedReserveWithTimeout Window Sweep vs BoundedBackpressure ===
+Mode / Window             | Accepted | Shed | Accepted Max |   Shed Max | Peak Live | Constructed |    Max Admit
+--------------------------+----------+------+--------------+------------+-----------+-------------+-------------
+Reserve(25ms)             |       11 |   39 |    121.534ms |   26.099ms |         9 |          11 |     26.099ms
+Reserve(55ms)             |       14 |   36 |    155.658ms |   57.164ms |         9 |          14 |     57.164ms
+Reserve(105ms)            |       18 |   32 |    203.808ms |  106.292ms |         9 |          18 |    106.292ms
+Reserve(1000ms)           |       50 |    0 |    561.902ms |          - |         9 |          50 |    459.783ms
+BoundedBackpressure       |       50 |    0 |    561.487ms |          - |        50 |          50 |    460.814ms
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.31s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+=== SEQ RUN 8 ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-7832a1c8f8a9614a)
+
+running 3 tests
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... 
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    280.512ms |    559.664ms |    559.664ms |          -
+BoundedBackpressure       |       50 |    0 |    281.520ms |    563.194ms |    563.194ms |          -
+BoundedLoadShed           |        9 |   41 |     55.576ms |    100.808ms |    100.808ms |    0.008ms
+BoundedReserveWithTimeout |       11 |   39 |     67.589ms |    123.068ms |    123.068ms |   26.257ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=537.128ms, max_queue_wait=548.430ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=540.659ms, max_queue_wait=551.929ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=100.808ms, max_queue_wait=89.424ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=123.068ms, max_queue_wait=89.144ms, peak_queued_waiting=8
+ok
+test tests::supplementary_r1_r2_r3_r5_r6_r7_r8_diagnostics ... 
+=== R1: Admission Wait vs Queue Wait vs Post-Admission Mailbox Residence ===
+  Unbounded                : max_admit=0.005ms (acc_max=0.005ms, rej_min=-, rej_max=-), max_queue_wait=550.166ms, max_mailbox_residence=550.165ms
+  BoundedBackpressure      : max_admit=457.680ms (acc_max=457.680ms, rej_min=-, rej_max=-), max_queue_wait=548.096ms, max_mailbox_residence=90.532ms
+  BoundedLoadShed          : max_admit=0.005ms (acc_max=0.005ms, rej_min=0.000ms, rej_max=0.003ms), max_queue_wait=89.455ms, max_mailbox_residence=89.455ms
+  BoundedReserveWithTimeout: max_admit=26.022ms (acc_max=22.590ms, rej_min=25.793ms, rej_max=26.022ms), max_queue_wait=89.577ms, max_mailbox_residence=89.578ms
+
+=== R2: Live Request Counts & Sampled Mailbox Depth ===
+  Unbounded                : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=49, max_capacity=None
+  BoundedBackpressure      : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedLoadShed          : constructed=50, shed_dropped=41, peak_alive=11, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedReserveWithTimeout: constructed=11, shed_dropped=0, peak_alive=9, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+
+=== R3: Error Kind Counts ===
+  Unbounded                : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedBackpressure      : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedLoadShed          : mailbox_full=41, reserve_timeout=0, actor_closed=0
+  BoundedReserveWithTimeout: mailbox_full=0, reserve_timeout=39, actor_closed=0
+
+=== R5: Barrier Entry Spread & Admission/Dequeue Timeline ===
+  Unbounded                : entry_spread=0.097ms
+  BoundedBackpressure      : entry_spread=0.143ms
+  BoundedLoadShed          : entry_spread=0.174ms
+  BoundedReserveWithTimeout: entry_spread=0.151ms
+  BoundedLoadShed accepted admission offsets (9): [0.005ms, 0.043ms, 0.050ms, 0.051ms, 0.053ms, 0.055ms, 0.056ms, 0.058ms, 0.060ms]
+  BoundedLoadShed actor dequeue offsets      (9): [0.012ms, 10.331ms, 21.586ms, 33.025ms, 44.344ms, 55.679ms, 66.953ms, 78.202ms, 89.514ms]
+  BoundedReserveWithTimeout admission offsets(11): [0.008ms, 0.035ms, 0.041ms, 0.045ms, 0.048ms, 0.050ms, 0.054ms, 0.055ms, 0.059ms, 11.372ms, 22.653ms]
+  BoundedReserveWithTimeout dequeue offsets  (11): [0.023ms, 11.358ms, 22.637ms, 33.304ms, 44.545ms, 55.779ms, 67.134ms, 78.368ms, 89.636ms, 99.875ms, 111.171ms]
+
+=== R6: Measured Actor Service Time (sleep(10ms)) ===
+  Unbounded                : min=10.198ms, mean=11.203ms, max=13.379ms
+  BoundedBackpressure      : min=10.222ms, mean=11.157ms, max=11.466ms
+  BoundedLoadShed          : min=10.311ms, mean=11.200ms, max=11.429ms
+  BoundedReserveWithTimeout: min=10.231ms, mean=11.125ms, max=11.362ms
+
+=== R7 (Derived): Callers Exceeding 200ms Upstream Deadline (from recorded latencies) ===
+  Unbounded                : 33/50 callers > 200ms
+  BoundedBackpressure      : 32/50 callers > 200ms
+  BoundedLoadShed          : 0/50 callers > 200ms
+  BoundedReserveWithTimeout: 0/50 callers > 200ms
+
+=== R8: Inner vs Caller-Observed Rejection Max Latency ===
+  Unbounded                : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedBackpressure      : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedLoadShed          : inner_rejected_max=0.003ms, caller_observed_rejected_max=0.005ms
+  BoundedReserveWithTimeout: inner_rejected_max=26.022ms, caller_observed_rejected_max=26.022ms
+ok
+test tests::supplementary_r4_tunable_reserve_windows ... 
+=== R4: BoundedReserveWithTimeout Window Sweep vs BoundedBackpressure ===
+Mode / Window             | Accepted | Shed | Accepted Max |   Shed Max | Peak Live | Constructed |    Max Admit
+--------------------------+----------+------+--------------+------------+-----------+-------------+-------------
+Reserve(25ms)             |       11 |   39 |    124.733ms |   25.897ms |         9 |          11 |     25.897ms
+Reserve(55ms)             |       14 |   36 |    154.962ms |   56.167ms |         9 |          14 |     56.167ms
+Reserve(105ms)            |       18 |   32 |    201.918ms |  106.531ms |         9 |          18 |    106.531ms
+Reserve(1000ms)           |       50 |    0 |    564.847ms |          - |         9 |          50 |    464.372ms
+BoundedBackpressure       |       50 |    0 |    558.915ms |          - |        50 |          50 |    458.212ms
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.31s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+=== SEQ RUN 9 ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-7832a1c8f8a9614a)
+
+running 3 tests
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... 
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    281.105ms |    560.833ms |    560.833ms |          -
+BoundedBackpressure       |       50 |    0 |    281.102ms |    560.553ms |    560.553ms |          -
+BoundedLoadShed           |        9 |   41 |     56.587ms |    101.637ms |    101.637ms |    0.005ms
+BoundedReserveWithTimeout |       11 |   39 |     68.378ms |    124.946ms |    124.946ms |   26.219ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=538.244ms, max_queue_wait=549.529ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=538.045ms, max_queue_wait=549.277ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=101.637ms, max_queue_wait=90.266ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=124.946ms, max_queue_wait=90.927ms, peak_queued_waiting=8
+ok
+test tests::supplementary_r1_r2_r3_r5_r6_r7_r8_diagnostics ... 
+=== R1: Admission Wait vs Queue Wait vs Post-Admission Mailbox Residence ===
+  Unbounded                : max_admit=0.011ms (acc_max=0.011ms, rej_min=-, rej_max=-), max_queue_wait=548.246ms, max_mailbox_residence=548.245ms
+  BoundedBackpressure      : max_admit=460.751ms (acc_max=460.751ms, rej_min=-, rej_max=-), max_queue_wait=550.001ms, max_mailbox_residence=90.954ms
+  BoundedLoadShed          : max_admit=0.036ms (acc_max=0.036ms, rej_min=0.000ms, rej_max=0.003ms), max_queue_wait=89.289ms, max_mailbox_residence=89.289ms
+  BoundedReserveWithTimeout: max_admit=26.168ms (acc_max=22.734ms, rej_min=25.918ms, rej_max=26.168ms), max_queue_wait=90.589ms, max_mailbox_residence=90.589ms
+
+=== R2: Live Request Counts & Sampled Mailbox Depth ===
+  Unbounded                : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=49, max_capacity=None
+  BoundedBackpressure      : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedLoadShed          : constructed=50, shed_dropped=41, peak_alive=10, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedReserveWithTimeout: constructed=11, shed_dropped=0, peak_alive=9, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+
+=== R3: Error Kind Counts ===
+  Unbounded                : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedBackpressure      : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedLoadShed          : mailbox_full=41, reserve_timeout=0, actor_closed=0
+  BoundedReserveWithTimeout: mailbox_full=0, reserve_timeout=39, actor_closed=0
+
+=== R5: Barrier Entry Spread & Admission/Dequeue Timeline ===
+  Unbounded                : entry_spread=0.092ms
+  BoundedBackpressure      : entry_spread=0.200ms
+  BoundedLoadShed          : entry_spread=0.184ms
+  BoundedReserveWithTimeout: entry_spread=0.303ms
+  BoundedLoadShed accepted admission offsets (9): [0.007ms, 0.014ms, 0.021ms, 0.024ms, 0.026ms, 0.029ms, 0.032ms, 0.070ms, 0.111ms]
+  BoundedLoadShed actor dequeue offsets      (9): [0.110ms, 11.321ms, 21.586ms, 32.987ms, 44.255ms, 55.506ms, 66.804ms, 78.132ms, 89.400ms]
+  BoundedReserveWithTimeout admission offsets(11): [0.006ms, 0.089ms, 0.095ms, 0.099ms, 0.103ms, 0.106ms, 0.110ms, 0.114ms, 0.118ms, 11.574ms, 22.862ms]
+  BoundedReserveWithTimeout dequeue offsets  (11): [0.018ms, 11.559ms, 22.846ms, 34.511ms, 45.733ms, 56.949ms, 68.195ms, 79.446ms, 90.706ms, 101.957ms, 113.181ms]
+
+=== R6: Measured Actor Service Time (sleep(10ms)) ===
+  Unbounded                : min=10.256ms, mean=11.184ms, max=11.510ms
+  BoundedBackpressure      : min=10.255ms, mean=11.193ms, max=11.459ms
+  BoundedLoadShed          : min=10.256ms, mean=11.196ms, max=11.542ms
+  BoundedReserveWithTimeout: min=11.208ms, mean=11.314ms, max=11.655ms
+
+=== R7 (Derived): Callers Exceeding 200ms Upstream Deadline (from recorded latencies) ===
+  Unbounded                : 33/50 callers > 200ms
+  BoundedBackpressure      : 33/50 callers > 200ms
+  BoundedLoadShed          : 0/50 callers > 200ms
+  BoundedReserveWithTimeout: 0/50 callers > 200ms
+
+=== R8: Inner vs Caller-Observed Rejection Max Latency ===
+  Unbounded                : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedBackpressure      : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedLoadShed          : inner_rejected_max=0.003ms, caller_observed_rejected_max=0.005ms
+  BoundedReserveWithTimeout: inner_rejected_max=26.168ms, caller_observed_rejected_max=26.168ms
+ok
+test tests::supplementary_r4_tunable_reserve_windows ... 
+=== R4: BoundedReserveWithTimeout Window Sweep vs BoundedBackpressure ===
+Mode / Window             | Accepted | Shed | Accepted Max |   Shed Max | Peak Live | Constructed |    Max Admit
+--------------------------+----------+------+--------------+------------+-----------+-------------+-------------
+Reserve(25ms)             |       11 |   39 |    123.461ms |   25.841ms |         9 |          11 |     25.841ms
+Reserve(55ms)             |       14 |   36 |    156.873ms |   56.039ms |         9 |          14 |     56.039ms
+Reserve(105ms)            |       18 |   32 |    201.884ms |  106.271ms |         9 |          18 |    106.271ms
+Reserve(1000ms)           |       50 |    0 |    562.137ms |          - |         9 |          50 |    461.680ms
+BoundedBackpressure       |       50 |    0 |    561.107ms |          - |        50 |          50 |    460.322ms
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.31s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+=== SEQ RUN 10 ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-7832a1c8f8a9614a)
+
+running 3 tests
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... 
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    277.976ms |    556.870ms |    556.870ms |          -
+BoundedBackpressure       |       50 |    0 |    281.718ms |    561.186ms |    561.186ms |          -
+BoundedLoadShed           |        9 |   41 |     55.523ms |    100.713ms |    100.713ms |    0.005ms
+BoundedReserveWithTimeout |       11 |   39 |     67.255ms |    123.789ms |    123.789ms |   27.017ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=534.431ms, max_queue_wait=545.619ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=538.751ms, max_queue_wait=549.944ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=100.713ms, max_queue_wait=89.306ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=123.789ms, max_queue_wait=89.864ms, peak_queued_waiting=8
+ok
+test tests::supplementary_r1_r2_r3_r5_r6_r7_r8_diagnostics ... 
+=== R1: Admission Wait vs Queue Wait vs Post-Admission Mailbox Residence ===
+  Unbounded                : max_admit=0.010ms (acc_max=0.010ms, rej_min=-, rej_max=-), max_queue_wait=543.293ms, max_mailbox_residence=543.293ms
+  BoundedBackpressure      : max_admit=460.461ms (acc_max=460.461ms, rej_min=-, rej_max=-), max_queue_wait=549.978ms, max_mailbox_residence=90.850ms
+  BoundedLoadShed          : max_admit=0.013ms (acc_max=0.013ms, rej_min=0.000ms, rej_max=0.003ms), max_queue_wait=89.274ms, max_mailbox_residence=89.274ms
+  BoundedReserveWithTimeout: max_admit=27.215ms (acc_max=21.658ms, rej_min=25.823ms, rej_max=27.215ms), max_queue_wait=88.072ms, max_mailbox_residence=88.072ms
+
+=== R2: Live Request Counts & Sampled Mailbox Depth ===
+  Unbounded                : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=49, max_capacity=None
+  BoundedBackpressure      : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedLoadShed          : constructed=50, shed_dropped=41, peak_alive=12, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedReserveWithTimeout: constructed=11, shed_dropped=0, peak_alive=9, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+
+=== R3: Error Kind Counts ===
+  Unbounded                : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedBackpressure      : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedLoadShed          : mailbox_full=41, reserve_timeout=0, actor_closed=0
+  BoundedReserveWithTimeout: mailbox_full=0, reserve_timeout=39, actor_closed=0
+
+=== R5: Barrier Entry Spread & Admission/Dequeue Timeline ===
+  Unbounded                : entry_spread=0.228ms
+  BoundedBackpressure      : entry_spread=0.143ms
+  BoundedLoadShed          : entry_spread=0.233ms
+  BoundedReserveWithTimeout: entry_spread=0.198ms
+  BoundedLoadShed accepted admission offsets (9): [0.013ms, 0.055ms, 0.063ms, 0.067ms, 0.069ms, 0.072ms, 0.074ms, 0.077ms, 0.080ms]
+  BoundedLoadShed actor dequeue offsets      (9): [0.075ms, 11.397ms, 21.661ms, 32.907ms, 44.299ms, 55.575ms, 66.833ms, 78.113ms, 89.354ms]
+  BoundedReserveWithTimeout admission offsets(11): [0.008ms, 0.046ms, 0.057ms, 0.064ms, 0.066ms, 0.071ms, 0.076ms, 0.079ms, 0.085ms, 10.475ms, 21.749ms]
+  BoundedReserveWithTimeout dequeue offsets  (11): [0.022ms, 10.459ms, 21.734ms, 32.567ms, 43.882ms, 55.158ms, 65.575ms, 76.880ms, 88.157ms, 98.432ms, 109.675ms]
+
+=== R6: Measured Actor Service Time (sleep(10ms)) ===
+  Unbounded                : min=10.219ms, mean=11.088ms, max=11.478ms
+  BoundedBackpressure      : min=10.236ms, mean=11.190ms, max=11.467ms
+  BoundedLoadShed          : min=10.256ms, mean=11.062ms, max=11.379ms
+  BoundedReserveWithTimeout: min=10.265ms, mean=10.977ms, max=11.306ms
+
+=== R7 (Derived): Callers Exceeding 200ms Upstream Deadline (from recorded latencies) ===
+  Unbounded                : 32/50 callers > 200ms
+  BoundedBackpressure      : 33/50 callers > 200ms
+  BoundedLoadShed          : 0/50 callers > 200ms
+  BoundedReserveWithTimeout: 0/50 callers > 200ms
+
+=== R8: Inner vs Caller-Observed Rejection Max Latency ===
+  Unbounded                : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedBackpressure      : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedLoadShed          : inner_rejected_max=0.003ms, caller_observed_rejected_max=0.005ms
+  BoundedReserveWithTimeout: inner_rejected_max=27.215ms, caller_observed_rejected_max=27.215ms
+ok
+test tests::supplementary_r4_tunable_reserve_windows ... 
+=== R4: BoundedReserveWithTimeout Window Sweep vs BoundedBackpressure ===
+Mode / Window             | Accepted | Shed | Accepted Max |   Shed Max | Peak Live | Constructed |    Max Admit
+--------------------------+----------+------+--------------+------------+-----------+-------------+-------------
+Reserve(25ms)             |       11 |   39 |    122.878ms |   26.309ms |         9 |          11 |     26.309ms
+Reserve(55ms)             |       14 |   36 |    155.680ms |   57.235ms |         9 |          14 |     57.235ms
+Reserve(105ms)            |       18 |   32 |    202.728ms |  106.234ms |         9 |          18 |    106.234ms
+Reserve(1000ms)           |       50 |    0 |    561.981ms |          - |         9 |          50 |    460.281ms
+BoundedBackpressure       |       50 |    0 |    564.936ms |          - |        50 |          50 |    464.291ms
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.30s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+=== SEQ RUN 11 ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-7832a1c8f8a9614a)
+
+running 3 tests
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... 
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    279.591ms |    561.864ms |    561.864ms |          -
+BoundedBackpressure       |       50 |    0 |    281.267ms |    562.776ms |    562.776ms |          -
+BoundedLoadShed           |        9 |   41 |     56.726ms |    101.950ms |    101.950ms |    0.006ms
+BoundedReserveWithTimeout |       11 |   39 |     68.492ms |    123.924ms |    123.924ms |   26.203ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=539.292ms, max_queue_wait=550.538ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=540.262ms, max_queue_wait=551.494ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=101.950ms, max_queue_wait=90.643ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=123.924ms, max_queue_wait=90.998ms, peak_queued_waiting=8
+ok
+test tests::supplementary_r1_r2_r3_r5_r6_r7_r8_diagnostics ... 
+=== R1: Admission Wait vs Queue Wait vs Post-Admission Mailbox Residence ===
+  Unbounded                : max_admit=0.006ms (acc_max=0.006ms, rej_min=-, rej_max=-), max_queue_wait=549.879ms, max_mailbox_residence=549.878ms
+  BoundedBackpressure      : max_admit=461.297ms (acc_max=461.297ms, rej_min=-, rej_max=-), max_queue_wait=551.677ms, max_mailbox_residence=90.768ms
+  BoundedLoadShed          : max_admit=0.027ms (acc_max=0.005ms, rej_min=0.000ms, rej_max=0.027ms), max_queue_wait=89.530ms, max_mailbox_residence=89.529ms
+  BoundedReserveWithTimeout: max_admit=26.054ms (acc_max=22.621ms, rej_min=25.767ms, rej_max=26.054ms), max_queue_wait=89.661ms, max_mailbox_residence=89.662ms
+
+=== R2: Live Request Counts & Sampled Mailbox Depth ===
+  Unbounded                : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=49, max_capacity=None
+  BoundedBackpressure      : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedLoadShed          : constructed=50, shed_dropped=41, peak_alive=11, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedReserveWithTimeout: constructed=11, shed_dropped=0, peak_alive=9, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+
+=== R3: Error Kind Counts ===
+  Unbounded                : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedBackpressure      : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedLoadShed          : mailbox_full=41, reserve_timeout=0, actor_closed=0
+  BoundedReserveWithTimeout: mailbox_full=0, reserve_timeout=39, actor_closed=0
+
+=== R5: Barrier Entry Spread & Admission/Dequeue Timeline ===
+  Unbounded                : entry_spread=0.101ms
+  BoundedBackpressure      : entry_spread=0.135ms
+  BoundedLoadShed          : entry_spread=0.191ms
+  BoundedReserveWithTimeout: entry_spread=0.144ms
+  BoundedLoadShed accepted admission offsets (9): [0.005ms, 0.028ms, 0.031ms, 0.033ms, 0.036ms, 0.039ms, 0.041ms, 0.044ms, 0.047ms]
+  BoundedLoadShed actor dequeue offsets      (9): [0.012ms, 11.410ms, 22.688ms, 33.218ms, 44.470ms, 55.739ms, 66.979ms, 78.287ms, 89.576ms]
+  BoundedReserveWithTimeout admission offsets(11): [0.005ms, 0.022ms, 0.026ms, 0.029ms, 0.033ms, 0.036ms, 0.040ms, 0.041ms, 0.043ms, 11.362ms, 22.671ms]
+  BoundedReserveWithTimeout dequeue offsets  (11): [0.012ms, 11.346ms, 22.627ms, 34.312ms, 44.560ms, 55.982ms, 67.211ms, 78.428ms, 89.705ms, 100.960ms, 112.235ms]
+
+=== R6: Measured Actor Service Time (sleep(10ms)) ===
+  Unbounded                : min=10.243ms, mean=11.216ms, max=11.457ms
+  BoundedBackpressure      : min=10.232ms, mean=11.229ms, max=11.492ms
+  BoundedLoadShed          : min=10.521ms, mean=11.206ms, max=11.389ms
+  BoundedReserveWithTimeout: min=10.240ms, mean=11.140ms, max=11.677ms
+
+=== R7 (Derived): Callers Exceeding 200ms Upstream Deadline (from recorded latencies) ===
+  Unbounded                : 33/50 callers > 200ms
+  BoundedBackpressure      : 33/50 callers > 200ms
+  BoundedLoadShed          : 0/50 callers > 200ms
+  BoundedReserveWithTimeout: 0/50 callers > 200ms
+
+=== R8: Inner vs Caller-Observed Rejection Max Latency ===
+  Unbounded                : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedBackpressure      : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedLoadShed          : inner_rejected_max=0.027ms, caller_observed_rejected_max=0.029ms
+  BoundedReserveWithTimeout: inner_rejected_max=26.054ms, caller_observed_rejected_max=26.054ms
+ok
+test tests::supplementary_r4_tunable_reserve_windows ... 
+=== R4: BoundedReserveWithTimeout Window Sweep vs BoundedBackpressure ===
+Mode / Window             | Accepted | Shed | Accepted Max |   Shed Max | Peak Live | Constructed |    Max Admit
+--------------------------+----------+------+--------------+------------+-----------+-------------+-------------
+Reserve(25ms)             |       11 |   39 |    124.384ms |   26.028ms |         9 |          11 |     26.028ms
+Reserve(55ms)             |       13 |   37 |    146.909ms |   56.014ms |         9 |          13 |     56.014ms
+Reserve(105ms)            |       18 |   32 |    200.826ms |  106.486ms |         9 |          18 |    106.486ms
+Reserve(1000ms)           |       50 |    0 |    561.778ms |          - |         9 |          50 |    461.018ms
+BoundedBackpressure       |       50 |    0 |    563.823ms |          - |        50 |          50 |    463.214ms
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.31s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+=== SEQ RUN 12 ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-7832a1c8f8a9614a)
+
+running 3 tests
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... 
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    279.983ms |    560.164ms |    560.164ms |          -
+BoundedBackpressure       |       50 |    0 |    279.633ms |    559.694ms |    559.694ms |          -
+BoundedLoadShed           |        9 |   41 |     55.359ms |    100.516ms |    100.516ms |    0.023ms
+BoundedReserveWithTimeout |       11 |   39 |     67.357ms |    123.837ms |    123.837ms |   27.278ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=537.713ms, max_queue_wait=548.929ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=537.152ms, max_queue_wait=548.404ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=100.516ms, max_queue_wait=89.103ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=123.837ms, max_queue_wait=89.900ms, peak_queued_waiting=8
+ok
+test tests::supplementary_r1_r2_r3_r5_r6_r7_r8_diagnostics ... 
+=== R1: Admission Wait vs Queue Wait vs Post-Admission Mailbox Residence ===
+  Unbounded                : max_admit=0.013ms (acc_max=0.013ms, rej_min=-, rej_max=-), max_queue_wait=550.674ms, max_mailbox_residence=550.673ms
+  BoundedBackpressure      : max_admit=459.985ms (acc_max=459.985ms, rej_min=-, rej_max=-), max_queue_wait=549.426ms, max_mailbox_residence=90.623ms
+  BoundedLoadShed          : max_admit=0.005ms (acc_max=0.005ms, rej_min=0.000ms, rej_max=0.003ms), max_queue_wait=90.513ms, max_mailbox_residence=90.512ms
+  BoundedReserveWithTimeout: max_admit=26.196ms (acc_max=22.748ms, rej_min=25.963ms, rej_max=26.196ms), max_queue_wait=89.906ms, max_mailbox_residence=89.908ms
+
+=== R2: Live Request Counts & Sampled Mailbox Depth ===
+  Unbounded                : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=49, max_capacity=None
+  BoundedBackpressure      : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedLoadShed          : constructed=50, shed_dropped=41, peak_alive=11, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedReserveWithTimeout: constructed=11, shed_dropped=0, peak_alive=9, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+
+=== R3: Error Kind Counts ===
+  Unbounded                : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedBackpressure      : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedLoadShed          : mailbox_full=41, reserve_timeout=0, actor_closed=0
+  BoundedReserveWithTimeout: mailbox_full=0, reserve_timeout=39, actor_closed=0
+
+=== R5: Barrier Entry Spread & Admission/Dequeue Timeline ===
+  Unbounded                : entry_spread=0.091ms
+  BoundedBackpressure      : entry_spread=0.151ms
+  BoundedLoadShed          : entry_spread=0.172ms
+  BoundedReserveWithTimeout: entry_spread=0.232ms
+  BoundedLoadShed accepted admission offsets (9): [0.006ms, 0.052ms, 0.057ms, 0.060ms, 0.063ms, 0.066ms, 0.066ms, 0.068ms, 0.071ms]
+  BoundedLoadShed actor dequeue offsets      (9): [0.013ms, 11.376ms, 22.877ms, 34.318ms, 45.556ms, 56.771ms, 68.034ms, 79.333ms, 90.583ms]
+  BoundedReserveWithTimeout admission offsets(11): [0.004ms, 0.047ms, 0.053ms, 0.057ms, 0.060ms, 0.064ms, 0.067ms, 0.071ms, 0.074ms, 11.548ms, 22.872ms]
+  BoundedReserveWithTimeout dequeue offsets  (11): [0.012ms, 11.503ms, 22.855ms, 34.568ms, 45.832ms, 57.188ms, 68.431ms, 79.666ms, 89.981ms, 101.265ms, 112.513ms]
+
+=== R6: Measured Actor Service Time (sleep(10ms)) ===
+  Unbounded                : min=10.244ms, mean=11.232ms, max=11.489ms
+  BoundedBackpressure      : min=10.219ms, mean=11.183ms, max=11.456ms
+  BoundedLoadShed          : min=11.208ms, mean=11.323ms, max=11.491ms
+  BoundedReserveWithTimeout: min=10.308ms, mean=11.161ms, max=11.704ms
+
+=== R7 (Derived): Callers Exceeding 200ms Upstream Deadline (from recorded latencies) ===
+  Unbounded                : 33/50 callers > 200ms
+  BoundedBackpressure      : 33/50 callers > 200ms
+  BoundedLoadShed          : 0/50 callers > 200ms
+  BoundedReserveWithTimeout: 0/50 callers > 200ms
+
+=== R8: Inner vs Caller-Observed Rejection Max Latency ===
+  Unbounded                : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedBackpressure      : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedLoadShed          : inner_rejected_max=0.003ms, caller_observed_rejected_max=0.004ms
+  BoundedReserveWithTimeout: inner_rejected_max=26.196ms, caller_observed_rejected_max=26.196ms
+ok
+test tests::supplementary_r4_tunable_reserve_windows ... 
+=== R4: BoundedReserveWithTimeout Window Sweep vs BoundedBackpressure ===
+Mode / Window             | Accepted | Shed | Accepted Max |   Shed Max | Peak Live | Constructed |    Max Admit
+--------------------------+----------+------+--------------+------------+-----------+-------------+-------------
+Reserve(25ms)             |       11 |   39 |    121.391ms |   27.235ms |         9 |          11 |     27.235ms
+Reserve(55ms)             |       14 |   36 |    155.801ms |   57.340ms |         9 |          14 |     57.340ms
+Reserve(105ms)            |       18 |   32 |    203.160ms |  106.499ms |         9 |          18 |    106.499ms
+Reserve(1000ms)           |       50 |    0 |    558.672ms |          - |         9 |          50 |    458.118ms
+BoundedBackpressure       |       50 |    0 |    560.530ms |          - |        50 |          50 |    459.070ms
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.30s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
