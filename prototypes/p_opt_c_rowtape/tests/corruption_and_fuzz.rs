@@ -287,8 +287,29 @@ fn test_fuzz_and_corruption_safety() {
     let mut rng = Rng::new(SEED);
     let templates = [&pos_valid, &pos_compact, &named_valid, &named_compact];
 
-    let mut total_cases: usize = 0;
-    let mut err_cases: usize = 0;
+    #[derive(Default)]
+    struct ClassStats {
+        trials: usize,
+        rejected: usize,
+        accepted: usize,
+    }
+    impl ClassStats {
+        fn record(&mut self, res: Result<(), TapeError>) {
+            self.trials += 1;
+            match res {
+                Ok(()) => self.accepted += 1,
+                Err(_) => self.rejected += 1,
+            }
+        }
+        fn silent_accept_pct(&self) -> f64 {
+            100.0 * (self.accepted as f64) / (self.trials as f64)
+        }
+    }
+
+    let mut trunc_stats = ClassStats::default();
+    let mut bitflip_stats = ClassStats::default();
+    let mut random_stats = ClassStats::default();
+    let mut header_valid_stats = ClassStats::default();
 
     // 2a. 4,000 random truncations (both raw and with header total_len patched to truncated size).
     for _ in 0..4_000 {
@@ -299,13 +320,13 @@ fn test_fuzz_and_corruption_safety() {
             let new_len = slice.len() as u32;
             slice[12..16].copy_from_slice(&new_len.to_le_bytes());
         }
-        if exercise_untrusted_no_panic(&slice).is_err() {
-            err_cases += 1;
-        }
-        total_cases += 1;
+        trunc_stats.record(exercise_untrusted_no_panic(&slice));
     }
 
     // 2b. 6,000 random bit flips (1 to 4 flipped bits per trial) on valid frames.
+    // Note: without a frame checksum, bit flips inside primitive payloads (i64/f64/ts),
+    // opaque bytes, metadata, schema_id, or valid ASCII/UTF-8 bytes remain structurally valid
+    // and are counted under silent acceptance rather than treated as parser bugs.
     for _ in 0..6_000 {
         let mut mutated = templates[rng.gen_range(templates.len())].clone();
         let flips = 1 + rng.gen_range(4);
@@ -314,10 +335,7 @@ fn test_fuzz_and_corruption_safety() {
             let bit = 1u8 << rng.gen_range(8);
             mutated[byte_idx] ^= bit;
         }
-        if exercise_untrusted_no_panic(&mutated).is_err() {
-            err_cases += 1;
-        }
-        total_cases += 1;
+        bitflip_stats.record(exercise_untrusted_no_panic(&mutated));
     }
 
     // 2c. 5,000 completely random byte buffers (lengths 0..=512).
@@ -325,10 +343,7 @@ fn test_fuzz_and_corruption_safety() {
         let len = rng.gen_range(513);
         let mut raw = vec![0u8; len];
         rng.fill_bytes(&mut raw);
-        if exercise_untrusted_no_panic(&raw).is_err() {
-            err_cases += 1;
-        }
-        total_cases += 1;
+        random_stats.record(exercise_untrusted_no_panic(&raw));
     }
 
     // 2d. 5,000 header-valid random-body frames (reaches deep tag/offset/UTF-8 decoding paths).
@@ -349,18 +364,68 @@ fn test_fuzz_and_corruption_safety() {
         raw[8..10].copy_from_slice(&col_count.to_le_bytes());
         raw[10..12].copy_from_slice(&meta_len.to_le_bytes());
         raw[12..16].copy_from_slice(&(len as u32).to_le_bytes());
-        if exercise_untrusted_no_panic(&raw).is_err() {
-            err_cases += 1;
-        }
-        total_cases += 1;
+        header_valid_stats.record(exercise_untrusted_no_panic(&raw));
     }
 
+    let total_cases = trunc_stats.trials
+        + bitflip_stats.trials
+        + random_stats.trials
+        + header_valid_stats.trials;
+    let total_rejected = trunc_stats.rejected
+        + bitflip_stats.rejected
+        + random_stats.rejected
+        + header_valid_stats.rejected;
+    let total_accepted = trunc_stats.accepted
+        + bitflip_stats.accepted
+        + random_stats.accepted
+        + header_valid_stats.accepted;
+
+    // Every truncated frame must be rejected, and pure random bytes should reject at ~100%
+    // (16-bit magic + exact 32-bit total_len makes accidental valid frames negligible).
+    assert_eq!(
+        trunc_stats.accepted, 0,
+        "truncated frames must never validate cleanly"
+    );
+    assert_eq!(
+        random_stats.accepted, 0,
+        "completely random buffers should not pass magic + total_len + body validation"
+    );
+
     println!("\n=== test_fuzz_and_corruption_safety ===");
-    println!("PRNG seed: 0x{SEED:016x}");
-    println!("Randomized fuzz trials executed with catch_unwind: {total_cases}");
-    println!("Malformed frames cleanly rejected with Err: {err_cases} / {total_cases} (0 panics)");
-    assert!(
-        err_cases > total_cases * 9 / 10,
-        "expected overwhelming majority of mutated/random frames to fail validation"
+    println!("PRNG seed: 0x{SEED:016x} | Total trials: {total_cases} | Panics: 0");
+    println!(
+        "  random_truncations:    rejected={}/{} | silent_accept={} ({:.2}%)",
+        trunc_stats.rejected,
+        trunc_stats.trials,
+        trunc_stats.accepted,
+        trunc_stats.silent_accept_pct()
+    );
+    println!(
+        "  random_bit_flips:      rejected={}/{} | silent_accept={} ({:.2}%)",
+        bitflip_stats.rejected,
+        bitflip_stats.trials,
+        bitflip_stats.accepted,
+        bitflip_stats.silent_accept_pct()
+    );
+    println!(
+        "  random_bytes:          rejected={}/{} | silent_accept={} ({:.2}%)",
+        random_stats.rejected,
+        random_stats.trials,
+        random_stats.accepted,
+        random_stats.silent_accept_pct()
+    );
+    println!(
+        "  header_valid_random:   rejected={}/{} | silent_accept={} ({:.2}%)",
+        header_valid_stats.rejected,
+        header_valid_stats.trials,
+        header_valid_stats.accepted,
+        header_valid_stats.silent_accept_pct()
+    );
+    println!(
+        "  TOTAL:                 rejected={}/{} | silent_accept={} ({:.2}%)",
+        total_rejected,
+        total_cases,
+        total_accepted,
+        100.0 * (total_accepted as f64) / (total_cases as f64)
     );
 }

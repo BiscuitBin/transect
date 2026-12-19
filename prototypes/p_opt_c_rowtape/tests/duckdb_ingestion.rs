@@ -266,7 +266,7 @@ fn test_duckdb_coalesced_ingestion() {
                 CAST(SUM(amount) AS HUGEINT),
                 COUNT(tag_opt),
                 CAST(SUM(octet_length(payload)) AS BIGINT),
-                CAST(SUM(octet_length(label)) AS BIGINT),
+                CAST(SUM(strlen(label)) AS BIGINT),
                 MIN(epoch_us(ts)),
                 MAX(epoch_us(ts))
              FROM events",
