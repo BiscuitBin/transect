@@ -116,7 +116,7 @@ Define all three in `FINDINGS.md`, quote `transit` p50 and p99 as the per-batch 
 - Mark every remaining XNU statement (`ftruncate` once, `write(2)` gives `ENOTSUP`, `PSHMNAMLEN`, `RLIMIT_NOFILE`) as **read**, with where it was read, unless a test in the crate shows it.
 - Replace "microsecond window" with a statement that the window is not measured and that a descheduled producer widens it.
 
-**Resolution:**
+**Resolution:** fixed in 25c4423: added `shm_fd_mprotect_write_rejected` (using `memmap2::Mmap::make_mut` -> `mprotect(PROT_READ | PROT_WRITE)` with no new dependency, asserting `PermissionDenied` on both platforms), `producer_kept_fd_cannot_mutate_sealed_memfd` (Linux, asserting `write`/`ftruncate`/`map_mut` fail on a kept sealed memfd), and `producer_kept_mapping_can_mutate_consumer_view` (`#[cfg(target_os = "macos")]`, asserting a producer's kept writable mapping mutates the consumer's read-only view live; compile-checked for `aarch64-apple-darwin`); updated `FINDINGS.md` to mark remaining XNU claims (`ftruncate` once, `write(2)` -> `ENOTSUP`, `PSHMNAMLEN`, `RLIMIT_NOFILE`) as read with sources, replace "microsecond window" with an unmeasured preemption-widened window, and refresh the `unsafe` inventory.
 
 ### R11. Numbers and explanations with no quoted evidence
 
