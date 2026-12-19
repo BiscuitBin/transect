@@ -2,7 +2,7 @@
 
 ## Environment & Resolved Versions
 
-All measurements and test runs in this document were collected on:
+All measurements and test runs in this document were collected on the machine below, except those in "Local macOS Results (measured by the manager)", which names its own machine:
 
 - **Machine**: Remote Linux container (`devbox`), `Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC x86_64 GNU/Linux`
 - **CPU**: `Intel(R) Xeon(R) CPU @ 2.30GHz` (`x86_64`), 4 vCPUs (`nproc = 4`)
@@ -168,6 +168,99 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.55s
 ```
 
+## Local macOS Results (measured by the manager)
+
+The builder's numbers above are from the remote Linux container. Everything in this section was measured by the manager on a second machine, from the same `Cargo.lock`:
+
+- **Machine**: macOS 26.4 (`Darwin 25.4.0 arm64`), Apple M5 Pro, 18 cores
+- **Toolchain**: `rustc 1.99.1 (58cf8f9c3 2026-10-13)`, `cargo 1.99.1 (5f94df478 2026-08-27)`
+- **Command**: `cargo test --locked` inside `prototypes/c3_kameo_rest_for_one/`, unoptimized test profile
+- **Commit**: `1264239`. The last commit that changes code is `5e869af`; `1264239` and the commit that adds this section change only this file.
+
+### Platform differences
+
+None in which tests pass: 15 of 15 pass on both machines, and every verdict in the table above is the same on macOS. Only timings differ.
+
+| Measurement | Remote Linux (builder, one run at `5e869af`) | Local macOS (manager, 30 consecutive runs at `1264239`) |
+| --- | --- | --- |
+| Tests passing | 15 of 15 | 15 of 15 in each of 30 runs; 0 failures |
+| Recovery with an idle `WorkerActor` (`tell(CrashNow)` to both actors answering at generation 2) | `387.549µs` | `115.541µs` to `390.125µs` |
+| Upstream ask in flight, no reply timeout | no recovery in about 600 ms; generations `(1, 1, 1)` | no recovery in about 600 ms in all 60 test executions; generations `(1, 1, 1)` |
+| Upstream ask in flight, 250 ms reply timeout: restart signal seen queued with the caller still pending | `2.362572ms`, `2.561368ms` after the ask was enqueued | `1.610667ms` to `2.639875ms` (60 executions) |
+| The same: gate release to both actors answering at generation 2 (includes the reply timeout) | `251.549552ms`, `251.753817ms` | `250.991709ms` to `252.991042ms` (60 executions) |
+| `WorkerActor`'s start hook entered before `SessionActor`'s, of 40 crashes | 19 | 9 to 21 per run |
+
+At the earlier commits `7bf0abf`, `fb857f9` (after a clean build, see below) and `98acc17`, 30 consecutive local runs also passed 30 of 30.
+
+### The no-recovery observation, widened to 60 s
+
+The committed tests watch the wedged pipeline for about 600 ms. To check that this is not a slow recovery, the manager ran an untracked copy of the crate at `98acc17` with `probe_window` raised from 500 ms to 60 s and the outer timeout to 90 s, and nothing else changed. Both no-timeout tests passed after `60.11s`: no recovery within 60 s, generations `(1, 1, 1)`, `ConnectionActor` and the supervisor still answering, under `Permanent` and under `Transient`. This variant is not committed. The arrangement of the no-timeout tests up to the observation window is the same at `5e869af`. That the wedge lasts indefinitely remains read from the kameo source, as stated above; 60 s is the longest it has been measured.
+
+### `cargo test --locked` at `1264239`
+
+```text
+   Compiling c3_kameo_rest_for_one v0.1.0 (prototypes/c3_kameo_rest_for_one)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.44s
+     Running unittests src/lib.rs (target/debug/deps/c3_kameo_rest_for_one-86ea1b586fac84ce)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/rest_for_one.rs (target/debug/deps/rest_for_one-c03d74dd3c91b68c)
+
+running 15 tests
+test rest_for_one_queued_tell_behind_crash_reaches_session_gen2 ... ok
+test rest_for_one_overlaps_session_and_worker_on_start_current_thread ... ok
+test rest_for_one_queued_messages_to_worker_permanent ... ok
+test rest_for_one_queued_messages_to_worker_transient ... ok
+test rest_for_one_restart_limit_exhaustion ... ok
+test rest_for_one_caveats_stop_reason_and_stale_abort_handle ... ok
+test rest_for_one_overlaps_session_and_worker_on_start_multi_thread ... ok
+test rest_for_one_boundary_cases_first_and_last_child ... ok
+test rest_for_one_session_crash_restarts_session_and_worker_preserving_connection ... ok
+test rest_for_one_restarts_worker_before_old_on_stop_completes ... ok
+test rest_for_one_observes_worker_start_before_session_entry ... ok
+test rest_for_one_in_flight_upstream_ask_with_reply_timeout_transient ... ok
+test rest_for_one_in_flight_upstream_ask_with_reply_timeout_permanent ... ok
+test rest_for_one_in_flight_upstream_ask_without_timeout_permanent ... ok
+test rest_for_one_in_flight_upstream_ask_without_timeout_transient ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.61s
+
+   Doc-tests c3_kameo_rest_for_one
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+```
+
+### Diagnostic lines (`cargo test --locked -- --test-threads=1 --nocapture`) at `1264239`
+
+```text
+[caveats] worker_stop_reason=Some("Normal") after_stale_kill=GenerationSnapshot { generation: 2, counter: 55, actor_id: ActorId(6) } after_gen2_kill=(sess_gen=3, sess_counter=0, work_gen=3)
+[c1_in_flight_reply_timeout_permanent] policy=Permanent reply_timeout=250ms elapsed_at_wedge=2.342917ms recovered=true release_to_gen2_elapsed=252.608959ms worker_caller=Err("SessionActor reply failed: Timeout") final_gens=(1, 2, 2) supervisor_pong="pong"
+[c1_in_flight_reply_timeout_transient] policy=Transient reply_timeout=250ms elapsed_at_wedge=2.367291ms recovered=true release_to_gen2_elapsed=252.867584ms worker_caller=Err("SessionActor reply failed: Timeout") final_gens=(1, 2, 2) supervisor_pong="pong"
+[c1_in_flight_no_timeout_permanent] policy=Permanent recovered=false worker_caller=pending(timed_out_50ms) worker_caller_after_sup_stop=Err("SessionActor reply failed: ActorStopped") conn_alive=true(gen=1,token=Some("conn-alpha")) supervisor_pong="pong" final_gens=(1, 1, 1)
+[c1_in_flight_no_timeout_transient] policy=Transient recovered=false worker_caller=pending(timed_out_50ms) worker_caller_after_sup_stop=Err("SessionActor reply failed: ActorStopped") conn_alive=true(gen=1,token=Some("conn-alpha")) supervisor_pong="pong" final_gens=(1, 1, 1)
+[order_trials] trials=40 session_first=20 worker_first=20
+[overlap_handshake_current_thread] post_crash_events=[Stopped { stage: Session, generation: 1, reason: "Panicked { err: \"SessionActor intentional crash (generation 1)\" }" }, Stopped { stage: Worker, generation: 1, reason: "Normal" }, StartEntered { stage: Worker, generation: 2 }, StartEntered { stage: Session, generation: 2 }, OverlapHandshake { stage: Worker, generation: 2 }, StartCompleted { stage: Worker, generation: 2 }, StartCompleted { stage: Session, generation: 2 }]
+[overlap_handshake_multi_thread] post_crash_events=[Stopped { stage: Session, generation: 1, reason: "Panicked { err: \"SessionActor intentional crash (generation 1)\" }" }, Stopped { stage: Worker, generation: 1, reason: "Normal" }, StartEntered { stage: Session, generation: 2 }, StartEntered { stage: Worker, generation: 2 }, OverlapHandshake { stage: Worker, generation: 2 }, StartCompleted { stage: Worker, generation: 2 }, StartCompleted { stage: Session, generation: 2 }]
+[c3_worker_queued_permanent] policy=Permanent work_after=GenerationSnapshot { generation: 2, counter: 321, actor_id: ActorId(39) } queued_ask_res=Ok(GenerationSnapshot { generation: 2, counter: 321, actor_id: ActorId(39) }) undelivered_counts=[]
+[c3_worker_queued_transient] policy=Transient work_after=GenerationSnapshot { generation: 2, counter: 0, actor_id: ActorId(43) } queued_ask_res=Err(ActorNotRunning) undelivered_counts=[1]
+[c3_session_queued_tell] session_gen=2 session_counter=123 worker_gen=2
+[c7_limit_exhausted] sup_shutdown="LinkDied { id: ActorId(50), reason: Panicked { err: \"SessionActor intentional crash (generation 2)\" } }" final_gens=(1, 2, 2) post_exhaustion=(conn=Err(ActorNotRunning), sess=Err(ActorNotRunning), work=Err(ActorNotRunning), sup=Err(ActorNotRunning))
+[c2_on_stop_not_awaited] events_while_blocked=[Stopped { stage: Session, generation: 1, reason: "Panicked { err: \"SessionActor intentional crash (generation 1)\" }" }, StartEntered { stage: Worker, generation: 2 }, StartCompleted { stage: Worker, generation: 2 }, StartEntered { stage: Session, generation: 2 }, StartCompleted { stage: Session, generation: 2 }]
+[c2_on_stop_not_awaited] events_after_release=[Stopped { stage: Session, generation: 1, reason: "Panicked { err: \"SessionActor intentional crash (generation 1)\" }" }, StartEntered { stage: Worker, generation: 2 }, StartCompleted { stage: Worker, generation: 2 }, StartEntered { stage: Session, generation: 2 }, StartCompleted { stage: Session, generation: 2 }, Stopped { stage: Worker, generation: 1, reason: "Normal" }]
+[primary] recovery_elapsed=107.833µs sess_transient_errs=[] work_transient_errs=[] post_crash_events=[Stopped { stage: Session, generation: 1, reason: "Panicked { err: \"SessionActor intentional crash (generation 1)\" }" }, Stopped { stage: Worker, generation: 1, reason: "Normal" }, StartEntered { stage: Session, generation: 2 }, StartCompleted { stage: Session, generation: 2 }, StartEntered { stage: Worker, generation: 2 }, StartCompleted { stage: Worker, generation: 2 }]
+```
+
+### What the manager checked beyond the runs
+
+- Read in `kameo-0.22.2/src/`, independently of the builder's summary: `RestForOne` selects siblings by `ActorId` comparison (`actor/kind.rs:290-299`); siblings are stopped by spawned shutdown tasks and restarted by iterating a `HashMap` (`actor/kind.rs:259-264`, `334-337`); the factory spawns without awaiting `on_start` (`supervision.rs:682-713`); `notify_links` runs before `on_stop` (`actor/spawn.rs:288-295`); `will_restart` is false for `Normal` under `Transient` (`links.rs:136-150`); `kill` aborts the handle stored in that `ActorRef` (`actor/actor_ref.rs:306`); the one `unsafe` (`error.rs:80`); the default mailbox is bounded at 64 (`actor.rs:45`), the same capacity the prototype passes explicitly for `WorkerActor`.
+- Read every test at `1264239`: the token and counters are actor-owned and set by messages before the crash; generations come from `on_start`; each wait is bounded; the restart is kameo's own, with nothing hand-rolled.
+- A manager error, corrected: the 60 s copy shared this crate's `target/` directory, and the first local run at `fb857f9` silently reused its test binary (it took 60 s). Those two outputs were set aside, the crate's build was cleaned, and every local number in this section comes from runs made after that.
+
 ## Review
 
 ### Round 1 (`e314af7`)
@@ -222,7 +315,7 @@ Although `AGENTS.md` binds product crates rather than this throwaway prototype, 
 
 ## What Could Not Be Tested
 
-- **macOS (Apple silicon) runtime behavior**: Not measured here (this builder runs on a remote x86_64 Linux container; the manager records macOS results separately).
+- **macOS (Apple silicon) runtime behavior**: Not measured by the builder (it runs on a remote x86_64 Linux container). The manager measured it; see "Local macOS Results (measured by the manager)".
 - **`panic = "abort"`**: Not tested; by source inspection (`catch_unwind` in `kameo-0.22.2/src/actor/kind.rs:186`), `panic = "abort"` terminates the process immediately instead of triggering supervision.
 - **Trigger cases (a) and (c) for upstream `ask` during crash**: Case (a) (`SessionActor` panicking while handling `WorkerActor`'s own ask, expected not to wedge per `src/message.rs:543`) and case (c) (old `WorkerActor` sending an ask after `SessionActor` has died and before consuming `Signal::SupervisorRestart`, expected to wedge per `src/mailbox.rs:177`) were not runtime-tested; only case (b) is covered by the upstream-ask tests.
 - **Restart-window reset after `restart_window` elapses (C7 / D5)**: Not runtime-tested; `rest_for_one_restart_limit_exhaustion` tests two crashes within a 60 s window (`kameo-0.22.2/src/links.rs:351` resets `restart_count` when `now.duration_since(last_restart) > restart_window`).
