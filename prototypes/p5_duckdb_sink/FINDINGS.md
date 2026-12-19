@@ -1,8 +1,37 @@
 # Prototype 5 Findings: Decoupled DuckDB Writer (`Appender` vs. `arrow()` SQL + Coalescing + Dead-Letter)
 
+## Summary (manager)
+
+This section and **Local macOS results (manager)** were written by the manager (Claude Fable 5.2), who reran every test on macOS. The builder (agy, `gemini-4-neon-xhigh`) wrote the rest from its remote Linux runs. Every figure below is labelled with where it was measured:
+
+- **measured (remote Linux)**: the builder's runs at `7adf335` on a 4-core Xeon KVM guest; raw logs in [`runs/linux/`](runs/linux/). The manager recomputed the min / median / max from those logs and they match the tables in this file.
+- **measured (local macOS)**: the manager's runs at `d088df2` on an Apple M5 Pro; raw logs in [`runs/macos/`](runs/macos/). `d088df2` has the same code as `7adf335`; it adds only this file and the Linux logs.
+- **read**: taken from the pinned crate source or the bundled DuckDB `v2.0.1` source, with the file named.
+
+Each range covers ten runs per machine: five with the prompt's command and five with `--test-threads=1`.
+
+| Hypothesis | Verdict | Measured (remote Linux) | Measured (local macOS) |
+|---|---|---|---|
+| 1. A bounded channel keeps upstream enqueue under 1 ms while DuckDB flushes and checkpoints | **Held, within a limit** | `send()` p99 0.0007–0.0061 ms while a `FORCE CHECKPOINT` took 791–949 ms | `send()` p99 0.0021–0.0041 ms while a `FORCE CHECKPOINT` took 230–321 ms |
+| 1, the limit: the channel must have room for everything that arrives during the pause | **Demonstrated** | capacity 16: the channel filled and one `send()` blocked 959–1,033 ms | capacity 16: the channel filled and one `send()` blocked 241–299 ms |
+| 2a. Coalescing gives more than 5x over per-batch commits (positional appender) | **Partly: it depends on what a commit costs** | 8.46x–9.75x | 2.94x–3.24x with DuckDB's default `fsync_mode`; 15.63x–17.41x with `fsync_mode = FULL` |
+| 2a, same question for the Arrow SQL `BY NAME` backend | **Not held on either machine as a rule** | 4.48x–5.14x (above 5x in one run of ten) | 1.86x–2.10x |
+| 2b. An explicit `flush()` catches constraint violations, the bad batch goes to a dead-letter file, valid batches are kept | **Held for the cases tested** | all assertions pass in all ten runs | all assertions pass in all ten runs |
+
+What qualifies each verdict:
+
+- **Hypothesis 1** was tested with one finite pause. Sustained arrival faster than the writer drains was not tested.
+- **Hypothesis 2a** turns on the cost of a commit. On macOS, DuckDB's default `fsync_mode = STANDARD` does not call `F_FULLFSYNC` (read: `duckdb/src/common/local_file_system.cpp`, `LocalFileSystem::FileSync`), a per-batch commit takes about 0.5 ms (measured, local macOS), and coalescing saves little. With `fsync_mode = FULL` the same commit takes about 4 ms and the gain passes 15x. On the Linux guest a commit takes about 9 ms in either mode.
+- **Hypothesis 2b**: the error is not always raised by `flush()`. In a window above the appender's 204,800-row auto-flush point, with the bad batch before that point, `append_record_batch` raises it (measured on both machines). An appender dropped without `flush()` loses a bad batch silently: `tx.commit()` returns `Ok(())` and no rows are stored (measured on both machines).
+- The tested cases are flat `Int64` and `Utf8` columns, `CHECK` and `NOT NULL` violations, one to three bad batches per window, one writer, and a fresh dead-letter directory. See **Untested Limitations** for what the writer does not handle.
+
+No `unsafe` was needed: the crate is `#![forbid(unsafe_code)]`. The prompt's API guesses were out of date in three places; see **Deviations from the Prompt**.
+
+---
+
 ## Measurement Environment
 
-All Linux measurements in this document were captured on the following machine (remote Linux dev container), with raw logs and full environment capture committed under `runs/linux/`:
+All Linux measurements in this document were captured by the builder on the following machine (remote Linux dev container), with raw logs and full environment capture committed under `runs/linux/`:
 
 - **Label:** `linux-devbox` (full capture in [`runs/linux/env.txt`](runs/linux/env.txt))
 - **OS:** Ubuntu 24.04.5 LTS (`Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC x86_64`)
@@ -164,7 +193,229 @@ Raw logs committed under `runs/linux/parallel_run_{1..5}.log` and `runs/linux/se
 
 ## Local macOS results (manager)
 
-*(Reserved for manager's Apple Silicon macOS measurements.)*
+All figures in this section are **measured (local macOS)** by the manager unless a line says otherwise.
+
+- **Machine:** Apple M5 Pro, 18 logical cores, 64 GiB, macOS 26.4 (Darwin 25.4.0, arm64), APFS. Full capture in [`runs/macos/env.txt`](runs/macos/env.txt).
+- **Toolchain:** `rustc 1.99.1`, `cargo 1.99.1`, Apple clang 17.0.0; the same `Cargo.lock` as the Linux runs (`--locked`).
+- **Commit:** `d088df2`, whose code is identical to `7adf335` (`git diff 7adf335 d088df2 -- src tests Cargo.toml Cargo.lock` is empty).
+- **Runs:** five with the prompt's command (`cargo test --release --locked -- --nocapture`, logs `runs/macos/parallel_run_{1..5}.log`) and five with `--test-threads=1` (`runs/macos/sequential_run_{1..5}.log`). All ten runs: **10 passed, 0 failed**.
+- **Noise:** the machine was shared with other prototype sessions during the runs (load average 4 before, 21 after). Treat single-run differences of 10–20% as noise.
+- **A discarded first attempt:** a first set of ten logs was thrown away. A scratch copy of the crate, used for the backlog experiment below, had shared this crate's `target/` directory, and Cargo linked its instrumented library into the test binary. The logs committed here were produced after `cargo clean --release -p p5_duckdb_sink` with the scratch copy deleted, and contain no instrumentation output.
+
+### 1. Throughput and speed-up (500 batches × 1,000 rows)
+
+Each cell is min / median / max over five runs.
+
+| Mode | Throughput, default command (rows/s) | Throughput, `--test-threads=1` (rows/s) | Flush p50, default command | Speed-up vs mode (a), default command | Speed-up vs mode (a), `--test-threads=1` |
+|---|---:|---:|---:|---:|---:|
+| (a) Uncoalesced appender, `STANDARD` | 1,765,288 / 1,838,835 / 1,849,653 | 1,544,792 / 1,737,587 / 1,873,341 | 0.48 / 0.49 / 0.50 ms | 1.00x | 1.00x |
+| (b) Coalesced appender, `STANDARD` | 5,413,672 / 5,566,400 / 5,666,929 | 4,966,635 / 5,537,329 / 5,771,342 | 14.68 / 15.10 / 15.14 ms | **2.94x / 3.01x / 3.18x** | **3.00x / 3.16x / 3.24x** |
+| (c) Coalesced Arrow SQL `BY NAME`, `STANDARD` | 3,543,460 / 3,592,951 / 3,706,264 | 2,879,697 / 3,619,580 / 3,641,864 | 25.94 / 26.58 / 27.36 ms | 1.93x / 1.97x / 2.02x | 1.86x / 1.95x / 2.10x |
+| Supplemental: uncoalesced Arrow SQL, `STANDARD` | 1,759,655 / 1,793,361 / 1,880,960 | 1,113,235 / 1,826,580 / 1,868,625 | 0.48 / 0.49 / 0.50 ms | — | — |
+| (a) Uncoalesced appender, `FULL` | 190,692 / 201,781 / 223,296 | 205,923 / 216,343 / 224,311 | 4.09 / 4.87 / 4.99 ms | 1.00x (`FULL` baseline) | 1.00x (`FULL` baseline) |
+| (b) Coalesced appender, `FULL` | 3,288,774 / 3,496,753 / 3,630,240 | 3,317,928 / 3,454,259 / 3,696,761 | 22.05 / 22.89 / 24.79 ms | **15.91x / 17.22x / 17.41x** | **15.63x / 15.97x / 16.48x** |
+| Diagnostic: appender with `add_column()` on shuffled batches | 2,760,596 / 2,771,572 / 2,932,440 | 2,351,021 / 2,923,350 / 3,106,886 | — | — | — |
+| Diagnostic: `RecordBatch::project()` then appender, shuffled batches | 5,143,252 / 6,001,098 / 6,085,915 | 5,143,524 / 5,808,724 / 6,168,327 | — | — | — |
+
+Other speed-ups from the same runs: coalesced Arrow SQL against uncoalesced Arrow SQL was 1.97x / 2.00x / 2.01x (default command) and 1.95x / 1.99x / 3.21x (`--test-threads=1`); the coalesced appender against coalesced Arrow SQL was 1.50x / 1.54x / 1.60x and 1.51x / 1.55x / 1.72x.
+
+Flush counts were 500 in every uncoalesced mode and 5 in every coalesced mode, in all ten runs. Live WAL sizes matched Linux: 13,317,736–13,317,746 B uncoalesced and 487,616–487,626 B coalesced.
+
+### 2. Checkpoint isolation and backpressure
+
+Each cell is min / median / max over five runs.
+
+| Test and run mode | `FORCE CHECKPOINT` | Peak queue depth during it | Sends started during it | `send()` p99, all sends | `send()` max, all sends |
+|---|---:|---:|---:|---:|---:|
+| Isolation, capacity 4,000, default command | 235.71 / 240.28 / 245.07 ms | 254 / 258 / 268 | 236 / 241 / 245 | 0.0023 / 0.0028 / 0.0032 ms | 0.0035 / 0.0137 / 0.0159 ms |
+| Isolation, capacity 4,000, `--test-threads=1` | 230.29 / 240.12 / 320.94 ms | 245 / 254 / 335 | 231 / 241 / 321 | 0.0021 / 0.0025 / 0.0041 ms | 0.0027 / 0.0043 / 0.0080 ms |
+
+| Test and run mode | Flush 1 plus checkpoint | Peak queue depth | Longest `send()` | Pause remaining when that send began | `send()` p99 |
+|---|---:|---:|---:|---:|---:|
+| Backpressure, capacity 16, default command | 258.47 / 292.57 / 316.38 ms | 16 of 16 in all runs | **241.48 / 275.40 / 299.35 ms** | 241.47 / 275.39 / 299.34 ms | 4.79 / 4.89 / 5.54 ms |
+| Backpressure, capacity 16, `--test-threads=1` | 259.57 / 293.52 / 307.58 ms | 16 of 16 in all runs | **242.59 / 276.72 / 290.60 ms** | 242.58 / 276.71 / 290.59 ms | 4.75 / 5.18 / 5.67 ms |
+
+### 3. Dead-letter and failure-stage results
+
+Identical to the Linux matrix in every run: the same failure stages (`Flush` for the appender below 204,800 rows and for a bad batch after the auto-flush point, `AppendRecordBatch` for a bad batch before it, `Execute` for Arrow SQL), the same row counts, three files for three bad batches, and `tx.commit()` returning `Ok(())` with zero rows when `flush()` is omitted. These are asserted by the tests, which passed in all ten runs. The slow-trickle test closed its windows in 4 flushes in all ten runs.
+
+### 4. Where the two machines differ
+
+| Figure | Remote Linux (`7adf335`, ten runs) | Local macOS (`d088df2`, ten runs) |
+|---|---|---|
+| Per-batch commit, `STANDARD` (flush p50) | 7.99–9.43 ms | 0.48–0.55 ms |
+| Per-batch commit, `FULL` (flush p50) | 7.97–9.28 ms | 4.09–4.99 ms |
+| Coalesced appender gain, `STANDARD` | 8.46x–9.75x | 2.94x–3.24x |
+| Coalesced appender gain, `FULL` | 8.24x–10.16x | 15.63x–17.41x |
+| Coalesced Arrow SQL gain over uncoalesced appender | 4.48x–5.14x | 1.86x–2.10x |
+| Coalesced appender over coalesced Arrow SQL | 1.89x–2.05x | 1.50x–1.72x |
+| `FORCE CHECKPOINT` of about 32 MB | 791–949 ms | 230–321 ms |
+| `send()` p99 with room in the channel | 0.0007–0.0061 ms | 0.0021–0.0041 ms |
+
+- **The gain from coalescing follows the cost of one commit.** Read from the bundled DuckDB source (`duckdb/src/common/local_file_system.cpp`, `LocalFileSystem::FileSync`; `FsyncModeSetting` in `duckdb/src/include/duckdb/main/settings.hpp`): `fsync_mode` defaults to `STANDARD`, and `F_FULLFSYNC` is called only when it is `FULL`. The source comment there says that on macOS `fsync()` does not guarantee durability past a power failure and `F_FULLFSYNC` is required for that. Measured here: switching to `FULL` raises the per-batch commit from about 0.5 ms to about 4 ms and the coalescing gain from about 3x to about 16x. On Linux the two modes measure the same, consistent with `F_FULLFSYNC` not existing there.
+- **Not measured:** whether a default-mode commit on macOS survives power loss. The statement above about durability is DuckDB's own source comment, not a test.
+- **The test passes on both machines either way**, because the prompt's benchmark test asserts row accuracy and prints the speed-up without asserting a bound.
+- **The 20 ms pause the prompt asks for** is met on both machines by the checkpoint alone (230 ms at the least).
+
+### 5. Figures from earlier commits, for the spread
+
+Measured (local macOS) at earlier commits; these logs are in the manager's scratch directory and are not committed. The coalesced appender gain on `STANDARD` was 3.13x–4.20x at `3982283` (five runs) and 3.16x–3.25x at `7adf335` (three runs). On `FULL` it was 11.49x–13.22x at `3982283` and 16.63x–18.24x at `7adf335`. Before the shared lock serialised the tests (`6c5e884`, eleven runs) the `STANDARD` gain ranged 3.23x–4.78x. The `STANDARD` gain never reached 5x in any macOS run at any commit; the `FULL` gain never fell below 11x.
+
+### 6. Backlog experiment on the coalescing deadline (review point D)
+
+The reviewer found that crossbeam's `recv_deadline` tries to receive before it checks the deadline, so a queue that never empties could keep a window open past `max_wait` (read: `crossbeam-channel-0.5.17/src/flavors/array.rs`, `Channel::recv`). The builder added an explicit deadline check. Its new test, `test_coalescing_time_window_on_slow_trickle`, exercises the timeout path, which worked before the fix; it does not exercise a backlog.
+
+The manager measured the backlog case in a scratch copy of the crate at `7adf335` (not committed): a producer sending 10-row batches in a tight loop for 600 ms, `max_wait = 50 ms`, a very large `max_rows`, and a line printed when each window closed. With the deadline check the first window closed at 50.0 ms in both runs. Without it the first window closed at 52.4 ms and 50.2 ms. So on this machine the extension did not reproduce beyond about 2 ms, and the check is harmless. No committed test would fail if the check were removed.
+
+### 7. Run quoted from this machine
+
+`cargo test --release --locked -- --nocapture` at `d088df2` on the Apple M5 Pro, from [`runs/macos/parallel_run_1.log`](runs/macos/parallel_run_1.log), complete:
+
+```text
+   Compiling p5_duckdb_sink v0.1.0 (<worktree>/prototypes/p5_duckdb_sink)
+    Finished `release` profile [optimized] target(s) in 2.67s
+     Running unittests src/lib.rs (target/release/deps/p5_duckdb_sink-86683001874f8d1a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/pipeline_tests.rs (target/release/deps/pipeline_tests-82615574565224d1)
+
+running 10 tests
+
+=== Internal Flush Boundary (>204,800 rows: poison AFTER 204,800-row auto-flush (batch 210/216)) ===
+  flushes=1 fallback_replays=1 coalesced_failure_stages=[Flush] replay_stage=flush committed_rows=215000 db_count=215000 distinct_ids=215000 dead_letters=1
+
+=== Internal Flush Boundary (>204,800 rows: poison BEFORE 204,800-row auto-flush (batch 100/216)) ===
+  flushes=1 fallback_replays=1 coalesced_failure_stages=[AppendRecordBatch] replay_stage=flush committed_rows=215000 db_count=215000 distinct_ids=215000 dead_letters=1
+=== Implicit Drop Without Explicit flush() Gotcha ===
+  tx.commit() returned: Ok(())
+  rows persisted in DB: 0
+test test_appender_rollback_atomicity_past_internal_flush_and_drop_gotcha ... ok
+
+=== Checkpoint Pause Isolation (capacity=4000) ===
+  batches sent / committed            = 316 / 316
+  upstream send p50/p99/max           = 0.0001 ms / 0.0023 ms / 0.0159 ms
+  peak channel depth (overall / cp)   = 259 / 259 (of 4000)
+  duckdb flushes / checkpoints        = 10 / 1
+  max flush duration                  = 23.34 ms
+  max FORCE CHECKPOINT                = 235.71 ms
+  sends during FORCE CHECKPOINT       = 236 (p99 = 0.0006 ms, max = 0.0159 ms)
+test test_checkpoint_pause_isolation ... ok
+
+=== Checkpoint Backpressure (undersized capacity=16) ===
+  batches sent / committed            = 100 / 100
+  peak channel depth                  = 16 / 16
+  flush #1 / FORCE CHECKPOINT / total = 16.74 ms / 241.72 ms / 258.47 ms
+  upstream send p50/p99/max           = 0.0001 ms / 4.89 ms / 241.48 ms
+  sends blocked > 1 ms                = 2
+  expected remaining pause at block   = 241.47 ms (observed max send = 241.48 ms)
+test test_checkpoint_backpressure_when_channel_undersized ... ok
+
+=== Diagnostic: Appender w/ Dynamic add_column() on Shuffled Schemas ===
+  elapsed    = 0.171 s
+  throughput = 2932440 rows/sec
+  flushes    = 5
+=== Diagnostic: Zero-Copy Rust RecordBatch::project() + PositionalAppender on Shuffled Schemas ===
+  elapsed    = 0.082 s
+  throughput = 6085915 rows/sec
+  flushes    = 5
+test test_appender_with_columns_shuffled_diagnostic ... ok
+
+=== Benchmark: 500 batches x 1,000 rows (500,000 rows total) ===
+[mode (a): uncoalesced per-batch commit (PositionalAppender)]
+  elapsed       = 0.272 s
+  throughput    = 1838133 rows/sec
+  flushes       = 500
+  flush p50/p99/max = 0.49 ms / 0.66 ms / 9.03 ms
+  live  .duckdb / .wal = 1585152 bytes / 13317742 bytes
+  final .duckdb / .wal = 2633728 bytes / 0 bytes
+[mode (b): coalesced PositionalAppender (122,880 rows / 250ms)]
+  elapsed       = 0.088 s
+  throughput    = 5666929 rows/sec
+  flushes       = 5
+  flush p50/p99/max = 14.68 ms / 15.02 ms / 15.02 ms
+  live  .duckdb / .wal = 2109440 bytes / 487626 bytes
+  final .duckdb / .wal = 3944448 bytes / 0 bytes
+[mode (c): coalesced ArrowSqlByName w/ shuffled columns + metadata (122,880 rows / 250ms)]
+  elapsed       = 0.141 s
+  throughput    = 3543460 rows/sec
+  flushes       = 5
+  flush p50/p99/max = 25.94 ms / 31.42 ms / 31.42 ms
+  live  .duckdb / .wal = 2109440 bytes / 487620 bytes
+  final .duckdb / .wal = 3944448 bytes / 0 bytes
+[supplemental: uncoalesced per-batch commit (ArrowSqlByName)]
+  elapsed       = 0.284 s
+  throughput    = 1759655 rows/sec
+  flushes       = 500
+  flush p50/p99/max = 0.49 ms / 0.72 ms / 8.58 ms
+  live  .duckdb / .wal = 1585152 bytes / 13317740 bytes
+  final .duckdb / .wal = 2633728 bytes / 0 bytes
+=== Speedup Summary ===
+  coalesced PositionalAppender vs uncoalesced Appender : 3.08x
+  coalesced ArrowSqlByName     vs uncoalesced Appender : 1.93x
+  coalesced ArrowSqlByName     vs uncoalesced ArrowSQL : 2.01x
+  coalesced PositionalAppender vs coalesced ArrowSQL   : 1.60x
+test test_coalescing_and_backend_benchmark ... ok
+
+=== Benchmark (fsync_mode = FULL): 500 batches x 1,000 rows (500,000 rows total) ===
+[mode (a) [fsync_mode=FULL]: uncoalesced per-batch commit (PositionalAppender)]
+  elapsed       = 2.478 s
+  throughput    = 201781 rows/sec
+  flushes       = 500
+  flush p50/p99/max = 4.87 ms / 8.19 ms / 26.06 ms
+  live  .duckdb / .wal = 1585152 bytes / 13317736 bytes
+  final .duckdb / .wal = 2633728 bytes / 0 bytes
+[mode (b) [fsync_mode=FULL]: coalesced PositionalAppender (122,880 rows / 250ms)]
+  elapsed       = 0.144 s
+  throughput    = 3475313 rows/sec
+  flushes       = 5
+  flush p50/p99/max = 22.89 ms / 22.91 ms / 22.91 ms
+  live  .duckdb / .wal = 2109440 bytes / 487618 bytes
+  final .duckdb / .wal = 3944448 bytes / 0 bytes
+=== Speedup Summary (fsync_mode = FULL) ===
+  coalesced PositionalAppender vs uncoalesced Appender : 17.22x
+test test_coalescing_benchmark_fsync_full ... ok
+
+=== Coalescing Time Window on Slow Trickle ===
+  batches=8 rows=800 flushes=4 max_rows=10000000 max_wait=60ms
+test test_coalescing_time_window_on_slow_trickle ... ok
+
+=== Dead-Letter Isolation (3 poisoned batches in 1 window) ===
+  flushes=1 fallback_replays=1 coalesced_failure_stages=[Flush] batches_committed=17 rows_committed=17000 dead_letters=3
+test test_dead_letter_multiple_poisoned_batches_in_one_window ... ok
+
+=== Dead-Letter Isolation (PositionalAppender + NOT NULL) ===
+  flushes=1 fallback_replays=1 coalesced_failure_stages=[Flush] batches_committed=50 rows_committed=50000 dead_letters=1
+  dead_letter: path=/var/folders/x3/_1vnt8qn6t35q6gngl9fn3s00000gn/T/.tmpSYe1gq/dead_letters/dead_letter_000001.arrow rows=1000 failure_stage=flush error=Failed to append: NOT NULL constraint failed: events.tag
+
+=== Dead-Letter Isolation (ArrowSqlByName + CHECK (val >= 0) + shuffled columns) ===
+  flushes=1 fallback_replays=1 coalesced_failure_stages=[Execute] batches_committed=50 rows_committed=50000 dead_letters=1
+  dead_letter: path=/var/folders/x3/_1vnt8qn6t35q6gngl9fn3s00000gn/T/.tmp086M2N/dead_letters/dead_letter_000001.arrow rows=1000 failure_stage=execute error=Constraint Error: CHECK constraint failed on table "events" with expression CHECK((val >= 0))
+
+=== Dead-Letter Isolation (ArrowSqlByName + NOT NULL + shuffled columns) ===
+  flushes=1 fallback_replays=1 coalesced_failure_stages=[Execute] batches_committed=50 rows_committed=50000 dead_letters=1
+  dead_letter: path=/var/folders/x3/_1vnt8qn6t35q6gngl9fn3s00000gn/T/.tmpyywRM0/dead_letters/dead_letter_000001.arrow rows=1000 failure_stage=execute error=Constraint Error: NOT NULL constraint failed: events.tag
+test test_dead_letter_not_null_and_arrow_sql_and_continuation ... ok
+
+=== Dead-Letter Isolation (PositionalAppender + CHECK (val >= 0)) ===
+  flushes=1 fallback_replays=1 coalesced_failure_stages=[Flush] batches_committed=50 rows_committed=50000 dead_letters=1
+  dead_letter: path=/var/folders/x3/_1vnt8qn6t35q6gngl9fn3s00000gn/T/.tmpZxeP08/dead_letters/dead_letter_000001.arrow rows=1000 failure_stage=flush error=Failed to append: CHECK constraint failed on table "events" with expression CHECK((val >= 0))
+test test_explicit_flush_dead_letter_isolation ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.22s
+
+   Doc-tests p5_duckdb_sink
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+```
+
+Commits after `d088df2` change only this file and add `runs/macos/`. The manager reran the command on the commit that added this section; see the last line of this section.
+
+Rerun on the commit that adds this section: recorded in the commit that follows it.
 
 ---
 
@@ -380,3 +631,11 @@ Independent read-only review of `d6920c2`:
 | **(L)** Raw Linux repeated-run logs and environment capture not committed or rerun on final code | Valid | Reran 5 default-parallel and 5 sequential runs on final code commit `7adf335` and committed all 10 raw logs plus `env.txt` under `prototypes/p5_duckdb_sink/runs/linux/`. |
 | **(M)** Rules audit misattributed exemption to `AGENTS.md`, misnamed `integer_division_remainder_used`, and falsely claimed a version mismatch | Valid | Corrected exemption attribution to the maintainer ruling of 2026-12-18, cited `clippy::integer_division_remainder_used` from root `Cargo.toml`, and noted both manifests are `0.1.0` (no version mismatch). |
 | **(N)** Replace inferred macOS paragraph with pointer to manager-owned `Local macOS results (manager)` section | Valid | Replaced the inferred macOS paragraph with a pointer to `## Local macOS results (manager)` and left that section for the manager to populate. |
+
+### Who reviewed, and the manager's notes
+
+- **First review (manager, Claude Fable 5.2, of `6c5e884`):** four points, all fixed at `d3bbe3f`. The checkpoint test's channel (capacity 4,000, at most 3,000 sends) could never fill, so a companion test with capacity 16 was added and the peak depth is printed. Which call raises the constraint error was assumed, so `FailureStage` was added and asserted. Timing tests overlapped other tests, so every test now takes one shared lock. The dead-letter checks gained distinct-count and sum assertions.
+- **Second review (Codex `gpt-6-astra`, read-only and static, of `d6920c2`):** fifteen findings, with both hypotheses rated "partly supported by the tests as written". The manager checked them against the source, accepted them, and sent them to the builder as points (A) to (N) in the table above. Findings 1 to 3 of that review (a dead-letter write failure aborts the writer, rollback errors are ignored, a reused dead-letter directory overwrites files) were recorded under **Untested Limitations** and not fixed, because how a real sink should handle them is a design question this spike does not decide.
+- **One finding rebutted in part.** The review said the continuation test does not prove the second window was sent after recovery, because it sleeps 120 ms instead of synchronising. The test asserts `flushes == 2` and `fallback_replays == 1`, and the writer handles windows one after another, so a merged window would fail the test. The sleep can make it fail on a slow machine; it cannot make it pass wrongly.
+- **Point (D) is fixed in code but not covered by a test.** See **Local macOS results (manager)**, section 6: the slow-trickle test exercises the timeout path, and the backlog case did not reproduce on macOS beyond about 2 ms.
+- **Not re-reviewed:** the fixes at `7adf335` were read by the manager and rerun on macOS; they were not sent back to a second reviewer.

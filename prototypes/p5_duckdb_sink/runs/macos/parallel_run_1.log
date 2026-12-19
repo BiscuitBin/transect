@@ -1,0 +1,140 @@
+   Compiling p5_duckdb_sink v0.1.0 (<worktree>/prototypes/p5_duckdb_sink)
+    Finished `release` profile [optimized] target(s) in 2.67s
+     Running unittests src/lib.rs (target/release/deps/p5_duckdb_sink-86683001874f8d1a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/pipeline_tests.rs (target/release/deps/pipeline_tests-82615574565224d1)
+
+running 10 tests
+
+=== Internal Flush Boundary (>204,800 rows: poison AFTER 204,800-row auto-flush (batch 210/216)) ===
+  flushes=1 fallback_replays=1 coalesced_failure_stages=[Flush] replay_stage=flush committed_rows=215000 db_count=215000 distinct_ids=215000 dead_letters=1
+
+=== Internal Flush Boundary (>204,800 rows: poison BEFORE 204,800-row auto-flush (batch 100/216)) ===
+  flushes=1 fallback_replays=1 coalesced_failure_stages=[AppendRecordBatch] replay_stage=flush committed_rows=215000 db_count=215000 distinct_ids=215000 dead_letters=1
+=== Implicit Drop Without Explicit flush() Gotcha ===
+  tx.commit() returned: Ok(())
+  rows persisted in DB: 0
+test test_appender_rollback_atomicity_past_internal_flush_and_drop_gotcha ... ok
+
+=== Checkpoint Pause Isolation (capacity=4000) ===
+  batches sent / committed            = 316 / 316
+  upstream send p50/p99/max           = 0.0001 ms / 0.0023 ms / 0.0159 ms
+  peak channel depth (overall / cp)   = 259 / 259 (of 4000)
+  duckdb flushes / checkpoints        = 10 / 1
+  max flush duration                  = 23.34 ms
+  max FORCE CHECKPOINT                = 235.71 ms
+  sends during FORCE CHECKPOINT       = 236 (p99 = 0.0006 ms, max = 0.0159 ms)
+test test_checkpoint_pause_isolation ... ok
+
+=== Checkpoint Backpressure (undersized capacity=16) ===
+  batches sent / committed            = 100 / 100
+  peak channel depth                  = 16 / 16
+  flush #1 / FORCE CHECKPOINT / total = 16.74 ms / 241.72 ms / 258.47 ms
+  upstream send p50/p99/max           = 0.0001 ms / 4.89 ms / 241.48 ms
+  sends blocked > 1 ms                = 2
+  expected remaining pause at block   = 241.47 ms (observed max send = 241.48 ms)
+test test_checkpoint_backpressure_when_channel_undersized ... ok
+
+=== Diagnostic: Appender w/ Dynamic add_column() on Shuffled Schemas ===
+  elapsed    = 0.171 s
+  throughput = 2932440 rows/sec
+  flushes    = 5
+=== Diagnostic: Zero-Copy Rust RecordBatch::project() + PositionalAppender on Shuffled Schemas ===
+  elapsed    = 0.082 s
+  throughput = 6085915 rows/sec
+  flushes    = 5
+test test_appender_with_columns_shuffled_diagnostic ... ok
+
+=== Benchmark: 500 batches x 1,000 rows (500,000 rows total) ===
+[mode (a): uncoalesced per-batch commit (PositionalAppender)]
+  elapsed       = 0.272 s
+  throughput    = 1838133 rows/sec
+  flushes       = 500
+  flush p50/p99/max = 0.49 ms / 0.66 ms / 9.03 ms
+  live  .duckdb / .wal = 1585152 bytes / 13317742 bytes
+  final .duckdb / .wal = 2633728 bytes / 0 bytes
+[mode (b): coalesced PositionalAppender (122,880 rows / 250ms)]
+  elapsed       = 0.088 s
+  throughput    = 5666929 rows/sec
+  flushes       = 5
+  flush p50/p99/max = 14.68 ms / 15.02 ms / 15.02 ms
+  live  .duckdb / .wal = 2109440 bytes / 487626 bytes
+  final .duckdb / .wal = 3944448 bytes / 0 bytes
+[mode (c): coalesced ArrowSqlByName w/ shuffled columns + metadata (122,880 rows / 250ms)]
+  elapsed       = 0.141 s
+  throughput    = 3543460 rows/sec
+  flushes       = 5
+  flush p50/p99/max = 25.94 ms / 31.42 ms / 31.42 ms
+  live  .duckdb / .wal = 2109440 bytes / 487620 bytes
+  final .duckdb / .wal = 3944448 bytes / 0 bytes
+[supplemental: uncoalesced per-batch commit (ArrowSqlByName)]
+  elapsed       = 0.284 s
+  throughput    = 1759655 rows/sec
+  flushes       = 500
+  flush p50/p99/max = 0.49 ms / 0.72 ms / 8.58 ms
+  live  .duckdb / .wal = 1585152 bytes / 13317740 bytes
+  final .duckdb / .wal = 2633728 bytes / 0 bytes
+=== Speedup Summary ===
+  coalesced PositionalAppender vs uncoalesced Appender : 3.08x
+  coalesced ArrowSqlByName     vs uncoalesced Appender : 1.93x
+  coalesced ArrowSqlByName     vs uncoalesced ArrowSQL : 2.01x
+  coalesced PositionalAppender vs coalesced ArrowSQL   : 1.60x
+test test_coalescing_and_backend_benchmark ... ok
+
+=== Benchmark (fsync_mode = FULL): 500 batches x 1,000 rows (500,000 rows total) ===
+[mode (a) [fsync_mode=FULL]: uncoalesced per-batch commit (PositionalAppender)]
+  elapsed       = 2.478 s
+  throughput    = 201781 rows/sec
+  flushes       = 500
+  flush p50/p99/max = 4.87 ms / 8.19 ms / 26.06 ms
+  live  .duckdb / .wal = 1585152 bytes / 13317736 bytes
+  final .duckdb / .wal = 2633728 bytes / 0 bytes
+[mode (b) [fsync_mode=FULL]: coalesced PositionalAppender (122,880 rows / 250ms)]
+  elapsed       = 0.144 s
+  throughput    = 3475313 rows/sec
+  flushes       = 5
+  flush p50/p99/max = 22.89 ms / 22.91 ms / 22.91 ms
+  live  .duckdb / .wal = 2109440 bytes / 487618 bytes
+  final .duckdb / .wal = 3944448 bytes / 0 bytes
+=== Speedup Summary (fsync_mode = FULL) ===
+  coalesced PositionalAppender vs uncoalesced Appender : 17.22x
+test test_coalescing_benchmark_fsync_full ... ok
+
+=== Coalescing Time Window on Slow Trickle ===
+  batches=8 rows=800 flushes=4 max_rows=10000000 max_wait=60ms
+test test_coalescing_time_window_on_slow_trickle ... ok
+
+=== Dead-Letter Isolation (3 poisoned batches in 1 window) ===
+  flushes=1 fallback_replays=1 coalesced_failure_stages=[Flush] batches_committed=17 rows_committed=17000 dead_letters=3
+test test_dead_letter_multiple_poisoned_batches_in_one_window ... ok
+
+=== Dead-Letter Isolation (PositionalAppender + NOT NULL) ===
+  flushes=1 fallback_replays=1 coalesced_failure_stages=[Flush] batches_committed=50 rows_committed=50000 dead_letters=1
+  dead_letter: path=/var/folders/x3/_1vnt8qn6t35q6gngl9fn3s00000gn/T/.tmpSYe1gq/dead_letters/dead_letter_000001.arrow rows=1000 failure_stage=flush error=Failed to append: NOT NULL constraint failed: events.tag
+
+=== Dead-Letter Isolation (ArrowSqlByName + CHECK (val >= 0) + shuffled columns) ===
+  flushes=1 fallback_replays=1 coalesced_failure_stages=[Execute] batches_committed=50 rows_committed=50000 dead_letters=1
+  dead_letter: path=/var/folders/x3/_1vnt8qn6t35q6gngl9fn3s00000gn/T/.tmp086M2N/dead_letters/dead_letter_000001.arrow rows=1000 failure_stage=execute error=Constraint Error: CHECK constraint failed on table "events" with expression CHECK((val >= 0))
+
+=== Dead-Letter Isolation (ArrowSqlByName + NOT NULL + shuffled columns) ===
+  flushes=1 fallback_replays=1 coalesced_failure_stages=[Execute] batches_committed=50 rows_committed=50000 dead_letters=1
+  dead_letter: path=/var/folders/x3/_1vnt8qn6t35q6gngl9fn3s00000gn/T/.tmpyywRM0/dead_letters/dead_letter_000001.arrow rows=1000 failure_stage=execute error=Constraint Error: NOT NULL constraint failed: events.tag
+test test_dead_letter_not_null_and_arrow_sql_and_continuation ... ok
+
+=== Dead-Letter Isolation (PositionalAppender + CHECK (val >= 0)) ===
+  flushes=1 fallback_replays=1 coalesced_failure_stages=[Flush] batches_committed=50 rows_committed=50000 dead_letters=1
+  dead_letter: path=/var/folders/x3/_1vnt8qn6t35q6gngl9fn3s00000gn/T/.tmpZxeP08/dead_letters/dead_letter_000001.arrow rows=1000 failure_stage=flush error=Failed to append: CHECK constraint failed on table "events" with expression CHECK((val >= 0))
+test test_explicit_flush_dead_letter_isolation ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.22s
+
+   Doc-tests p5_duckdb_sink
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
