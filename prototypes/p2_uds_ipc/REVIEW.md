@@ -79,7 +79,7 @@ After the expected batches, keep receiving under the deadline until every produc
 
 Count the parent's open descriptors (entries in `/dev/fd`, which exists on Linux and macOS) and assert the two counts are equal, in both rounds and for both transports. Take the first count before the consumer binds and before any child is spawned. Take the second after the consumer, every child handle and every pipe (child #2's stdout among them) have been dropped and the watcher thread has been joined. Otherwise the test's own pipes make the counts differ.
 
-**Resolution:**
+**Resolution:** fixed in b1c96f8: added `count_open_fds()` reading `/dev/fd` and asserted `fds_after == fds_before` in both the paced round (`run_sigkill_isolation`) and every iteration plus overall across all 20 unpaced rounds (`run_sigkill_unpaced_rounds`) for both transports, measured before binding/spawning and after dropping the consumer, child handles, tempdir, and joined stdout watcher (`open_fds=(4->4)`).
 
 ### R7. The benchmark's producer starts before the timer
 
