@@ -1,12 +1,12 @@
 //! Zero-copy MessagePack row scanner using `rmp-serde` (and low-level `rmp` comparison).
 //!
 //! `BorrowedRow<'a>` deserializes MessagePack maps via `rmp_serde::from_slice`,
-//! borrowing every map key as `&'a str` and every string/binary value as `&'a str`
+//! borrowing every map key as `&'a str` and every string/binary/ext value as `&'a str`
 //! or `&'a [u8]` directly from the message buffer.
 //!
-//! For hot-path ingestion into `TableCompactor` without allocating a per-row `Vec`,
-//! `visit_row_fields` uses `serde::de::DeserializeSeed` over `rmp_serde::Deserializer`
-//! with the exact same zero-copy visitors.
+//! MessagePack standard Timestamp (`ext` type `-1`, 32/64/96-bit) is decoded into
+//! `BorrowedValue::TimestampMicros(i64)`. Other `ext` tags are borrowed zero-copy as
+//! `BorrowedValue::Ext { tag, data }`.
 
 use rmp_serde::decode::ReadSlice;
 use serde::de::{self, Deserialize, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
@@ -22,6 +22,12 @@ pub enum BorrowedValue<'a> {
     Float64(f64),
     Str(&'a str),
     Bytes(&'a [u8]),
+    /// MessagePack standard Timestamp extension (`ext` type `-1`), converted to UTC
+    /// microseconds since Unix epoch (matching DuckDB `TIMESTAMP` precision).
+    TimestampMicros(i64),
+    /// Non-timestamp (or malformed timestamp) MessagePack `ext` value, with payload
+    /// borrowed zero-copy from the frame buffer.
+    Ext { tag: i8, data: &'a [u8] },
     /// Nested MessagePack arrays or maps cannot be borrowed as a flat primitive slice
     /// via serde without allocating; they are serialized as JSON text (explicitly allocating).
     NestedJson(String),
@@ -35,7 +41,7 @@ pub struct BorrowedRow<'a> {
 
 impl<'a> BorrowedRow<'a> {
     /// Deserialize a MessagePack map directly from `slice`, borrowing all keys,
-    /// string values, and binary values from `slice`.
+    /// string values, binary values, and ext payloads from `slice`.
     pub fn from_slice(slice: &'a [u8]) -> Result<Self, rmp_serde::decode::Error> {
         rmp_serde::from_slice(slice)
     }
@@ -68,6 +74,80 @@ impl<'de> Deserialize<'de> for StrictBorrowedKey<'de> {
         }
         deserializer.deserialize_str(KeyVisitor)
     }
+}
+
+/// Wrapper that strictly requires `visit_borrowed_bytes` (used for zero-copy ext payloads).
+struct StrictBorrowedBytes<'a>(&'a [u8]);
+
+impl<'de> Deserialize<'de> for StrictBorrowedBytes<'de> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct BytesVisitor;
+        impl<'de> Visitor<'de> for BytesVisitor {
+            type Value = StrictBorrowedBytes<'de>;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("borrowed bytes")
+            }
+
+            fn visit_borrowed_bytes<E>(self, v: &'de [u8]) -> Result<Self::Value, E>
+            where
+                E: de::Error,
+            {
+                Ok(StrictBorrowedBytes(v))
+            }
+        }
+        deserializer.deserialize_bytes(BytesVisitor)
+    }
+}
+
+/// Decode a MessagePack `ext` `(tag, data)` pair.
+/// Standard Timestamp (`tag == -1`) in 32-bit, 64-bit, or 96-bit format is converted
+/// to UTC microseconds since epoch; any other tag or out-of-spec length is preserved
+/// zero-copy as `BorrowedValue::Ext`.
+pub fn decode_ext_value<'a>(tag: i8, data: &'a [u8]) -> BorrowedValue<'a> {
+    if tag == -1 {
+        match data.len() {
+            // timestamp 32: 32-bit unsigned seconds
+            4 => {
+                let sec = u32::from_be_bytes([data[0], data[1], data[2], data[3]]) as i64;
+                if let Some(us) = sec.checked_mul(1_000_000) {
+                    return BorrowedValue::TimestampMicros(us);
+                }
+            }
+            // timestamp 64: top 30 bits nanoseconds, low 34 bits unsigned seconds
+            8 => {
+                let raw = u64::from_be_bytes(data.try_into().unwrap());
+                let nsec = (raw >> 34) as u32;
+                let sec = (raw & 0x0000_0003_ffff_ffff) as i64;
+                if nsec < 1_000_000_000 {
+                    if let Some(us) = sec
+                        .checked_mul(1_000_000)
+                        .and_then(|s| s.checked_add(i64::from(nsec / 1_000)))
+                    {
+                        return BorrowedValue::TimestampMicros(us);
+                    }
+                }
+            }
+            // timestamp 96: 32-bit unsigned nanoseconds + 64-bit signed seconds
+            12 => {
+                let nsec = u32::from_be_bytes([data[0], data[1], data[2], data[3]]);
+                let sec = i64::from_be_bytes(data[4..12].try_into().unwrap());
+                if nsec < 1_000_000_000 {
+                    if let Some(us) = sec
+                        .checked_mul(1_000_000)
+                        .and_then(|s| s.checked_add(i64::from(nsec / 1_000)))
+                    {
+                        return BorrowedValue::TimestampMicros(us);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    BorrowedValue::Ext { tag, data }
 }
 
 struct BorrowedValueVisitor;
@@ -118,9 +198,40 @@ impl<'de> Visitor<'de> for BorrowedValueVisitor {
     }
 
     /// Zero-copy binary slice borrow. Note: in `rmp-serde 1.3.1`, a MessagePack `str`
-    /// marker containing invalid UTF-8 bytes also falls back to `visit_borrowed_bytes`!
+    /// marker containing invalid UTF-8 bytes also falls back to `visit_borrowed_bytes`.
     fn visit_borrowed_bytes<E>(self, v: &'de [u8]) -> Result<Self::Value, E> {
         Ok(BorrowedValue::Bytes(v))
+    }
+
+    /// `rmp-serde` decodes MessagePack `ext` markers by invoking `visit_newtype_struct`
+    /// with an `ExtDeserializer` that yields a 2-element sequence `(tag: i8, data: &[u8])`.
+    fn visit_newtype_struct<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct ExtTupleVisitor;
+        impl<'de> Visitor<'de> for ExtTupleVisitor {
+            type Value = (i8, &'de [u8]);
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a MessagePack ext (tag, borrowed bytes) pair")
+            }
+
+            fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+            where
+                A: SeqAccess<'de>,
+            {
+                let tag: i8 = seq
+                    .next_element()?
+                    .ok_or_else(|| de::Error::invalid_length(0, &self))?;
+                let StrictBorrowedBytes(data) = seq
+                    .next_element::<StrictBorrowedBytes<'de>>()?
+                    .ok_or_else(|| de::Error::invalid_length(1, &self))?;
+                Ok((tag, data))
+            }
+        }
+        let (tag, data) = deserializer.deserialize_any(ExtTupleVisitor)?;
+        Ok(decode_ext_value(tag, data))
     }
 
     fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
@@ -189,6 +300,10 @@ impl<'de> Deserialize<'de> for BorrowedRow<'de> {
 
 /// Stream `(key, BorrowedValue)` entries directly from a MessagePack map slice into `cb`
 /// using `rmp_serde` with zero intermediate `Vec` allocation.
+///
+/// WARNING: Streaming directly into Arrow builders is NOT atomic if a mid-row error occurs
+/// (see finding A1). Use `BorrowedRow::from_slice` + validation for atomic ingestion; this
+/// helper is retained to benchmark the exact cost of atomic vs streaming ingestion.
 pub fn visit_row_fields<'de, F, E>(slice: &'de [u8], cb: F) -> Result<(), ScanError<E>>
 where
     F: FnMut(&'de str, BorrowedValue<'de>) -> Result<(), E>,
@@ -466,8 +581,33 @@ fn read_val_borrowed<'a>(slice: &mut &'a [u8]) -> Result<BorrowedValue<'a>, RmpS
             let len = u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize;
             Ok(BorrowedValue::Bytes(take_bytes(slice, len)?))
         }
+        rmp::Marker::FixExt1 => read_ext_borrowed(slice, 1),
+        rmp::Marker::FixExt2 => read_ext_borrowed(slice, 2),
+        rmp::Marker::FixExt4 => read_ext_borrowed(slice, 4),
+        rmp::Marker::FixExt8 => read_ext_borrowed(slice, 8),
+        rmp::Marker::FixExt16 => read_ext_borrowed(slice, 16),
+        rmp::Marker::Ext8 => {
+            let len = usize::from(take_bytes(slice, 1)?[0]);
+            read_ext_borrowed(slice, len)
+        }
+        rmp::Marker::Ext16 => {
+            let b = take_bytes(slice, 2)?;
+            let len = usize::from(u16::from_be_bytes([b[0], b[1]]));
+            read_ext_borrowed(slice, len)
+        }
+        rmp::Marker::Ext32 => {
+            let b = take_bytes(slice, 4)?;
+            let len = u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize;
+            read_ext_borrowed(slice, len)
+        }
         other => Err(RmpScanError::UnsupportedMarker(other)),
     }
+}
+
+fn read_ext_borrowed<'a>(slice: &mut &'a [u8], len: usize) -> Result<BorrowedValue<'a>, RmpScanError> {
+    let tag = take_bytes(slice, 1)?[0] as i8;
+    let data = take_bytes(slice, len)?;
+    Ok(decode_ext_value(tag, data))
 }
 
 /// Suppress unused import warning on `ReadSlice` while keeping it documented.

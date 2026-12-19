@@ -1,17 +1,23 @@
 use bytes::Bytes;
 use crossbeam_channel::bounded;
 use p_opt_b_msgpack_compactor::{
-    encode_frame_pairs, encode_frame_struct, encode_row_pairs, scan_row_rmp, BorrowedFrame,
-    BorrowedRow, BorrowedValue, ColumnType, DuckDbSink, FrameMetadata, NaiveTableCompactor,
-    RmpScanError, TableCompactor, WireValue, DEFAULT_FLUSH_THRESHOLD, MAX_EXACT_F64_INT,
+    encode_frame_pairs, encode_frame_struct, encode_row_pairs, run_single_table_consumer,
+    scan_row_rmp, BorrowedFrame, BorrowedRow, BorrowedValue, ColumnType, CompactorError,
+    ConsumerConfig, DuckDbSink, FrameMetadata, NaiveTableCompactor, RmpScanError, TableCompactor,
+    WireValue, DEFAULT_FLUSH_THRESHOLD, MAX_EXACT_F64_INT,
 };
 use serde::Serialize;
 use std::collections::HashMap;
 #[cfg(target_os = "macos")]
 use std::process::Command;
+use std::sync::Mutex;
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tempfile::tempdir;
+
+/// Shared lock held by every test that measures wall-clock timings or prints benchmark tables
+/// so timings and output lines never overlap under default parallel test execution (B3).
+static TIMING_LOCK: Mutex<()> = Mutex::new(());
 
 fn assert_slice_within(outer: &[u8], inner_ptr: *const u8, inner_len: usize, label: &str) {
     let outer_start = outer.as_ptr() as usize;
@@ -79,8 +85,8 @@ fn median_f64(values: &[f64]) -> f64 {
 }
 
 /// Manager check #1: Assert zero-copy pointer ranges for every `&str` key, `&str` value,
-/// and `&[u8]` value, plus verify edge cases that cannot be borrowed as `&str` (invalid UTF-8
-/// `str` tags and nested MessagePack containers).
+/// `&[u8]` value, and unknown `ext` payload, plus verify edge cases that cannot be borrowed
+/// as `&str` (invalid UTF-8 `str` tags and nested MessagePack containers).
 #[test]
 fn test_zero_copy_borrowing_and_edge_cases() {
     let payload_bytes: &[u8] = &[0x00, 0xde, 0xad, 0xbe, 0xef, 0xff, 0x42];
@@ -105,7 +111,6 @@ fn test_zero_copy_borrowing_and_edge_cases() {
     assert_eq!(parsed.table_name, "zero_copy_tbl");
     assert_eq!(parsed.decode_metadata().unwrap(), meta);
 
-    // Frame segments must point inside the frame buffer.
     assert_slice_within(
         &frame,
         parsed.table_name.as_ptr(),
@@ -125,7 +130,6 @@ fn test_zero_copy_borrowing_and_edge_cases() {
         "frame.row_bytes",
     );
 
-    // Deserialize via rmp-serde and assert every borrowed slice is strictly within frame AND row_bytes.
     let row = BorrowedRow::from_slice(parsed.row_bytes).expect("rmp-serde zero-copy decode");
     assert_eq!(row.fields.len(), 6);
     for (k, v) in &row.fields {
@@ -146,7 +150,6 @@ fn test_zero_copy_borrowing_and_edge_cases() {
     assert_eq!(row.fields[0], ("k_str", BorrowedValue::Str(tricky_str)));
     assert_eq!(row.fields[1], ("k_bin", BorrowedValue::Bytes(payload_bytes)));
 
-    // Low-level `rmp::decode` scanner yields identical borrowed slices inside the same buffer.
     let rmp_row = scan_row_rmp(parsed.row_bytes).expect("rmp low-level decode");
     assert_eq!(rmp_row, row);
     for (k, v) in &rmp_row.fields {
@@ -159,27 +162,27 @@ fn test_zero_copy_borrowing_and_edge_cases() {
     }
 
     // Edge case A: MessagePack `str` value with INVALID UTF-8 bytes ([0xff, 0xfe, 0x80]).
-    // Raw MessagePack: fixmap(1), fixstr(1) "x", fixstr(3) [0xff, 0xfe, 0x80]
     let invalid_utf8_val_buf: &[u8] = &[0x81, 0xa1, b'x', 0xa3, 0xff, 0xfe, 0x80];
     let serde_row = BorrowedRow::from_slice(invalid_utf8_val_buf)
         .expect("rmp-serde falls back to visit_borrowed_bytes for invalid-UTF-8 str values");
     match &serde_row.fields[0] {
         ("x", BorrowedValue::Bytes(raw)) => {
             assert_eq!(*raw, &[0xff, 0xfe, 0x80]);
-            // Even in the fallback, rmp-serde still borrows the raw bytes zero-copy!
-            assert_slice_within(invalid_utf8_val_buf, raw.as_ptr(), raw.len(), "invalid utf8 fallback bytes");
+            assert_slice_within(
+                invalid_utf8_val_buf,
+                raw.as_ptr(),
+                raw.len(),
+                "invalid utf8 fallback bytes",
+            );
         }
         other => panic!("expected rmp-serde Bytes fallback, got {other:?}"),
     }
-    // By contrast, low-level `rmp` scanner explicitly rejects invalid-UTF-8 str markers.
     assert!(matches!(
         scan_row_rmp(invalid_utf8_val_buf),
         Err(RmpScanError::InvalidUtf8(_))
     ));
 
-    // Edge case B: MessagePack `str` MAP KEY with invalid UTF-8 fails in rmp-serde because
-    // StrictBorrowedKey rejects visit_borrowed_bytes.
-    // fixmap(1), fixstr(2) [0xff, 0xfe], fixpos(1)
+    // Edge case B: MessagePack `str` MAP KEY with invalid UTF-8 fails with Utf8Error.
     let invalid_utf8_key_buf: &[u8] = &[0x81, 0xa2, 0xff, 0xfe, 0x01];
     let key_err = BorrowedRow::from_slice(invalid_utf8_key_buf).unwrap_err();
     assert!(
@@ -187,8 +190,7 @@ fn test_zero_copy_borrowing_and_edge_cases() {
         "expected Utf8Error for invalid UTF-8 key, got {key_err:?}"
     );
 
-    // Edge case C: Nested MessagePack array/map cannot be borrowed as flat primitive slice via serde;
-    // our scanner falls back to allocating a JSON String.
+    // Edge case C: Nested MessagePack array/map allocates JSON String (cannot borrow flat slice).
     #[derive(Serialize)]
     struct NestedRow {
         id: i64,
@@ -227,14 +229,9 @@ struct ProducerExpected {
     spot_rows: Vec<(i64, i64, Option<String>, Option<i64>, Option<f64>, Option<i64>)>,
 }
 
-/// Prompt Test #1 + Manager Check #4:
-/// 3 real concurrent producer threads pushing heterogeneous/reordered/sparse rows over
-/// crossbeam-channel into a single consumer `TableCompactor`, flushed to on-disk DuckDB.
-/// All expected SQL aggregates and spot rows are computed independently by the producers.
-#[test]
-fn test_heterogeneous_sparse_schema_union() {
+fn run_sparse_schema_union_with_threshold(flush_threshold: usize) {
     const ROWS_PER_PRODUCER: usize = 10_000;
-    let (tx, rx) = bounded::<Bytes>(4096);
+    let (tx, rx) = bounded::<Bytes>(256);
 
     // Producer A: {id, ts, col_a}
     let tx_a = tx.clone();
@@ -256,6 +253,9 @@ fn test_heterogeneous_sparse_schema_union() {
             )
             .expect("encode producer A");
             tx_a.send(frame).expect("send A");
+            if i % 64 == 0 {
+                thread::yield_now();
+            }
 
             exp.rows += 1;
             exp.sum_id += id;
@@ -291,6 +291,9 @@ fn test_heterogeneous_sparse_schema_union() {
             )
             .expect("encode producer B");
             tx_b.send(frame).expect("send B");
+            if i % 64 == 0 {
+                thread::yield_now();
+            }
 
             exp.rows += 1;
             exp.sum_id += id;
@@ -347,6 +350,9 @@ fn test_heterogeneous_sparse_schema_union() {
                 .expect("encode producer C")
             };
             tx_c.send(frame).expect("send C");
+            if i % 64 == 0 {
+                thread::yield_now();
+            }
 
             exp.rows += 1;
             exp.sum_id += id;
@@ -366,14 +372,51 @@ fn test_heterogeneous_sparse_schema_union() {
 
     drop(tx);
 
-    // Consumer drains channel into TableCompactor.
-    let mut compactor = TableCompactor::with_default_threshold("user_events");
+    let dir = tempdir().unwrap();
+    let db_path = dir
+        .path()
+        .join(format!("sparse_union_thr_{flush_threshold}.duckdb"));
+    let mut sink = DuckDbSink::open(&db_path).unwrap();
+    let mut compactor = TableCompactor::new("user_events", flush_threshold);
+
     let mut seen_producers = [0usize; 4];
+    let mut last_producer: Option<u32> = None;
+    let mut producer_switches: usize = 0;
+    let mut verified_b_wire_order = false;
+    let mut flushes: usize = 0;
+
     for frame_buf in rx {
         let frame = BorrowedFrame::parse(&frame_buf).expect("parse frame");
         let meta = frame.decode_metadata().expect("decode metadata");
+        if let Some(prev) = last_producer {
+            if prev != meta.producer_id {
+                producer_switches += 1;
+            }
+        }
+        last_producer = Some(meta.producer_id);
         seen_producers[meta.producer_id as usize] += 1;
+
+        // B5: Assert on the wire that Producer B's first map key is `ts` (reordered).
+        if meta.producer_id == 2 && !verified_b_wire_order {
+            let b_row = BorrowedRow::from_slice(frame.row_bytes).unwrap();
+            assert_eq!(
+                b_row.fields[0].0, "ts",
+                "Producer B first wire key must be 'ts'"
+            );
+            assert_eq!(b_row.fields[1].0, "id");
+            verified_b_wire_order = true;
+        }
+
         compactor.push_frame(&frame).expect("push frame");
+        if compactor.should_flush() {
+            let batch = compactor.finish_batch().unwrap().unwrap();
+            sink.flush_batch("user_events", &batch).unwrap();
+            flushes += 1;
+        }
+    }
+    if let Some(batch) = compactor.finish_batch().unwrap() {
+        sink.flush_batch("user_events", &batch).unwrap();
+        flushes += 1;
     }
 
     let exp_a = handle_a.join().unwrap();
@@ -382,6 +425,12 @@ fn test_heterogeneous_sparse_schema_union() {
     assert_eq!(seen_producers[1], ROWS_PER_PRODUCER);
     assert_eq!(seen_producers[2], ROWS_PER_PRODUCER);
     assert_eq!(seen_producers[3], ROWS_PER_PRODUCER);
+    assert!(verified_b_wire_order);
+    // B5: Prove producers actually interleaved in arrival order (not 3 contiguous blocks).
+    assert!(
+        producer_switches >= 10,
+        "expected genuine producer interleaving (>= 10 switches), got {producer_switches}"
+    );
 
     let total_rows = exp_a.rows + exp_b.rows + exp_c.rows;
     let total_sum_id = exp_a.sum_id + exp_b.sum_id + exp_c.sum_id;
@@ -394,17 +443,6 @@ fn test_heterogeneous_sparse_schema_union() {
     let total_count_d = exp_a.count_col_d + exp_b.count_col_d + exp_c.count_col_d;
     let total_sum_d = exp_a.sum_col_d + exp_b.sum_col_d + exp_c.sum_col_d;
 
-    let batch = compactor.finish_batch().unwrap().expect("non-empty batch");
-    assert_eq!(batch.num_rows(), total_rows as usize);
-
-    let dir = tempdir().unwrap();
-    let db_path = dir.path().join("sparse_union.duckdb");
-    let mut sink = DuckDbSink::open(&db_path).unwrap();
-    let report = sink.flush_batch("user_events", batch).unwrap();
-    assert!(report.created_table);
-    assert_eq!(report.rows_inserted, 30_000);
-
-    // Exact aggregate SQL assertions against independently computed producer totals.
     let (
         got_rows,
         got_sum_id,
@@ -453,7 +491,6 @@ fn test_heterogeneous_sparse_schema_union() {
     assert_eq!(got_cnt_d, total_count_d);
     assert_eq!(got_sum_d, total_sum_d);
 
-    // Verify every spot-check row from all 3 producers.
     let mut stmt = sink
         .conn()
         .prepare("SELECT ts, col_a, col_b, col_c, col_d FROM user_events WHERE id = ?")
@@ -477,26 +514,39 @@ fn test_heterogeneous_sparse_schema_union() {
     }
 
     println!(
-        "[sparse-union] 30,000 interleaved rows from 3 threads -> DuckDB OK: \
-         col_a={got_cnt_a}, col_b={got_cnt_b} (sum={got_sum_b}), \
+        "[sparse-union threshold={flush_threshold}] 30,000 interleaved rows ({producer_switches} producer switches, \
+         {flushes} flush(es)) -> DuckDB OK: col_a={got_cnt_a}, col_b={got_cnt_b} (sum={got_sum_b}), \
          col_c={got_cnt_c} (sum={got_sum_c}), col_d={got_cnt_d} (sum={got_sum_d})"
     );
 }
 
-/// Manager Check #2:
-/// Empirically measure compactor ingestion ns/row with present_fields = 4 held fixed
-/// while total_table_columns grows: 10, 100, 1,000, 10,000.
-/// Compares watermark `TableCompactor` against `NaiveTableCompactor` and reports
-/// finalization cost separately.
+/// Prompt Test #1 + Manager Checks #4 & B5:
+/// Runs the 3-thread concurrent schema-union scenario BOTH at the default 50,000-row threshold
+/// (1 flush) and at a 7,000-row threshold (5 flushes), proving interleaving, Producer B wire key
+/// ordering, and exact multi-flush parity.
+#[test]
+fn test_heterogeneous_sparse_schema_union() {
+    run_sparse_schema_union_with_threshold(DEFAULT_FLUSH_THRESHOLD);
+    run_sparse_schema_union_with_threshold(7_000);
+}
+
+/// Manager Check #2 + B3 + B4:
+/// Warm-up pass + scaling across 10, 100, 1,000, 10,000 columns with 4 present fields per row:
+///   1. Watermark compactor (hot 4 columns)
+///   2. Watermark compactor (pseudo-random 4 columns spread across all N columns)
+///   3. Naive compactor (loops over every absent column on every row)
+/// Reports ingest ns/row, finalise ms, total (ingest + finalise) ns/row, batch memory size,
+/// and DuckDB flush time for wide batches (up to 1,000 columns).
 #[test]
 fn test_sparse_watermark_o_present_fields_scaling() {
+    let _guard = TIMING_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     const PRESENT_FIELDS: usize = 4;
     const MEASURED_ROWS: usize = 5_000;
     const REPS: usize = 3;
     let col_counts = [10usize, 100, 1_000, 10_000];
 
-    // Pre-encode MEASURED_ROWS 4-field rows referencing columns c_0..c_3.
-    let sparse_rows: Vec<Vec<u8>> = (0..MEASURED_ROWS)
+    // Pre-encode hot-4 rows referencing columns c_0..c_3.
+    let hot_rows: Vec<Vec<u8>> = (0..MEASURED_ROWS)
         .map(|i| {
             encode_row_pairs(&[
                 ("c_0", WireValue::Int(i as i64)),
@@ -508,25 +558,41 @@ fn test_sparse_watermark_o_present_fields_scaling() {
         })
         .collect();
 
-    println!("\n=== O(present_fields) Sparse Column Scaling Benchmark ({}) ===", machine_info());
+    // Untimed warm-up pass (B4.1) so allocator, CPU frequency, and code cache are warm before 10-col timing.
+    {
+        let mut warm = TableCompactor::new("warmup", usize::MAX);
+        for row in hot_rows.iter().take(1_000) {
+            warm.push_row_bytes(row).unwrap();
+        }
+        let _ = warm.finish_batch().unwrap();
+    }
+
     println!(
-        "present_fields={PRESENT_FIELDS}, measured_rows={MEASURED_ROWS}, reps={REPS} (median reported)"
+        "\n=== O(present_fields) Sparse Column Scaling Benchmark ({}) ===",
+        machine_info()
     );
     println!(
-        "{:>10} | {:>16} | {:>16} | {:>16} | {:>16}",
-        "total_cols",
-        "watermark ns/row",
-        "naive ns/row",
-        "wm finalize ms",
-        "naive finalize ms"
+        "present_fields={PRESENT_FIELDS}, measured_rows={MEASURED_ROWS}, reps={REPS} (median reported, after warm-up)"
+    );
+    println!(
+        "{:>6} | {:>12} | {:>10} | {:>12} | {:>13} | {:>10} | {:>13} | {:>12} | {:>12} | {:>9} | {:>10}",
+        "cols",
+        "wm-hot ns/r",
+        "wm-hot fin",
+        "wm-hot tot",
+        "wm-sprd ns/r",
+        "sprd fin",
+        "wm-sprd tot",
+        "naive ns/r",
+        "naive tot",
+        "batch MB",
+        "ddb flush"
     );
 
-    let mut wm_ns_by_cols = Vec::new();
+    let mut wm_hot_ns_by_cols = Vec::new();
     let mut naive_ns_by_cols = Vec::new();
 
     for &total_cols in &col_counts {
-        // Build a single setup row introducing all `total_cols` columns so the compactor's
-        // IndexMap already holds `total_cols` columns before steady-state measurement starts.
         let col_names: Vec<String> = (0..total_cols).map(|c| format!("c_{c}")).collect();
         let setup_pairs: Vec<(&str, WireValue<'_>)> = col_names
             .iter()
@@ -542,77 +608,165 @@ fn test_sparse_watermark_o_present_fields_scaling() {
             .collect();
         let setup_row = encode_row_pairs(&setup_pairs).unwrap();
 
-        let mut wm_ingest_samples = Vec::with_capacity(REPS);
-        let mut wm_finalize_samples = Vec::with_capacity(REPS);
-        let mut naive_ingest_samples = Vec::with_capacity(REPS);
-        let mut naive_finalize_samples = Vec::with_capacity(REPS);
+        // Deterministic pseudo-random 4 distinct columns spread across 0..total_cols (B4.2).
+        let mut rng_state: u64 = 0x9e37_79b9_7f4a_7c15 ^ (total_cols as u64);
+        let spread_rows: Vec<Vec<u8>> = (0..MEASURED_ROWS)
+            .map(|i| {
+                let mut picked = [0usize; PRESENT_FIELDS];
+                let mut count = 0;
+                while count < PRESENT_FIELDS {
+                    rng_state ^= rng_state << 13;
+                    rng_state ^= rng_state >> 7;
+                    rng_state ^= rng_state << 17;
+                    let idx = (rng_state as usize) % total_cols;
+                    if !picked[..count].contains(&idx) {
+                        picked[count] = idx;
+                        count += 1;
+                    }
+                }
+                let pairs: Vec<(&str, WireValue<'_>)> = picked
+                    .iter()
+                    .map(|&idx| {
+                        let v = match idx {
+                            2 => WireValue::Float(i as f64 * 0.25),
+                            3 => WireValue::Str("spread_val"),
+                            _ => WireValue::Int(i as i64),
+                        };
+                        (col_names[idx].as_str(), v)
+                    })
+                    .collect();
+                encode_row_pairs(&pairs).unwrap()
+            })
+            .collect();
+
+        let mut wm_hot_ingest = Vec::with_capacity(REPS);
+        let mut wm_hot_fin = Vec::with_capacity(REPS);
+        let mut wm_sprd_ingest = Vec::with_capacity(REPS);
+        let mut wm_sprd_fin = Vec::with_capacity(REPS);
+        let mut naive_ingest = Vec::with_capacity(REPS);
+        let mut naive_fin = Vec::with_capacity(REPS);
+        let mut batch_mem_bytes = 0usize;
+        let mut last_wide_batch = None;
 
         for _ in 0..REPS {
-            // Watermark compactor
+            // 1. Watermark compactor (hot 4 columns)
             let mut wm = TableCompactor::new("wide_tbl", usize::MAX);
             wm.push_row_bytes(&setup_row).unwrap();
             assert_eq!(wm.column_count(), total_cols);
 
             let t0 = Instant::now();
-            for row in &sparse_rows {
+            for row in &hot_rows {
                 wm.push_row_bytes(row).unwrap();
             }
-            let ingest_ns = t0.elapsed().as_nanos() as f64 / MEASURED_ROWS as f64;
+            let ing_ns = t0.elapsed().as_nanos() as f64 / MEASURED_ROWS as f64;
 
             let tf0 = Instant::now();
-            let batch_wm = wm.finish_batch().unwrap().unwrap();
+            let b_wm = wm.finish_batch().unwrap().unwrap();
             let fin_ms = tf0.elapsed().as_secs_f64() * 1_000.0;
-            assert_eq!(batch_wm.num_rows(), MEASURED_ROWS + 1);
-            assert_eq!(batch_wm.num_columns(), total_cols);
+            assert_eq!(b_wm.num_rows(), MEASURED_ROWS + 1);
+            assert_eq!(b_wm.num_columns(), total_cols);
+            batch_mem_bytes = b_wm.get_array_memory_size();
+            last_wide_batch = Some(b_wm);
 
-            wm_ingest_samples.push(ingest_ns);
-            wm_finalize_samples.push(fin_ms);
+            wm_hot_ingest.push(ing_ns);
+            wm_hot_fin.push(fin_ms);
 
-            // Naive compactor (appends NULL to every absent column on every row)
+            // 2. Watermark compactor (spread 4 columns across all N)
+            let mut wm_s = TableCompactor::new("wide_tbl_spread", usize::MAX);
+            wm_s.push_row_bytes(&setup_row).unwrap();
+
+            let ts0 = Instant::now();
+            for row in &spread_rows {
+                wm_s.push_row_bytes(row).unwrap();
+            }
+            let sprd_ing_ns = ts0.elapsed().as_nanos() as f64 / MEASURED_ROWS as f64;
+
+            let tsf0 = Instant::now();
+            let b_sprd = wm_s.finish_batch().unwrap().unwrap();
+            let sprd_fin_ms = tsf0.elapsed().as_secs_f64() * 1_000.0;
+            assert_eq!(b_sprd.num_rows(), MEASURED_ROWS + 1);
+            assert_eq!(b_sprd.num_columns(), total_cols);
+
+            wm_sprd_ingest.push(sprd_ing_ns);
+            wm_sprd_fin.push(sprd_fin_ms);
+
+            // 3. Naive compactor (loops all absent columns on every row)
             let mut naive = NaiveTableCompactor::new();
             naive.push_row_bytes(&setup_row).unwrap();
-            assert_eq!(naive.columns.len(), total_cols);
 
             let t1 = Instant::now();
-            for row in &sparse_rows {
+            for row in &hot_rows {
                 naive.push_row_bytes(row).unwrap();
             }
-            let naive_ns = t1.elapsed().as_nanos() as f64 / MEASURED_ROWS as f64;
+            let n_ing_ns = t1.elapsed().as_nanos() as f64 / MEASURED_ROWS as f64;
 
             let tf1 = Instant::now();
-            let batch_naive = naive.finish_batch().unwrap().unwrap();
-            let naive_fin_ms = tf1.elapsed().as_secs_f64() * 1_000.0;
-            assert_eq!(batch_naive.num_rows(), MEASURED_ROWS + 1);
-            assert_eq!(batch_naive.num_columns(), total_cols);
+            let b_naive = naive.finish_batch().unwrap().unwrap();
+            let n_fin_ms = tf1.elapsed().as_secs_f64() * 1_000.0;
+            assert_eq!(b_naive.num_rows(), MEASURED_ROWS + 1);
+            assert_eq!(b_naive.num_columns(), total_cols);
 
-            naive_ingest_samples.push(naive_ns);
-            naive_finalize_samples.push(naive_fin_ms);
+            naive_ingest.push(n_ing_ns);
+            naive_fin.push(n_fin_ms);
         }
 
-        let wm_med = median_f64(&wm_ingest_samples);
-        let naive_med = median_f64(&naive_ingest_samples);
-        let wm_fin_med = median_f64(&wm_finalize_samples);
-        let naive_fin_med = median_f64(&naive_finalize_samples);
+        // Measure DuckDB flush time for wide batches up to 1,000 columns (B4.3).
+        let ddb_flush_str = if total_cols <= 1_000 {
+            let dir = tempdir().unwrap();
+            let mut sink = DuckDbSink::open(dir.path().join("wide.duckdb")).unwrap();
+            let batch = last_wide_batch.as_ref().unwrap();
+            let td0 = Instant::now();
+            sink.flush_batch("wide_tbl", batch).unwrap();
+            sink.conn().execute_batch("CHECKPOINT").unwrap();
+            let ms = td0.elapsed().as_secs_f64() * 1_000.0;
+            let cnt: i64 = sink
+                .conn()
+                .query_row("SELECT COUNT(*) FROM wide_tbl", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(cnt, (MEASURED_ROWS + 1) as i64);
+            format!("{ms:.1} ms")
+        } else {
+            "skipped*".to_owned()
+        };
+
+        let wm_ing = median_f64(&wm_hot_ingest);
+        let wm_f = median_f64(&wm_hot_fin);
+        let wm_tot = wm_ing + (wm_f * 1_000_000.0 / MEASURED_ROWS as f64);
+
+        let sp_ing = median_f64(&wm_sprd_ingest);
+        let sp_f = median_f64(&wm_sprd_fin);
+        let sp_tot = sp_ing + (sp_f * 1_000_000.0 / MEASURED_ROWS as f64);
+
+        let nv_ing = median_f64(&naive_ingest);
+        let nv_f = median_f64(&naive_fin);
+        let nv_tot = nv_ing + (nv_f * 1_000_000.0 / MEASURED_ROWS as f64);
 
         println!(
-            "{:>10} | {:>16.1} | {:>16.1} | {:>16.2} | {:>16.2}",
-            total_cols, wm_med, naive_med, wm_fin_med, naive_fin_med
+            "{:>6} | {:>12.1} | {:>7.2} ms | {:>12.1} | {:>13.1} | {:>7.2} ms | {:>13.1} | {:>12.1} | {:>12.1} | {:>6.2} MB | {:>10}",
+            total_cols,
+            wm_ing,
+            wm_f,
+            wm_tot,
+            sp_ing,
+            sp_f,
+            sp_tot,
+            nv_ing,
+            nv_tot,
+            batch_mem_bytes as f64 / (1024.0 * 1024.0),
+            ddb_flush_str
         );
-        wm_ns_by_cols.push(wm_med);
-        naive_ns_by_cols.push(naive_med);
+        wm_hot_ns_by_cols.push(wm_ing);
+        naive_ns_by_cols.push(nv_ing);
     }
 
-    let wm_ratio = wm_ns_by_cols.last().unwrap() / wm_ns_by_cols.first().unwrap();
+    let wm_ratio = wm_hot_ns_by_cols.last().unwrap() / wm_hot_ns_by_cols.first().unwrap();
     let naive_ratio = naive_ns_by_cols.last().unwrap() / naive_ns_by_cols.first().unwrap();
     println!(
-        "Ratio (10,000 cols / 10 cols): watermark = {wm_ratio:.2}x (bound < 5.0x), \
-         naive = {naive_ratio:.2}x (expected > 20.0x)"
+        "Ingest ratio (10,000 cols / 10 cols): watermark-hot = {wm_ratio:.2}x (bound < 5.0x), \
+         naive = {naive_ratio:.2}x (expected > 20.0x). \
+         (*10,000-column DuckDB CREATE/INSERT skipped to keep test runtime fast; 1,000-column flush measured above.)"
     );
 
-    // Bound justification: when table width grows 1,000x (10 -> 10,000 columns), an
-    // O(present_fields) implementation only pays L1/L2/L3 cache-footprint overhead on the
-    // 4 IndexMap hash lookups (~1.0x–2.5x), so < 5.0x is generous against machine jitter
-    // while reliably catching any O(total_cols) loop (which scales > 100x).
     assert!(
         wm_ratio < 5.0,
         "watermark compactor ingest time scaled {wm_ratio:.2}x from 10 to 10,000 columns (expected < 5.0x)"
@@ -623,13 +777,7 @@ fn test_sparse_watermark_o_present_fields_scaling() {
     );
 }
 
-/// Manager Check #3:
-/// Exercises >1 flush against on-disk DuckDB:
-///   (a) a column first appears in a later flush than the one that created the table,
-///   (b) a later batch lacks a column the table already has,
-///   (c) a type conflict arrives in a later flush after the column already exists in DuckDB
-///       with the narrower type (`BIGINT -> DOUBLE` and `BIGINT -> VARCHAR`),
-///   (d) a subsequent flush sends narrower types into the already-widened DuckDB columns.
+/// Manager Check #3: Multi-flush schema evolution against on-disk DuckDB.
 #[test]
 fn test_multi_flush_schema_evolution() {
     let dir = tempdir().unwrap();
@@ -650,13 +798,11 @@ fn test_multi_flush_schema_evolution() {
     }
     assert!(compactor.should_flush());
     let b1 = compactor.finish_batch().unwrap().unwrap();
-    let r1 = sink.flush_batch("events_evolve", b1).unwrap();
+    let r1 = sink.flush_batch("events_evolve", &b1).unwrap();
     assert!(r1.created_table);
     assert_eq!(r1.rows_inserted, 1_000);
 
-    // Flush 2 (ids 1000..2000):
-    //   (a) introduces brand-new column `new_col_f2`
-    //   (b) omits `only_in_flush1` completely
+    // Flush 2 (ids 1000..2000): (a) new column `new_col_f2`, (b) omits `only_in_flush1`
     for i in 1_000..2_000i64 {
         let label = format!("f2_{i}");
         let row = encode_row_pairs(&[
@@ -670,7 +816,7 @@ fn test_multi_flush_schema_evolution() {
     }
     assert!(compactor.should_flush());
     let b2 = compactor.finish_batch().unwrap().unwrap();
-    let r2 = sink.flush_batch("events_evolve", b2).unwrap();
+    let r2 = sink.flush_batch("events_evolve", &b2).unwrap();
     assert!(!r2.created_table);
     assert_eq!(
         r2.added_columns,
@@ -678,11 +824,7 @@ fn test_multi_flush_schema_evolution() {
     );
     assert!(r2.altered_columns.is_empty());
 
-    // Flush 3 (ids 2000..3000):
-    //   (c) cross-flush type conflicts:
-    //       - `metric` (BIGINT in DuckDB) arrives as Float64 -> ALTER COLUMN SET DATA TYPE DOUBLE
-    //       - `tag` (BIGINT in DuckDB) arrives as Str -> ALTER COLUMN SET DATA TYPE VARCHAR
-    //       - `only_in_flush1` still omitted, `new_col_f2` present
+    // Flush 3 (ids 2000..3000): (c) cross-flush type conflicts: metric->DOUBLE, tag->VARCHAR
     for i in 2_000..3_000i64 {
         let tag_s = format!("str_tag_{i}");
         let f2_s = format!("f3_{i}");
@@ -697,7 +839,7 @@ fn test_multi_flush_schema_evolution() {
     }
     assert!(compactor.should_flush());
     let b3 = compactor.finish_batch().unwrap().unwrap();
-    let r3 = sink.flush_batch("events_evolve", b3).unwrap();
+    let r3 = sink.flush_batch("events_evolve", &b3).unwrap();
     assert_eq!(
         r3.altered_columns,
         vec![
@@ -705,10 +847,9 @@ fn test_multi_flush_schema_evolution() {
             ("tag".to_owned(), "BIGINT".to_owned(), "VARCHAR".to_owned()),
         ]
     );
+    assert!(r3.lossy_widened_rows.is_empty());
 
-    // Flush 4 (ids 3000..3500):
-    //   Narrower types arrive AFTER DuckDB widened `metric` to DOUBLE and `tag` to VARCHAR,
-    //   while `only_in_flush1` reappears and `new_col_f2` is omitted.
+    // Flush 4 (ids 3000..3500): narrower types arrive AFTER widening, `only_in_flush1` returns
     for i in 3_000..3_500i64 {
         let row = encode_row_pairs(&[
             ("id", WireValue::Int(i)),
@@ -720,12 +861,11 @@ fn test_multi_flush_schema_evolution() {
         compactor.push_row_bytes(&row).unwrap();
     }
     let b4 = compactor.finish_batch().unwrap().unwrap();
-    let r4 = sink.flush_batch("events_evolve", b4).unwrap();
+    let r4 = sink.flush_batch("events_evolve", &b4).unwrap();
     assert!(r4.added_columns.is_empty());
     assert!(r4.altered_columns.is_empty());
     assert_eq!(r4.rows_inserted, 500);
 
-    // Verify DuckDB catalog column types after all 4 flushes.
     let mut type_map = HashMap::new();
     {
         let mut stmt = sink
@@ -737,16 +877,24 @@ fn test_multi_flush_schema_evolution() {
             .unwrap();
         let mut rows = stmt.query([]).unwrap();
         while let Some(r) = rows.next().unwrap() {
-            type_map.insert(r.get::<_, String>(0).unwrap(), r.get::<_, String>(1).unwrap());
+            type_map.insert(
+                r.get::<_, String>(0).unwrap(),
+                r.get::<_, String>(1).unwrap(),
+            );
         }
     }
     assert_eq!(type_map.get("id").map(String::as_str), Some("BIGINT"));
     assert_eq!(type_map.get("metric").map(String::as_str), Some("DOUBLE"));
     assert_eq!(type_map.get("tag").map(String::as_str), Some("VARCHAR"));
-    assert_eq!(type_map.get("only_in_flush1").map(String::as_str), Some("VARCHAR"));
-    assert_eq!(type_map.get("new_col_f2").map(String::as_str), Some("VARCHAR"));
+    assert_eq!(
+        type_map.get("only_in_flush1").map(String::as_str),
+        Some("VARCHAR")
+    );
+    assert_eq!(
+        type_map.get("new_col_f2").map(String::as_str),
+        Some("VARCHAR")
+    );
 
-    // Verify exact counts and per-flush NULL/value semantics via SQL.
     let (total_rows, cnt_f1, cnt_f2): (i64, i64, i64) = sink
         .conn()
         .query_row(
@@ -756,10 +904,9 @@ fn test_multi_flush_schema_evolution() {
         )
         .unwrap();
     assert_eq!(total_rows, 3_500);
-    assert_eq!(cnt_f1, 1_500); // Flush 1 (1000) + Flush 4 (500)
-    assert_eq!(cnt_f2, 2_000); // Flush 2 (1000) + Flush 3 (1000)
+    assert_eq!(cnt_f1, 1_500);
+    assert_eq!(cnt_f2, 2_000);
 
-    // Check every row across all 4 flushes!
     let mut stmt = sink
         .conn()
         .prepare(
@@ -804,16 +951,11 @@ fn test_multi_flush_schema_evolution() {
 
     println!(
         "[multi-flush] 4 flushes (3,500 rows) verified on disk: \
-         ADD COLUMN (new_col_f2), omitted column (only_in_flush1 -> NULL), \
-         cross-flush ALTER COLUMN (metric BIGINT->DOUBLE, tag BIGINT->VARCHAR), \
-         and post-widening narrower inserts all preserved exact row values."
+         ADD COLUMN, omitted column -> NULL, cross-flush ALTER COLUMN, post-widening narrower inserts."
     );
 }
 
-/// Prompt Test #2 + Manager Check #5:
-/// 500 rows with `metric = 42` (i64), row #501 with `metric = 42.75` (f64),
-/// row #502 where `another_col` switches from int to string.
-/// Asserts EVERY SINGLE ONE of the 502 rows via SQL in DuckDB.
+/// Prompt Test #2 + Manager Check #5: Every single one of the 502 rows checked via SQL.
 #[test]
 fn test_type_conflict_promotion() {
     let mut compactor = TableCompactor::with_default_threshold("metrics");
@@ -828,7 +970,6 @@ fn test_type_conflict_promotion() {
         compactor.push_row_bytes(&row).unwrap();
     }
 
-    // Row #501: metric switches Int64 -> Float64
     let row501 = encode_row_pairs(&[
         ("row_id", WireValue::Int(501)),
         ("metric", WireValue::Float(42.75)),
@@ -837,7 +978,6 @@ fn test_type_conflict_promotion() {
     .unwrap();
     compactor.push_row_bytes(&row501).unwrap();
 
-    // Row #502: metric receives an Int64 after promotion to Float64, and another_col switches Int64 -> Str
     let row502 = encode_row_pairs(&[
         ("row_id", WireValue::Int(502)),
         ("metric", WireValue::Int(43)),
@@ -846,7 +986,6 @@ fn test_type_conflict_promotion() {
     .unwrap();
     compactor.push_row_bytes(&row502).unwrap();
 
-    // Verify promotion audit log.
     assert_eq!(compactor.promotions().len(), 2);
     assert_eq!(compactor.promotions()[0].column, "metric");
     assert_eq!(compactor.promotions()[0].from, ColumnType::Int64);
@@ -860,7 +999,7 @@ fn test_type_conflict_promotion() {
     let batch = compactor.finish_batch().unwrap().unwrap();
     let dir = tempdir().unwrap();
     let mut sink = DuckDbSink::open(dir.path().join("promotion.duckdb")).unwrap();
-    sink.flush_batch("metrics", batch).unwrap();
+    sink.flush_batch("metrics", &batch).unwrap();
 
     let count: i64 = sink
         .conn()
@@ -889,7 +1028,6 @@ fn test_type_conflict_promotion() {
     assert_eq!(metric_type, "DOUBLE");
     assert_eq!(another_type, "VARCHAR");
 
-    // Verify EVERY SINGLE ROW (1..=502) in DuckDB.
     let mut stmt = sink
         .conn()
         .prepare("SELECT row_id, metric, another_col FROM metrics ORDER BY row_id")
@@ -903,8 +1041,8 @@ fn test_type_conflict_promotion() {
         assert_eq!(row_id, expected_id);
         match row_id {
             1..=500 => {
-                assert_eq!(metric, 42.0, "row {row_id} metric mismatch");
-                assert_eq!(another, (row_id * 10).to_string(), "row {row_id} another_col mismatch");
+                assert_eq!(metric, 42.0);
+                assert_eq!(another, (row_id * 10).to_string());
             }
             501 => {
                 assert_eq!(metric, 42.75);
@@ -921,46 +1059,48 @@ fn test_type_conflict_promotion() {
     assert_eq!(expected_id, 503);
 
     println!(
-        "[type-promotion] verified all 502 rows in DuckDB: metric=DOUBLE (42.0 x500, 42.75, 43.0), \
-         another_col=VARCHAR (10..5010, 'switched_to_string')"
+        "[type-promotion] verified all 502 rows in DuckDB: metric=DOUBLE, another_col=VARCHAR"
     );
 }
 
-/// Companion to Manager Check #5: empirically demonstrates what happens when an `i64`
-/// above 2^53 (`9_007_199_254_740_993`) is widened to `Float64` (`DOUBLE`).
+/// Companion to Manager Check #5: in-batch widening of `i64 > 2^53` to `Float64`.
 #[test]
 fn test_int64_above_2_pow_53_widening_precision_loss() {
-    let exact_plus_one: i64 = MAX_EXACT_F64_INT + 1; // 9_007_199_254_740_993
+    let exact_plus_one: i64 = MAX_EXACT_F64_INT + 1;
     let mut compactor = TableCompactor::with_default_threshold("big_ints");
 
-    let r0 = encode_row_pairs(&[
-        ("id", WireValue::Int(0)),
-        ("val", WireValue::Int(exact_plus_one)),
-    ])
-    .unwrap();
-    let r1 = encode_row_pairs(&[
-        ("id", WireValue::Int(1)),
-        ("val", WireValue::Float(1.5)),
-    ])
-    .unwrap();
-    let r2 = encode_row_pairs(&[
-        ("id", WireValue::Int(2)),
-        ("val", WireValue::Int(exact_plus_one + 2)), // 2^53 + 3 -> rounds to 2^53 + 4
-    ])
-    .unwrap();
+    compactor
+        .push_row_bytes(
+            &encode_row_pairs(&[
+                ("id", WireValue::Int(0)),
+                ("val", WireValue::Int(exact_plus_one)),
+            ])
+            .unwrap(),
+        )
+        .unwrap();
+    compactor
+        .push_row_bytes(
+            &encode_row_pairs(&[("id", WireValue::Int(1)), ("val", WireValue::Float(1.5))])
+                .unwrap(),
+        )
+        .unwrap();
+    compactor
+        .push_row_bytes(
+            &encode_row_pairs(&[
+                ("id", WireValue::Int(2)),
+                ("val", WireValue::Int(exact_plus_one + 2)),
+            ])
+            .unwrap(),
+        )
+        .unwrap();
 
-    compactor.push_row_bytes(&r0).unwrap();
-    compactor.push_row_bytes(&r1).unwrap();
-    compactor.push_row_bytes(&r2).unwrap();
-
-    // Both the backfill widening (row 1) and the subsequent large i64 (row 2) are flagged lossy.
     assert_eq!(compactor.promotions().len(), 2);
     assert!(!compactor.promotions()[0].lossless);
     assert!(!compactor.promotions()[1].lossless);
 
     let batch = compactor.finish_batch().unwrap().unwrap();
     let mut sink = DuckDbSink::open_in_memory().unwrap();
-    sink.flush_batch("big_ints", batch).unwrap();
+    sink.flush_batch("big_ints", &batch).unwrap();
 
     let v0: f64 = sink
         .conn()
@@ -970,20 +1110,841 @@ fn test_int64_above_2_pow_53_widening_precision_loss() {
         .conn()
         .query_row("SELECT val FROM big_ints WHERE id = 2", [], |r| r.get(0))
         .unwrap();
-
-    // IEEE-754 double rounds 2^53 + 1 down to 2^53 (ties-to-even), losing 1.
     assert_eq!(v0 as i64, MAX_EXACT_F64_INT);
     assert_ne!(v0 as i64, exact_plus_one);
-    // 2^53 + 3 rounds up to 2^53 + 4 (ties-to-even).
     assert_eq!(v2 as i64, MAX_EXACT_F64_INT + 4);
 
     println!(
-        "[i64>2^53] exact={exact_plus_one} -> stored in DOUBLE as {:.0} (loss = {}), \
-         promotions flagged lossless=false: {:?}",
+        "[i64>2^53] exact={exact_plus_one} -> DOUBLE {:.0} (loss={}), flagged lossless=false",
         v0,
-        exact_plus_one - (v0 as i64),
-        compactor.promotions()
+        exact_plus_one - (v0 as i64)
     );
+}
+
+/// Round-1 A1: Atomic row rejection — no field from a rejected row ever leaks into the next row.
+#[test]
+fn test_a1_atomic_row_rejection_no_leak() {
+    let mut c = TableCompactor::new("t", usize::MAX);
+    let r0 = encode_row_pairs(&[("id", WireValue::Int(0)), ("a", WireValue::Int(10))]).unwrap();
+    c.push_row_bytes(&r0).unwrap();
+
+    // Duplicate key mid-row (probe 1 case 1)
+    let bad_dup = encode_row_pairs(&[
+        ("a", WireValue::Int(666)),
+        ("a", WireValue::Int(667)),
+        ("id", WireValue::Int(1)),
+    ])
+    .unwrap();
+    assert!(matches!(
+        c.push_row_bytes(&bad_dup),
+        Err(CompactorError::DuplicateKeyInRow { .. })
+    ));
+    assert_eq!(c.row_count(), 1);
+
+    // Case-colliding duplicate key mid-row
+    let bad_case_dup = encode_row_pairs(&[
+        ("a", WireValue::Int(888)),
+        ("A", WireValue::Int(889)),
+        ("id", WireValue::Int(2)),
+    ])
+    .unwrap();
+    assert!(matches!(
+        c.push_row_bytes(&bad_case_dup),
+        Err(CompactorError::DuplicateKeyInRow { .. })
+    ));
+    assert_eq!(c.row_count(), 1);
+
+    // Good row without `a`
+    let good1 = encode_row_pairs(&[("id", WireValue::Int(3))]).unwrap();
+    c.push_row_bytes(&good1).unwrap();
+
+    // Truncated row mid-map (probe 1 case 2)
+    let mut trunc =
+        encode_row_pairs(&[("a", WireValue::Int(777)), ("id", WireValue::Int(4))]).unwrap();
+    trunc.truncate(trunc.len() - 3);
+    assert!(matches!(
+        c.push_row_bytes(&trunc),
+        Err(CompactorError::Decode(_))
+    ));
+    assert_eq!(c.row_count(), 2);
+
+    // Row with valid first field and invalid-UTF-8 second key
+    // fixmap(2), fixstr(1) "a", fixpos(99), fixstr(2) [0xff, 0xfe], fixpos(1)
+    let bad_utf8_key: &[u8] = &[0x82, 0xa1, b'a', 99, 0xa2, 0xff, 0xfe, 0x01];
+    assert!(matches!(
+        c.push_row_bytes(bad_utf8_key),
+        Err(CompactorError::Decode(_))
+    ));
+    assert_eq!(c.row_count(), 2);
+
+    // Second good row without `a`
+    let good2 = encode_row_pairs(&[("id", WireValue::Int(5))]).unwrap();
+    c.push_row_bytes(&good2).unwrap();
+    assert_eq!(c.row_count(), 3);
+
+    let batch = c.finish_batch().unwrap().unwrap();
+    let mut sink = DuckDbSink::open_in_memory().unwrap();
+    sink.flush_batch("t", &batch).unwrap();
+
+    let mut stmt = sink
+        .conn()
+        .prepare("SELECT id, a FROM t ORDER BY id")
+        .unwrap();
+    let got: Vec<(i64, Option<i64>)> = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(got, vec![(0, Some(10)), (3, None), (5, None)]);
+    println!("[A1] atomic row rejection verified: 4 malformed rows leaked 0 values -> {got:?}");
+}
+
+/// Round-1 A2: An all-nil column in a batch never demotes an existing BIGINT column,
+/// and a brand-new all-nil column is deferred until a typed value arrives.
+#[test]
+fn test_a2_all_null_column_preserves_type() {
+    let mut sink = DuckDbSink::open_in_memory().unwrap();
+    let mut c = TableCompactor::new("t", usize::MAX);
+
+    // Flush 1: `n` is BIGINT, `mystery` is all-nil (brand new -> deferred).
+    for i in 0..3 {
+        c.push_row_bytes(
+            &encode_row_pairs(&[
+                ("id", WireValue::Int(i)),
+                ("n", WireValue::Int(i * 100)),
+                ("mystery", WireValue::Null),
+            ])
+            .unwrap(),
+        )
+        .unwrap();
+    }
+    let b1 = c.finish_batch().unwrap().unwrap();
+    let r1 = sink.flush_batch("t", &b1).unwrap();
+    assert!(r1.created_table);
+    assert_eq!(r1.skipped_null_columns, vec!["mystery"]);
+
+    // Verify `mystery` was NOT prematurely created as VARCHAR.
+    let mystery_exists: i64 = sink
+        .conn()
+        .query_row(
+            "SELECT COUNT(*) FROM information_schema.columns \
+             WHERE table_name = 't' AND column_name = 'mystery'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(mystery_exists, 0);
+
+    // Flush 2: `n` is explicit nil in EVERY row -> must NOT demote `n` from BIGINT!
+    for i in 3..5 {
+        c.push_row_bytes(
+            &encode_row_pairs(&[("id", WireValue::Int(i)), ("n", WireValue::Null)]).unwrap(),
+        )
+        .unwrap();
+    }
+    let b2 = c.finish_batch().unwrap().unwrap();
+    let r2 = sink.flush_batch("t", &b2).unwrap();
+    assert!(r2.altered_columns.is_empty());
+    assert_eq!(r2.skipped_null_columns, vec!["n"]);
+
+    // Flush 3: `mystery` finally arrives with BIGINT values -> created as BIGINT!
+    c.push_row_bytes(
+        &encode_row_pairs(&[
+            ("id", WireValue::Int(5)),
+            ("n", WireValue::Int(500)),
+            ("mystery", WireValue::Int(42)),
+        ])
+        .unwrap(),
+    )
+    .unwrap();
+    let b3 = c.finish_batch().unwrap().unwrap();
+    let r3 = sink.flush_batch("t", &b3).unwrap();
+    assert_eq!(
+        r3.added_columns,
+        vec![("mystery".to_owned(), "BIGINT".to_owned())]
+    );
+
+    // Flush 4: batch where EVERY column is nil -> inserts NULL row without altering any type!
+    c.push_row_bytes(&encode_row_pairs(&[("n", WireValue::Null)]).unwrap())
+        .unwrap();
+    let b4 = c.finish_batch().unwrap().unwrap();
+    let r4 = sink.flush_batch("t", &b4).unwrap();
+    assert!(r4.altered_columns.is_empty());
+    assert_eq!(r4.rows_inserted, 1);
+
+    let n_type: String = sink
+        .conn()
+        .query_row(
+            "SELECT data_type FROM information_schema.columns \
+             WHERE table_name = 't' AND column_name = 'n'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let m_type: String = sink
+        .conn()
+        .query_row(
+            "SELECT data_type FROM information_schema.columns \
+             WHERE table_name = 't' AND column_name = 'mystery'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(n_type, "BIGINT");
+    assert_eq!(m_type, "BIGINT");
+
+    let mut stmt = sink
+        .conn()
+        .prepare("SELECT id, n, mystery FROM t ORDER BY id NULLS LAST")
+        .unwrap();
+    let got: Vec<(Option<i64>, Option<i64>, Option<i64>)> = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            (Some(0), Some(0), None),
+            (Some(1), Some(100), None),
+            (Some(2), Some(200), None),
+            (Some(3), None, None),
+            (Some(4), None, None),
+            (Some(5), Some(500), Some(42)),
+            (None, None, None),
+        ]
+    );
+    println!("[A2] all-null columns preserved BIGINT and deferred new column creation until typed: {got:?}");
+}
+
+/// Round-1 A3: Widening DOUBLE, BLOB, BOOLEAN, and TIMESTAMP to VARCHAR produces identical
+/// text whether the conflict happens inside one batch or across flushes.
+#[test]
+fn test_a3_varchar_representation_parity() {
+    let mut sink = DuckDbSink::open_in_memory().unwrap();
+
+    // Helper: MessagePack row with id=0, f=42.0, b=0xdead, b_txt="hi\\x", o=true, g=1e21, ts=ext(-1, 2023-09-12 08:21:20)
+    // Build row 0 using rmp so we can include timestamp32 (0x65000000 = 1694498816 -> 2023-09-12 06:06:56 UTC).
+    let mut row0 = Vec::new();
+    rmp::encode::write_map_len(&mut row0, 7).unwrap();
+    rmp::encode::write_str(&mut row0, "id").unwrap();
+    rmp::encode::write_sint(&mut row0, 0).unwrap();
+    rmp::encode::write_str(&mut row0, "f").unwrap();
+    rmp::encode::write_f64(&mut row0, 42.0).unwrap();
+    rmp::encode::write_str(&mut row0, "b").unwrap();
+    rmp::encode::write_bin(&mut row0, &[0xde, 0xad]).unwrap();
+    rmp::encode::write_str(&mut row0, "b_txt").unwrap();
+    rmp::encode::write_bin(&mut row0, b"hi\\x").unwrap();
+    rmp::encode::write_str(&mut row0, "o").unwrap();
+    rmp::encode::write_bool(&mut row0, true).unwrap();
+    rmp::encode::write_str(&mut row0, "g").unwrap();
+    rmp::encode::write_f64(&mut row0, 1e21).unwrap();
+    rmp::encode::write_str(&mut row0, "ts").unwrap();
+    // fixext4 tag -1, 0x65000000
+    row0.extend_from_slice(&[0xd6, 0xff, 0x65, 0x00, 0x00, 0x00]);
+
+    let row1 = encode_row_pairs(&[
+        ("id", WireValue::Int(1)),
+        ("f", WireValue::Str("s")),
+        ("b", WireValue::Str("s")),
+        ("b_txt", WireValue::Str("s")),
+        ("o", WireValue::Str("s")),
+        ("g", WireValue::Str("s")),
+        ("ts", WireValue::Str("s")),
+    ])
+    .unwrap();
+
+    // Path 1: in-batch promotion
+    let mut c_inb = TableCompactor::new("inb", usize::MAX);
+    c_inb.push_row_bytes(&row0).unwrap();
+    c_inb.push_row_bytes(&row1).unwrap();
+    let b_inb = c_inb.finish_batch().unwrap().unwrap();
+    sink.flush_batch("inb", &b_inb).unwrap();
+
+    // Path 2: cross-flush promotion (note: ts is TIMESTAMP in flush 1 -> user/timestamp type
+    // is tested separately in A6; here we test f, b, b_txt, o, g across flushes via DuckDB ALTER).
+    let row0_no_ts = encode_row_pairs(&[
+        ("id", WireValue::Int(0)),
+        ("f", WireValue::Float(42.0)),
+        ("b", WireValue::Bytes(&[0xde, 0xad])),
+        ("b_txt", WireValue::Bytes(b"hi\\x")),
+        ("o", WireValue::Bool(true)),
+        ("g", WireValue::Float(1e21)),
+    ])
+    .unwrap();
+    let row1_no_ts = encode_row_pairs(&[
+        ("id", WireValue::Int(1)),
+        ("f", WireValue::Str("s")),
+        ("b", WireValue::Str("s")),
+        ("b_txt", WireValue::Str("s")),
+        ("o", WireValue::Str("s")),
+        ("g", WireValue::Str("s")),
+    ])
+    .unwrap();
+    let mut c_xfl = TableCompactor::new("xfl", usize::MAX);
+    c_xfl.push_row_bytes(&row0_no_ts).unwrap();
+    let bx1 = c_xfl.finish_batch().unwrap().unwrap();
+    sink.flush_batch("xfl", &bx1).unwrap();
+    c_xfl.push_row_bytes(&row1_no_ts).unwrap();
+    let bx2 = c_xfl.finish_batch().unwrap().unwrap();
+    sink.flush_batch("xfl", &bx2).unwrap();
+
+    let inb_row0: (String, String, String, String, String, String) = sink
+        .conn()
+        .query_row(
+            "SELECT f, b, b_txt, o, g, ts FROM inb WHERE id = 0",
+            [],
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
+            },
+        )
+        .unwrap();
+    let xfl_row0: (String, String, String, String, String) = sink
+        .conn()
+        .query_row(
+            "SELECT f, b, b_txt, o, g FROM xfl WHERE id = 0",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .unwrap();
+    let ddb_ts_str: String = sink
+        .conn()
+        .query_row(
+            "SELECT (to_timestamp(1694498816) AT TIME ZONE 'UTC')::TIMESTAMP::VARCHAR",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+
+    assert_eq!(inb_row0.0, xfl_row0.0, "42.0 parity");
+    assert_eq!(inb_row0.1, xfl_row0.1, "0xdead parity");
+    assert_eq!(inb_row0.2, xfl_row0.2, "hi\\x parity");
+    assert_eq!(inb_row0.3, xfl_row0.3, "true parity");
+    assert_eq!(inb_row0.4, xfl_row0.4, "1e21 parity");
+    assert_eq!(inb_row0.5, ddb_ts_str, "timestamp parity");
+
+    assert_eq!(inb_row0.0, "42.0");
+    assert_eq!(inb_row0.1, "\\xDE\\xAD");
+    assert_eq!(inb_row0.2, "hi\\x5Cx");
+    assert_eq!(inb_row0.3, "true");
+    assert_eq!(inb_row0.4, "1e+21");
+
+    println!("[A3] in-batch vs cross-flush VARCHAR parity verified: {inb_row0:?}");
+}
+
+/// Round-1 A4: Case-colliding keys (`id` and `ID`) fold to ASCII lowercase everywhere
+/// (in-batch merge, cross-flush merge with empty `added_columns`, same-row atomic rejection).
+#[test]
+fn test_a4_case_colliding_keys_fold_and_merge() {
+    let mut sink = DuckDbSink::open_in_memory().unwrap();
+
+    // Case 1: `id` and `ID` in one batch merge into a single `id` column.
+    let mut c1 = TableCompactor::new("cc1", usize::MAX);
+    c1.push_row_bytes(&encode_row_pairs(&[("id", WireValue::Int(0))]).unwrap())
+        .unwrap();
+    c1.push_row_bytes(&encode_row_pairs(&[("ID", WireValue::Int(1))]).unwrap())
+        .unwrap();
+    // Same-row `{id, ID}` is rejected atomically.
+    assert!(matches!(
+        c1.push_row_bytes(
+            &encode_row_pairs(&[("id", WireValue::Int(9)), ("ID", WireValue::Int(10))]).unwrap()
+        ),
+        Err(CompactorError::DuplicateKeyInRow { .. })
+    ));
+    let b1 = c1.finish_batch().unwrap().unwrap();
+    assert_eq!(b1.num_columns(), 1);
+    assert_eq!(b1.num_rows(), 2);
+    sink.flush_batch("cc1", &b1).unwrap();
+    let got1: Vec<i64> = sink
+        .conn()
+        .prepare("SELECT id FROM cc1 ORDER BY id")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(got1, vec![0, 1]);
+
+    // Case 2: `id` in flush 1 and `ID` in flush 2 merge without a bogus `added_columns` entry.
+    let mut c2 = TableCompactor::new("cc2", usize::MAX);
+    c2.push_row_bytes(&encode_row_pairs(&[("id", WireValue::Int(0))]).unwrap())
+        .unwrap();
+    let bf1 = c2.finish_batch().unwrap().unwrap();
+    let rf1 = sink.flush_batch("cc2", &bf1).unwrap();
+    assert!(rf1.created_table);
+
+    c2.push_row_bytes(&encode_row_pairs(&[("ID", WireValue::Int(1))]).unwrap())
+        .unwrap();
+    let bf2 = c2.finish_batch().unwrap().unwrap();
+    let rf2 = sink.flush_batch("cc2", &bf2).unwrap();
+    assert!(
+        rf2.added_columns.is_empty(),
+        "expected no bogus added_columns on case-folded key, got {:?}",
+        rf2.added_columns
+    );
+    let got2: Vec<i64> = sink
+        .conn()
+        .prepare("SELECT id FROM cc2 ORDER BY id")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(got2, vec![0, 1]);
+
+    println!("[A4] case-folding policy verified across in-batch, cross-flush, and same-row rejection");
+}
+
+/// Round-1 A5: MessagePack ext timestamp (ext -1 in 32/64/96-bit formats) decodes to Arrow
+/// `Timestamp(Microsecond, None)` -> DuckDB `TIMESTAMP`, and unknown ext payloads borrow zero-copy.
+#[test]
+fn test_a5_msgpack_ext_timestamp_and_unknown_ext() {
+    // Exact bytes from manager probe 5: fixmap(1) "t" => fixext4 type -1 (timestamp32 = 0x65000000 = 1694498816s)
+    let ts32_buf: &[u8] = &[0x81, 0xa1, b't', 0xd6, 0xff, 0x65, 0x00, 0x00, 0x00];
+    let r_serde = BorrowedRow::from_slice(ts32_buf).unwrap();
+    let r_rmp = scan_row_rmp(ts32_buf).unwrap();
+    assert_eq!(r_serde, r_rmp);
+    assert_eq!(
+        r_serde.fields,
+        vec![("t", BorrowedValue::TimestampMicros(0x6500_0000_i64 * 1_000_000))]
+    );
+
+    // Timestamp 64: sec = 1_700_000_000, nsec = 123_456_000 (123_456 us)
+    let ts64_val: u64 = (123_456_000u64 << 34) | 1_700_000_000u64;
+    let mut ts64_buf = vec![0x81, 0xa1, b't', 0xd7, 0xff];
+    ts64_buf.extend_from_slice(&ts64_val.to_be_bytes());
+
+    // Timestamp 96: sec = -86_400 (1969-12-31 00:00:00), nsec = 500_000_000 (500_000 us)
+    let mut ts96_buf = vec![0x81, 0xa1, b't', 0xc7, 12, 0xff];
+    ts96_buf.extend_from_slice(&500_000_000u32.to_be_bytes());
+    ts96_buf.extend_from_slice(&(-86_400i64).to_be_bytes());
+
+    // Unknown ext tag 42 with 4-byte payload [0xca, 0xfe, 0xba, 0xbe] -> zero-copy borrow!
+    let ext_unknown_buf: &[u8] = &[0x81, 0xa1, b'x', 0xd6, 42, 0xca, 0xfe, 0xba, 0xbe];
+    let ext_row = BorrowedRow::from_slice(ext_unknown_buf).unwrap();
+    match &ext_row.fields[0] {
+        ("x", BorrowedValue::Ext { tag: 42, data }) => {
+            assert_eq!(*data, &[0xca, 0xfe, 0xba, 0xbe]);
+            assert_slice_within(ext_unknown_buf, data.as_ptr(), data.len(), "ext payload");
+        }
+        other => panic!("expected zero-copy Ext(42), got {other:?}"),
+    }
+
+    let mut c = TableCompactor::new("ts_tbl", usize::MAX);
+    c.push_row_bytes(ts32_buf).unwrap();
+    c.push_row_bytes(&ts64_buf).unwrap();
+    c.push_row_bytes(&ts96_buf).unwrap();
+    c.push_row_bytes(ext_unknown_buf).unwrap();
+    let batch = c.finish_batch().unwrap().unwrap();
+
+    let mut sink = DuckDbSink::open_in_memory().unwrap();
+    sink.flush_batch("ts_tbl", &batch).unwrap();
+
+    let t_type: String = sink
+        .conn()
+        .query_row(
+            "SELECT data_type FROM information_schema.columns \
+             WHERE table_name = 'ts_tbl' AND column_name = 't'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(t_type, "TIMESTAMP");
+
+    let got: Vec<(Option<String>, Option<String>)> = sink
+        .conn()
+        .prepare("SELECT t::VARCHAR, x FROM ts_tbl")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            (Some("2023-09-12 06:06:56".to_owned()), None),
+            (Some("2023-11-14 22:13:20.123456".to_owned()), None),
+            (Some("1969-12-31 00:00:00.5".to_owned()), None),
+            (None, Some("ext(42,\\xCA\\xFE\\xBA\\xBE)".to_owned())),
+        ]
+    );
+    println!("[A5] MessagePack ext -1 (ts32/ts64/ts96) -> DuckDB TIMESTAMP & unknown ext zero-copy OK: {got:?}");
+}
+
+/// Round-1 A6: User-provided table columns (`INTEGER`, `TIMESTAMP`, `SMALLINT`) are NEVER
+/// rewritten to `VARCHAR`. Valid casts insert cleanly; invalid casts (overflow into `SMALLINT`,
+/// non-timestamp text into `TIMESTAMP`) return an error and roll back the batch atomically.
+#[test]
+fn test_a6_user_provided_table_preserved_and_cast_errors() {
+    let mut sink = DuckDbSink::open_in_memory().unwrap();
+    sink.conn()
+        .execute_batch(
+            "CREATE TABLE u (id INTEGER, seen_at TIMESTAMP, small SMALLINT); \
+             INSERT INTO u VALUES (1, TIMESTAMP '2026-01-01 00:00:00', 7);",
+        )
+        .unwrap();
+
+    // Batch 1: valid values matching/castable into user table (including ISO string -> TIMESTAMP and ext -1 -> TIMESTAMP).
+    let mut c = TableCompactor::new("u", usize::MAX);
+    c.push_row_bytes(
+        &encode_row_pairs(&[
+            ("id", WireValue::Int(2)),
+            ("seen_at", WireValue::Str("2026-01-02 03:04:05")),
+            ("small", WireValue::Int(8)),
+        ])
+        .unwrap(),
+    )
+    .unwrap();
+    let b1 = c.finish_batch().unwrap().unwrap();
+    let r1 = sink.flush_batch("u", &b1).unwrap();
+    assert!(r1.altered_columns.is_empty());
+
+    // Batch 2: raw MessagePack ext -1 timestamp directly into user TIMESTAMP column!
+    let mut row_ext = Vec::new();
+    rmp::encode::write_map_len(&mut row_ext, 3).unwrap();
+    rmp::encode::write_str(&mut row_ext, "id").unwrap();
+    rmp::encode::write_sint(&mut row_ext, 3).unwrap();
+    rmp::encode::write_str(&mut row_ext, "seen_at").unwrap();
+    row_ext.extend_from_slice(&[0xd6, 0xff, 0x65, 0x00, 0x00, 0x00]);
+    rmp::encode::write_str(&mut row_ext, "small").unwrap();
+    rmp::encode::write_sint(&mut row_ext, 9).unwrap();
+    c.push_row_bytes(&row_ext).unwrap();
+    let b2 = c.finish_batch().unwrap().unwrap();
+    let r2 = sink.flush_batch("u", &b2).unwrap();
+    assert!(r2.altered_columns.is_empty());
+
+    // Batch 3: 1 valid row + 1 SMALLINT overflow row (40_000 > 32_767) -> fails & rolls back whole batch!
+    c.push_row_bytes(
+        &encode_row_pairs(&[
+            ("id", WireValue::Int(4)),
+            ("seen_at", WireValue::Str("2026-01-03 00:00:00")),
+            ("small", WireValue::Int(10)),
+        ])
+        .unwrap(),
+    )
+    .unwrap();
+    c.push_row_bytes(
+        &encode_row_pairs(&[
+            ("id", WireValue::Int(5)),
+            ("seen_at", WireValue::Str("2026-01-04 00:00:00")),
+            ("small", WireValue::Int(40_000)),
+        ])
+        .unwrap(),
+    )
+    .unwrap();
+    let b3 = c.finish_batch().unwrap().unwrap();
+    let err_overflow = sink.flush_batch("u", &b3).unwrap_err();
+    println!("[A6] SMALLINT overflow error (expected): {err_overflow}");
+
+    // Batch 4: bad text into TIMESTAMP -> fails & rolls back whole batch!
+    c.push_row_bytes(
+        &encode_row_pairs(&[
+            ("id", WireValue::Int(6)),
+            ("seen_at", WireValue::Str("not-a-timestamp")),
+            ("small", WireValue::Int(11)),
+        ])
+        .unwrap(),
+    )
+    .unwrap();
+    let b4 = c.finish_batch().unwrap().unwrap();
+    let err_ts = sink.flush_batch("u", &b4).unwrap_err();
+    println!("[A6] invalid TIMESTAMP cast error (expected): {err_ts}");
+
+    // User column types MUST remain untouched!
+    let col_types: Vec<(String, String)> = sink
+        .conn()
+        .prepare(
+            "SELECT column_name, data_type FROM information_schema.columns \
+             WHERE table_name = 'u' ORDER BY ordinal_position",
+        )
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(
+        col_types,
+        vec![
+            ("id".to_owned(), "INTEGER".to_owned()),
+            ("seen_at".to_owned(), "TIMESTAMP".to_owned()),
+            ("small".to_owned(), "SMALLINT".to_owned()),
+        ]
+    );
+
+    // Only rows 1, 2, 3 exist (row 4 from the failed batch 3 was rolled back with row 5).
+    let rows_got: Vec<(i32, String, i16)> = sink
+        .conn()
+        .prepare("SELECT id, seen_at::VARCHAR, small FROM u ORDER BY id")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(
+        rows_got,
+        vec![
+            (1, "2026-01-01 00:00:00".to_owned(), 7),
+            (2, "2026-01-02 03:04:05".to_owned(), 8),
+            (3, "2023-09-12 06:06:56".to_owned(), 9),
+        ]
+    );
+    println!("[A6] user-provided table schema preserved and failed batches rolled back cleanly: {rows_got:?}");
+}
+
+/// Round-1 B1: Real channel-driven consumer loop flushes buffered rows via timeout
+/// even when row_count < flush_threshold and the producer never disconnects.
+#[test]
+fn test_b1_timeout_flush_without_threshold() {
+    let dir = tempdir().unwrap();
+    let db_path = dir.path().join("timeout_flush.duckdb");
+    let (tx, rx) = bounded::<Bytes>(64);
+    let (flush_tx, flush_rx) = bounded::<usize>(8);
+
+    let db_path_consumer = db_path.clone();
+    let consumer = thread::spawn(move || {
+        let mut sink = DuckDbSink::open(&db_path_consumer).unwrap();
+        let cfg = ConsumerConfig {
+            flush_threshold: DEFAULT_FLUSH_THRESHOLD, // 50,000
+            flush_timeout: Duration::from_millis(80),
+        };
+        let stats = run_single_table_consumer("timeout_events", &rx, &mut sink, cfg, |report| {
+            let _ = flush_tx.send(report.rows_inserted);
+        })
+        .unwrap();
+        (sink, stats)
+    });
+
+    // Send only 17 rows (far below 50,000) and KEEP `tx` alive!
+    for i in 0..17i64 {
+        let meta = FrameMetadata::new(1, i as u64, 1_700_000_000 + i);
+        let frame = encode_frame_pairs(
+            "timeout_events",
+            &meta,
+            &[("id", WireValue::Int(i)), ("v", WireValue::Int(i * 10))],
+        )
+        .unwrap();
+        tx.send(frame).unwrap();
+    }
+
+    // Wait for the timeout flush notification WITHOUT dropping `tx`.
+    let flushed_rows = flush_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("expected timeout flush while sender is still open");
+    assert_eq!(flushed_rows, 17);
+
+    // Now close channel and inspect consumer stats & DuckDB contents.
+    drop(tx);
+    let (sink, stats) = consumer.join().unwrap();
+    assert_eq!(stats.rows_ingested, 17);
+    assert_eq!(stats.threshold_flushes, 0);
+    assert_eq!(stats.timeout_flushes, 1);
+    assert_eq!(stats.final_flushes, 0);
+
+    let (cnt, sum_v): (i64, i64) = sink
+        .conn()
+        .query_row(
+            "SELECT COUNT(*), SUM(v)::BIGINT FROM timeout_events",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(cnt, 17);
+    assert_eq!(sum_v, (0..17i64).map(|i| i * 10).sum::<i64>());
+
+    println!("[B1] timeout flush verified: 17 rows committed after 80ms timeout with sender still open ({stats:?})");
+}
+
+/// Round-1 B7: Multi-statement flush (`ALTER TABLE ADD COLUMN` + `INSERT`) runs in a single
+/// DuckDB transaction, and the caller retains `&RecordBatch` ownership when `flush_batch` fails.
+#[test]
+fn test_b7_flush_failure_transaction_and_batch_retention() {
+    let mut sink = DuckDbSink::open_in_memory().unwrap();
+    sink.conn()
+        .execute_batch("CREATE TABLE tx_tbl (id INTEGER, small SMALLINT); INSERT INTO tx_tbl VALUES (1, 5);")
+        .unwrap();
+
+    // Build a 2-row batch that BOTH adds a brand-new column `extra_col` AND triggers a
+    // SMALLINT overflow on row 2.
+    let mut c = TableCompactor::new("tx_tbl", usize::MAX);
+    c.push_row_bytes(
+        &encode_row_pairs(&[
+            ("id", WireValue::Int(2)),
+            ("small", WireValue::Int(6)),
+            ("extra_col", WireValue::Str("hello")),
+        ])
+        .unwrap(),
+    )
+    .unwrap();
+    c.push_row_bytes(
+        &encode_row_pairs(&[
+            ("id", WireValue::Int(3)),
+            ("small", WireValue::Int(99_999)), // overflows SMALLINT!
+            ("extra_col", WireValue::Str("boom")),
+        ])
+        .unwrap(),
+    )
+    .unwrap();
+    let batch = c.finish_batch().unwrap().unwrap();
+    assert_eq!(batch.num_rows(), 2);
+
+    // Flush fails: caller STILL holds `batch` because `flush_batch` borrows `&RecordBatch`!
+    let err = sink.flush_batch("tx_tbl", &batch).unwrap_err();
+    assert_eq!(batch.num_rows(), 2, "caller retained batch after failed flush");
+    assert_eq!(batch.num_columns(), 3);
+
+    // Verify whether the preceding `ALTER TABLE ADD COLUMN extra_col` was rolled back too!
+    let extra_col_exists: i64 = sink
+        .conn()
+        .query_row(
+            "SELECT COUNT(*) FROM information_schema.columns \
+             WHERE table_name = 'tx_tbl' AND column_name = 'extra_col'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let row_cnt: i64 = sink
+        .conn()
+        .query_row("SELECT COUNT(*) FROM tx_tbl", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(row_cnt, 1, "existing rows intact and failed batch rolled back");
+    assert_eq!(
+        extra_col_exists, 0,
+        "ALTER TABLE ADD COLUMN rolled back atomically with failed INSERT"
+    );
+
+    // Prove the sink's internal schema cache wasn't poisoned: a subsequent valid batch
+    // adding `extra_col` succeeds cleanly!
+    c.push_row_bytes(
+        &encode_row_pairs(&[
+            ("id", WireValue::Int(4)),
+            ("small", WireValue::Int(7)),
+            ("extra_col", WireValue::Str("recovered")),
+        ])
+        .unwrap(),
+    )
+    .unwrap();
+    let good_batch = c.finish_batch().unwrap().unwrap();
+    let report = sink.flush_batch("tx_tbl", &good_batch).unwrap();
+    assert_eq!(
+        report.added_columns,
+        vec![("extra_col".to_owned(), "VARCHAR".to_owned())]
+    );
+    let final_cnt: i64 = sink
+        .conn()
+        .query_row("SELECT COUNT(*) FROM tx_tbl", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(final_cnt, 2);
+
+    println!(
+        "[B7] transactional DDL+DML rollback & batch retention verified (err: {err}); \
+         ALTER TABLE was rolled back, caller retained 2-row batch, subsequent flush succeeded."
+    );
+}
+
+/// Round-1 B8: Cross-flush `BIGINT -> DOUBLE` detects stored rows > 2^53 in `FlushReport`,
+/// AND measures the rewrite time of `ALTER COLUMN ... SET DATA TYPE` on a 1,000,000-row on-disk table.
+#[test]
+fn test_b8_cross_flush_bigint_to_double_and_alter_cost() {
+    let _guard = TIMING_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempdir().unwrap();
+
+    // Part 1: Cross-flush precision loss detection above 2^53.
+    {
+        let mut sink = DuckDbSink::open(dir.path().join("cross_loss.duckdb")).unwrap();
+        let mut c = TableCompactor::new("big", usize::MAX);
+        let exact_plus_one = MAX_EXACT_F64_INT + 1; // 9_007_199_254_740_993
+        c.push_row_bytes(
+            &encode_row_pairs(&[
+                ("id", WireValue::Int(0)),
+                ("val", WireValue::Int(exact_plus_one)),
+            ])
+            .unwrap(),
+        )
+        .unwrap();
+        let b1 = c.finish_batch().unwrap().unwrap();
+        sink.flush_batch("big", &b1).unwrap();
+
+        c.push_row_bytes(
+            &encode_row_pairs(&[("id", WireValue::Int(1)), ("val", WireValue::Float(1.5))])
+                .unwrap(),
+        )
+        .unwrap();
+        let b2 = c.finish_batch().unwrap().unwrap();
+        let r2 = sink.flush_batch("big", &b2).unwrap();
+
+        assert_eq!(
+            r2.altered_columns,
+            vec![("val".to_owned(), "BIGINT".to_owned(), "DOUBLE".to_owned())]
+        );
+        assert_eq!(
+            r2.lossy_widened_rows,
+            vec![("val".to_owned(), 1)],
+            "expected cross-flush BIGINT->DOUBLE to flag 1 stored row above 2^53"
+        );
+
+        let stored: f64 = sink
+            .conn()
+            .query_row("SELECT val FROM big WHERE id = 0", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(stored as i64, MAX_EXACT_F64_INT);
+        println!(
+            "[B8 part 1] cross-flush BIGINT->DOUBLE flagged lossy_widened_rows={:?}; \
+             stored {exact_plus_one} -> {:.0}",
+            r2.lossy_widened_rows, stored
+        );
+    }
+
+    // Part 2: Measure `ALTER COLUMN ... SET DATA TYPE` rewrite cost on 1,000,000 on-disk rows.
+    {
+        let mut sink = DuckDbSink::open(dir.path().join("alter_1m.duckdb")).unwrap();
+        sink.conn()
+            .execute_batch(
+                "CREATE TABLE t_dbl AS SELECT i::BIGINT AS id, (i * 3)::BIGINT AS metric FROM range(1000000) t(i); \
+                 CREATE TABLE t_var AS SELECT i::BIGINT AS id, (i * 3)::BIGINT AS metric FROM range(1000000) t(i); \
+                 CHECKPOINT;",
+            )
+            .unwrap();
+
+        let t0 = Instant::now();
+        sink.conn()
+            .execute_batch(
+                "ALTER TABLE t_dbl ALTER COLUMN metric SET DATA TYPE DOUBLE; CHECKPOINT;",
+            )
+            .unwrap();
+        let alter_dbl_ms = t0.elapsed().as_secs_f64() * 1_000.0;
+
+        let t1 = Instant::now();
+        sink.conn()
+            .execute_batch(
+                "ALTER TABLE t_var ALTER COLUMN metric SET DATA TYPE VARCHAR; CHECKPOINT;",
+            )
+            .unwrap();
+        let alter_var_ms = t1.elapsed().as_secs_f64() * 1_000.0;
+
+        let cnt_dbl: i64 = sink
+            .conn()
+            .query_row("SELECT COUNT(*) FROM t_dbl", [], |r| r.get(0))
+            .unwrap();
+        let cnt_var: i64 = sink
+            .conn()
+            .query_row("SELECT COUNT(*) FROM t_var", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(cnt_dbl, 1_000_000);
+        assert_eq!(cnt_var, 1_000_000);
+
+        println!(
+            "[B8 part 2 ({})] 1,000,000-row on-disk ALTER COLUMN + CHECKPOINT: \
+             BIGINT->DOUBLE = {alter_dbl_ms:.1} ms | BIGINT->VARCHAR = {alter_var_ms:.1} ms",
+            machine_info()
+        );
+    }
 }
 
 #[derive(Serialize)]
@@ -1000,13 +1961,16 @@ struct BenchEvent<'a> {
     bytes_out: i64,
 }
 
-/// Prompt Test #3 + Manager Checks #6 & #7:
-/// 100,000 10-field MessagePack rows through the compactor into on-disk DuckDB.
-/// Prints honest row-only and whole-frame wire sizes (min/mean/max), machine info,
-/// and 5 repeated runs with min/median/max for compaction rows/sec and full commit-to-DuckDB
-/// rows/sec (plus an Appender comparison run).
+/// Prompt Test #3 + Manager Checks #6, #7, A1 (atomic vs streaming), B2, B3, B6:
+/// - Honest wire size breakdown: row-only named map, key-names vs values split,
+///   positional MessagePack array (`rmp_serde::to_vec`), and whole 16B-framed message.
+/// - Clean compaction-only pass (single `Instant::now()` around 100k rows, no per-row timer),
+///   both atomic (default) and unchecked-streaming (A1 cost comparison).
+/// - `RecordBatch::get_array_memory_size()` vs wire bytes for the same 100k rows (B2).
+/// - 5 repeated end-to-end runs into fresh on-disk DuckDB (with CHECKPOINT) + 1 Appender run.
 #[test]
 fn test_compactor_throughput() {
+    let _guard = TIMING_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     const TOTAL_ROWS: usize = 100_000;
     const RUNS: usize = 5;
     let event_types = ["page_view", "click", "purchase", "search"];
@@ -1016,7 +1980,24 @@ fn test_compactor_throughput() {
     let mut frames: Vec<Bytes> = Vec::with_capacity(TOTAL_ROWS);
     let mut row_sizes: Vec<usize> = Vec::with_capacity(TOTAL_ROWS);
     let mut frame_sizes: Vec<usize> = Vec::with_capacity(TOTAL_ROWS);
+    let mut pos_sizes: Vec<usize> = Vec::with_capacity(TOTAL_ROWS);
     let mut expected_sum_event_id: i64 = 0;
+
+    // Exact static byte cost of the 10 key names in MessagePack (map header + 10 fixstr keys):
+    let key_names = [
+        "event_id",
+        "ts_us",
+        "user_id",
+        "event_type",
+        "region",
+        "path",
+        "status",
+        "latency_ms",
+        "ok",
+        "bytes_out",
+    ];
+    let map_header_bytes = 1usize; // fixmap(10)
+    let keys_encoded_bytes: usize = key_names.iter().map(|k| 1 + k.len()).sum(); // each key is fixstr (<32B)
 
     for i in 0..TOTAL_ROWS {
         let event_id = 1_000_000 + i as i64;
@@ -1036,18 +2017,26 @@ fn test_compactor_throughput() {
         };
         let meta = FrameMetadata::new(1, i as u64, ts_us);
         let (frame, row_len) = encode_frame_struct("bench_events", &meta, &ev).unwrap();
+        let pos_len = rmp_serde::to_vec(&ev).unwrap().len();
         row_sizes.push(row_len);
         frame_sizes.push(frame.len());
+        pos_sizes.push(pos_len);
         frames.push(frame);
         expected_sum_event_id += event_id;
     }
 
     let row_min = *row_sizes.iter().min().unwrap();
     let row_max = *row_sizes.iter().max().unwrap();
-    let row_mean = row_sizes.iter().sum::<usize>() as f64 / TOTAL_ROWS as f64;
+    let row_total: usize = row_sizes.iter().sum();
+    let row_mean = row_total as f64 / TOTAL_ROWS as f64;
     let frame_min = *frame_sizes.iter().min().unwrap();
     let frame_max = *frame_sizes.iter().max().unwrap();
-    let frame_mean = frame_sizes.iter().sum::<usize>() as f64 / TOTAL_ROWS as f64;
+    let frame_total: usize = frame_sizes.iter().sum();
+    let frame_mean = frame_total as f64 / TOTAL_ROWS as f64;
+    let pos_min = *pos_sizes.iter().min().unwrap();
+    let pos_max = *pos_sizes.iter().max().unwrap();
+    let pos_mean = pos_sizes.iter().sum::<usize>() as f64 / TOTAL_ROWS as f64;
+    let values_mean = row_mean - (map_header_bytes + keys_encoded_bytes) as f64;
 
     println!("\n=== Throughput & Wire-Size Benchmark ({}) ===", machine_info());
     println!(
@@ -1055,63 +2044,136 @@ fn test_compactor_throughput() {
          region(str), path(str), status(i64), latency_ms(f64), ok(bool), bytes_out(i64)"
     );
     println!(
-        "Wire size (row-only msgpack): min={row_min} B, mean={row_mean:.2} B, max={row_max} B"
+        "Wire size (row-only named msgpack map):  min={row_min} B, mean={row_mean:.2} B, max={row_max} B"
     );
     println!(
-        "Wire size (whole frame = 16B hdr + 12B table + meta_msgpack + row): \
-         min={frame_min} B, mean={frame_mean:.2} B, max={frame_max} B"
+        "  row split (B6): map_hdr={map_header_bytes} B + key_names={keys_encoded_bytes} B \
+         ({:.1}%) + values={values_mean:.2} B ({:.1}%)",
+        (map_header_bytes + keys_encoded_bytes) as f64 * 100.0 / row_mean,
+        values_mean * 100.0 / row_mean
     );
     println!(
-        "DuckDB ingest path: ArrowVTab (`INSERT INTO bench_events BY NAME SELECT * FROM arrow(?)`), \
-         flush_threshold={DEFAULT_FLUSH_THRESHOLD} (2 flushes per 100k run), on-disk DB"
+        "Wire size (positional msgpack array):    min={pos_min} B, mean={pos_mean:.2} B, max={pos_max} B \
+         (self-describing cost = +{:.2} B/row, {:.2}x)",
+        row_mean - pos_mean,
+        row_mean / pos_mean
+    );
+    println!(
+        "Wire size (whole 16B-framed message):    min={frame_min} B, mean={frame_mean:.2} B, max={frame_max} B"
     );
 
-    let mut compact_rps = Vec::with_capacity(RUNS);
-    let mut total_rps = Vec::with_capacity(RUNS);
-    let mut duckdb_only_rps = Vec::with_capacity(RUNS);
+    // Warm-up pass
+    {
+        let mut compactor = TableCompactor::with_default_threshold("bench_events");
+        for f in frames.iter().take(5_000) {
+            let parsed = BorrowedFrame::parse(f).unwrap();
+            compactor.push_frame(&parsed).unwrap();
+        }
+        let _ = compactor.finish_batch().unwrap();
+    }
 
+    // B2 + A1: Clean compaction-only passes (ONE Instant::now() around the entire 100,000-row loop:
+    // frame parse + decode/validate + Arrow append + finish_batch at 50k & 100k; NO DuckDB).
+    let mut atomic_compact_rps = Vec::with_capacity(RUNS);
+    let mut atomic_compact_ns = Vec::with_capacity(RUNS);
+    let mut streaming_compact_rps = Vec::with_capacity(RUNS);
+    let mut streaming_compact_ns = Vec::with_capacity(RUNS);
+    let mut total_arrow_mem_bytes = 0usize;
+
+    for run in 1..=RUNS {
+        // Atomic (default) compaction-only pass
+        let mut compactor = TableCompactor::with_default_threshold("bench_events");
+        let mut batch_mem = 0usize;
+        let t0 = Instant::now();
+        for frame_buf in &frames {
+            let parsed = BorrowedFrame::parse(frame_buf).unwrap();
+            compactor.push_frame(&parsed).unwrap();
+            if compactor.should_flush() {
+                let batch = compactor.finish_batch().unwrap().unwrap();
+                batch_mem += batch.get_array_memory_size();
+            }
+        }
+        let elapsed = t0.elapsed();
+        total_arrow_mem_bytes = batch_mem;
+        let rps = TOTAL_ROWS as f64 / elapsed.as_secs_f64();
+        let nspr = elapsed.as_nanos() as f64 / TOTAL_ROWS as f64;
+        atomic_compact_rps.push(rps);
+        atomic_compact_ns.push(nspr);
+
+        // Unchecked streaming baseline (A1 comparison)
+        let mut s_comp = TableCompactor::with_default_threshold("bench_events");
+        let ts0 = Instant::now();
+        for frame_buf in &frames {
+            let parsed = BorrowedFrame::parse(frame_buf).unwrap();
+            s_comp.push_row_bytes_unchecked_streaming(parsed.row_bytes).unwrap();
+            if s_comp.should_flush() {
+                let _ = s_comp.finish_batch().unwrap().unwrap();
+            }
+        }
+        let s_elapsed = ts0.elapsed();
+        let s_rps = TOTAL_ROWS as f64 / s_elapsed.as_secs_f64();
+        let s_nspr = s_elapsed.as_nanos() as f64 / TOTAL_ROWS as f64;
+        streaming_compact_rps.push(s_rps);
+        streaming_compact_ns.push(s_nspr);
+
+        println!(
+            "  compaction-only run {run}/{RUNS}: atomic={:.1} ms ({rps:.0} rows/s, {nspr:.1} ns/row) | \
+             unchecked-streaming={:.1} ms ({s_rps:.0} rows/s, {s_nspr:.1} ns/row)",
+            elapsed.as_secs_f64() * 1_000.0,
+            s_elapsed.as_secs_f64() * 1_000.0,
+        );
+    }
+
+    let c_min = atomic_compact_rps.iter().copied().reduce(f64::min).unwrap();
+    let c_med = median_f64(&atomic_compact_rps);
+    let c_max = atomic_compact_rps.iter().copied().reduce(f64::max).unwrap();
+    let a_ns_med = median_f64(&atomic_compact_ns);
+    let s_ns_med = median_f64(&streaming_compact_ns);
+    println!(
+        "Compaction-only summary (5 runs, single timer, includes frame parse + decode + Arrow build + finish_batch):"
+    );
+    println!(
+        "  atomic (default): min={c_min:.0}, median={c_med:.0}, max={c_max:.0} rows/s (median {a_ns_med:.1} ns/row)"
+    );
+    println!(
+        "  unchecked-streaming (A1 baseline): median {:.0} rows/s ({s_ns_med:.1} ns/row) -> atomic overhead = {:+.1} ns/row ({:+.1}%)",
+        median_f64(&streaming_compact_rps),
+        a_ns_med - s_ns_med,
+        (a_ns_med - s_ns_med) * 100.0 / s_ns_med
+    );
+    println!(
+        "Memory vs wire for 100,000 rows (B2): RecordBatch get_array_memory_size = {:.2} MB ({total_arrow_mem_bytes} B) | \
+         wire row-only = {:.2} MB ({row_total} B) | wire whole-frame = {:.2} MB ({frame_total} B)",
+        total_arrow_mem_bytes as f64 / (1024.0 * 1024.0),
+        row_total as f64 / (1024.0 * 1024.0),
+        frame_total as f64 / (1024.0 * 1024.0),
+    );
+
+    // Full end-to-end runs (ONE Instant::now() around full atomic compaction + ArrowVTab INSERT BY NAME + CHECKPOINT).
+    let mut e2e_rps = Vec::with_capacity(RUNS);
     for run in 1..=RUNS {
         let dir = tempdir().unwrap();
         let db_path = dir.path().join(format!("bench_run_{run}.duckdb"));
         let mut sink = DuckDbSink::open(&db_path).unwrap();
         let mut compactor = TableCompactor::with_default_threshold("bench_events");
 
-        let mut compact_elapsed = std::time::Duration::ZERO;
-        let mut duckdb_elapsed = std::time::Duration::ZERO;
+        let t0 = Instant::now();
         let mut flushes = 0usize;
-
-        let t_total_start = Instant::now();
         for frame_buf in &frames {
-            let tc0 = Instant::now();
-            let frame = BorrowedFrame::parse(frame_buf).unwrap();
-            compactor.push_frame(&frame).unwrap();
+            let parsed = BorrowedFrame::parse(frame_buf).unwrap();
+            compactor.push_frame(&parsed).unwrap();
             if compactor.should_flush() {
                 let batch = compactor.finish_batch().unwrap().unwrap();
-                compact_elapsed += tc0.elapsed();
-
-                let td0 = Instant::now();
-                sink.flush_batch("bench_events", batch).unwrap();
-                duckdb_elapsed += td0.elapsed();
+                sink.flush_batch("bench_events", &batch).unwrap();
                 flushes += 1;
-            } else {
-                compact_elapsed += tc0.elapsed();
             }
         }
-        if compactor.row_count() > 0 {
-            let tc0 = Instant::now();
-            let batch = compactor.finish_batch().unwrap().unwrap();
-            compact_elapsed += tc0.elapsed();
-
-            let td0 = Instant::now();
-            sink.flush_batch("bench_events", batch).unwrap();
-            duckdb_elapsed += td0.elapsed();
+        if let Some(batch) = compactor.finish_batch().unwrap() {
+            sink.flush_batch("bench_events", &batch).unwrap();
             flushes += 1;
         }
-        // Force on-disk checkpoint so disk durability is included in full commit timing.
-        let td_ckpt = Instant::now();
         sink.conn().execute_batch("CHECKPOINT").unwrap();
-        duckdb_elapsed += td_ckpt.elapsed();
-        let total_elapsed = t_total_start.elapsed();
+        let elapsed = t0.elapsed();
 
         let (cnt, sum_id): (i64, i64) = sink
             .conn()
@@ -1125,40 +2187,23 @@ fn test_compactor_throughput() {
         assert_eq!(sum_id, expected_sum_event_id);
         assert_eq!(flushes, 2);
 
-        let c_rps = TOTAL_ROWS as f64 / compact_elapsed.as_secs_f64();
-        let d_rps = TOTAL_ROWS as f64 / duckdb_elapsed.as_secs_f64();
-        let t_rps = TOTAL_ROWS as f64 / total_elapsed.as_secs_f64();
-        compact_rps.push(c_rps);
-        duckdb_only_rps.push(d_rps);
-        total_rps.push(t_rps);
-
+        let rps = TOTAL_ROWS as f64 / elapsed.as_secs_f64();
+        e2e_rps.push(rps);
         println!(
-            "  run {run}/{RUNS}: compact={:.1} ms ({:.0} rows/s) | \
-             duckdb_commit+ckpt={:.1} ms ({:.0} rows/s) | \
-             full_end_to_end={:.1} ms ({:.0} rows/s)",
-            compact_elapsed.as_secs_f64() * 1_000.0,
-            c_rps,
-            duckdb_elapsed.as_secs_f64() * 1_000.0,
-            d_rps,
-            total_elapsed.as_secs_f64() * 1_000.0,
-            t_rps,
+            "  end-to-end run {run}/{RUNS} (atomic compact + ArrowVTab BY NAME + CHECKPOINT): {:.1} ms ({rps:.0} rows/s)",
+            elapsed.as_secs_f64() * 1_000.0
         );
     }
 
-    let c_min = compact_rps.iter().copied().reduce(f64::min).unwrap();
-    let c_med = median_f64(&compact_rps);
-    let c_max = compact_rps.iter().copied().reduce(f64::max).unwrap();
-    let t_min = total_rps.iter().copied().reduce(f64::min).unwrap();
-    let t_med = median_f64(&total_rps);
-    let t_max = total_rps.iter().copied().reduce(f64::max).unwrap();
-
+    let t_min = e2e_rps.iter().copied().reduce(f64::min).unwrap();
+    let t_med = median_f64(&e2e_rps);
+    let t_max = e2e_rps.iter().copied().reduce(f64::max).unwrap();
     println!(
-        "Summary (5 runs, ArrowVTab BY NAME): \
-         compaction rows/s min={c_min:.0}, median={c_med:.0}, max={c_max:.0} | \
-         full commit-to-DuckDB rows/s min={t_min:.0}, median={t_med:.0}, max={t_max:.0}"
+        "End-to-end summary (5 runs, on-disk DuckDB + CHECKPOINT): \
+         min={t_min:.0}, median={t_med:.0}, max={t_max:.0} rows/s"
     );
 
-    // Bonus single comparison run: DuckDB Appender::append_record_batch (fixed schema only).
+    // Comparison: fixed-schema Appender::append_record_batch (1 run).
     {
         let dir = tempdir().unwrap();
         let db_path = dir.path().join("bench_appender.duckdb");
@@ -1166,21 +2211,16 @@ fn test_compactor_throughput() {
         let mut compactor = TableCompactor::with_default_threshold("bench_events");
 
         let t0 = Instant::now();
-        let mut duckdb_elapsed = std::time::Duration::ZERO;
         for frame_buf in &frames {
-            let frame = BorrowedFrame::parse(frame_buf).unwrap();
-            compactor.push_frame(&frame).unwrap();
+            let parsed = BorrowedFrame::parse(frame_buf).unwrap();
+            compactor.push_frame(&parsed).unwrap();
             if compactor.should_flush() {
                 let batch = compactor.finish_batch().unwrap().unwrap();
-                let td0 = Instant::now();
-                sink.flush_batch_via_appender("bench_events", batch).unwrap();
-                duckdb_elapsed += td0.elapsed();
+                sink.flush_batch_via_appender("bench_events", &batch).unwrap();
             }
         }
-        let td_ckpt = Instant::now();
         sink.conn().execute_batch("CHECKPOINT").unwrap();
-        duckdb_elapsed += td_ckpt.elapsed();
-        let total_elapsed = t0.elapsed();
+        let elapsed = t0.elapsed();
 
         let cnt: i64 = sink
             .conn()
@@ -1188,13 +2228,10 @@ fn test_compactor_throughput() {
             .unwrap();
         assert_eq!(cnt, TOTAL_ROWS as i64);
         println!(
-            "Comparison (fixed-schema Appender::append_record_batch, 1 run): \
-             duckdb_commit+ckpt={:.1} ms ({:.0} rows/s) | \
-             full_end_to_end={:.1} ms ({:.0} rows/s)",
-            duckdb_elapsed.as_secs_f64() * 1_000.0,
-            TOTAL_ROWS as f64 / duckdb_elapsed.as_secs_f64(),
-            total_elapsed.as_secs_f64() * 1_000.0,
-            TOTAL_ROWS as f64 / total_elapsed.as_secs_f64(),
+            "Comparison (fixed-schema Appender::append_record_batch + CHECKPOINT, 1 run): \
+             {:.1} ms ({:.0} rows/s)",
+            elapsed.as_secs_f64() * 1_000.0,
+            TOTAL_ROWS as f64 / elapsed.as_secs_f64(),
         );
     }
 }

@@ -1,18 +1,24 @@
 //! Consumer-side Row-to-Columnar Compactor (`TableCompactor` + `DynamicColumnBuilder`).
 //!
-//! Accumulates heterogeneous MessagePack rows into typed Arrow builders using
-//! watermark NULL-backfilling so each ingested row touches only `O(present_fields)`
-//! columns rather than `O(total_table_columns)`.
+//! Accumulates heterogeneous MessagePack rows into typed Arrow builders using:
+//! - Atomic all-or-nothing row validation before mutating any builder (A1),
+//! - Deferred `DataType::Null` emission for all-nil columns (A2),
+//! - DuckDB-parity VARCHAR formatting on fallback widening (A3),
+//! - Canonical ASCII case folding of column identifiers (A4),
+//! - Native MessagePack Timestamp (`ext` -1) -> Arrow `Timestamp(Microsecond, None)` (A5),
+//! - Watermark NULL-backfilling so each ingested row touches only `O(present_fields)` columns.
 
 use crate::scanner::{visit_row_fields, BorrowedRow, BorrowedValue, ScanError};
 use crate::wire::BorrowedFrame;
 use duckdb::arrow::array::{
     Array, ArrayBuilder, ArrayRef, BinaryBuilder, BooleanBuilder, Float64Builder, Int64Builder,
-    StringBuilder, UInt64Builder,
+    NullArray, StringBuilder, TimestampMicrosecondBuilder, UInt64Builder,
 };
-use duckdb::arrow::datatypes::{DataType, Field, Schema};
+use duckdb::arrow::datatypes::{DataType, Field, Schema, TimeUnit};
 use duckdb::arrow::record_batch::RecordBatch;
 use indexmap::IndexMap;
+use std::borrow::Cow;
+use std::collections::HashSet;
 use std::fmt;
 use std::sync::Arc;
 
@@ -30,6 +36,7 @@ pub enum ColumnType {
     Int64,
     UInt64,
     Float64,
+    TimestampMicros,
     Utf8,
     Binary,
 }
@@ -37,11 +44,13 @@ pub enum ColumnType {
 impl ColumnType {
     pub fn as_duckdb_sql(self) -> &'static str {
         match self {
-            ColumnType::NullOnly | ColumnType::Utf8 => "VARCHAR",
+            ColumnType::NullOnly => "NULL",
+            ColumnType::Utf8 => "VARCHAR",
             ColumnType::Boolean => "BOOLEAN",
             ColumnType::Int64 => "BIGINT",
             ColumnType::UInt64 => "UBIGINT",
             ColumnType::Float64 => "DOUBLE",
+            ColumnType::TimestampMicros => "TIMESTAMP",
             ColumnType::Binary => "BLOB",
         }
     }
@@ -90,6 +99,114 @@ impl fmt::Display for CompactorError {
 
 impl std::error::Error for CompactorError {}
 
+/// Canonicalize a column identifier by ASCII case folding (matches DuckDB's case-insensitive
+/// column identifiers). Zero-allocation fast path when the key contains no ASCII uppercase.
+#[inline]
+pub fn fold_column_key(key: &str) -> Cow<'_, str> {
+    if key.bytes().all(|b| !b.is_ascii_uppercase()) {
+        Cow::Borrowed(key)
+    } else {
+        Cow::Owned(key.to_ascii_lowercase())
+    }
+}
+
+/// Format raw bytes using DuckDB's exact `Blob::ToString` rules (`src/common/types/blob.cpp`):
+/// printable ASCII `32..=126` excluding `\`, `'`, `"` is emitted verbatim; all other bytes
+/// are emitted as `\xHH` uppercase hex.
+pub fn format_blob_duckdb(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut s = String::with_capacity(bytes.len() * 4);
+    for &b in bytes {
+        if (32..=126).contains(&b) && b != b'\\' && b != b'\'' && b != b'"' {
+            s.push(b as char);
+        } else {
+            s.push('\\');
+            s.push('x');
+            s.push(HEX[(b >> 4) as usize] as char);
+            s.push(HEX[(b & 0x0f) as usize] as char);
+        }
+    }
+    s
+}
+
+/// Format an `f64` matching DuckDB's `DOUBLE::VARCHAR` (`duckdb_fmt`) conventions:
+/// - `NaN` -> `"nan"`, `inf` -> `"inf"`, `-inf` -> `"-inf"`
+/// - `0.0` -> `"0.0"`, `-0.0` -> `"-0.0"`
+/// - Values with `|v| >= 1e16` or `0 < |v| < 1e-4` use scientific notation (`1e+21`, `1e-05`)
+/// - Finite values in fixed range without a decimal point get `.0` (`42.0` -> `"42.0"`)
+pub fn format_f64_duckdb(v: f64) -> String {
+    if v.is_nan() {
+        return "nan".to_owned();
+    }
+    if v.is_infinite() {
+        return if v.is_sign_positive() {
+            "inf".to_owned()
+        } else {
+            "-inf".to_owned()
+        };
+    }
+    if v == 0.0 {
+        return if v.is_sign_negative() {
+            "-0.0".to_owned()
+        } else {
+            "0.0".to_owned()
+        };
+    }
+    let abs = v.abs();
+    if !(1e-4..1e16).contains(&abs) {
+        // Format in scientific notation matching DuckDB (`1e+21`, `1.5e+21`, `1e-05`).
+        let s = format!("{v:e}");
+        if let Some((mantissa, exp_str)) = s.split_once('e') {
+            let exp: i32 = exp_str.parse().unwrap_or(0);
+            if exp >= 0 {
+                return format!("{mantissa}e+{exp:02}");
+            } else {
+                return format!("{mantissa}e-{:02}", -exp);
+            }
+        }
+        return s;
+    }
+    let mut s = v.to_string();
+    if !s.contains('.') && !s.contains('e') && !s.contains('E') {
+        s.push_str(".0");
+    }
+    s
+}
+
+/// Format UTC microseconds since Unix epoch as DuckDB `TIMESTAMP::VARCHAR`
+/// (`YYYY-MM-DD HH:MM:SS[.ffffff]`, trimming trailing fractional zeroes).
+pub fn format_timestamp_micros_duckdb(us: i64) -> String {
+    let secs = us.div_euclid(1_000_000);
+    let sub_us = us.rem_euclid(1_000_000) as u32;
+    let days = secs.div_euclid(86_400);
+    let rem_secs = secs.rem_euclid(86_400) as u32;
+    let hour = rem_secs / 3_600;
+    let minute = (rem_secs % 3_600) / 60;
+    let second = rem_secs % 60;
+
+    // Howard Hinnant's civil_from_days algorithm (days since 1970-01-01).
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u32;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+
+    if sub_us == 0 {
+        format!("{year:04}-{m:02}-{d:02} {hour:02}:{minute:02}:{second:02}")
+    } else {
+        let mut frac = format!("{sub_us:06}");
+        while frac.ends_with('0') {
+            frac.pop();
+        }
+        format!("{year:04}-{m:02}-{d:02} {hour:02}:{minute:02}:{second:02}.{frac}")
+    }
+}
+
 enum TypedBuilder {
     /// Column only saw NULLs so far; stores the count of rows written (`watermark`).
     NullOnly(usize),
@@ -97,6 +214,7 @@ enum TypedBuilder {
     Int64(Int64Builder),
     UInt64(UInt64Builder),
     Float64(Float64Builder),
+    TimestampMicros(TimestampMicrosecondBuilder),
     Utf8(StringBuilder),
     Binary(BinaryBuilder),
 }
@@ -112,11 +230,8 @@ pub struct DynamicColumnBuilder {
 }
 
 impl DynamicColumnBuilder {
-    fn new_for_value(
-        prior_nulls: usize,
-        value: BorrowedValue<'_>,
-    ) -> Self {
-        let mut builder = match value {
+    fn new_for_value(prior_nulls: usize, value: BorrowedValue<'_>) -> Self {
+        match value {
             BorrowedValue::Null => Self {
                 inner: TypedBuilder::NullOnly(prior_nulls + 1),
             },
@@ -160,8 +275,19 @@ impl DynamicColumnBuilder {
                     inner: TypedBuilder::Float64(b),
                 }
             }
+            BorrowedValue::TimestampMicros(us) => {
+                let mut b = TimestampMicrosecondBuilder::with_capacity(prior_nulls + 64);
+                if prior_nulls > 0 {
+                    b.append_nulls(prior_nulls);
+                }
+                b.append_value(us);
+                Self {
+                    inner: TypedBuilder::TimestampMicros(b),
+                }
+            }
             BorrowedValue::Str(s) => {
-                let mut b = StringBuilder::with_capacity(prior_nulls + 64, (prior_nulls + 64) * 16);
+                let mut b =
+                    StringBuilder::with_capacity(prior_nulls + 64, (prior_nulls + 64) * 16);
                 if prior_nulls > 0 {
                     b.append_nulls(prior_nulls);
                 }
@@ -171,7 +297,8 @@ impl DynamicColumnBuilder {
                 }
             }
             BorrowedValue::NestedJson(s) => {
-                let mut b = StringBuilder::with_capacity(prior_nulls + 64, (prior_nulls + 64) * 16);
+                let mut b =
+                    StringBuilder::with_capacity(prior_nulls + 64, (prior_nulls + 64) * 16);
                 if prior_nulls > 0 {
                     b.append_nulls(prior_nulls);
                 }
@@ -180,8 +307,20 @@ impl DynamicColumnBuilder {
                     inner: TypedBuilder::Utf8(b),
                 }
             }
+            BorrowedValue::Ext { tag, data } => {
+                let mut b =
+                    StringBuilder::with_capacity(prior_nulls + 64, (prior_nulls + 64) * 16);
+                if prior_nulls > 0 {
+                    b.append_nulls(prior_nulls);
+                }
+                b.append_value(format!("ext({tag},{})", format_blob_duckdb(data)));
+                Self {
+                    inner: TypedBuilder::Utf8(b),
+                }
+            }
             BorrowedValue::Bytes(bytes) => {
-                let mut b = BinaryBuilder::with_capacity(prior_nulls + 64, (prior_nulls + 64) * 16);
+                let mut b =
+                    BinaryBuilder::with_capacity(prior_nulls + 64, (prior_nulls + 64) * 16);
                 if prior_nulls > 0 {
                     b.append_nulls(prior_nulls);
                 }
@@ -190,9 +329,7 @@ impl DynamicColumnBuilder {
                     inner: TypedBuilder::Binary(b),
                 }
             }
-        };
-        let _ = &mut builder;
-        builder
+        }
     }
 
     pub fn column_type(&self) -> ColumnType {
@@ -202,6 +339,7 @@ impl DynamicColumnBuilder {
             TypedBuilder::Int64(_) => ColumnType::Int64,
             TypedBuilder::UInt64(_) => ColumnType::UInt64,
             TypedBuilder::Float64(_) => ColumnType::Float64,
+            TypedBuilder::TimestampMicros(_) => ColumnType::TimestampMicros,
             TypedBuilder::Utf8(_) => ColumnType::Utf8,
             TypedBuilder::Binary(_) => ColumnType::Binary,
         }
@@ -216,6 +354,7 @@ impl DynamicColumnBuilder {
             TypedBuilder::Int64(b) => b.len(),
             TypedBuilder::UInt64(b) => b.len(),
             TypedBuilder::Float64(b) => b.len(),
+            TypedBuilder::TimestampMicros(b) => b.len(),
             TypedBuilder::Utf8(b) => b.len(),
             TypedBuilder::Binary(b) => b.len(),
         }
@@ -237,6 +376,7 @@ impl DynamicColumnBuilder {
             TypedBuilder::Int64(b) => b.append_nulls(n),
             TypedBuilder::UInt64(b) => b.append_nulls(n),
             TypedBuilder::Float64(b) => b.append_nulls(n),
+            TypedBuilder::TimestampMicros(b) => b.append_nulls(n),
             TypedBuilder::Utf8(b) => b.append_nulls(n),
             TypedBuilder::Binary(b) => b.append_nulls(n),
         }
@@ -319,6 +459,10 @@ impl DynamicColumnBuilder {
                 b.append_value(v as f64);
                 return;
             }
+            (TypedBuilder::TimestampMicros(b), BorrowedValue::TimestampMicros(us)) => {
+                b.append_value(*us);
+                return;
+            }
             (TypedBuilder::Utf8(b), BorrowedValue::Str(s)) => {
                 b.append_value(s);
                 return;
@@ -328,7 +472,6 @@ impl DynamicColumnBuilder {
                 return;
             }
             (TypedBuilder::Utf8(b), _) => {
-                // Column is already VARCHAR fallback: format any incoming primitive cleanly.
                 append_value_as_varchar(b, &value);
                 return;
             }
@@ -339,10 +482,9 @@ impl DynamicColumnBuilder {
             _ => {}
         }
 
-        // Conflict path: decide whether to widen to Float64 or fall back to Utf8 (VARCHAR).
+        // Conflict path: widen Int64 -> Float64 or fall back to Utf8 (VARCHAR).
         let from_type = self.column_type();
         match (&mut self.inner, &value) {
-            // Int64 -> Float64 widening
             (TypedBuilder::Int64(int_builder), BorrowedValue::Float64(new_f)) => {
                 let arr = int_builder.finish();
                 let mut f_builder = Float64Builder::with_capacity(arr.len() + 64);
@@ -376,7 +518,6 @@ impl DynamicColumnBuilder {
                     },
                 });
             }
-            // All other conflicts fall back to Utf8 (DuckDB VARCHAR)
             _ => {
                 let mut str_builder = self.drain_into_varchar_builder();
                 append_value_as_varchar(&mut str_builder, &value);
@@ -449,15 +590,23 @@ impl DynamicColumnBuilder {
             TypedBuilder::Float64(b) => {
                 let arr = b.finish();
                 let mut sb = StringBuilder::with_capacity(arr.len() + 64, arr.len() * 16 + 64);
-                let mut buf = String::with_capacity(32);
                 for i in 0..arr.len() {
                     if arr.is_null(i) {
                         sb.append_null();
                     } else {
-                        use std::fmt::Write;
-                        buf.clear();
-                        let _ = write!(buf, "{}", arr.value(i));
-                        sb.append_value(&buf);
+                        sb.append_value(format_f64_duckdb(arr.value(i)));
+                    }
+                }
+                sb
+            }
+            TypedBuilder::TimestampMicros(b) => {
+                let arr = b.finish();
+                let mut sb = StringBuilder::with_capacity(arr.len() + 64, arr.len() * 24 + 64);
+                for i in 0..arr.len() {
+                    if arr.is_null(i) {
+                        sb.append_null();
+                    } else {
+                        sb.append_value(format_timestamp_micros_duckdb(arr.value(i)));
                     }
                 }
                 sb
@@ -477,12 +626,12 @@ impl DynamicColumnBuilder {
             TypedBuilder::Binary(b) => {
                 let arr = b.finish();
                 let mut sb =
-                    StringBuilder::with_capacity(arr.len() + 64, arr.values().len() * 2 + 64);
+                    StringBuilder::with_capacity(arr.len() + 64, arr.values().len() * 4 + 64);
                 for i in 0..arr.len() {
                     if arr.is_null(i) {
                         sb.append_null();
                     } else {
-                        sb.append_value(encode_hex(arr.value(i)));
+                        sb.append_value(format_blob_duckdb(arr.value(i)));
                     }
                 }
                 sb
@@ -491,21 +640,23 @@ impl DynamicColumnBuilder {
     }
 
     /// Pad trailing NULLs up to `total_rows` and finalize into an Arrow `(DataType, ArrayRef)`.
+    /// An all-nil column (`NullOnly`) finishes as `DataType::Null` so downstream sinks do not
+    /// infer or alter a column type from nil-only data (A2).
     pub fn finish_to_len(&mut self, total_rows: usize) -> (DataType, ArrayRef) {
         let cur = self.len();
         if cur < total_rows {
             self.append_nulls(total_rows - cur);
         }
         match &mut self.inner {
-            TypedBuilder::NullOnly(n) => {
-                let mut sb = StringBuilder::with_capacity(*n, 0);
-                sb.append_nulls(*n);
-                (DataType::Utf8, Arc::new(sb.finish()))
-            }
+            TypedBuilder::NullOnly(_) => (DataType::Null, Arc::new(NullArray::new(total_rows))),
             TypedBuilder::Boolean(b) => (DataType::Boolean, Arc::new(b.finish())),
             TypedBuilder::Int64(b) => (DataType::Int64, Arc::new(b.finish())),
             TypedBuilder::UInt64(b) => (DataType::UInt64, Arc::new(b.finish())),
             TypedBuilder::Float64(b) => (DataType::Float64, Arc::new(b.finish())),
+            TypedBuilder::TimestampMicros(b) => (
+                DataType::Timestamp(TimeUnit::Microsecond, None),
+                Arc::new(b.finish()),
+            ),
             TypedBuilder::Utf8(b) => (DataType::Utf8, Arc::new(b.finish())),
             TypedBuilder::Binary(b) => (DataType::Binary, Arc::new(b.finish())),
         }
@@ -518,26 +669,51 @@ fn append_value_as_varchar(b: &mut StringBuilder, value: &BorrowedValue<'_>) {
         BorrowedValue::Bool(v) => b.append_value(if *v { "true" } else { "false" }),
         BorrowedValue::Int64(v) => b.append_value(v.to_string()),
         BorrowedValue::UInt64(v) => b.append_value(v.to_string()),
-        BorrowedValue::Float64(v) => b.append_value(v.to_string()),
+        BorrowedValue::Float64(v) => b.append_value(format_f64_duckdb(*v)),
+        BorrowedValue::TimestampMicros(us) => b.append_value(format_timestamp_micros_duckdb(*us)),
         BorrowedValue::Str(s) => b.append_value(s),
         BorrowedValue::NestedJson(s) => b.append_value(s),
-        BorrowedValue::Bytes(bytes) => b.append_value(encode_hex(bytes)),
+        BorrowedValue::Bytes(bytes) => b.append_value(format_blob_duckdb(bytes)),
+        BorrowedValue::Ext { tag, data } => {
+            b.append_value(format!("ext({tag},{})", format_blob_duckdb(data)));
+        }
     }
 }
 
-fn encode_hex(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut s = String::with_capacity(2 + bytes.len() * 2);
-    s.push_str("0x");
-    for &b in bytes {
-        s.push(HEX[(b >> 4) as usize] as char);
-        s.push(HEX[(b & 0x0f) as usize] as char);
+/// Validate that a decoded row contains no duplicate keys after ASCII case folding.
+/// Uses an allocation-free O(k^2) scan for typical rows (<= 16 fields) and a HashSet for wider rows.
+fn validate_no_duplicate_keys(
+    fields: &[(&str, BorrowedValue<'_>)],
+    row_idx: usize,
+) -> Result<(), CompactorError> {
+    if fields.len() <= 16 {
+        for i in 0..fields.len() {
+            for j in (i + 1)..fields.len() {
+                if fields[i].0.eq_ignore_ascii_case(fields[j].0) {
+                    return Err(CompactorError::DuplicateKeyInRow {
+                        column: fold_column_key(fields[j].0).into_owned(),
+                        row_index: row_idx,
+                    });
+                }
+            }
+        }
+    } else {
+        let mut seen = HashSet::with_capacity(fields.len());
+        for (k, _) in fields {
+            let folded = fold_column_key(k);
+            if !seen.insert(folded.clone()) {
+                return Err(CompactorError::DuplicateKeyInRow {
+                    column: folded.into_owned(),
+                    row_index: row_idx,
+                });
+            }
+        }
     }
-    s
+    Ok(())
 }
 
 /// Accumulates self-describing MessagePack rows for a single table into dense Arrow columns
-/// using watermark NULL-backfilling (`O(present_fields)` per row).
+/// using watermark NULL-backfilling (`O(present_fields)` per row) and atomic row validation.
 pub struct TableCompactor {
     table_name: String,
     flush_threshold: usize,
@@ -581,7 +757,8 @@ impl TableCompactor {
         &self.promotions
     }
 
-    /// Ingest a parsed frame (validating table name) using zero-allocation streaming scan.
+    /// Ingest a parsed frame atomically (validating table name, full MessagePack decode,
+    /// and case-folded key uniqueness before mutating any column builder).
     pub fn push_frame(&mut self, frame: &BorrowedFrame<'_>) -> Result<(), CompactorError> {
         if frame.table_name != self.table_name {
             return Err(CompactorError::TableMismatch {
@@ -592,14 +769,35 @@ impl TableCompactor {
         self.push_row_bytes(frame.row_bytes)
     }
 
-    /// Stream fields directly from a MessagePack map byte slice into the compactor
-    /// with zero per-row `Vec` allocation.
+    /// Decode and validate a complete MessagePack map row BEFORE touching any Arrow builder,
+    /// guaranteeing all-or-nothing row atomicity (A1).
     pub fn push_row_bytes(&mut self, row_bytes: &[u8]) -> Result<(), CompactorError> {
+        let row =
+            BorrowedRow::from_slice(row_bytes).map_err(|e| CompactorError::Decode(e.to_string()))?;
+        let row_idx = self.row_count;
+        validate_no_duplicate_keys(&row.fields, row_idx)?;
+
+        // From here on, all appends are infallible (duplicates already rejected).
+        for (key, val) in row.fields {
+            let folded = fold_column_key(key);
+            append_field_to_map(&mut self.columns, &mut self.promotions, row_idx, &folded, val)?;
+        }
+        self.row_count += 1;
+        Ok(())
+    }
+
+    /// Non-atomic streaming baseline (skips per-row `Vec` decode buffer; leaks partial fields
+    /// if a row fails mid-decode). Retained ONLY to measure the ns/row cost of atomic rows (A1).
+    pub fn push_row_bytes_unchecked_streaming(
+        &mut self,
+        row_bytes: &[u8],
+    ) -> Result<(), CompactorError> {
         let row_idx = self.row_count;
         let columns = &mut self.columns;
         let promotions = &mut self.promotions;
         visit_row_fields(row_bytes, |key, val| {
-            append_field_to_map(columns, promotions, row_idx, key, val)
+            let folded = fold_column_key(key);
+            append_field_to_map(columns, promotions, row_idx, &folded, val)
         })
         .map_err(|e| match e {
             ScanError::Decode(de) => CompactorError::Decode(de.to_string()),
@@ -609,15 +807,17 @@ impl TableCompactor {
         Ok(())
     }
 
-    /// Ingest a previously deserialized `BorrowedRow<'_>`.
+    /// Ingest a previously deserialized `BorrowedRow<'_>` atomically.
     pub fn push_borrowed_row(&mut self, row: &BorrowedRow<'_>) -> Result<(), CompactorError> {
         let row_idx = self.row_count;
+        validate_no_duplicate_keys(&row.fields, row_idx)?;
         for (key, val) in &row.fields {
+            let folded = fold_column_key(key);
             append_field_to_map(
                 &mut self.columns,
                 &mut self.promotions,
                 row_idx,
-                key,
+                &folded,
                 val.clone(),
             )?;
         }
@@ -657,7 +857,6 @@ fn append_field_to_map(
     key: &str,
     val: BorrowedValue<'_>,
 ) -> Result<(), CompactorError> {
-    // Fast lookup using `&str` avoids allocating a `String` for existing column names!
     if let Some(col_builder) = columns.get_mut(key) {
         col_builder.append_at(row_idx, val, key, promotions)
     } else {
@@ -686,16 +885,14 @@ impl NaiveTableCompactor {
     }
 
     pub fn push_row_bytes(&mut self, row_bytes: &[u8]) -> Result<(), CompactorError> {
+        let row =
+            BorrowedRow::from_slice(row_bytes).map_err(|e| CompactorError::Decode(e.to_string()))?;
         let row_idx = self.row_count;
-        let columns = &mut self.columns;
-        let promotions = &mut self.promotions;
-        visit_row_fields(row_bytes, |key, val| {
-            append_field_to_map(columns, promotions, row_idx, key, val)
-        })
-        .map_err(|e| match e {
-            ScanError::Decode(de) => CompactorError::Decode(de.to_string()),
-            ScanError::Callback(ce) => ce,
-        })?;
+        validate_no_duplicate_keys(&row.fields, row_idx)?;
+        for (key, val) in row.fields {
+            let folded = fold_column_key(key);
+            append_field_to_map(&mut self.columns, &mut self.promotions, row_idx, &folded, val)?;
+        }
         self.row_count += 1;
 
         // Naive O(total_table_columns) per-row NULL backfill for every absent column.
