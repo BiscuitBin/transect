@@ -272,4 +272,104 @@ Although this throwaway directory is exempt from the main workspace's rules, the
 
 ## Local macOS results (manager)
 
-Pending.
+Written by the manager (Claude Fable 5.2), not the builder. Everything in this section was **measured (local macOS)** unless it says *read*. The raw output is in `logs/local-macos/`.
+
+### Machine
+
+- macOS 26.4 (`Darwin 25.4.0 arm64`), Apple M5 Pro, 18 cores (6 "Super" + 12 "Performance" as `sysctl` names them), 64 GiB RAM.
+- `rustc 1.99.1 (58cf8f9c3 2026-10-13)`, `cargo 1.99.1 (5f94df478 2026-08-27)`, the same toolchain as the remote container; Cargo's `dev`/`test` profile (unoptimised).
+- Other prototype spikes were building and testing on this machine at the same time, so the timings below carry that noise. Read the medians, not the maxima.
+
+### Result on the final code
+
+Run at commit `24978ec`. Its code is the same as `cbfb2d5`, the commit the remote logs were taken at (`24978ec` changed only `FINDINGS.md` and `logs/`); the commit that adds this section changes only `FINDINGS.md` and `logs/local-macos/`.
+
+`cargo test --locked -- --nocapture` inside `prototypes/c4_ractor_registry/`, exit status 0 (`logs/local-macos/cargo-test.txt`, panic messages elided here):
+
+```text
+running 16 tests
+test tests::duplicate_registered_name_is_rejected_globally ... ok
+test tests::default_supervisor_stops_itself_when_child_crashes ... ok
+test tests::queued_rpc_behind_crash_returns_sender_error ... ok
+test tests::cast_queued_behind_crash_returns_ok_and_is_silently_dropped ... ok
+test tests::where_is_wrong_message_type_returns_invalid_actor_type_without_crashing_worker ... ok
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 120.5µs, first-Get-ok: 132.958µs
+test tests::supervisor_traps_actor_terminated_without_crashing ... ok
+test tests::primary_cache_recovers_after_worker_panic_and_preserves_supervisor ... ok
+test tests::worker_kill_emits_actor_terminated_with_boxed_state_and_killed_reason ... ok
+test tests::default_supervisor_stops_itself_when_child_stops_cleanly ... ok
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [138.584µs, 134.25µs, 167.958µs, 123.208µs, 98.75µs], first-Get-ok: [148.75µs, 145.666µs, 177.708µs, 132.333µs, 108.166µs]
+test tests::supervisor_handles_repeated_consecutive_crashes ... ok
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=6, send_err=0, sender_error=5, timeout=0, success=12, distinct_workers_served=6
+test tests::caller_resumes_rpc_traffic_through_crashes_without_consulting_supervisor ... ok
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [462.917µs, 149.125µs, 139.75µs, 205.916µs, 224.416µs, 172.167µs, 113µs, 112.959µs, 112.041µs, 111.083µs], first-Get-ok: [480.292µs, 173.25µs, 147.25µs, 479.041µs, 277.916µs, 230.834µs, 148.708µs, 125.084µs, 124.375µs, 125.417µs]
+test tests::multi_thread_runtime_crash_recovery_without_registry_race ... ok
+test tests::rpc_to_already_stopped_worker_returns_send_err ... ok
+test tests::supervisor_ignores_actor_failed_from_non_current_linked_child ... ok
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 189 spawn attempts and 34 crashes; PoolSupervisor terminated (status=Stopped)
+test tests::competing_name_registration_during_respawn_terminates_supervisor ... ok
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(256)
+test tests::gated_competing_registration_proves_already_registered_failure_and_skips_post_stop ... ok
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+```
+
+- **Repeats:** 100 of 100 consecutive `cargo test --locked -q -- --nocapture` runs passed, 16 tests each (`logs/local-macos/repeat-100.txt`). `cargo test --locked -q -- --test-threads=1` also passed 16 of 16.
+- **Earlier commits, same machine:** `926a28a` 6 of 6 tests, 100 of 100 runs; `de15e4f` 8 of 8, 100 of 100; `ecc2923` 15 of 15, 100 of 100. No test failed locally at any commit.
+- **`panic_abort_probe`** (`logs/local-macos/panic-abort-probe.txt`): exit 0 with `RECOVERED restart_count=1` under the default `unwind`; exit 134 (SIGABRT) with no recovery line under `--config 'profile.dev.panic="abort"'`. Same as remote Linux.
+
+### Local numbers beside the remote ones
+
+Local figures are over the 100 repeated runs at `24978ec`. Remote figures are the single run in `logs/cargo-test-nocapture.txt` at `cbfb2d5`, which the manager read in the committed log and did not see produced. All times are from the moment `cast(SimulateCrash)` returns; "observed" stops when a `yield_now` polling loop sees `restart_count` advance and a new `Running` actor under the name, and "first `Get`" stops when a `call(Get)` on the new worker has replied. They include the test's own polling RPCs, so they bound the recovery time from above rather than measure it exactly.
+
+| Measurement | measured (local macOS), 100 runs | measured (remote Linux), 1 run |
+| --- | --- | --- |
+| Single crash, `current_thread`: observed | n=100: min 67 µs, median 122 µs, p95 336 µs, max 3.3 ms | 133 µs |
+| Single crash, `current_thread`: first `Get` | n=100: min 73 µs, median 129 µs, p95 344 µs, max 3.4 ms | 144 µs |
+| 5 crashes in a row, `current_thread`: observed | n=500: min 49 µs, median 71 µs, p95 202 µs, max 3.4 ms | 44 to 97 µs (n=5) |
+| 5 crashes in a row, `current_thread`: first `Get` | n=500: min 53 µs, median 77 µs, p95 213 µs, max 3.5 ms | 52 to 130 µs (n=5) |
+| 10 crashes in a row, `multi_thread` (4 workers): observed | n=1000: min 53 µs, median 70 µs, p95 180 µs, max 3.5 ms | 129 to 268 µs (n=10) |
+| 10 crashes in a row, `multi_thread` (4 workers): first `Get` | n=1000: min 60 µs, median 85 µs, p95 213 µs, max 3.5 ms | 145 to 320 µs (n=10) |
+
+Counts over the same 100 local runs:
+
+| Count | measured (local macOS), per run over 100 runs | measured (remote Linux), 1 run |
+| --- | --- | --- |
+| Caller loop: `where_is` returned `None` | min 0, median 2, max 27; zero in 27 runs | 2 |
+| Caller loop: `Err(SendErr)` | min 0, median 0, max 21; zero in 86 runs | 0 |
+| Caller loop: `Ok(SenderError)` | min 1, median 4, max 5; never zero | 2 |
+| Caller loop: `Ok(Timeout)` | 0 in all 100 runs | 0 |
+| Caller loop: `Ok(Success)` | min 11, median 13, max 18 | 12 |
+| Caller loop: worker generations that answered | 6 of 6 in all 100 runs | 6 of 6 |
+| Race probe: squatter took the name (the test fails otherwise) | 100 of 100 runs | 20 of 20 runs (`logs/cargo-test-repeat-20.txt`) |
+| Race probe: spawn attempts before it won | min 2, median 18, max 1036 | 14 |
+| Race probe: worker crashes before it won | min 1, median 1, max 116 | 1 |
+| Gated test: supervisor's own supervisor received `ActorFailed("Actor '<name>' is already registered in the actor registry")`, `post_stop` not run | 100 of 100 runs | 1 of 1 |
+
+### Differences between the platforms
+
+- **None in outcome.** Every test that passes on remote Linux passes here and the reverse, at every commit. The prompt asks for nothing platform-specific and nothing needed porting.
+- **The caller tally is a sample and it moves with the scheduler, not obviously with the platform.** The remote run at `ecc2923` that the builder first quoted had `where_is_none = 1165` and `send_err = 2513`; the remote run at `cbfb2d5` had 2 and 0; local runs range from 0 to 27 and 0 to 21. Local runs at `ecc2923` showed the same spread (one run reached `where_is_none = 5927`). Only `sender_error >= 1`, `timeout = 0` and six generations served were constant across every run the manager saw.
+- **The un-hooked race probe never lost here or remotely**, but it is still a race with a five-second deadline. Its counts show how easy the window is to hit: a median of 18 spawn attempts and one crash on this machine.
+
+### The manager's reading
+
+Verdict per clause of the hypothesis, on `ractor 0.16.6` and `tokio 1.54.2`:
+
+1. **Spawn named workers registered in the local registry: held.** The registry is one process-wide map (*read*: `registry.rs:113`), which is why the tests need distinct names or a lock.
+2. **Trap `ActorFailed` and `ActorTerminated` without crashing: held**, and only because `handle_supervisor_evt` is overridden: the default stops the supervisor on either event (measured by the two `default_supervisor_*` tests; *read*: `actor.rs:324-340`). It also needs `panic = "unwind"`: under `abort` the process dies (measured by the probe on both machines).
+3. **Respawn under the same name: held for `ActorFailed` while nothing else registers that name.** The name is released before the supervisor is told (*read*: `actor.rs:504-521`, `actor/actor_cell.rs:333-354`), so the respawn does not collide with the dead worker. The same ordering leaves a window in which any other code in the process can take the name; when that happens the respawn fails, the supervisor itself fails without running `post_stop`, and the name stays with whoever took it (measured, deterministically, by the gated test). `stop()` and `kill()` arrive as `ActorTerminated`, which this prototype traps and does not respawn, as the prompt specified.
+4. **Callers resume `call` traffic by name after recovery: held, by looking the name up again.** A reference obtained before the crash is dead for good: it returns `Err(SendErr)` once the worker has stopped, or `Ok(SenderError)` for a call already queued behind the crash. A `cast` queued behind the crash returns `Ok(())` and its message is never handled (measured: accepted, and absent afterwards; that it was dropped rather than handled is *read* from the mailbox teardown). Between the crash and the respawn `where_is` returns `None`. No call ran to its two-second timeout in any run here or remotely, which is a count over these runs and not a guarantee.
+
+What the spike does not tell you:
+
+- Nothing here was measured in a release build or under load; the recovery times are debug-build figures with one or two idle actors.
+- The prototype has no restart limit or backoff, and the core crate appears to offer none (*read*: a case-insensitive search of `ractor-0.16.6/src` for `max_restarts`, `restart_intensity`, `backoff`, `one_for_one` and `RestartStrategy` finds nothing). A worker that panics on every message would be respawned without bound. Not tested.
+- Panics in `pre_start` and `post_start`, non-string panic payloads, and a kill that lands during `post_start` or `post_stop` are described from source only.
+- `where_is` returns an untyped `ActorCell`. A wrong message type is refused at send time with `InvalidActorType` (measured), although ractor's own module documentation says it panics on reception (*read*: `registry.rs:16-21`). The documentation and the code disagree; the test records what the code does at this version.
+- The repository's rules that this throwaway crate would break if it were product code: a `panic!` outside tests (`src/lib.rs:67`, required by the prompt) and three dependencies without a decision note. The prototype itself has no `unsafe` (`#![forbid(unsafe_code)]`); ractor has one `unsafe impl Sync` (*read*: `errors.rs:156-157`).
+
+### How this was checked
+
+- The manager read the prototype and its tests in full at the builder's first commit and every later diff in full, and read the ractor 0.16.6 source for the claims the verdicts rest on: the default supervision handler, the unregister-before-notify order, the kill path, the send-time type check, the port priority order, the `catch_unwind` wrapper, the single `unsafe` impl and `stop_children_and_wait`.
+- A second tool reviewed twice, read-only: Codex `gpt-6-astra` on `de15e4f` and again on `ecc2923`. Its findings are quoted verbatim in `reviews/round-1.md` and `reviews/round-2.md` with the manager's own items; the builder's dispositions are in "Review round 1" and "Review round 2" above. Neither pass found a blocker. The first judged that the primary test performs the prompt's five steps without loosening; the second that no original assertion had been loosened since. The first pass caught a wrong claim about the `kill()` payload, which is now asserted by a test.
+- The builder was Antigravity's remote agent on `gemini-4-neon-high`. The remote figures in this file come from its committed logs.

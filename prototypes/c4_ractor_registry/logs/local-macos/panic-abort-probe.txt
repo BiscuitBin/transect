@@ -1,0 +1,15 @@
+# commit 24978ec | 2026-12-19T06:31:18Z | Darwin 25.4.0 arm64 | macOS 26.4 | Apple M5 Pro | 18 cores (6 "Super" + 12 "Performance", as sysctl hw.perflevelN.name reports them) | rustc 1.99.1 (58cf8f9c3 2026-10-13)
+$ cargo run --locked --example panic_abort_probe
+
+thread 'tokio-rt-worker' (764127923) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+RECOVERED restart_count=1
+exit=0
+
+$ cargo run --locked --example panic_abort_probe --config 'profile.dev.panic="abort"'
+
+thread 'tokio-rt-worker' (764128189) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+exit=134

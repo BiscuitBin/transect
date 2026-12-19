@@ -1,0 +1,552 @@
+# commit 24978ec | 2026-12-19T06:31:18Z | Darwin 25.4.0 arm64 | macOS 26.4 | Apple M5 Pro | 18 cores (6 "Super" + 12 "Performance", as sysctl hw.perflevelN.name reports them) | rustc 1.99.1 (58cf8f9c3 2026-10-13)
+# 100 consecutive runs of: cargo test --locked -q -- --nocapture
+# filtered to the "[c4 measurement]" and "test result" lines of the unit-test binary; the panic messages and doc-test lines are dropped
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 78.958µs, first-Get-ok: 87µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [84.5µs, 171.125µs, 58.292µs, 59.958µs, 54.333µs], first-Get-ok: [90.542µs, 177.375µs, 63.084µs, 64.917µs, 59.208µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=7, send_err=0, sender_error=3, timeout=0, success=16, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [179.666µs, 79.125µs, 79.667µs, 59.375µs, 62.625µs, 68.834µs, 60.958µs, 59.125µs, 53.125µs, 63.25µs], first-Get-ok: [199.166µs, 98µs, 96.708µs, 70.583µs, 66.708µs, 81.459µs, 74.125µs, 66.375µs, 63.167µs, 66.25µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(77)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 2.732875ms, first-Get-ok: 2.743083ms
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 831 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [2.796042ms, 208.375µs, 110.375µs, 55.25µs, 58.333µs], first-Get-ok: [2.8065ms, 219.625µs, 116.25µs, 59.959µs, 63.333µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [2.810416ms, 111.792µs, 80.417µs, 69.333µs, 67.75µs, 70.333µs, 57.792µs, 56.583µs, 63.709µs, 55.5µs], first-Get-ok: [2.835083ms, 140.292µs, 97.042µs, 88.333µs, 71.375µs, 79.291µs, 65.75µs, 62.625µs, 78.584µs, 63.584µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [101.25µs, 53.833µs, 48.875µs, 56.916µs, 66.667µs], first-Get-ok: [106.667µs, 58.125µs, 52.958µs, 61.333µs, 72.292µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=17, send_err=0, sender_error=4, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [227.125µs, 107.458µs, 74.083µs, 73.875µs, 62.917µs, 59.5µs, 60.875µs, 59.041µs, 63.792µs, 67.25µs], first-Get-ok: [261.416µs, 134.208µs, 83.625µs, 102.292µs, 76.083µs, 69.917µs, 70.875µs, 68.333µs, 75.333µs, 84.958µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 37 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [214.917µs, 80.709µs, 106.417µs, 110.5µs, 89.292µs], first-Get-ok: [223.708µs, 88.334µs, 112.083µs, 119.25µs, 95.292µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=5, timeout=0, success=12, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [136.375µs, 76.25µs, 255.333µs, 117.958µs, 122.417µs, 94.208µs, 74.167µs, 68.875µs, 94µs, 89.208µs], first-Get-ok: [150.958µs, 89.666µs, 292.25µs, 152.708µs, 141.958µs, 114.333µs, 103.542µs, 83.792µs, 107µs, 106.458µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 6 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 84µs, first-Get-ok: 91.042µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [82.458µs, 69.25µs, 79.167µs, 69.917µs, 66.791µs], first-Get-ok: [90.458µs, 75.875µs, 84.792µs, 75.75µs, 72.625µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=1, send_err=0, sender_error=4, timeout=0, success=14, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [244µs, 74.042µs, 63.458µs, 68.792µs, 59.875µs, 66.542µs, 85.208µs, 69.917µs, 63.459µs, 60.084µs], first-Get-ok: [262.208µs, 97.917µs, 78.333µs, 80.834µs, 74.75µs, 80µs, 99.75µs, 85.292µs, 76.042µs, 75.167µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(68)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 21 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [73.25µs, 72.041µs, 90.958µs, 60.209µs, 76.25µs], first-Get-ok: [79.958µs, 76.833µs, 98.625µs, 65.167µs, 82.5µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [208.625µs, 84.791µs, 87.5µs, 80.625µs, 63.167µs, 80.25µs, 62.125µs, 65.291µs, 65.166µs, 68.25µs], first-Get-ok: [228.5µs, 99.916µs, 102.667µs, 96.625µs, 73.167µs, 94.25µs, 78.333µs, 75.041µs, 77.958µs, 79.083µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=2, send_err=6, sender_error=3, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 25 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 377.208µs, first-Get-ok: 384.25µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [259.625µs, 75.792µs, 88.25µs, 57.625µs, 54.167µs], first-Get-ok: [270.625µs, 82.792µs, 93.917µs, 62.292µs, 58.958µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [133.75µs, 117.583µs, 72.125µs, 73.959µs, 63.959µs, 63.166µs, 65.583µs, 66.292µs, 67.708µs, 60.167µs], first-Get-ok: [152.959µs, 137.583µs, 87.292µs, 92.625µs, 76.5µs, 85.166µs, 78.917µs, 81.833µs, 80.583µs, 72.125µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 101.333µs, first-Get-ok: 121µs
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=3, timeout=0, success=12, distinct_workers_served=6
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [136µs, 142.958µs, 97.709µs, 56.708µs, 79.084µs], first-Get-ok: [144.417µs, 149.75µs, 103.25µs, 61.75µs, 86.834µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [173.458µs, 113.25µs, 167.583µs, 71.041µs, 64.917µs, 64.708µs, 67.459µs, 62.958µs, 79.5µs, 63.375µs], first-Get-ok: [207.208µs, 136.458µs, 184.041µs, 84.375µs, 78.042µs, 79.75µs, 79.834µs, 75.041µs, 92.875µs, 76.417µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 1036 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 3.341958ms, first-Get-ok: 3.350583ms
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [3.448041ms, 97.667µs, 62.875µs, 114.667µs, 56.833µs], first-Get-ok: [3.460791ms, 105.459µs, 67.834µs, 120.542µs, 62.791µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=4, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [3.476ms, 72.875µs, 105.25µs, 80.5µs, 85.375µs, 64.625µs, 65.25µs, 72.166µs, 65.291µs, 61.417µs], first-Get-ok: [3.51ms, 92.167µs, 140.25µs, 84.833µs, 103.375µs, 78.875µs, 78.666µs, 86.666µs, 79.958µs, 73.084µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 235.542µs, first-Get-ok: 245.292µs
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=3, send_err=0, sender_error=4, timeout=0, success=14, distinct_workers_served=6
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 10 spawn attempts and 5 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [185.542µs, 179.458µs, 97.291µs, 85.125µs, 68.416µs, 66.75µs, 94.708µs, 63.042µs, 73.333µs, 67.291µs], first-Get-ok: [202.084µs, 206.083µs, 132.666µs, 132.458µs, 86.333µs, 80.875µs, 106.625µs, 76.084µs, 87.25µs, 80.875µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 76.375µs, first-Get-ok: 82.5µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [80.083µs, 68.417µs, 165.417µs, 62.584µs, 60.458µs], first-Get-ok: [86.166µs, 73.667µs, 172.125µs, 67.167µs, 65.416µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=5, send_err=0, sender_error=5, timeout=0, success=15, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [76.209µs, 94.667µs, 81.416µs, 70.541µs, 70.625µs, 64.041µs, 70.542µs, 64.5µs, 63.542µs, 69.958µs], first-Get-ok: [111µs, 131.833µs, 101.958µs, 87.291µs, 81.875µs, 79.916µs, 84.834µs, 77.208µs, 79.875µs, 84.458µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(84)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 84.5µs, first-Get-ok: 93.25µs
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=1, send_err=0, sender_error=4, timeout=0, success=14, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [99.375µs, 72.417µs, 67.167µs, 69.083µs, 60.417µs, 69.709µs, 68.292µs, 65.542µs, 66.792µs, 61.708µs], first-Get-ok: [125.25µs, 87.333µs, 82µs, 83.708µs, 75.208µs, 82.917µs, 83.25µs, 78.917µs, 90.167µs, 74.291µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 18 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=5, send_err=0, sender_error=5, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [143.917µs, 113.375µs, 89µs, 63.042µs, 58.166µs], first-Get-ok: [154.458µs, 123.958µs, 95.041µs, 67.875µs, 63.25µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [123.083µs, 143.834µs, 125.209µs, 70.084µs, 80.334µs, 66µs, 68µs, 64.458µs, 62.291µs, 62.125µs], first-Get-ok: [159.875µs, 167.125µs, 141.75µs, 83µs, 93.709µs, 80.625µs, 82.375µs, 77.833µs, 79.541µs, 75µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(80)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 172.958µs, first-Get-ok: 182µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [173.583µs, 79.166µs, 109.541µs, 145.083µs, 68.833µs], first-Get-ok: [181.708µs, 85.666µs, 115.291µs, 153.208µs, 74.792µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=4, timeout=0, success=12, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [255.417µs, 166.25µs, 82.375µs, 97.542µs, 75.625µs, 107.708µs, 105.375µs, 77.375µs, 101.792µs, 85.042µs], first-Get-ok: [278.75µs, 196.833µs, 101.208µs, 137.417µs, 105.458µs, 135.25µs, 122.5µs, 92.333µs, 123.417µs, 109.208µs]
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 9 spawn attempts and 44 crashes; PoolSupervisor terminated (status=Stopped)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 94.708µs, first-Get-ok: 102.208µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [84.959µs, 93.167µs, 110.917µs, 127.125µs, 78.958µs], first-Get-ok: [91.209µs, 102.375µs, 118.208µs, 135.5µs, 86.417µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [127.583µs, 151.042µs, 72.875µs, 75.667µs, 73.084µs, 90.125µs, 127.791µs, 88.5µs, 64.833µs, 70.834µs], first-Get-ok: [151.375µs, 165.792µs, 89.5µs, 95.625µs, 91.292µs, 108.084µs, 172.333µs, 103.042µs, 74.167µs, 82.292µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 20 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=12, send_err=0, sender_error=4, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [179.333µs, 55.708µs, 51.375µs, 53.625µs, 52.209µs], first-Get-ok: [185.25µs, 60.583µs, 55.833µs, 58.25µs, 57µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [122.792µs, 74.334µs, 176.958µs, 87.292µs, 70.708µs, 68.875µs, 76.333µs, 63.167µs, 67.917µs, 77.208µs], first-Get-ok: [150.084µs, 89.042µs, 194.958µs, 98.417µs, 85.125µs, 79.125µs, 93.125µs, 78.667µs, 72.417µs, 93.333µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 227.667µs, first-Get-ok: 237.417µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 49 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [102.916µs, 77.875µs, 81.875µs, 59.209µs, 79.625µs], first-Get-ok: [110.208µs, 83.5µs, 87.084µs, 63.917µs, 86µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=1, send_err=0, sender_error=4, timeout=0, success=14, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [241.083µs, 82.042µs, 64.792µs, 70.917µs, 69.5µs, 52.542µs, 81.625µs, 78.833µs, 65.084µs, 70.834µs], first-Get-ok: [270.083µs, 99.333µs, 78.667µs, 85.792µs, 85.333µs, 64.75µs, 95.458µs, 91.625µs, 78.167µs, 88.75µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 98.167µs, first-Get-ok: 105.5µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [114.833µs, 56.25µs, 52.25µs, 54.333µs, 189.875µs], first-Get-ok: [120.5µs, 60.625µs, 57.666µs, 59.041µs, 196.583µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=1, send_err=0, sender_error=5, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [223.583µs, 90.75µs, 76.708µs, 72.584µs, 100.167µs, 63.084µs, 65.916µs, 67.042µs, 70.208µs, 66.666µs], first-Get-ok: [237.625µs, 109.291µs, 91.375µs, 110.667µs, 113.334µs, 74.959µs, 81.416µs, 75.667µs, 81.292µs, 81.833µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(111)
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 18 spawn attempts and 104 crashes; PoolSupervisor terminated (status=Stopped)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 13 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [72.083µs, 58.041µs, 67.125µs, 55.75µs, 57.084µs], first-Get-ok: [77.458µs, 63.291µs, 71.75µs, 60.25µs, 62.375µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=4, timeout=0, success=14, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [139.708µs, 98.625µs, 70.542µs, 75.625µs, 65.875µs, 70.833µs, 70.333µs, 63.917µs, 64.708µs, 67.542µs], first-Get-ok: [153.417µs, 112.458µs, 89.334µs, 91.083µs, 83.25µs, 86.042µs, 82.291µs, 76.208µs, 76.25µs, 79.084µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(75)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=2, timeout=0, success=15, distinct_workers_served=6
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 9 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 74.584µs, first-Get-ok: 81.667µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [131.666µs, 83.042µs, 55.708µs, 55.208µs, 52.042µs], first-Get-ok: [137µs, 89.458µs, 60.625µs, 59.5µs, 56.792µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [107.875µs, 105.5µs, 75µs, 66.958µs, 77.458µs, 73.208µs, 67.5µs, 66.417µs, 87.417µs, 67.292µs], first-Get-ok: [133.458µs, 122.75µs, 87.333µs, 84.291µs, 93.083µs, 87.458µs, 76.958µs, 79.292µs, 103.125µs, 82.25µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 15 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [80.042µs, 67.083µs, 61.958µs, 63.041µs, 69.583µs], first-Get-ok: [86.125µs, 78.375µs, 66.583µs, 67.958µs, 76.75µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=1, send_err=0, sender_error=4, timeout=0, success=15, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [162.875µs, 104.584µs, 67µs, 67.459µs, 64.958µs, 61.375µs, 64.709µs, 76.708µs, 68.5µs, 66.917µs], first-Get-ok: [190.459µs, 117.25µs, 81.125µs, 76.917µs, 81.583µs, 75.209µs, 82.792µs, 95.167µs, 76.333µs, 80.292µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 121.25µs, first-Get-ok: 128.5µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 32 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [234.542µs, 106.042µs, 109.959µs, 59.083µs, 70.917µs], first-Get-ok: [246.584µs, 114.334µs, 115.959µs, 63.75µs, 77.542µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [220.209µs, 78.542µs, 69.667µs, 86.208µs, 75.959µs, 73.459µs, 81µs, 66.459µs, 65.875µs, 68.25µs], first-Get-ok: [238.5µs, 90.209µs, 81.917µs, 104.333µs, 95.125µs, 86.959µs, 99.958µs, 78.25µs, 82.083µs, 81.917µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 14 spawn attempts and 3 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [76.583µs, 93.625µs, 71.709µs, 62.5µs, 57.542µs], first-Get-ok: [82.875µs, 99.417µs, 77.459µs, 67.459µs, 62.333µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=3, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [176.458µs, 151.875µs, 68.125µs, 71.167µs, 65.958µs, 69.375µs, 70.083µs, 65.667µs, 65.542µs, 64.584µs], first-Get-ok: [201.5µs, 172.375µs, 80.125µs, 86µs, 81.292µs, 81.25µs, 82.875µs, 77.875µs, 78.542µs, 81.542µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 25 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 335.792µs, first-Get-ok: 343.667µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [110.083µs, 278.041µs, 99.083µs, 56.125µs, 54.667µs], first-Get-ok: [115.916µs, 303µs, 104.292µs, 60.625µs, 59.584µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [156.209µs, 113.417µs, 82.625µs, 64.833µs, 71.5µs, 76.416µs, 73.458µs, 73.875µs, 68.666µs, 67.708µs], first-Get-ok: [175.959µs, 124.583µs, 97.042µs, 72.708µs, 89.875µs, 88.541µs, 86.792µs, 88.208µs, 80.833µs, 84.25µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 15 spawn attempts and 3 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [189.958µs, 98.209µs, 58.666µs, 62.792µs, 53.958µs], first-Get-ok: [201.166µs, 105.334µs, 63.208µs, 67.292µs, 58.958µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=2, send_err=21, sender_error=3, timeout=0, success=14, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [256.959µs, 106.625µs, 92.667µs, 77.959µs, 121.042µs, 86.917µs, 66.667µs, 97µs, 72.75µs, 68.875µs], first-Get-ok: [310.542µs, 128.75µs, 124.333µs, 135.959µs, 126.458µs, 100.542µs, 81.917µs, 111.959µs, 97.167µs, 77.625µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [118.917µs, 58.042µs, 64.5µs, 49.083µs, 59µs], first-Get-ok: [125.125µs, 62.542µs, 69.417µs, 53.041µs, 63.708µs]
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 359.583µs, first-Get-ok: 378.5µs
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=1, send_err=0, sender_error=3, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [229.5µs, 80.417µs, 93.334µs, 92.292µs, 75.625µs, 61.958µs, 65.75µs, 66.459µs, 63µs, 63µs], first-Get-ok: [263.75µs, 112.875µs, 117.334µs, 105.375µs, 83.916µs, 65.875µs, 79.584µs, 80µs, 73.667µs, 74.875µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [1.299958ms, 143.625µs, 62.666µs, 137.167µs, 3.03825ms], first-Get-ok: [1.305791ms, 148.5µs, 67.125µs, 147.292µs, 3.04425ms]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=4, send_err=4, sender_error=4, timeout=0, success=14, distinct_workers_served=6
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 16 spawn attempts and 17 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [1.356208ms, 81.042µs, 99.417µs, 2.992458ms, 172.834µs, 75.125µs, 76.167µs, 65µs, 64.833µs, 72.625µs], first-Get-ok: [1.381625ms, 108.5µs, 117.834µs, 3.007916ms, 190.417µs, 85.75µs, 88.208µs, 73.833µs, 81.416µs, 84.625µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 113.458µs, first-Get-ok: 121.375µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [202.792µs, 68.625µs, 57.917µs, 54.958µs, 56.583µs], first-Get-ok: [215.375µs, 74.583µs, 62.833µs, 59.5µs, 61.417µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=15, send_err=0, sender_error=2, timeout=0, success=15, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [206.042µs, 88.875µs, 87.958µs, 79.542µs, 72.5µs, 69.25µs, 64.334µs, 60.917µs, 67.458µs, 61.166µs], first-Get-ok: [225.417µs, 108.792µs, 110.042µs, 104µs, 91.292µs, 82.25µs, 77.625µs, 71.334µs, 80.5µs, 73.083µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(108)
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 18 spawn attempts and 104 crashes; PoolSupervisor terminated (status=Stopped)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 77.625µs, first-Get-ok: 83.625µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [218.042µs, 84.958µs, 59.416µs, 58.084µs, 57.042µs], first-Get-ok: [224.584µs, 90.333µs, 64.791µs, 62.917µs, 61.875µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=1, send_err=0, sender_error=4, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 17 spawn attempts and 24 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [205.833µs, 121.125µs, 118.208µs, 100.833µs, 74.542µs, 91.875µs, 75.625µs, 65.709µs, 86.292µs, 71.333µs], first-Get-ok: [232.833µs, 168µs, 147µs, 116.25µs, 90.084µs, 104.083µs, 84.833µs, 76.875µs, 102.042µs, 79.792µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 201.583µs, first-Get-ok: 211.666µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 11 spawn attempts and 3 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=9, send_err=0, sender_error=3, timeout=0, success=16, distinct_workers_served=6
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [156.375µs, 153.083µs, 96µs, 59.959µs, 55.333µs], first-Get-ok: [165.375µs, 160.25µs, 100.833µs, 64.709µs, 60.166µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [183.5µs, 126.916µs, 95.334µs, 69.542µs, 62.375µs, 68.792µs, 62.625µs, 68.791µs, 76.5µs, 65.875µs], first-Get-ok: [217.75µs, 156.791µs, 110.25µs, 81.334µs, 78.875µs, 89.625µs, 75.75µs, 77µs, 95.583µs, 78.459µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(75)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=4, send_err=3, sender_error=4, timeout=0, success=12, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [131.459µs, 73.708µs, 63.416µs, 65.875µs, 62.042µs, 68.042µs, 66.042µs, 62µs, 67.083µs, 64.5µs], first-Get-ok: [140.25µs, 88.083µs, 77.291µs, 80.458µs, 75.708µs, 83.208µs, 78.167µs, 74.917µs, 82.75µs, 73.333µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 102.292µs, first-Get-ok: 107.542µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 22 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=4, send_err=0, sender_error=4, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [228.166µs, 91µs, 61.708µs, 55.167µs, 53.75µs], first-Get-ok: [244.458µs, 97.375µs, 66.5µs, 59.5µs, 59.375µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [189.458µs, 78.334µs, 73.5µs, 89.25µs, 77.041µs, 73.208µs, 66.625µs, 85.375µs, 70.959µs, 67.042µs], first-Get-ok: [256µs, 95.792µs, 88.375µs, 107.292µs, 87.291µs, 92.583µs, 79.958µs, 105.041µs, 79.417µs, 80.667µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 90.542µs, first-Get-ok: 95.958µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 25 spawn attempts and 2 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [93.417µs, 130.625µs, 77.917µs, 61.25µs, 56.25µs], first-Get-ok: [99.042µs, 136.959µs, 84.667µs, 68.125µs, 61.209µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=2, send_err=1, sender_error=3, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [108µs, 95.583µs, 64.083µs, 65.958µs, 72.208µs, 63.083µs, 68.75µs, 61.5µs, 67.334µs, 67.25µs], first-Get-ok: [133.417µs, 104.583µs, 78.958µs, 75.25µs, 84.417µs, 75.458µs, 79.167µs, 69.834µs, 85.125µs, 80.375µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 169.958µs, first-Get-ok: 176.625µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [243.375µs, 92.791µs, 59.166µs, 73.375µs, 56.584µs], first-Get-ok: [254.042µs, 100.416µs, 63.666µs, 80.25µs, 61.792µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [217.583µs, 103.208µs, 68.709µs, 77.709µs, 64.333µs, 67.167µs, 69.417µs, 66.084µs, 67.709µs, 73.208µs], first-Get-ok: [244.458µs, 116.75µs, 82.042µs, 93.167µs, 83.041µs, 82.292µs, 83.917µs, 78.375µs, 79.875µs, 90.208µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 21 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 113.333µs, first-Get-ok: 119.875µs
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=2, timeout=0, success=14, distinct_workers_served=6
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [75.125µs, 173.541µs, 59.792µs, 54.625µs, 53.917µs], first-Get-ok: [81.125µs, 178.916µs, 64.458µs, 59µs, 58.917µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [124.209µs, 68.833µs, 82.542µs, 69.5µs, 61.083µs, 57.917µs, 66.875µs, 63.458µs, 67.875µs, 60.125µs], first-Get-ok: [160.584µs, 72.458µs, 112.125µs, 86.709µs, 74.458µs, 67.25µs, 79.375µs, 76.583µs, 78.375µs, 71µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 164.459µs, first-Get-ok: 172.625µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [151.708µs, 98.125µs, 130.667µs, 59.416µs, 60.542µs], first-Get-ok: [164.542µs, 106.125µs, 136.459µs, 64.208µs, 65.583µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=1, send_err=0, sender_error=3, timeout=0, success=14, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [168.125µs, 106.75µs, 125.75µs, 89.292µs, 82.917µs, 67.042µs, 66.542µs, 67.417µs, 66.792µs, 62.834µs], first-Get-ok: [186.667µs, 129.833µs, 137.667µs, 104.958µs, 100.375µs, 82.709µs, 80.459µs, 82.125µs, 83.5µs, 76.042µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(109)
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 15 spawn attempts and 114 crashes; PoolSupervisor terminated (status=Stopped)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [78.541µs, 150.041µs, 81.75µs, 57.375µs, 72.042µs], first-Get-ok: [84.583µs, 155.958µs, 86.875µs, 62.042µs, 78.875µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [96.25µs, 75.375µs, 76.625µs, 162.167µs, 120.958µs, 109.542µs, 72.417µs, 73µs, 68.5µs, 67.709µs], first-Get-ok: [116.542µs, 88.625µs, 90.292µs, 181.25µs, 142.208µs, 127.458µs, 87.042µs, 84.125µs, 79.125µs, 84.167µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(110)
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 16 spawn attempts and 116 crashes; PoolSupervisor terminated (status=Stopped)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 172µs, first-Get-ok: 178.041µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [108.417µs, 179.917µs, 62.792µs, 65.292µs, 59.042µs], first-Get-ok: [117.125µs, 186.333µs, 68.084µs, 71.083µs, 64.375µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=4, send_err=0, sender_error=4, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 16 spawn attempts and 18 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [122.584µs, 139.125µs, 88.667µs, 91.792µs, 82.125µs, 70.042µs, 65.291µs, 63.083µs, 62.541µs, 63.333µs], first-Get-ok: [143.292µs, 153.708µs, 107.417µs, 117.875µs, 102.541µs, 84.792µs, 77.416µs, 72.667µs, 70.666µs, 74.875µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 218.583µs, first-Get-ok: 229.333µs
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=4, send_err=1, sender_error=4, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [174.875µs, 133.292µs, 98.708µs, 84.709µs, 59.667µs], first-Get-ok: [184.5µs, 143.125µs, 107.333µs, 90.584µs, 64.708µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [384.541µs, 121.834µs, 64.833µs, 70.458µs, 74.5µs, 84.709µs, 93.375µs, 71.666µs, 110.083µs, 96.541µs], first-Get-ok: [416.458µs, 126.542µs, 77.791µs, 85.875µs, 92.375µs, 101.125µs, 109.458µs, 91.875µs, 127.041µs, 116.791µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 123.625µs, first-Get-ok: 129.75µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [112.292µs, 67.042µs, 70.25µs, 53.916µs, 57.041µs], first-Get-ok: [118.875µs, 72.083µs, 75.5µs, 58.5µs, 63.083µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=5, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [128.292µs, 88.375µs, 74.25µs, 71.917µs, 68.042µs, 70.333µs, 66.125µs, 65.459µs, 67.208µs, 69.167µs], first-Get-ok: [152.792µs, 103.958µs, 82.709µs, 87.667µs, 85.625µs, 85.875µs, 76.375µs, 82.625µs, 80.875µs, 83.792µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 98.708µs, first-Get-ok: 105µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 6 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [130.042µs, 69µs, 54.459µs, 217.708µs, 138.209µs], first-Get-ok: [137.583µs, 73.917µs, 59.875µs, 228.625µs, 144.459µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=7, send_err=1, sender_error=5, timeout=0, success=12, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [203.417µs, 90.25µs, 110.75µs, 74.416µs, 68.125µs, 64.75µs, 65.625µs, 69.541µs, 63.667µs, 62.458µs], first-Get-ok: [220.917µs, 113.625µs, 125.625µs, 90.916µs, 81.375µs, 77.666µs, 77.917µs, 83.416µs, 76.209µs, 81.125µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 66.791µs, first-Get-ok: 73.041µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 15 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [68.875µs, 77.166µs, 207.291µs, 59.209µs, 54.708µs], first-Get-ok: [74.791µs, 82.583µs, 213.208µs, 64.209µs, 59.875µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=2, send_err=0, sender_error=4, timeout=0, success=12, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [125.5µs, 169.458µs, 164.583µs, 98.125µs, 79.125µs, 71.125µs, 72.708µs, 66.5µs, 67.583µs, 69.875µs], first-Get-ok: [141.75µs, 226.625µs, 189.333µs, 111.458µs, 93.166µs, 91.416µs, 88.416µs, 79.625µs, 79.791µs, 84.375µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(77)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 74.334µs, first-Get-ok: 81.167µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 32 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=2, send_err=0, sender_error=5, timeout=0, success=12, distinct_workers_served=6
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [123.083µs, 68.958µs, 62.959µs, 69.875µs, 57.708µs], first-Get-ok: [130.208µs, 74.292µs, 68.167µs, 76.625µs, 63µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [207.334µs, 92.667µs, 67.125µs, 65.167µs, 70.375µs, 64.458µs, 60.208µs, 60.458µs, 68.25µs, 69.125µs], first-Get-ok: [246.167µs, 102.917µs, 84.791µs, 69.25µs, 83.667µs, 78.541µs, 72.833µs, 71.667µs, 81.166µs, 82.042µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [116.417µs, 57.292µs, 51.542µs, 53.417µs, 51.125µs], first-Get-ok: [122.792µs, 61.958µs, 56.083µs, 57.917µs, 56.208µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=2, send_err=0, sender_error=5, timeout=0, success=11, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [226.125µs, 121.792µs, 104.792µs, 90.958µs, 65.875µs, 65.208µs, 65.791µs, 77.708µs, 90.75µs, 71.333µs], first-Get-ok: [264.417µs, 143.917µs, 133.167µs, 115.5µs, 73.292µs, 81.25µs, 76.125µs, 89.416µs, 102.75µs, 88.583µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 75.792µs, first-Get-ok: 82.334µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [79.917µs, 58.792µs, 64.208µs, 71.083µs, 57.375µs], first-Get-ok: [85.917µs, 63.875µs, 69.667µs, 75.75µs, 61.917µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=2, send_err=0, sender_error=4, timeout=0, success=15, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [143.834µs, 80.875µs, 90.292µs, 67.667µs, 68.791µs, 70.166µs, 65.667µs, 56.834µs, 59.709µs, 64.834µs], first-Get-ok: [157.917µs, 105.417µs, 112.208µs, 85.375µs, 83.625µs, 83.333µs, 77.583µs, 64.917µs, 73.459µs, 73.875µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 30 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 220.167µs, first-Get-ok: 232.208µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [79.708µs, 219.041µs, 213.958µs, 75.166µs, 85.583µs], first-Get-ok: [86.875µs, 225.25µs, 218.958µs, 80.125µs, 90.958µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [261.666µs, 197.041µs, 89.916µs, 72.166µs, 67.917µs, 64.416µs, 62.042µs, 62.375µs, 59.959µs, 65.25µs], first-Get-ok: [291.208µs, 233.083µs, 113.5µs, 94.958µs, 82.167µs, 75.083µs, 74.334µs, 74.375µs, 68.542µs, 78.375µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 108.75µs, first-Get-ok: 115.5µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [207µs, 75.084µs, 67.667µs, 59.125µs, 56.208µs], first-Get-ok: [213.708µs, 80.042µs, 72.334µs, 63.5µs, 61µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=4, timeout=0, success=12, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [151.958µs, 109.459µs, 128.5µs, 68.459µs, 72.125µs, 63.834µs, 62.209µs, 61.041µs, 58.5µs, 64.708µs], first-Get-ok: [167.958µs, 144.125µs, 144.959µs, 84µs, 85.125µs, 77.334µs, 69.917µs, 72.083µs, 66.542µs, 78.292µs]
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 16 spawn attempts and 109 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(114)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 175.083µs, first-Get-ok: 181.583µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 12 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [339.166µs, 70.917µs, 60.625µs, 55.792µs, 53.666µs], first-Get-ok: [345.708µs, 76.083µs, 65.125µs, 60.459µs, 58.333µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=5, timeout=0, success=12, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [313.625µs, 83.084µs, 86.875µs, 76.75µs, 64.458µs, 69.041µs, 72.75µs, 67.5µs, 68.959µs, 61.375µs], first-Get-ok: [344.542µs, 99.334µs, 105.708µs, 87.5µs, 76.875µs, 84.583µs, 85.625µs, 82.708µs, 84.334µs, 76.041µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [108.958µs, 52.875µs, 49.333µs, 48.667µs, 65.875µs], first-Get-ok: [114.375µs, 57.25µs, 53.417µs, 53.875µs, 70.75µs]
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 87.792µs, first-Get-ok: 93.292µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 15 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=5, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [87.959µs, 71.792µs, 73.833µs, 73.584µs, 67.375µs, 74.792µs, 69.667µs, 73.834µs, 67.333µs, 67.333µs], first-Get-ok: [107.209µs, 84.709µs, 92.291µs, 89.709µs, 84.958µs, 78.125µs, 83.417µs, 88.709µs, 75.375µs, 78.917µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 89.542µs, first-Get-ok: 96.583µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 27 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [88.5µs, 190.208µs, 63.959µs, 59.459µs, 73.5µs], first-Get-ok: [94.959µs, 197.958µs, 69µs, 64.167µs, 79µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=2, send_err=0, sender_error=4, timeout=0, success=16, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [255.125µs, 99.209µs, 71.084µs, 61.917µs, 96.75µs, 69.292µs, 69.375µs, 72.084µs, 65.958µs, 62.75µs], first-Get-ok: [271.292µs, 135.167µs, 86.667µs, 70.708µs, 107.25µs, 82.292µs, 83.459µs, 87.5µs, 78.583µs, 79.458µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(89)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 137.25µs, first-Get-ok: 151.375µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [80.5µs, 70.625µs, 58.917µs, 138.583µs, 70.625µs], first-Get-ok: [86µs, 76.542µs, 63.834µs, 144.208µs, 76.042µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=1, send_err=0, sender_error=4, timeout=0, success=14, distinct_workers_served=6
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 13 spawn attempts and 17 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [131.791µs, 194.167µs, 170.792µs, 77.166µs, 84.875µs, 61.542µs, 81.542µs, 75.709µs, 75.625µs, 64.209µs], first-Get-ok: [151.041µs, 227.625µs, 221.167µs, 96.208µs, 99.458µs, 77µs, 92.125µs, 84.75µs, 89.375µs, 79.542µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 121.958µs, first-Get-ok: 129.125µs
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=5, send_err=1, sender_error=4, timeout=0, success=12, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [102.416µs, 111.916µs, 179.125µs, 76.083µs, 67.25µs, 66.084µs, 68.75µs, 62.25µs, 75.875µs, 66.541µs], first-Get-ok: [110.666µs, 137.333µs, 199.458µs, 91.792µs, 80.584µs, 87.292µs, 78.834µs, 75.542µs, 93.542µs, 80.041µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 30 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 115.166µs, first-Get-ok: 122.5µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [86.75µs, 131.167µs, 70.084µs, 79.792µs, 70µs], first-Get-ok: [93.375µs, 137.417µs, 74.792µs, 86.292µs, 76.083µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [149.625µs, 73.125µs, 71.792µs, 65.292µs, 65.375µs, 66.417µs, 66.125µs, 67.333µs, 68.209µs, 64µs], first-Get-ok: [191.25µs, 88.666µs, 86.875µs, 78.709µs, 82.958µs, 78.917µs, 79.042µs, 82.042µs, 82.792µs, 76.458µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(92)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 105.166µs, first-Get-ok: 110.75µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 45 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [118.667µs, 110.875µs, 80µs, 58.292µs, 54.709µs], first-Get-ok: [128.958µs, 117.875µs, 86.292µs, 63.334µs, 59.667µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [132.75µs, 96.542µs, 73.625µs, 81.167µs, 64.708µs, 59.375µs, 67.708µs, 65.583µs, 62.792µs, 68.25µs], first-Get-ok: [158.5µs, 109.542µs, 84.333µs, 99.417µs, 84µs, 77.334µs, 80.167µs, 75.125µs, 75.709µs, 83.625µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [80.417µs, 61.375µs, 56.708µs, 66.708µs, 147.792µs], first-Get-ok: [86.292µs, 66.334µs, 61.208µs, 71.916µs, 154.875µs]
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 18 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 156.375µs, first-Get-ok: 161.833µs
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [205.583µs, 93.791µs, 68.666µs, 72.25µs, 69.084µs, 66.667µs, 63.834µs, 69.583µs, 64.416µs, 65.25µs], first-Get-ok: [212.417µs, 110.083µs, 84.375µs, 81.458µs, 81.709µs, 79µs, 75.584µs, 82.958µs, 79.291µs, 77.959µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 111.167µs, first-Get-ok: 117.375µs
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=1, send_err=0, sender_error=4, timeout=0, success=12, distinct_workers_served=6
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [148.25µs, 56.875µs, 55.375µs, 77.959µs, 68.5µs], first-Get-ok: [154.833µs, 61.625µs, 59.875µs, 83.459µs, 73.5µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [137µs, 70.5µs, 67.5µs, 69.208µs, 59.625µs, 63.792µs, 70.542µs, 63.5µs, 59µs, 63.708µs], first-Get-ok: [167.042µs, 83.333µs, 80.375µs, 84.041µs, 74.709µs, 75.625µs, 83.042µs, 75.916µs, 72.292µs, 74.291µs]
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 15 spawn attempts and 39 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(115)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 122.458µs, first-Get-ok: 128.75µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [126.458µs, 64.5µs, 68.667µs, 54.417µs, 61.041µs], first-Get-ok: [134.833µs, 70.125µs, 75.625µs, 59.333µs, 69.208µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=3, send_err=1, sender_error=4, timeout=0, success=14, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [172.041µs, 70.375µs, 68.875µs, 70.416µs, 64.709µs, 68.042µs, 74µs, 67.083µs, 66.25µs, 64.708µs], first-Get-ok: [191.458µs, 87.042µs, 85.208µs, 84.833µs, 81.334µs, 82.708µs, 87.709µs, 80.291µs, 83.917µs, 77.791µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(70)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 69.459µs, first-Get-ok: 75.375µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [122µs, 58.625µs, 54.875µs, 55µs, 61.416µs], first-Get-ok: [127.708µs, 63.416µs, 59.333µs, 59.292µs, 68.666µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=5, send_err=1, sender_error=4, timeout=0, success=14, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [218.875µs, 89.625µs, 67.167µs, 73.375µs, 60.167µs, 81.792µs, 75.834µs, 64.25µs, 73.042µs, 65.042µs], first-Get-ok: [256.333µs, 107.833µs, 82µs, 90.167µs, 72.875µs, 94.375µs, 90.084µs, 76.5µs, 83.292µs, 79.292µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 21 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 229.792µs, first-Get-ok: 242.167µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [123.084µs, 146.125µs, 85.042µs, 94.833µs, 57.125µs], first-Get-ok: [131µs, 166.208µs, 93.208µs, 100.208µs, 62.666µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [156.792µs, 150.542µs, 143.916µs, 74.667µs, 94.084µs, 62.792µs, 63.417µs, 62.417µs, 67.834µs, 66µs], first-Get-ok: [208.75µs, 180.875µs, 164.041µs, 105.667µs, 109.542µs, 74.625µs, 76.708µs, 75.125µs, 79.667µs, 83.959µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 113.375µs, first-Get-ok: 120.25µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 12 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [201.542µs, 82.208µs, 71.5µs, 60.75µs, 65.542µs, 68µs, 67.042µs, 66.458µs, 59.334µs, 62.667µs], first-Get-ok: [262.709µs, 96.292µs, 88.542µs, 80.042µs, 73.875µs, 84.459µs, 81.875µs, 78.708µs, 70.875µs, 74.375µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 94.083µs, first-Get-ok: 100.292µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [85.958µs, 69.416µs, 56.792µs, 54.083µs, 56.625µs], first-Get-ok: [92.083µs, 74.541µs, 61.375µs, 58.708µs, 62.125µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=7, send_err=0, sender_error=5, timeout=0, success=15, distinct_workers_served=6
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 15 spawn attempts and 3 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [84.542µs, 64.709µs, 69.459µs, 76µs, 67.042µs, 64.875µs, 74.875µs, 72.5µs, 66.375µs, 63.958µs], first-Get-ok: [108µs, 74.459µs, 82.084µs, 90.709µs, 74.584µs, 74.583µs, 93.041µs, 90.334µs, 76.875µs, 74.167µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 147.292µs, first-Get-ok: 156.209µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [246.917µs, 64.666µs, 59.542µs, 58.417µs, 53.084µs], first-Get-ok: [256.209µs, 69.791µs, 64.292µs, 62.792µs, 57.709µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=3, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [162.083µs, 85.209µs, 76µs, 68.625µs, 73.791µs, 68µs, 65.75µs, 66.625µs, 67.292µs, 60.083µs], first-Get-ok: [192.875µs, 98.292µs, 93.041µs, 79.416µs, 89.583µs, 82.625µs, 76.333µs, 79.167µs, 80.75µs, 63.792µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 280.792µs, first-Get-ok: 302.167µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 46 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=3, send_err=1, sender_error=4, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [181.75µs, 132.833µs, 80.5µs, 65.791µs, 60.125µs, 71.458µs, 69.334µs, 68.25µs, 68.042µs, 62.625µs], first-Get-ok: [213.166µs, 155.542µs, 85.083µs, 81µs, 68.125µs, 82.042µs, 85.917µs, 81.25µs, 83µs, 70.916µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 24 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 236.333µs, first-Get-ok: 244.292µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [126.833µs, 170.792µs, 60.25µs, 63.875µs, 53.25µs], first-Get-ok: [136.083µs, 176.167µs, 65.459µs, 69.083µs, 58µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=2, send_err=0, sender_error=3, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [137.25µs, 111.667µs, 149.375µs, 75.916µs, 70.084µs, 72.333µs, 62.333µs, 63µs, 63.708µs, 62.125µs], first-Get-ok: [158µs, 142.542µs, 175.584µs, 98.958µs, 89.709µs, 86.875µs, 75.5µs, 78.083µs, 74.333µs, 72.5µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 134.959µs, first-Get-ok: 141.917µs
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=3, timeout=0, success=15, distinct_workers_served=6
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [114.458µs, 88.125µs, 86µs, 56.958µs, 53.834µs], first-Get-ok: [122.458µs, 94.875µs, 91.834µs, 61.708µs, 58.792µs]
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 14 spawn attempts and 22 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [168.541µs, 86.167µs, 82.834µs, 93.542µs, 80.667µs, 64.875µs, 68.958µs, 67.042µs, 69.375µs, 63.333µs], first-Get-ok: [197.5µs, 121.292µs, 99.334µs, 107.333µs, 95.333µs, 78.333µs, 80.25µs, 82.042µs, 82.208µs, 77.125µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 100.125µs, first-Get-ok: 107.75µs
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=2, send_err=0, sender_error=3, timeout=0, success=16, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [148.541µs, 121.625µs, 70.833µs, 69.292µs, 69.334µs, 73.917µs, 74.417µs, 64.167µs, 64.667µs, 67.625µs], first-Get-ok: [173.125µs, 138.166µs, 87.542µs, 84.959µs, 89.417µs, 87.458µs, 86.542µs, 78.959µs, 74.709µs, 81.791µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 190.666µs, first-Get-ok: 199.208µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [285.75µs, 92.25µs, 88.167µs, 55.666µs, 54.25µs], first-Get-ok: [301.833µs, 98.834µs, 93.667µs, 60.333µs, 59.209µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [253.417µs, 85.042µs, 68.75µs, 81.083µs, 61.541µs, 66.291µs, 61.375µs, 61.583µs, 68.166µs, 63.542µs], first-Get-ok: [278.959µs, 120.709µs, 91.417µs, 94.958µs, 78.958µs, 75.125µs, 69.875µs, 74.25µs, 80.375µs, 74.792µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [110.75µs, 59.792µs, 56.75µs, 55.167µs, 55.792µs], first-Get-ok: [116.833µs, 64.875µs, 61.5µs, 59.959µs, 60.875µs]
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 33 spawn attempts and 2 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 122.875µs, first-Get-ok: 133.833µs
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=1, send_err=0, sender_error=3, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [165.167µs, 135.542µs, 79.375µs, 93.375µs, 79.458µs, 67.542µs, 64.625µs, 61.917µs, 69.875µs, 59.5µs], first-Get-ok: [230.125µs, 174.334µs, 101.208µs, 113.5µs, 109.333µs, 76.292µs, 77.709µs, 75.167µs, 82.042µs, 68.208µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 100.459µs, first-Get-ok: 109.125µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [170.834µs, 103.625µs, 82.625µs, 61.666µs, 65.042µs], first-Get-ok: [180.584µs, 109.333µs, 89.542µs, 66.541µs, 70.625µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=8, send_err=0, sender_error=3, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [215.417µs, 81.291µs, 121µs, 85.75µs, 74.625µs, 65.75µs, 92.959µs, 62.334µs, 66.042µs, 64.5µs], first-Get-ok: [237.834µs, 101.25µs, 159.5µs, 102.542µs, 105.417µs, 73.375µs, 104.917µs, 70.417µs, 80.209µs, 72.625µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(110)
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 15 spawn attempts and 109 crashes; PoolSupervisor terminated (status=Stopped)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 74.041µs, first-Get-ok: 80.375µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [120.292µs, 89.291µs, 72.875µs, 57.542µs, 92.958µs], first-Get-ok: [132.917µs, 95.541µs, 77.75µs, 63µs, 99.333µs]
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 28 spawn attempts and 7 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=19, send_err=0, sender_error=4, timeout=0, success=14, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [142.875µs, 76.708µs, 97.125µs, 178.167µs, 111.5µs, 123.125µs, 81.083µs, 66.75µs, 63.416µs, 64.291µs], first-Get-ok: [167.625µs, 91.5µs, 133.667µs, 199.042µs, 143.083µs, 156.666µs, 92.958µs, 79.416µs, 76.541µs, 76.791µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 67.292µs, first-Get-ok: 74.083µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 23 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [129.5µs, 65.875µs, 148.084µs, 62.208µs, 74.125µs], first-Get-ok: [136.333µs, 71.833µs, 154.125µs, 67.333µs, 80µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=5, send_err=0, sender_error=5, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [95.666µs, 108.542µs, 120.583µs, 91.584µs, 79.833µs, 72.375µs, 64.542µs, 75µs, 65.125µs, 65.917µs], first-Get-ok: [126.166µs, 129.958µs, 136µs, 103.417µs, 94.458µs, 81.833µs, 75.584µs, 89.25µs, 77.917µs, 84.917µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(85)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 103.625µs, first-Get-ok: 109.5µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [115.208µs, 119.75µs, 116.333µs, 64.083µs, 67.958µs], first-Get-ok: [121.5µs, 126.625µs, 122.75µs, 69.667µs, 72.833µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=3, send_err=0, sender_error=4, timeout=0, success=15, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [132.334µs, 161.333µs, 81.583µs, 148.5µs, 63.916µs, 63.709µs, 63.416µs, 63.459µs, 64.667µs, 64.5µs], first-Get-ok: [150.25µs, 188.208µs, 103.125µs, 177.125µs, 74.583µs, 66.875µs, 75.875µs, 71.834µs, 84.792µs, 77.166µs]
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 41 spawn attempts and 102 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(113)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 26 spawn attempts and 2 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [78µs, 139.125µs, 61.958µs, 55.833µs, 54.458µs], first-Get-ok: [85.125µs, 146.083µs, 67.125µs, 60.625µs, 59.375µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=3, timeout=0, success=14, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [120.958µs, 72.417µs, 61.5µs, 109.334µs, 66.792µs, 66.5µs, 61.875µs, 63.042µs, 59.417µs, 60.458µs], first-Get-ok: [148.542µs, 84.75µs, 65.333µs, 124.334µs, 82.709µs, 78.333µs, 72.583µs, 74.042µs, 70.875µs, 72.167µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 17 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 168.125µs, first-Get-ok: 174.042µs
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=25, send_err=0, sender_error=4, timeout=0, success=17, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [250.667µs, 91.416µs, 69.875µs, 70.625µs, 63.5µs, 60.375µs, 61.083µs, 63.75µs, 63.833µs, 59.583µs], first-Get-ok: [270.542µs, 115.833µs, 85.417µs, 88.75µs, 76.375µs, 71.625µs, 74.375µs, 77.709µs, 76.875µs, 71.208µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 110.334µs, first-Get-ok: 117.625µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 9 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [223.25µs, 67.75µs, 65.375µs, 56.667µs, 54.75µs], first-Get-ok: [229.5µs, 74.167µs, 70.083µs, 61.042µs, 59.875µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=11, send_err=0, sender_error=4, timeout=0, success=12, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [236.292µs, 78.458µs, 91.042µs, 68.167µs, 72.375µs, 69.834µs, 66.708µs, 65.208µs, 61.458µs, 66.584µs], first-Get-ok: [277.542µs, 93.416µs, 117.625µs, 84.958µs, 89.083µs, 84.334µs, 81.541µs, 78.042µs, 75.875µs, 79µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(71)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 10 spawn attempts and 3 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [65.167µs, 163.125µs, 163.625µs, 71.917µs, 54.917µs], first-Get-ok: [72.542µs, 171.667µs, 170.375µs, 76.917µs, 59.834µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=3, send_err=0, sender_error=5, timeout=0, success=12, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [89.334µs, 86.583µs, 206.208µs, 93.208µs, 90.916µs, 65µs, 66.334µs, 59.917µs, 63.667µs, 63.209µs], first-Get-ok: [104.417µs, 149µs, 217.541µs, 121.833µs, 104.583µs, 80.375µs, 79µs, 72.333µs, 72.792µs, 75µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(74)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 22 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [152.625µs, 166.417µs, 69.125µs, 71.625µs, 60.708µs], first-Get-ok: [160.5µs, 172.792µs, 73.917µs, 78.375µs, 65.958µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [198.958µs, 97.167µs, 85.208µs, 72.291µs, 70.166µs, 62.541µs, 71.625µs, 63µs, 59.458µs, 66µs], first-Get-ok: [228.917µs, 116.125µs, 101.875µs, 100.041µs, 81.166µs, 74.375µs, 83µs, 76.208µs, 69.5µs, 78.125µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=5, timeout=0, success=14, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [138.959µs, 189.125µs, 110.416µs, 68.625µs, 79.875µs, 116.417µs, 74.75µs, 61.875µs, 64.666µs, 61.125µs], first-Get-ok: [198.625µs, 208.334µs, 149.916µs, 92.209µs, 100.292µs, 134.417µs, 89.125µs, 75.916µs, 76.458µs, 76.416µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 166.459µs, first-Get-ok: 172.25µs
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=4, timeout=0, success=12, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [201.916µs, 78.667µs, 79.792µs, 68.042µs, 70.5µs, 62.834µs, 62.375µs, 61.459µs, 67µs, 63.75µs], first-Get-ok: [232.375µs, 108.667µs, 110.75µs, 78.5µs, 86.042µs, 79.792µs, 77.833µs, 74.834µs, 81.709µs, 73.417µs]
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 13 spawn attempts and 26 crashes; PoolSupervisor terminated (status=Stopped)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [170.209µs, 68.458µs, 77.958µs, 57.334µs, 74.25µs], first-Get-ok: [190.584µs, 74.958µs, 84.458µs, 62.042µs, 79.083µs]
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 24 spawn attempts and 5 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=2, send_err=0, sender_error=4, timeout=0, success=14, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [133.25µs, 70.833µs, 113.458µs, 74.75µs, 75.833µs, 65.875µs, 69.375µs, 61.333µs, 61.958µs, 62.125µs], first-Get-ok: [163.25µs, 111.5µs, 164.458µs, 83.166µs, 87.542µs, 79.25µs, 83.333µs, 75.833µs, 74.333µs, 75.459µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(90)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 118.917µs, first-Get-ok: 128.75µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 22 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [196.958µs, 64.875µs, 57.084µs, 55.292µs, 55.25µs], first-Get-ok: [204.542µs, 69.625µs, 61.875µs, 59.834µs, 60.084µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=2, send_err=0, sender_error=4, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [115.208µs, 124.584µs, 69.458µs, 68.583µs, 67.125µs, 66.375µs, 64.834µs, 68.417µs, 63.083µs, 58.875µs], first-Get-ok: [138µs, 128.584µs, 72.916µs, 79.166µs, 81.959µs, 81.042µs, 76.875µs, 80µs, 77µs, 67.417µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 17 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [120µs, 98.458µs, 104.292µs, 70.125µs, 56.833µs], first-Get-ok: [127.625µs, 105.041µs, 111.208µs, 75.917µs, 61.833µs]
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 168.417µs, first-Get-ok: 193µs
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [174.75µs, 87.041µs, 73.25µs, 73.833µs, 80.458µs, 68.708µs, 67.667µs, 62.333µs, 62µs, 63.875µs], first-Get-ok: [198.291µs, 105.375µs, 85.209µs, 91.666µs, 94.875µs, 79.791µs, 79.667µs, 65.875µs, 77.667µs, 82.416µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 128.375µs, first-Get-ok: 134.209µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 17 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=2, send_err=0, sender_error=3, timeout=0, success=14, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [116.625µs, 132.334µs, 71.958µs, 68.375µs, 66.833µs, 63.5µs, 65µs, 57.041µs, 58.167µs, 62.583µs], first-Get-ok: [142.792µs, 149.625µs, 84.875µs, 84.458µs, 83.666µs, 77µs, 72.875µs, 60.25µs, 65.834µs, 74.666µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [242µs, 87.667µs, 61.834µs, 61.375µs, 60.958µs], first-Get-ok: [248.958µs, 92.75µs, 66.792µs, 66.792µs, 65.833µs]
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 29 spawn attempts and 6 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=14, send_err=0, sender_error=4, timeout=0, success=16, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [141.333µs, 94.083µs, 83.25µs, 92.75µs, 78.75µs, 67.959µs, 63µs, 62.333µs, 58.875µs, 66.167µs], first-Get-ok: [214.291µs, 121.791µs, 107.375µs, 115.291µs, 87.875µs, 81.542µs, 75.917µs, 74.625µs, 72.917µs, 79.708µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 274.375µs, first-Get-ok: 285.875µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [134.125µs, 122.208µs, 186.75µs, 61.833µs, 56.75µs], first-Get-ok: [140.208µs, 128.708µs, 212.5µs, 66.792µs, 61.792µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=5, timeout=0, success=12, distinct_workers_served=6
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 18 spawn attempts and 21 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [333.708µs, 76.625µs, 70.209µs, 86.458µs, 76.708µs, 64.959µs, 63.042µs, 79.625µs, 73.542µs, 59.291µs], first-Get-ok: [374.25µs, 85.25µs, 87.25µs, 99.083µs, 92.208µs, 77.917µs, 76.625µs, 84.042µs, 89.792µs, 71.083µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [127.25µs, 70.875µs, 117.333µs, 78.541µs, 55.916µs], first-Get-ok: [133.917µs, 77.834µs, 124µs, 84.125µs, 61.125µs]
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 12 spawn attempts and 9 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=1, send_err=0, sender_error=4, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [153.917µs, 87.166µs, 115.542µs, 70.75µs, 65.083µs, 66.75µs, 63.209µs, 65.166µs, 63.625µs, 65.042µs], first-Get-ok: [180.375µs, 105.541µs, 130.042µs, 99.25µs, 75.916µs, 79.542µs, 76.917µs, 76.833µs, 79.583µs, 80.083µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 2 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 90.709µs, first-Get-ok: 97µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [100.75µs, 123.916µs, 59.042µs, 55.667µs, 53.5µs], first-Get-ok: [108.292µs, 129.75µs, 64.084µs, 60.167µs, 58.292µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [169.166µs, 68.708µs, 69.209µs, 71.542µs, 69.166µs, 63µs, 65.916µs, 60.292µs, 66.334µs, 61.958µs], first-Get-ok: [191.958µs, 74.958µs, 89.375µs, 85.209µs, 81.208µs, 78.75µs, 80.291µs, 70.834µs, 74.292µs, 74.916µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(64)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 155.959µs, first-Get-ok: 163.292µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [174.708µs, 67µs, 57.292µs, 54.917µs, 56.041µs], first-Get-ok: [182µs, 72.25µs, 62.208µs, 59.375µs, 61.583µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=2, send_err=0, sender_error=4, timeout=0, success=14, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [262.708µs, 85.5µs, 89.333µs, 66.416µs, 66.292µs, 64.875µs, 64.459µs, 66.958µs, 67.084µs, 72.709µs], first-Get-ok: [268.708µs, 95.208µs, 105.916µs, 79.958µs, 81.5µs, 77.75µs, 79.709µs, 82.333µs, 78.042µs, 84.542µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 138.291µs, first-Get-ok: 145.625µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 11 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [68.125µs, 65.333µs, 139.875µs, 61.417µs, 60.792µs], first-Get-ok: [73.167µs, 71.125µs, 145.208µs, 66.042µs, 65.417µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=5, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [104.667µs, 96.625µs, 127.167µs, 66µs, 75.667µs, 75.75µs, 67.584µs, 61.292µs, 68.333µs, 63.291µs], first-Get-ok: [124.167µs, 110.5µs, 161.417µs, 74.167µs, 95µs, 88.5µs, 79.792µs, 73.625µs, 80.625µs, 76.708µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(73)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 224.875µs, first-Get-ok: 230.917µs
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=3, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [172.417µs, 128.417µs, 61.417µs, 57.084µs, 56.417µs], first-Get-ok: [183.917µs, 134.709µs, 66.333µs, 61.75µs, 61.334µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [130.625µs, 123.875µs, 220.209µs, 68.375µs, 78.333µs, 67.584µs, 63.75µs, 68.584µs, 69.375µs, 59.041µs], first-Get-ok: [144.042µs, 140.167µs, 239.459µs, 96.167µs, 90.875µs, 80.542µs, 79.5µs, 84.667µs, 83.334µs, 65.958µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 203.833µs, first-Get-ok: 216.875µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [170.208µs, 201.875µs, 69.916µs, 64.25µs, 75.167µs], first-Get-ok: [178.25µs, 208.917µs, 75.041µs, 69µs, 80.708µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=5, send_err=3, sender_error=4, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [212.458µs, 91.083µs, 93.542µs, 75.5µs, 73.042µs, 66.125µs, 62.042µs, 65.083µs, 64.917µs, 65.333µs], first-Get-ok: [235.958µs, 118.791µs, 110.834µs, 91.541µs, 85.042µs, 78.375µs, 74.834µs, 74.75µs, 76.917µs, 78.042µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 202.75µs, first-Get-ok: 209.792µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [145.5µs, 202.417µs, 89µs, 58.958µs, 58.583µs], first-Get-ok: [153.709µs, 213.292µs, 94.709µs, 64.333µs, 63.375µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=22, send_err=0, sender_error=3, timeout=0, success=16, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [190.5µs, 77.542µs, 109.958µs, 83.416µs, 78.709µs, 66.583µs, 62.125µs, 62.75µs, 64.541µs, 61.958µs], first-Get-ok: [197.042µs, 102.917µs, 129.375µs, 105.625µs, 93.667µs, 76µs, 79.334µs, 73.584µs, 72.375µs, 74.333µs]
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 14 spawn attempts and 25 crashes; PoolSupervisor terminated (status=Stopped)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 21 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [102.292µs, 72.75µs, 59.834µs, 56.583µs, 65.292µs], first-Get-ok: [110µs, 78.417µs, 65.125µs, 61.375µs, 70.625µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [139.542µs, 117.334µs, 95.708µs, 72.208µs, 65.958µs, 63.417µs, 69.167µs, 72.417µs, 65.542µs, 62.167µs], first-Get-ok: [175.958µs, 139µs, 113.292µs, 89.291µs, 78.458µs, 78.292µs, 84.75µs, 87.625µs, 84.292µs, 78.042µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [85.458µs, 106.041µs, 68.875µs, 70.958µs, 64.458µs], first-Get-ok: [92.666µs, 115.208µs, 74.291µs, 75.958µs, 70.375µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=5, send_err=0, sender_error=4, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [158.916µs, 166.708µs, 128.834µs, 78.375µs, 67.208µs, 67.375µs, 66.25µs, 65.75µs, 61.5µs, 61.667µs], first-Get-ok: [217.791µs, 187.75µs, 144.792µs, 107.291µs, 83.542µs, 81.084µs, 75.875µs, 80.666µs, 65.584µs, 76.375µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 150.25µs, first-Get-ok: 157.375µs
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=2, timeout=0, success=16, distinct_workers_served=6
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [121.625µs, 178.625µs, 59.458µs, 54.417µs, 57.083µs], first-Get-ok: [128.459µs, 184.584µs, 64.083µs, 59.25µs, 62.292µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [200.041µs, 88.5µs, 114.25µs, 94.709µs, 67.5µs, 71.875µs, 64.708µs, 69.291µs, 77.708µs, 64.708µs], first-Get-ok: [227.208µs, 112.917µs, 156.625µs, 106.792µs, 81.708µs, 88.334µs, 79.042µs, 84.583µs, 92.666µs, 81.792µs]
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 18 spawn attempts and 106 crashes; PoolSupervisor terminated (status=Stopped)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 107.584µs, first-Get-ok: 114.667µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 15 spawn attempts and 3 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [120.5µs, 142.542µs, 73.375µs, 55.75µs, 75.292µs], first-Get-ok: [127.875µs, 150.875µs, 78.292µs, 60.25µs, 81.584µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=9, send_err=0, sender_error=3, timeout=0, success=12, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [132.208µs, 150.833µs, 72.792µs, 77.458µs, 68.458µs, 68.25µs, 67µs, 64µs, 59.625µs, 59.375µs], first-Get-ok: [161.667µs, 161.792µs, 93.375µs, 86.708µs, 85.417µs, 80.458µs, 70.375µs, 75.458µs, 71.5µs, 72.458µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 97.916µs, first-Get-ok: 104.916µs
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [80.167µs, 246.208µs, 107.666µs, 61.041µs, 86.209µs], first-Get-ok: [89.375µs, 253.667µs, 116.791µs, 66.208µs, 91.417µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=3, send_err=0, sender_error=4, timeout=0, success=12, distinct_workers_served=6
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 16 spawn attempts and 17 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [208.167µs, 98.208µs, 100.333µs, 84.75µs, 68.333µs, 68.75µs, 63.416µs, 69.084µs, 61.458µs, 59.542µs], first-Get-ok: [228.417µs, 126.75µs, 117.833µs, 104.583µs, 88.25µs, 81.333µs, 74.916µs, 83.459µs, 77.542µs, 71µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 198.625µs, first-Get-ok: 210.792µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 32 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [167.583µs, 134.583µs, 69.959µs, 56.167µs, 52.292µs], first-Get-ok: [177.458µs, 141.75µs, 74.917µs, 60.75µs, 57.083µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=0, send_err=0, sender_error=3, timeout=0, success=13, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [277.292µs, 83.333µs, 108.292µs, 68.75µs, 64.833µs, 68.083µs, 67.875µs, 68.625µs, 69.792µs, 63.959µs], first-Get-ok: [316.333µs, 92.542µs, 112.5µs, 85.125µs, 78.833µs, 84.375µs, 87.541µs, 81µs, 85.583µs, 77.584µs]
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [169.458µs, 95.25µs, 61.542µs, 54.167µs, 57.375µs], first-Get-ok: [186.292µs, 101.458µs, 66.583µs, 58.625µs, 62.042µs]
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=2, send_err=0, sender_error=3, timeout=0, success=14, distinct_workers_served=6
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [195.625µs, 100.834µs, 92µs, 69.041µs, 61.458µs, 66.75µs, 58.209µs, 60.625µs, 59.916µs, 61.541µs], first-Get-ok: [232.958µs, 127.459µs, 105.459µs, 82.416µs, 73.75µs, 74.292µs, 67.875µs, 73.333µs, 72.333µs, 72.291µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(79)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 99.541µs, first-Get-ok: 107.291µs
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 11 spawn attempts and 3 crashes; PoolSupervisor terminated (status=Stopped)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [148.375µs, 92.625µs, 105.125µs, 82.75µs, 83.541µs], first-Get-ok: [156.167µs, 99.458µs, 120.333µs, 90.541µs, 90.541µs]
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [139.458µs, 120.666µs, 151.708µs, 167.333µs, 73.041µs, 64.5µs, 67.333µs, 75µs, 70.5µs, 78.375µs], first-Get-ok: [156µs, 158.25µs, 198.25µs, 189.167µs, 80.583µs, 81.417µs, 81.75µs, 95.416µs, 89.833µs, 108.125µs]
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(75)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+pass=100 fail=0
