@@ -162,7 +162,7 @@ Say that larger batches might spread the per-batch cost, and that removing the p
 
 Verdict 2 in `FINDINGS.md` reads as if the flag gives the 64-byte property. Say instead that the flag rejected a 1-byte shift (the existing unit test) and accepted an 8-byte one, and that the 64-byte property is enforced by this crate's own pointer checks. Add a unit test that pins this: an IPC buffer at 8 mod 64 passed straight to a `StreamDecoder` with the flag set decodes without error, while `decode_single_batch_aligned` rejects it.
 
-**Resolution:**
+**Resolution:** fixed in 33621cc and 3f86b5e: added `ipc::tests::require_alignment_accepts_8_mod_64_while_crate_rejects_it` in `src/ipc.rs` pinning that `StreamDecoder::new().with_require_alignment(true)` decodes an `8 mod 64` `Int64`/`Float64` buffer without error while both `verify_batch_buffers` and `decode_single_batch_aligned` reject it; updated Verdict 2 and API notes in `FINDINGS.md` to attribute 1-byte rejection to Arrow's flag and the 64-byte guarantee to this crate's own pointer checks; re-ran `cargo check --tests --target aarch64-apple-darwin` and 5 full consecutive runs of `cargo test --release -- --nocapture` at final code commit `33621cc` and refreshed all 5 verbatim outputs, summary ranges, and verdict counts in `FINDINGS.md`.
 
 ## Appendix: the independent reviewer's report, verbatim
 
