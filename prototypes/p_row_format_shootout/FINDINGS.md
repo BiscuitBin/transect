@@ -30,8 +30,8 @@ Written by the manager after rerunning the prompt's test command locally. "Remot
 
 Three things a reader should not take from the scoreboard:
 
-- **The end-to-end ranking of the four prompt runners is a ranking of DuckDB write paths.** `Appender::append_row` costs 394-454 ns/row locally (2,985-3,572 remote) against 141-190 ns/row (501-614 remote) for one `append_record_batch` per window. The two diagnostic runners exist to remove that confound; they are outside the prompt's four.
-- **The remote end-to-end figures are dominated by time no phase accounts for** (6-15 us/row of a 7.7-41 us/row total in the instrumented runs). Why is an inference, not a measurement. Locally that residual is 0.07-0.42 us/row for the row formats. The two machines agree on every end-to-end ordering except rkyv against postcard on the `append_row` path (postcard ahead remotely; locally the ratio is 0.97x-1.08x, inside the run-to-run spread).
+- **The end-to-end ranking of the four prompt runners is a ranking of DuckDB write paths.** `Appender::append_row` costs 394-454 ns/row locally (2,985-3,572 remote) against 141-190 ns/row (501-614 remote) for one `append_record_batch` per window in the three `ArrayBuilder` runners (`ArrowSingleRow`'s batch append: 145-158 local, 761-779 remote). The two diagnostic runners exist to remove that confound; they are outside the prompt's four.
+- **For every runner but `ArrowSingleRow`, the remote end-to-end figures are dominated by time no phase accounts for** (6-15 us/row of a 7.7-21 us/row total in the instrumented runs; for `ArrowSingleRow` the decode, 23-26 us/row, is the larger part). Why is an inference, not a measurement. Locally that residual is 0.07-0.42 us/row for the row formats. Across the four prompt runners and the two matched-path diagnostics, the two machines agree on every end-to-end ordering except rkyv against postcard on the `append_row` path (postcard ahead remotely; locally the ratio is 0.97x-1.08x, inside the run-to-run spread). The `MsgPack(ArrowVTab)` diagnostic is the other difference: it leads the Appender path locally (median of all runs 1.46M against 1.36M rows/s) and does not remotely (80.3k against 83.0k, then 80.9k against 75.2k).
 - **The tests assert function, not either hypothesis.** A passing run proves round-trips, stored rows, coalescing branches and borrowing; the verdicts above are read off the printed tables.
 
 ---
@@ -275,7 +275,7 @@ test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 ## Local macOS results (manager)
 
-**Machine**: Apple M5 Pro, 18 cores (`hw.perflevel0.physicalcpu` 6, `hw.perflevel1.physicalcpu` 12), 64 GiB RAM, macOS 26.4 (25E246), APFS on the internal SSD (the `tempfile` databases land there), `rustc 1.99.1`, the system C++ compiler for bundled DuckDB with no `CXX` override. The machine was shared with other agents' prototype runs: 1-minute load average 3.9-5.7 at the start of each invocation. Each invocation's log records `uptime` before and after.
+**Machine**: Apple M5 Pro, 18 cores (`hw.perflevel0.physicalcpu` 6, `hw.perflevel1.physicalcpu` 12), 64 GiB RAM, macOS 26.4 (25E246), APFS on the internal SSD (the `tempfile` databases land there), `rustc 1.99.1 (58cf8f9c3 2026-10-13)` through the repository's `rust-toolchain.toml` (the only compiler recorded in `target/.rustc_info.json`; bundled DuckDB was compiled once, before the first run), the system C++ compiler for bundled DuckDB with no `CXX` override. The machine was shared with other agents' prototype runs: 1-minute load average 3.9-5.7 at the start of each invocation. Each invocation's log records `uptime` before and after.
 
 **What was run**: the prompt's command with `--locked` added by the manager so the committed `Cargo.lock` is what runs: `cargo test --release --locked -- --nocapture`, inside `prototypes/p_row_format_shootout/`.
 
@@ -515,5 +515,7 @@ The reviewer confirmed 23 of the 24 items fixed, that all four headline consumer
 | 6 | Matched-path diagnostics always run last in a fixed order | accepted, not fixed | Recorded under `### Still unknown`. |
 | 7 | "1,542.4 -> 820 bytes" is the whole RecordBatch message, not its body | accepted | Text corrected in hypothesis 1. |
 | 8 | The pause in the deadline test is uncoordinated and could fail under extreme scheduling | accepted, not fixed | The pause is 350 ms against a 250 ms window. It passed in all 15 full local invocations that contain it; the builder reports the same for its remote runs. |
+
+The two tests the manager added in `cfedf39` were also run on Linux: at the manager's request the builder pulled and ran the gate once at `cf5d3ec` on the remote container and reported `test result: ok. 8 passed; 0 failed`, finished in 76.41 s, with `coalescing_busy_queue_deadline_check_all_consumers ... ok` (read from the builder's pane; that run's table is not quoted here, and the remote figures above remain those of `4cd3060`).
 
 One further observation by the manager: every test but two takes one mutex and unwraps it, so the first failing test poisons the lock and the others fail after it. Read only the first failure.
