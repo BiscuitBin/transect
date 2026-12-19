@@ -59,7 +59,7 @@ Original hypothesis:
 
 **Overall verdict (manager-measured, local macOS, 5 full runs at `460bfdf`):** crash isolation under `SIGKILL`, 64-byte alignment and consumer-side zero-copy with automatic `munmap` **held** on 5/5 runs for both transports, and the `>1 GB/s` claim **held** in 40 of 40 benchmark cells (lowest `1,528.7 MB/s`) on a shared machine. The prompt's "seal/read-only protect" requirement **does not hold on macOS**: there is no write seal, and a test shows a producer changing bytes the consumer has already mapped. Details in `## Local macOS results`.
 
-**Across both machines:** the hypothesis **partly held**. Both transports survived an abrupt `SIGKILL` of a producer without hanging, corrupting state or dropping survivors' batches, on both machines, in every run. Both exceeded 1 GB/s in every run on the Mac and in most runs on the 4-vCPU Linux VM, where three of eight cells had one run in five below 1 GB/s. Per-batch shared-memory fd passing did not beat the framed stream: the framed stream was faster in 20 of 20 like-for-like pairs in the Mac's five final runs and in 9 of 10 pairs at 64 KiB on the Linux VM, and at 1 MiB on the Linux VM the two transports' ranges overlap.
+**Across both machines:** the hypothesis **partly held**. Both transports survived an abrupt `SIGKILL` of a producer without hanging, corrupting state or dropping survivors' batches, on both machines, in every run. Both exceeded 1 GB/s in 40 of 40 benchmark cells in the Mac's five final runs and in 37 of 40 in the Linux VM's five runs, where three of the eight cells each had one run below 1 GB/s (`755.6`, `902.9` and `931.7 MB/s`). Per-batch shared-memory fd passing did not beat the framed stream: the framed stream was faster in 20 of 20 like-for-like pairs (same run, read mode and batch size) on the Mac and in 18 of 20 on the Linux VM, 9 of 10 at each batch size.
 
 ### Functional Verdicts (Crash Isolation, Alignment, Consumer Zero-Copy & Producer Copies)
 
@@ -520,7 +520,7 @@ Added by the manager. Everything in this section is **measured (local macOS)** u
 - **Machine:** Apple M5 Pro, 18 logical cores, 64 GB, macOS 26.4 (Darwin 25.4.0, arm64), `rustc 1.99.1`, default `net.local.stream.sendspace` and `recvspace` of 8,192 bytes.
 - **Command:** `cargo test --release -- --nocapture` in `prototypes/p2_uds_ipc/`, the same `Cargo.lock`.
 - **Commit:** code commit `460bfdf`, the last commit that changes code. The runs were made with `e5fbd98` checked out, which differs from `460bfdf` only in `FINDINGS.md` and `REVIEW.md`. This section's own commit changes only `FINDINGS.md`.
-- **The machine was shared.** Other prototype sessions ran builds and tests on it at the same time, and the manager could not stop them. The spread between runs below is mostly that. Read the ranges, not single figures.
+- **The machine was shared.** Other prototype sessions ran builds and tests on it at the same time, and the manager could not stop them. Some of the spread between runs below is probably that, but the cause was not established. Read the ranges, not single figures.
 - **Not comparable with the Linux VM.** The two machines differ in CPU, core count, kernel and socket buffer size. Neither set of numbers is "the" answer.
 
 ### Verdicts on macOS
@@ -556,11 +556,11 @@ All five runs exited 0 with 11 of 11 tests passing. The 1-minute load average at
 
 Effective socket buffers read back with `getsockopt`: `framed_stream` 4,194,304 bytes each way; `scm_rights_shm` 32,768 bytes each way. macOS grants the requested size; Linux doubled it.
 
-Run 5 was visibly disturbed by other work on the machine: several of its cells are a half to a fifth of the first three runs', and its `scm_rights_shm` 1 MiB `transit` p99 is above 100 ms. It is kept in the ranges because nothing justifies dropping it.
+Runs 4 and 5 were slower than runs 1 to 3 in several cells, run 5 markedly: some of its cells are a half to a fifth of the first three runs', and its `scm_rights_shm` 1 MiB `transit` p99 is above 100 ms. The other back-to-back set at this commit shows the same drop in its runs 4 and 5. The cause was not established: other work on the shared machine, or something about running the gate five times in a row, are both possible. Both runs are kept in the ranges.
 
 ### What the macOS numbers say
 
-- **`framed_stream` was the faster transport here.** In the five final runs it beat `scm_rights_shm` in 20 of 20 like-for-like pairs (same run, read mode and batch size), by 1.1x to 3.4x. Across all fifteen saved runs it won 56 of 60 pairs; the 4 it lost were 1 MiB pairs in disturbed runs, the worst at 0.73x. Shared-memory fd passing did not buy throughput on this machine at these batch sizes. On macOS the producer copies twice (encode into a `Vec`, then copy into the mapping) and each batch costs `shm_open`, `ftruncate`, a second `shm_open`, `shm_unlink`, two `mmap` and two `munmap` calls (read from the code; the cost of each call was not measured).
+- **`framed_stream` was the faster transport here.** In the five final runs it beat `scm_rights_shm` in 20 of 20 like-for-like pairs (same run, read mode and batch size), by 1.1x to 3.4x. Across all fifteen saved runs it won 56 of 60 pairs; the 4 it lost were all 1 MiB pairs in the fourth or fifth run of a set, the worst at 0.73x. Shared-memory fd passing did not buy throughput on this machine at these batch sizes. On macOS the producer copies twice (encode into a `Vec`, then copy into the mapping) and each batch costs `shm_open`, `ftruncate`, a second `shm_open`, `shm_unlink`, two `mmap` and two `munmap` calls (read from the code; the cost of each call was not measured).
 - **`scm_rights_shm` latency has a long tail.** At 64 KiB in `page_probe` its `transit` p50 was 20 to 23 µs while its p99 was 0.9 to 12 ms; `framed_stream`'s p99 in the same cells was 32 to 262 µs. Inferred, not measured: batches queue behind one another on the control socket, because back-pressure counts 36-byte messages and not Arrow bytes.
 - **Reading every value cost little here.** `full_read` and `page_probe` throughput overlap for both transports.
 
@@ -575,7 +575,7 @@ Five runs at `460bfdf`, 20 unpaced kills per transport per run:
 
 #### Why macOS leaves a partial frame and Linux mostly does not
 
-The builder's Linux probe above shows the Linux kernel finishing the frame of a killed sender. The manager ran that script on macOS with its two `/proc` reads removed and the effective buffer sizes printed: a socket pair with 4 MiB buffers, a child sending 1,319,624-byte frames, and `FIONREAD` read before and after `SIGKILL`. Three passes printed the same six lines:
+The builder's Linux probe above (builder-measured; the manager did not see it run) shows the Linux kernel finishing the frame of a killed sender. The manager ran that script on macOS with its two `/proc` reads removed and the effective buffer sizes printed: a socket pair with 4 MiB buffers, a child sending 1,319,624-byte frames, and `FIONREAD` read before and after `SIGKILL`. Three passes printed the same six lines:
 
 ```text
 reads=0: SO_SNDBUF=4194304 SO_RCVBUF=4194304 fionread_before=4194304 (3f+235432p) -> fionread_after_kill=4194304 (3f+235432p)
@@ -603,12 +603,12 @@ The handful of unpaced kills that left no partial frame on macOS (4 of 100 here)
 - **Failed runs clean up.** Neither failing run left a producer process behind.
 - **No assertion was weakened in the fix round.** The manager read the whole test diff from `5c9bfc2` to `460bfdf`. The count of assertions in `tests/p2_uds_ipc.rs` went from 82 to 165, and `460bfdf` adds only the Linux-only diagnostic.
 
-### Earlier and disturbed sets
+### Two more sets
 
 Two more sets of five runs exercise the same benchmark code and are saved with the others:
 
 - **Five runs at `33621cc`**, made while the machine's load average was 7 to 25. All 40 cells at or above 1 GB/s; lowest 1,717.9 MB/s.
-- **Five runs at `460bfdf` that the manager disturbed.** The socket probe above ran during runs 4 and 5 of that set, so it is not used for the table. All 40 cells at or above 1 GB/s; lowest 3,365.3 MB/s.
+- **An earlier set of five runs at `460bfdf`.** The manager's socket probe started one second after run 4 of that set began (probe 06:43:39Z; run 4 06:43:38Z; run 5 06:43:44Z), so the set is not used for the table. All 40 cells at or above 1 GB/s; lowest 3,365.3 MB/s.
 
 ### Test output at `460bfdf`
 
@@ -830,7 +830,7 @@ The product crates (`crates/libtransect`, `crates/transect`, `crates/transectpy`
 ## What Could Not Be Tested Here
 
 - **macOS runtime, by the builder**: the builder runs on remote Linux x86_64 and only compile-checked the macOS path. The manager ran it; see `## Local macOS results`. Still untested on macOS: `RLIMIT_NOFILE` headroom was not probed (the 16,384-transfer benchmark ran without hitting it), the second-`ftruncate` and `write(2)` behaviours stay **read**, and the victim's system call at the kill could not be read because macOS has no `/proc`.
-- **Quiet machines**: neither machine was quiet. The Linux VM is a shared 4-vCPU guest and the Mac ran other prototype sessions at the same time. Tail latencies and the lowest throughput figures on both are upper bounds on noise, not properties of the transports.
+- **Quiet machines**: neither machine was quiet. The Linux VM is a shared 4-vCPU guest and the Mac ran other prototype sessions at the same time. Tail latencies and the lowest throughput figures on both may reflect other work and not the transports. On the Mac the fourth and fifth runs of each back-to-back set were slower than the first three, and why was not established.
 - **Linux numbers seen by the manager**: the manager could not run Linux and did not see the builder's runs produced. They are quoted output.
 - **The macOS kills that left no partial frame** (4 of 100 in the final runs) were not investigated.
 - **Slow consumer / memory back-pressure on `scm_rights_shm`**: Because `scm_rights_shm` back-pressure counts 36-byte control messages (and kernel fd accounting) rather than Arrow payload bytes, a slow or stalled consumer can accumulate many large in-flight shared-memory objects up to the control socket's message limit. Slow-consumer memory pressure and application-level byte budgets were not tested.
