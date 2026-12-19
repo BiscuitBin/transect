@@ -6,6 +6,10 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[features]
+default = ["fc-std"]
+fc-std = ["futures-concurrency/std"]
+
 [dependencies]
-futures-concurrency = "7.7.1"
+futures-concurrency = { version = "7.7.1", default-features = false, features = ["alloc"] }
 tokio = { version = "1.54.2", features = ["macros", "rt", "time"] }
