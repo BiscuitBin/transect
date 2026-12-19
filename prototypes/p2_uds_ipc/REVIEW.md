@@ -138,7 +138,7 @@ After the code changes, run the gate at least five times at the final commit and
 
 Say that larger batches might spread the per-batch cost, and that removing the producer's copy or the per-batch mapping needs a different design that this prototype did not test.
 
-**Resolution:**
+**Resolution:** fixed in ec2656c: replaced the larger-batch implication in `FINDINGS.md` to state that larger batches might spread per-batch overhead, whereas removing the producer's copy (1x on Linux, 2x on macOS) or the consumer's per-batch `mmap`/`munmap` requires a different design that this prototype did not test.
 
 ### R13. State the producer's copies and the back-pressure rule plainly
 
