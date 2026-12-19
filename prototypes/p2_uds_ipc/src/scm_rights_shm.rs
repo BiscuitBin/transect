@@ -1007,4 +1007,158 @@ mod tests {
             assert!(seals.contains(SealFlags::SEAL));
         }
     }
+
+    #[test]
+    fn shm_fd_mprotect_write_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let sock_path = dir.path().join("scm_mprotect_check.sock");
+        let mut consumer = Consumer::bind(&sock_path).unwrap();
+        let mut producer = Producer::connect(&sock_path).unwrap();
+
+        let batch = test_batch(64);
+        producer.send(b"mprotect-check", &batch).unwrap();
+
+        let frame = consumer
+            .recv_raw_frame(Some(Instant::now() + Duration::from_secs(5)))
+            .unwrap();
+        let ro_mmap = map_received_fd_readonly(&frame.fd, frame.payload_len).unwrap();
+
+        // `Mmap::make_mut` invokes `mprotect(PROT_READ | PROT_WRITE)` on the
+        // existing read-only mapping. Both Linux (sealed memfd) and macOS
+        // (`O_RDONLY` shm fd capping `max_prot`) must reject it with EACCES/EPERM.
+        let err = ro_mmap
+            .make_mut()
+            .expect_err("mprotect(PROT_READ | PROT_WRITE) on received read-only mapping must fail");
+        assert_eq!(
+            err.kind(),
+            std::io::ErrorKind::PermissionDenied,
+            "expected PermissionDenied (EACCES/EPERM) from mprotect, got {err:?}"
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn producer_kept_fd_cannot_mutate_sealed_memfd() {
+        use rustix::fs::{fcntl_add_seals, ftruncate, memfd_create, MemfdFlags, SealFlags};
+
+        let dir = tempfile::tempdir().unwrap();
+        let sock_path = dir.path().join("scm_linux_kept_fd.sock");
+        let mut consumer = Consumer::bind(&sock_path).unwrap();
+        let producer = Producer::connect(&sock_path).unwrap();
+
+        let payload_len = 4096usize;
+        let kept_fd = memfd_create(
+            c"p2_kept_fd_test",
+            MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+        )
+        .unwrap();
+        let initial = vec![0x11u8; payload_len];
+        let mut written = 0;
+        while written < initial.len() {
+            written += rustix::io::write(&kept_fd, &initial[written..]).unwrap();
+        }
+        fcntl_add_seals(
+            &kept_fd,
+            SealFlags::WRITE | SealFlags::SHRINK | SealFlags::GROW | SealFlags::SEAL,
+        )
+        .unwrap();
+
+        // Send the sealed memfd over SCM_RIGHTS while KEEPING `kept_fd` open.
+        let header = FrameHeader::encode(0, payload_len).unwrap();
+        producer
+            .send_header_fd_and_meta(&header, &kept_fd, &[])
+            .unwrap();
+
+        let frame = consumer
+            .recv_raw_frame(Some(Instant::now() + Duration::from_secs(5)))
+            .unwrap();
+        let cons_mmap = map_received_fd_readonly(&frame.fd, frame.payload_len).unwrap();
+        assert_eq!(cons_mmap[0], 0x11);
+
+        // Even with the original fd retained, Linux refuses write, truncate,
+        // and writable mmap with EPERM/EACCES.
+        let write_err = rustix::io::write(&kept_fd, &[0x42u8])
+            .expect_err("write to sealed memfd via kept fd must fail");
+        assert_eq!(write_err, Errno::PERM);
+
+        let trunc_err =
+            ftruncate(&kept_fd, 0).expect_err("ftruncate on sealed memfd via kept fd must fail");
+        assert_eq!(trunc_err, Errno::PERM);
+
+        let map_mut_err = unsafe { MmapOptions::new().len(payload_len).map_mut(&kept_fd) }
+            .expect_err("writable mmap on sealed memfd via kept fd must fail");
+        assert_eq!(map_mut_err.kind(), std::io::ErrorKind::PermissionDenied);
+
+        assert_eq!(cons_mmap[0], 0x11);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn producer_kept_mapping_can_mutate_consumer_view() {
+        use rustix::fs::{ftruncate, Mode};
+        use rustix::shm;
+
+        struct TestUnlinkGuard(Option<String>);
+        impl Drop for TestUnlinkGuard {
+            fn drop(&mut self) {
+                if let Some(name) = self.0.take() {
+                    let _ = shm::unlink(name.as_str());
+                }
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let sock_path = dir.path().join("scm_macos_kept_map.sock");
+        let mut consumer = Consumer::bind(&sock_path).unwrap();
+        let producer = Producer::connect(&sock_path).unwrap();
+
+        let payload_len = 4096usize;
+        let name = format!("/p2_mut_{:x}", std::process::id());
+        let _ = shm::unlink(name.as_str());
+        let rw_fd = shm::open(
+            name.as_str(),
+            shm::OFlags::CREATE | shm::OFlags::EXCL | shm::OFlags::RDWR,
+            Mode::RUSR | Mode::WUSR,
+        )
+        .unwrap();
+        let mut guard = TestUnlinkGuard(Some(name.clone()));
+
+        ftruncate(&rw_fd, payload_len as u64).unwrap();
+        let ro_fd = shm::open(name.as_str(), shm::OFlags::RDONLY, Mode::empty()).unwrap();
+        shm::unlink(name.as_str()).unwrap();
+        guard.0 = None;
+
+        // Producer keeps its writable mapping alive after sending `ro_fd`.
+        let mut prod_mmap = unsafe { MmapOptions::new().len(payload_len).map_mut(&rw_fd).unwrap() };
+        prod_mmap.fill(0x11);
+
+        let header = FrameHeader::encode(0, payload_len).unwrap();
+        producer
+            .send_header_fd_and_meta(&header, &ro_fd, &[])
+            .unwrap();
+        drop(ro_fd);
+
+        let frame = consumer
+            .recv_raw_frame(Some(Instant::now() + Duration::from_secs(5)))
+            .unwrap();
+        let cons_mmap = map_received_fd_readonly(&frame.fd, frame.payload_len).unwrap();
+
+        let before = unsafe { std::ptr::read_volatile(cons_mmap.as_ptr()) };
+        assert_eq!(before, 0x11);
+
+        // Because macOS has no kernel write seal, mutating through the
+        // producer's kept writable mapping changes what the consumer sees live.
+        unsafe {
+            std::ptr::write_volatile(prod_mmap.as_mut_ptr(), 0x42);
+        }
+        let after = unsafe { std::ptr::read_volatile(cons_mmap.as_ptr()) };
+        assert_eq!(
+            after, 0x42,
+            "consumer's read-only mapping must observe producer's kept-mapping write on macOS"
+        );
+
+        drop(cons_mmap);
+        drop(prod_mmap);
+        drop(rw_fd);
+    }
 }
