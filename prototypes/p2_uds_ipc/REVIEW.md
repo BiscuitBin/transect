@@ -89,7 +89,7 @@ Count the parent's open descriptors (entries in `/dev/fd`, which exists on Linux
 - Have the child also print its own elapsed time for the send loop, and print it beside the parent's.
 - Read back and print the effective `SO_SNDBUF` and `SO_RCVBUF` of the data socket for each transport on each platform (`src/socket_util.rs:50-59` ignores failures and never reads the result).
 
-**Resolution:**
+**Resolution:** fixed in 512f6ee: gated `run_bench_child`'s measured send loop on a 1-byte `'G'` go signal over piped stdin written immediately after starting `bench_start` in the parent, logged `producer_elapsed` beside `parent_elapsed` on every benchmark row (matching to the millisecond), and added `effective_socket_buffers()` readback printing both producer and consumer `SO_SNDBUF`/`SO_RCVBUF` for each transport (on Linux VM: `8388608` B for `framed_stream`, `65536` B for `scm_rights_shm`).
 
 ### R8. The consumer probes pages; it does not read the data
 
