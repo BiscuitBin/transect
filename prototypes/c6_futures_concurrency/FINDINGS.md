@@ -203,7 +203,116 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 ## Local macOS results
 
-TODO manager
+Added by the manager. Every figure here is *measured (local macOS)* on the code at
+commit `7100a26`, the last commit that changes `src/`, `Cargo.toml` or `Cargo.lock`;
+the commits after it touch `FINDINGS.md` only.
+
+- **Machine:** macOS 26.4 (25E246), Darwin 25.4.0, `arm64`, Apple M5 Pro, 18 cores.
+- **Toolchain:** `rustc 1.99.1 (58cf8f9c3 2026-10-13)`, `cargo 1.99.1 (5f94df478 2026-08-27)`,
+  the same pin as the remote run (the repository's `rust-toolchain.toml` applies here).
+- **Lock:** both commands ran with `--locked` against the committed `Cargo.lock`, which
+  the builder's feature change at `7100a26` did not alter.
+
+**Result: no disagreement between remote Linux and local macOS.** All five tests pass
+in both feature sets on both machines, with the prompt's bounds unchanged. The local
+runs are the one quoted below plus ten repeats of the same command.
+
+| Figure | Remote Linux (`devbox`, 4 runs per feature set) | Local macOS (11 runs per feature set) |
+| --- | --- | --- |
+| `happy_path` elapsed, `fc-std` (bound `< 180ms`, sequential `400ms`) | `41.29ms`–`41.36ms` | `48.03ms`–`51.52ms` |
+| `happy_path` elapsed, `alloc`-only | `41.30ms`–`41.39ms` | `42.52ms`–`51.06ms` |
+| `short_circuit` elapsed, `fc-std` (bound `< 150ms`, siblings `300ms`) | `11.21ms`–`11.30ms` | `13.12ms`–`16.55ms` |
+| `short_circuit` elapsed, `alloc`-only | `11.21ms`–`11.29ms` | `13.41ms`–`16.58ms` |
+| Drop guards run after `Err`, pinned `TryJoin` still alive / after it is dropped | `1/10` / `10/10` in all 8 runs | `1/10` / `10/10` in all 22 runs |
+| Per-future polls, `fc-std` | `[2; 10]`, total `20`, in all 4 runs | `[2; 10]`, total `20`, in all 11 runs |
+| Per-future polls, `alloc`-only | `[2..=11]`, total `65`, in all 4 runs | `[2..=11]`, total `65`, in all 11 runs |
+
+The local sleeps overshoot more than the remote ones (a 40ms sleep returns after
+42–52ms here, about 41ms there). Both are far inside the bounds: the widest local
+figures leave 128ms of headroom under 180ms and 133ms under 150ms.
+
+### `cargo test --locked -- --nocapture` at `7100a26` (default features, `fc-std`)
+
+```text
+     Running unittests src/lib.rs (target/debug/deps/c6_futures_concurrency-6371613570d1241d)
+
+running 5 tests
+test tests::intra_task_allows_non_sync_stack_borrows ... ok
+[short_circuit] batch_size=10 fail_index=3 elapsed=13.119541ms max_sibling_drop=13.11525ms (sibling_sleep=300ms, bound=<150ms)
+test tests::short_circuit_error_drops_siblings_before_return ... ok
+[pinned_try_join] elapsed=14.170209ms dropped_after_err_poll=1/10
+[pinned_try_join] dropped_after_try_join_drop=10/10 total_elapsed=14.180792ms
+test tests::pinned_try_join_drops_siblings_only_when_dropped ... ok
+[happy_path] batch_size=10 elapsed=49.299667ms latest_started=48.334µs earliest_completed=49.289ms min_item_duration=49.24475ms (sequential=400ms, bound=<180ms)
+test tests::happy_path_concurrent_stack_borrowing ... ok
+[poll_counts:fc-std] per_future=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] total=20 (O(woken) Arc<Mutex<ReadinessVec>> wakers)
+test tests::waker_poll_count_tradeoff_std_vs_alloc_only ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+   Doc-tests c6_futures_concurrency
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+```
+
+### `cargo test --locked --no-default-features -- --nocapture` at `7100a26` (`alloc`-only)
+
+```text
+     Running unittests src/lib.rs (target/debug/deps/c6_futures_concurrency-ac5edc661486fcfd)
+
+running 5 tests
+test tests::intra_task_allows_non_sync_stack_borrows ... ok
+[pinned_try_join] elapsed=16.602167ms dropped_after_err_poll=1/10
+[pinned_try_join] dropped_after_try_join_drop=10/10 total_elapsed=16.63425ms
+[short_circuit] batch_size=10 fail_index=3 elapsed=16.581125ms max_sibling_drop=16.579125ms (sibling_sleep=300ms, bound=<150ms)
+test tests::pinned_try_join_drops_siblings_only_when_dropped ... ok
+test tests::short_circuit_error_drops_siblings_before_return ... ok
+[happy_path] batch_size=10 elapsed=42.523125ms latest_started=47.166µs earliest_completed=42.516416ms min_item_duration=42.472875ms (sequential=400ms, bound=<180ms)
+test tests::happy_path_concurrent_stack_borrowing ... ok
+[poll_counts:alloc-only] per_future=[2, 3, 4, 5, 6, 7, 8, 9, 10, 11] total=65 (O(N) parent-waker polling, zero Arc/Mutex)
+test tests::waker_poll_count_tradeoff_std_vs_alloc_only ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+   Doc-tests c6_futures_concurrency
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+```
+
+### What the manager checked by reading, at `7100a26`
+
+- **`Arc` and `Mutex` in the module:** `rg '\bArc\b|\bMutex\b' src/lib.rs` matches only
+  doc comments (lines 1, 5, 43) and two `eprintln!` strings (lines 509, 515). No use.
+- **Other constructs:** no `unsafe`, `Rc`, `RefCell`, atomics, `spawn`, channels,
+  `Box::leak`, `start_paused` or `time::pause` anywhere in `src/lib.rs`. `Cell` appears
+  only in the three probe tests, as the audit above says.
+- **Test strength:** the two prompt tests measure with `std::time::Instant`, keep
+  `< 180ms` and `< 150ms`, compare all ten slots with the exact strings and the result
+  with the exact `Err` value.
+- **Library citations:** the `futures-concurrency 7.7.1` and `tokio 1.54.2` lines cited
+  in the audit were opened in the local registry copy and say what the audit says.
+  One wording correction: in `alloc`-only mode `WakerVec` holds a `ReadinessVec`, which
+  keeps the parent waker (`no_std.rs`); the file contains no `Arc`, `Mutex` or atomic.
+- **Clippy:** `cargo clippy --lib --locked -- -D warnings` passes here in both feature
+  sets, as the builder reported for the remote machine.
+
+### Caveats the manager adds
+
+- **The poll-count assertion is exact and depends on timing.** It expects ten timers
+  5ms apart to fire in ten separate wake-ups. It was stable in all 30 runs across both
+  machines, but a stall of 5ms or more could merge two wake-ups and change the counts.
+  That would be a flaky probe, not a change in the finding.
+- **The heap cost of the `fc-std` wakers is *read*, not measured.** One
+  `Arc<Mutex<ReadinessVec>>` plus one `Arc` per future per `try_join` call comes from
+  the source. Counting allocations needs a custom global allocator, which needs
+  `unsafe`, so it was left out.
+- **`tokio` is outside either configuration's "zero `Arc`, zero `Mutex`".** The
+  `alloc`-only verdict covers the join path of `futures-concurrency` only; the runtime
+  and its timer still use both.
 
 ---
 
