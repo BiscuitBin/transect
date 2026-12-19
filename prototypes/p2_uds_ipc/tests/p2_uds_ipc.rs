@@ -604,7 +604,7 @@ fn test_sigkill_producer_isolation() {
 fn run_sigkill_isolation(transport: Transport) {
     const SURVIVING_BATCHES: u64 = 60;
     const VICTIM_PRE_KILL_BATCHES: u64 = 5;
-    const ROWS: usize = 512;
+    const ROWS: usize = 4_096; // >= 64 KiB Arrow array data per batch
     const OVERALL_TIMEOUT: Duration = Duration::from_secs(20);
 
     // Single deadline bounding spawn, receipt, EOF handling, watcher join, and child reaping.
@@ -927,9 +927,10 @@ fn run_sigkill_isolation(transport: Transport) {
 /// receiving a few batches, repeated 20 times per transport.
 fn run_sigkill_unpaced_rounds(transport: Transport) {
     const ROUNDS: usize = 20;
-    const SURVIVING_BATCHES: u64 = 16;
-    const SURVIVOR_ROWS: usize = 512;
-    const VICTIM_ROWS: usize = 65_536; // > 1 MiB Arrow data per batch
+    const SURVIVING_BATCHES: u64 = 12;
+    const SURVIVOR1_ROWS: usize = 65_536; // >= 1 MiB Arrow data per batch
+    const SURVIVOR_SMALL_ROWS: usize = 4_096; // >= 64 KiB Arrow data per batch
+    const VICTIM_ROWS: usize = 65_536; // >= 1 MiB Arrow data per batch
     const ROUND_TIMEOUT: Duration = Duration::from_secs(20);
 
     let parent_pid = std::process::id();
@@ -1002,7 +1003,7 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
             &[
                 (ENV_PRODUCER_ID, "1".to_string()),
                 (ENV_BATCH_COUNT, SURVIVING_BATCHES.to_string()),
-                (ENV_ROWS, SURVIVOR_ROWS.to_string()),
+                (ENV_ROWS, SURVIVOR1_ROWS.to_string()),
                 (ENV_STAGGER_MS, "4".to_string()),
             ],
             false,
@@ -1014,7 +1015,7 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
             &[
                 (ENV_PRODUCER_ID, "3".to_string()),
                 (ENV_BATCH_COUNT, SURVIVING_BATCHES.to_string()),
-                (ENV_ROWS, SURVIVOR_ROWS.to_string()),
+                (ENV_ROWS, SURVIVOR_SMALL_ROWS.to_string()),
                 (ENV_STAGGER_MS, "4".to_string()),
             ],
             false,
@@ -1026,7 +1027,7 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
             &[
                 (ENV_PRODUCER_ID, "4".to_string()),
                 (ENV_BATCH_COUNT, SURVIVING_BATCHES.to_string()),
-                (ENV_ROWS, SURVIVOR_ROWS.to_string()),
+                (ENV_ROWS, SURVIVOR_SMALL_ROWS.to_string()),
                 (ENV_STAGGER_MS, "4".to_string()),
             ],
             false,
@@ -1100,10 +1101,10 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
                         assert!(checked >= 3);
                     }
 
-                    let expected_rows = if producer_id == 2 {
-                        VICTIM_ROWS
-                    } else {
-                        SURVIVOR_ROWS
+                    let expected_rows = match producer_id {
+                        1 => SURVIVOR1_ROWS,
+                        2 => VICTIM_ROWS,
+                        _ => SURVIVOR_SMALL_ROWS,
                     };
                     verify_isolation_batch(&batch, producer_id, seq, expected_rows);
                     drop(batch);
