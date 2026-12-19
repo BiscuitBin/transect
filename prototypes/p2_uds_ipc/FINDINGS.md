@@ -2,7 +2,7 @@
 
 ## Machine & Environment
 
-All runtime measurements and test runs in this document were executed on a remote Linux KVM virtual machine (**builder-measured, remote Linux VM**). Verbatim command output establishing the host environment:
+Two machines produced the measurements in this document. Everything outside the section `## Local macOS results` was measured by the builder on a remote Linux KVM virtual machine (**builder-measured, remote Linux VM**); the manager did not see those runs produced and has only the output quoted here. The section `## Local macOS results` was measured by the manager on an Apple M5 Pro running macOS 26.4. Verbatim command output establishing the builder's host environment:
 
 ```text
 $ uname -a
@@ -45,7 +45,7 @@ $ cargo check --tests --target aarch64-apple-darwin
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
 ```
 
-- **Cross-target compile check**: `cargo check --tests --target aarch64-apple-darwin` passed with 0 errors and 0 warnings at commit `33621cc` and again at commit `460bfdf` (which adds only the `#[cfg(target_os = "linux")]` `/proc` diagnostic for R16 and leaves macOS code, assertions, and the benchmark unchanged; compile-time only — macOS runtime was not executed here).
+- **Cross-target compile check**: `cargo check --tests --target aarch64-apple-darwin` passed with 0 errors and 0 warnings at commit `33621cc` and again at commit `460bfdf` (which adds only the `#[cfg(target_os = "linux")]` `/proc` diagnostic for R16 and leaves macOS code, assertions, and the benchmark unchanged; compile-time only on the builder's machine; the manager ran the gate on macOS, see `## Local macOS results`).
 
 ---
 
@@ -57,14 +57,18 @@ Original hypothesis:
 
 **Overall verdict (builder-measured, remote Linux VM, 5 full runs at `33621cc` + 5 diagnostic runs at `460bfdf`):** **Partly.** Crash isolation under `SIGKILL` (with the unpaced Linux `/proc` evidence split by transport below), 64-byte alignment (enforced by this crate's own pointer checks), and consumer-side zero-copy with automatic `munmap` **held** on 5/5 runs for both transports; the `>1 GB/s` sustained throughput claim **partly held** on this shared 4-vCPU KVM VM because 1 of 5 runs at `33621cc` dipped below 1 GB/s on `scm_rights_shm` @ 1 MiB (`page_probe`: `902.9 MB/s`), `framed_stream` @ 64 KiB (`full_read`: `755.6 MB/s`), and `framed_stream` @ 1 MiB (`full_read`: `931.7 MB/s`).
 
+**Overall verdict (manager-measured, local macOS, 5 full runs at `460bfdf`):** crash isolation under `SIGKILL`, 64-byte alignment and consumer-side zero-copy with automatic `munmap` **held** on 5/5 runs for both transports, and the `>1 GB/s` claim **held** in 40 of 40 benchmark cells (lowest `1,528.7 MB/s`) on a shared machine. The prompt's "seal/read-only protect" requirement **does not hold on macOS**: there is no write seal, and a test shows a producer changing bytes the consumer has already mapped. Details in `## Local macOS results`.
+
+**Across both machines:** the hypothesis **partly held**. Both transports survived an abrupt `SIGKILL` of a producer without hanging, corrupting state or dropping survivors' batches, on both machines, in every run. Both exceeded 1 GB/s in every run on the Mac and in most runs on the 4-vCPU Linux VM, where three of eight cells had one run in five below 1 GB/s. Per-batch shared-memory fd passing did not beat the framed stream: the framed stream was faster in 20 of 20 like-for-like pairs in the Mac's five final runs and in 9 of 10 pairs at 64 KiB on the Linux VM, and at 1 MiB on the Linux VM the two transports' ranges overlap.
+
 ### Functional Verdicts (Crash Isolation, Alignment, Consumer Zero-Copy & Producer Copies)
 
 | Sub-hypothesis | Platform | Verdict | Evidence |
 | --- | --- | --- | --- |
 | **1. `SIGKILL` crash isolation (`framed_stream` & `scm_rights_shm`)** | Remote Linux VM *(builder-measured)* | **Held** *(5/5 runs at `33621cc` & `460bfdf`; unpaced send-syscall proof holds for `framed_stream`, not `scm_rights_shm`)* | **Paced round** (5/5 runs at both `33621cc` and `460bfdf`): deterministic truncated frame (`4,160 B` framed / `2,064 B` shm), 1 partial frame discarded, exact `0..60` (64 KiB) from `#1, #3, #4` with every survivor delivering `>= 58` post-kill batches (`send_ns > kill_ts_ns`), full `Schema` + value equality, all 4 sockets drained to EOF, `open_fds=(4->4)` under one 20 s deadline. **Unpaced 20-round stress** (100 kills/transport across 5 runs at `460bfdf`, with a 3 ms consumer sleep after each pre-kill victim batch to induce back-pressure; see R16 section below): 0 hangs, 0 extra survivor frames, `min_post_kill_sends >= 6`, `open_fds=(4->4)`. For **`framed_stream`**, **`100/100` unpaced kills were measured inside `sendmsg` (`syscall 46`, `stat={S:100}`)**, with `0/100` partial frames at `460bfdf` (`1/100` at `365,440 B` at `33621cc`) and `453` complete victim frames delivered after `SIGKILL` (`3–7`/round). For **`scm_rights_shm`**, **`0/100` unpaced kills were measured inside a blocked send syscall** (`100/100` `running`, `stat={R:100}`), with `0/100` partial frames and `3,197` complete victim frames delivered after `SIGKILL` (`27–39`/round) — proving an actively running producer with a deep control-socket queue was killed without corrupting survivors or leaking fds, **not** that `SIGKILL` interrupted a blocked send syscall. |
-| **1. `SIGKILL` crash isolation (`framed_stream` & `scm_rights_shm`)** | macOS Apple Silicon | **Not executed by builder** | Compile-checked via `cargo check --tests --target aarch64-apple-darwin` (0 errors, 0 warnings); includes non-Linux `shm_unlink` leak sweep and `/dev/fd` check. |
+| **1. `SIGKILL` crash isolation (`framed_stream` & `scm_rights_shm`)** | macOS Apple Silicon *(manager-measured)* | **Held** *(5/5 runs at `460bfdf`)* | Not executed by the builder (compile-checked only). Run by the manager: paced and unpaced rounds passed for both transports in every run; `framed_stream` unpaced kills left a `235,432 B` partial frame in 96 of 100; `open_fds=(4->4)`; 3 leaked shm names unlinked in 100 kills. See `## Local macOS results`. |
 | **2. 64-byte alignment + `.with_require_alignment(true)` + consumer zero-copy `Bytes::from_owner` (`munmap` on drop)** | Remote Linux VM *(builder-measured)* | **Held** *(64-byte check is crate-enforced; zero-copy is consumer decode only; 5/5 runs)* | Both transports decode with `StreamDecoder::new().with_require_alignment(true)` and produce 64-byte aligned column buffers (including nullable validity bitmaps). **Alignment attribution (R15):** `StreamDecoder::new().with_require_alignment(true)` rejected a 1-byte shift (`require_alignment_rejects_unaligned_stream`) and **accepted** an 8-byte shift (`8 mod 64` for `Int64`/`Float64`, pinned by `require_alignment_accepts_8_mod_64_while_crate_rejects_it`); the **64-byte alignment property is enforced by this crate's own pointer checks** (`decode_single_batch_aligned` and `verify_batch_buffers`), not by Arrow's flag. **Zero-copy & producer copies:** in `scm_rights_shm`, **zero-copy holds on the consumer decode side only** (every decoded Arrow buffer pointer lies strictly inside `[map_start, map_end)`, and `live_mappings` transitions `1 -> 0` on `RecordBatch` drop); the producer copies **once on Linux** (`write(2)` into the memfd) and **twice on macOS** (encode into scratch `Vec`, then copy into writable `mmap`). Sealed-memfd immutability under `mprotect` and kept producer fd is directly tested on Linux (`5/5` runs). |
-| **2. 64-byte alignment + `.with_require_alignment(true)` + consumer zero-copy `Bytes::from_owner` (`munmap` on drop)** | macOS Apple Silicon | **Not executed by builder** | Compile-checked via `cargo check --tests --target aarch64-apple-darwin` (0 errors, 0 warnings); includes `require_alignment_accepts_8_mod_64_while_crate_rejects_it`, `shm_fd_mprotect_write_rejected`, and `producer_kept_mapping_can_mutate_consumer_view`. |
+| **2. 64-byte alignment + `.with_require_alignment(true)` + consumer zero-copy `Bytes::from_owner` (`munmap` on drop)** | macOS Apple Silicon *(manager-measured)* | **Held** *(5/5 runs at `460bfdf`)*; **read-only protection not held** | Not executed by the builder (compile-checked only). Run by the manager: all seven unit tests pass, including `require_alignment_accepts_8_mod_64_while_crate_rejects_it`, `shm_fd_mprotect_write_rejected` and `producer_kept_mapping_can_mutate_consumer_view`; the last shows a producer's kept mapping changing the consumer's view, so the shared memory is not write-protected on macOS. See `## Local macOS results`. |
 
 ### Sustained `>1 GB/s` Throughput Verdicts (per Platform, Read Mode, Transport, and Batch Size)
 
@@ -80,7 +84,7 @@ Every Linux number below is **builder-measured, remote Linux VM** across the 5 f
 | Remote Linux VM *(builder-measured)* | `full_read` | `scm_rights_shm` | 64 KiB | **Held** | 5/5 | `1,505.9 – 2,461.8` *(builder-measured, remote Linux VM)* | `919.99 – 1,610.29` | `2,705.95 – 3,032.67` |
 | Remote Linux VM *(builder-measured)* | `full_read` | `framed_stream` | 1,024 KiB | **Partly (4/5 runs >= 1 GB/s)** | 4/5 | `931.7 – 5,570.7` *(builder-measured, remote Linux VM)* | `250.69 – 355.78` | `426.26 – 3,906.05` |
 | Remote Linux VM *(builder-measured)* | `full_read` | `scm_rights_shm` | 1,024 KiB | **Held** | 5/5 | `1,677.4 – 3,474.6` *(builder-measured, remote Linux VM)* | `429.26 – 500.10` | `642.93 – 4,438.05` |
-| macOS Apple Silicon | `page_probe` & `full_read` | `framed_stream` & `scm_rights_shm` | 64 KiB & 1,024 KiB | **Not executed by builder** | — | Compile-checked only (`aarch64-apple-darwin`); runtime measured locally by manager | — | — |
+| macOS Apple Silicon *(manager-measured)* | `page_probe` & `full_read` | `framed_stream` & `scm_rights_shm` | 64 KiB & 1,024 KiB | **Held** | 5/5 in each of the 8 cells | `1,528.7 – 17,248.6` across the 8 cells; per-cell ranges in `## Local macOS results` | per cell, there | per cell, there |
 
 ### Key Architectural Finding: `framed_stream` vs. per-batch `scm_rights_shm`
 
@@ -468,6 +472,7 @@ reads=5: sc=46 wchan=sock_alloc_send_pskb fionread_before=8283184 (6f+365440p) -
 
 - **Inferred (Linux kernel mechanism, not kernel-source-verified for this build):** Linux `AF_UNIX` `unix_write_space` wake-up hysteresis does not wake a sender sleeping in `sock_wait_for_wmem` until `sk_wmem_alloc < sk_sndbuf / 2`, so draining `1..4` frames frees `>= 1` full frame of buffer headroom below `sk_sndbuf` (`8,388,608` B) while leaving the sender asleep mid-frame. When `SIGKILL` wakes `sock_wait_for_wmem` inside `sock_alloc_send_pskb`, the wakeup loop re-checks `sk_wmem_alloc < sk_sndbuf` before `signal_pending(current)`, so `unix_stream_sendmsg` copies the remaining `954,184` bytes of the in-progress frame into the peer's receive queue and only terminates the task on syscall exit — leaving `0` partial bytes and `3..6` kernel-queued frames (plus up to `1` already popped into `Consumer::ready`, matching the measured `min=3, max=7` complete post-kill frames). In `run_sigkill_unpaced_rounds`, the consumer reads `4..6` victim frames (plus typically `1` more during `jitter_us`, `119` across 20 rounds) separated by 3 ms sleeps, so `SIGKILL` almost always lands in that drained-but-unwoken window and only rarely lands immediately after a saturation refill (`1/100` at `33621cc`, `0/100` at `460bfdf`), which produces the exact `365,440`-byte truncation.
 - **Inferred (contrast with manager's macOS result of `97/100` partial frames at `235,432` B):** `4,194,304 - 3 * 1,319,624 = 235,432` bytes exactly matches a `4 MiB` macOS `SO_SNDBUF` holding `3` complete frames plus `235,432` bytes of the 4th. Why macOS preserves that `235,432`-byte partial frame on `97/100` kills — whether XNU wakes the blocked writer after every drained frame (re-filling to `3f + 235,432p` during the 3 ms consumer sleep) and/or checks pending `SIGKILL` before copying further bytes — is **inferred** (not probed on macOS by this builder).
+- **Measured since by the manager (local macOS):** the same probe on macOS shows the 4 MiB socket holding three whole frames and `235,432` bytes of the fourth, the sender refilling the buffer after every drained frame, and `SIGKILL` leaving the queued bytes unchanged. So macOS does not complete the frame of a killed sender. Output in `## Local macOS results`.
 - **Measured + Inferred (`scm_rights_shm` on Linux):** **Measured** at `460bfdf`: `0/100` kills were observed inside a blocked send syscall, `100/100` were `running` (`stat={R:100}`), `0/100` left a partial frame, and `27–39` complete victim frames (`3,197` across 100 rounds) arrived after `SIGKILL`. **Measured from code and counts:** `run_sigkill_unpaced_victim` pre-builds `32` batches (`tests/p2_uds_ipc.rs:334`) and each `scm_rights_shm` frame puts only `36` bytes + `1` fd on the `65,536`-byte control socket, so during the consumer's pre-kill 3 ms sleeps the victim queues `27–39` complete 1.32 MiB `memfd` batches (`~35–51 MiB`) without blocking on the control socket. **Inferred:** at `SIGKILL`, the victim is executing on CPU past the 32 pre-built batches (building fresh arrays, encoding Arrow IPC, calling non-blocked `write(2)` into a `memfd`, sealing, or sending an atomic 36-byte `sendmsg`); on Linux, `/proc/.../syscall` reports `"running"` for any task currently executing on a CPU (whether in user space or non-blocked kernel code), so `/proc` cannot separate user-space work from an unblocked `memfd` `write(2)`.
 
 #### Verbatim `[sigkill_isolation]` and `[sigkill_unpaced]` Lines (5 Runs, Commit `460bfdf`, builder-measured, remote Linux VM)
@@ -508,6 +513,246 @@ Only the `[sigkill_isolation]` and `[sigkill_unpaced]` lines from five consecuti
 
 ---
 
+## Local macOS results
+
+Added by the manager. Everything in this section is **measured (local macOS)** unless a sentence says otherwise, and none of it was produced by the builder.
+
+- **Machine:** Apple M5 Pro, 18 logical cores, 64 GB, macOS 26.4 (Darwin 25.4.0, arm64), `rustc 1.99.1`, default `net.local.stream.sendspace` and `recvspace` of 8,192 bytes.
+- **Command:** `cargo test --release -- --nocapture` in `prototypes/p2_uds_ipc/`, the same `Cargo.lock`.
+- **Commit:** code commit `460bfdf`, the last commit that changes code. The runs were made with `e5fbd98` checked out, which differs from `460bfdf` only in `FINDINGS.md` and `REVIEW.md`. This section's own commit changes only `FINDINGS.md`.
+- **The machine was shared.** Other prototype sessions ran builds and tests on it at the same time, and the manager could not stop them. The spread between runs below is mostly that. Read the ranges, not single figures.
+- **Not comparable with the Linux VM.** The two machines differ in CPU, core count, kernel and socket buffer size. Neither set of numbers is "the" answer.
+
+### Verdicts on macOS
+
+| Sub-hypothesis | Verdict on macOS | Evidence |
+| --- | --- | --- |
+| SIGKILL crash isolation, both transports | **Held**, 5/5 runs | Paced and unpaced rounds passed for both transports in every run. Details below. |
+| 64-byte alignment and consumer zero-copy with `munmap` on drop | **Held**, 5/5 runs | All seven unit tests pass, the `shm_open` path runs, and the pointer-range check runs on every `scm_rights_shm` receive. Two mutation checks confirm the assertions can fail. |
+| More than 1 GB/s at 64 KiB and 1 MiB, both transports, both read modes | **Held**, 40/40 cells in the five final runs | Lowest cell 1,528.7 MB/s. Across all fifteen saved runs on the final benchmark code, 120/120 cells were at or above 1 GB/s; lowest 1,528.7 MB/s. |
+| Read-only protection of the shared memory | **Not held on macOS** | A producer that keeps its writable mapping changes bytes the consumer has already mapped. See "Protection" below. |
+
+### Five runs at `460bfdf`
+
+All five runs exited 0 with 11 of 11 tests passing. The 1-minute load average at the start of each run was 4.10, 4.09, 4.16, 3.98 and 4.23.
+
+| Read mode | Transport | Batch | Runs >= 1 GB/s | Throughput, MB/s (min – max) | Throughput per run, MB/s | `transit` p50, µs (min – max) | `transit` p99, µs (min – max) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `page_probe` | `framed_stream` | 64 KiB | 5/5 | 7,485.3 – 10,620.9 | 10,620.9, 9,508.3, 9,795.1, 7,673.3, 7,485.3 | 11 – 18 | 32 – 262 |
+| `page_probe` | `scm_rights_shm` | 64 KiB | 5/5 | 2,859.2 – 5,244.8 | 5,244.8, 4,975.4, 2,859.2, 4,674.5, 5,007.3 | 20 – 23 | 910 – 12,365 |
+| `page_probe` | `framed_stream` | 1,024 KiB | 5/5 | 6,751.7 – 16,564.8 | 16,564.8, 15,657.8, 13,428.5, 12,668.8, 6,751.7 | 76 – 107 | 91 – 1,894 |
+| `page_probe` | `scm_rights_shm` | 1,024 KiB | 5/5 | 2,260.0 – 12,095.0 | 11,968.7, 11,522.5, 12,095.0, 6,660.5, 2,260.0 | 99 – 16,037 | 125 – 155,214 |
+| `full_read` | `framed_stream` | 64 KiB | 5/5 | 4,036.3 – 11,567.9 | 11,567.9, 10,714.0, 10,962.2, 6,705.1, 4,036.3 | 13 – 658 | 25 – 1,631 |
+| `full_read` | `scm_rights_shm` | 64 KiB | 5/5 | 1,528.7 – 5,738.6 | 5,738.6, 5,496.5, 4,525.9, 5,091.5, 1,528.7 | 20 – 9,091 | 33 – 26,079 |
+| `full_read` | `framed_stream` | 1,024 KiB | 5/5 | 2,940.5 – 17,248.6 | 17,248.6, 16,590.8, 15,940.9, 12,865.4, 2,940.5 | 80 – 1,047 | 101 – 5,021 |
+| `full_read` | `scm_rights_shm` | 1,024 KiB | 5/5 | 2,205.8 – 12,097.2 | 10,521.5, 11,633.9, 12,097.2, 6,411.2, 2,205.8 | 138 – 79,346 | 349 – 125,560 |
+
+| Transport | Paced round passes | Unpaced kills | Kills that left a partial frame | Truncated sizes seen | Leaked shm names unlinked |
+| --- | --- | --- | --- | --- | --- |
+| `framed_stream` | 5/5 | 100 | 96/100 | min=235432 max=235432 | n/a |
+| `scm_rights_shm` | 5/5 | 100 | 0/100 | none | 3 (per run: 0, 1, 0, 0, 2) |
+
+`transit` is the per-batch latency defined above: producer timestamp to decoded batch for `page_probe`, to the end of the read for `full_read`. macOS reports this clock in whole microseconds.
+
+Effective socket buffers read back with `getsockopt`: `framed_stream` 4,194,304 bytes each way; `scm_rights_shm` 32,768 bytes each way. macOS grants the requested size; Linux doubled it.
+
+Run 5 was visibly disturbed by other work on the machine: several of its cells are a half to a fifth of the first three runs', and its `scm_rights_shm` 1 MiB `transit` p99 is above 100 ms. It is kept in the ranges because nothing justifies dropping it.
+
+### What the macOS numbers say
+
+- **`framed_stream` was the faster transport here.** In the five final runs it beat `scm_rights_shm` in 20 of 20 like-for-like pairs (same run, read mode and batch size), by 1.1x to 3.4x. Across all fifteen saved runs it won 56 of 60 pairs; the 4 it lost were 1 MiB pairs in disturbed runs, the worst at 0.73x. Shared-memory fd passing did not buy throughput on this machine at these batch sizes. On macOS the producer copies twice (encode into a `Vec`, then copy into the mapping) and each batch costs `shm_open`, `ftruncate`, a second `shm_open`, `shm_unlink`, two `mmap` and two `munmap` calls (read from the code; the cost of each call was not measured).
+- **`scm_rights_shm` latency has a long tail.** At 64 KiB in `page_probe` its `transit` p50 was 20 to 23 µs while its p99 was 0.9 to 12 ms; `framed_stream`'s p99 in the same cells was 32 to 262 µs. Inferred, not measured: batches queue behind one another on the control socket, because back-pressure counts 36-byte messages and not Arrow bytes.
+- **Reading every value cost little here.** `full_read` and `page_probe` throughput overlap for both transports.
+
+### SIGKILL on macOS
+
+Five runs at `460bfdf`, 20 unpaced kills per transport per run:
+
+- **Paced round:** passed 5/5 for both transports. Each time the consumer held one partial frame before the kill (4,160 bytes framed, 2,064 bytes shared-memory), discarded exactly one afterwards, received all 60 batches from each survivor in order with content checked, saw at least 57 batches per survivor sent after the kill, and ended with the same number of open descriptors as it started (`4->4`).
+- **Unpaced round, `framed_stream`:** 96 of 100 kills left a partial frame, every one 235,432 bytes. Across all fifteen saved runs: 291 of 300.
+- **Unpaced round, `scm_rights_shm`:** 0 of 100 kills left a partial frame on the socket, as expected for a 36-byte control message sent in one call.
+- **macOS has no `/proc`,** so the victim's system call at the kill was not read here. The evidence that the kill lands during a write is the partial frame itself, and the probe below.
+
+#### Why macOS leaves a partial frame and Linux mostly does not
+
+The builder's Linux probe above shows the Linux kernel finishing the frame of a killed sender. The manager ran that script on macOS with its two `/proc` reads removed and the effective buffer sizes printed: a socket pair with 4 MiB buffers, a child sending 1,319,624-byte frames, and `FIONREAD` read before and after `SIGKILL`. Three passes printed the same six lines:
+
+```text
+reads=0: SO_SNDBUF=4194304 SO_RCVBUF=4194304 fionread_before=4194304 (3f+235432p) -> fionread_after_kill=4194304 (3f+235432p)
+reads=1: SO_SNDBUF=4194304 SO_RCVBUF=4194304 fionread_before=4194304 (3f+235432p) -> fionread_after_kill=4194304 (3f+235432p)
+reads=2: SO_SNDBUF=4194304 SO_RCVBUF=4194304 fionread_before=4194304 (3f+235432p) -> fionread_after_kill=4194304 (3f+235432p)
+reads=3: SO_SNDBUF=4194304 SO_RCVBUF=4194304 fionread_before=4194304 (3f+235432p) -> fionread_after_kill=4194304 (3f+235432p)
+reads=4: SO_SNDBUF=4194304 SO_RCVBUF=4194304 fionread_before=4194304 (3f+235432p) -> fionread_after_kill=4194304 (3f+235432p)
+reads=5: SO_SNDBUF=4194304 SO_RCVBUF=4194304 fionread_before=4194304 (3f+235432p) -> fionread_after_kill=4194304 (3f+235432p)
+```
+
+Measured: on macOS the socket holds exactly 4,194,304 bytes, which is three whole frames and 235,432 bytes of the fourth (`4,194,304 - 3 x 1,319,624 = 235,432`). After the reader drains one to five frames the sender has refilled the buffer within 8 ms every time, and `SIGKILL` leaves the queued bytes exactly as they were. So on macOS a sender killed while blocked always leaves that 235,432-byte tail, and the consumer must discard it. On Linux the kernel usually completes the frame first. Both consumers handled both outcomes.
+
+The handful of unpaced kills that left no partial frame on macOS (4 of 100 here) were not investigated.
+
+### Protection of the shared memory on macOS
+
+- **A receiver cannot map the fd writable or upgrade its mapping:** `shm_fd_rejects_writable_mmap` and `shm_fd_mprotect_write_rejected` pass here.
+- **A producer can still write.** `producer_kept_mapping_can_mutate_consumer_view` (macOS only) passes here: the producer keeps its writable mapping, sends the read-only fd, the consumer maps it and reads `0x11`, the producer writes `0x42`, and the consumer reads `0x42`. So the "sealed, read-only" requirement of the prompt cannot be met on macOS with `shm_open`: the consumer's immutability rests on the producer behaving, and a decoded `RecordBatch` could change under its reader.
+- **Killed producers leak shared-memory names.** After the unpaced kills the test tries `shm_unlink` on the victim's possible names. It removed 3 leaked names in the 100 kills of the five final runs and 4 in the 300 kills of all fifteen saved runs. Each is a kill that landed between `shm_open` and `shm_unlink`. The test cleans these up; a real consumer would not know the names. Linux memfds have no name and cannot leak this way (read).
+
+### Checks the manager made on the tests themselves
+
+- **Zero-copy assertion can fail.** In a scratch copy of `33621cc`, making the consumer copy out of the mapping into an aligned heap buffer fails the unit test, the SIGKILL test and the benchmark with `zero-copy violation ... is outside mapped range`.
+- **Alignment assertion can fail.** In a scratch copy of `33621cc`, landing the framed Arrow bytes 8 past a 64-byte boundary fails the framed unit test, the SIGKILL test and the benchmark with `Arrow IPC input buffer is not 64-byte aligned`.
+- **Failed runs clean up.** Neither failing run left a producer process behind.
+- **No assertion was weakened in the fix round.** The manager read the whole test diff from `5c9bfc2` to `460bfdf`. The count of assertions in `tests/p2_uds_ipc.rs` went from 82 to 165, and `460bfdf` adds only the Linux-only diagnostic.
+
+### Earlier and disturbed sets
+
+Two more sets of five runs exercise the same benchmark code and are saved with the others:
+
+- **Five runs at `33621cc`**, made while the machine's load average was 7 to 25. All 40 cells at or above 1 GB/s; lowest 1,717.9 MB/s.
+- **Five runs at `460bfdf` that the manager disturbed.** The socket probe above ran during runs 4 and 5 of that set, so it is not used for the table. All 40 cells at or above 1 GB/s; lowest 3,365.3 MB/s.
+
+### Test output at `460bfdf`
+
+Run 1 in full (compiler progress lines removed):
+
+```text
+# code commit 460bfdf (checked out at e5fbd98, which changes only FINDINGS.md and REVIEW.md after it) | local macOS 26.4, Apple M5 Pro, 18 cores | run 1 | 2026-12-19T06:44:19Z | load: { 4.10 4.71 10.69 }
+# cargo test --release -- --nocapture
+    Finished `release` profile [optimized] target(s) in 0.10s
+     Running unittests src/lib.rs (target/release/deps/p2_uds_ipc-70a28d6f67949364)
+
+running 7 tests
+test scm_rights_shm::tests::producer_kept_mapping_can_mutate_consumer_view ... ok
+test scm_rights_shm::tests::shm_fd_mprotect_write_rejected ... ok
+test scm_rights_shm::tests::shm_fd_rejects_writable_mmap ... ok
+test ipc::tests::require_alignment_rejects_unaligned_stream ... ok
+test ipc::tests::require_alignment_accepts_8_mod_64_while_crate_rejects_it ... ok
+test scm_rights_shm::tests::roundtrip_zero_copy_alignment_and_auto_munmap ... ok
+test framed_stream::tests::roundtrip_with_various_unaligned_metadata_lengths ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/p2_uds_ipc.rs (target/release/deps/p2_uds_ipc-989afad2c41cf2a5)
+
+running 4 tests
+test producer_child_entrypoint ... ok
+=========================================================================
+Prototype 2 Throughput Benchmark (1 GiB = 1,073,741,824 B Arrow data/run)
+Machine: Darwin 25.4.0 (arm64), Apple M5 Pro, 18 logical cores
+=========================================================================
+--- Mode: page_probe (1 row per 4 KiB page + final row; transit = send -> decoded batch) ---
+effective_sockbuf transport=framed_stream  producer(SO_SNDBUF=4194304, SO_RCVBUF=4194304) consumer(SO_SNDBUF=4194304, SO_RCVBUF=4194304)
+mode=page_probe transport=framed_stream  batch=  64 KiB batches=16384 bytes=1073741824 parent_elapsed=0.101s producer_elapsed=0.101s throughput= 10620.9 MB/s ( 10128.9 MiB/s) | recv p50=   5.25us p99=   16.88us | transit p50=   11.00us p99=    59.00us | send p50=   5.83us p99=    9.33us
+effective_sockbuf transport=scm_rights_shm producer(SO_SNDBUF=32768, SO_RCVBUF=32768) consumer(SO_SNDBUF=32768, SO_RCVBUF=32768)
+mode=page_probe transport=scm_rights_shm batch=  64 KiB batches=16384 bytes=1073741824 parent_elapsed=0.205s producer_elapsed=0.205s throughput=  5244.8 MB/s (  5001.8 MiB/s) | recv p50=   6.12us p99=   21.21us | transit p50=   20.00us p99=   910.00us | send p50=  12.04us p99=   18.25us
+mode=page_probe transport=framed_stream  batch=1024 KiB batches= 1024 bytes=1073741824 parent_elapsed=0.065s producer_elapsed=0.065s throughput= 16564.8 MB/s ( 15797.4 MiB/s) | recv p50=  61.62us p99=   79.83us | transit p50=   76.00us p99=    91.00us | send p50=  62.50us p99=   82.75us
+mode=page_probe transport=scm_rights_shm batch=1024 KiB batches= 1024 bytes=1073741824 parent_elapsed=0.090s producer_elapsed=0.090s throughput= 11968.7 MB/s ( 11414.2 MiB/s) | recv p50=  50.04us p99=   70.62us | transit p50=  100.00us p99=   125.00us | send p50=  86.33us p99=  110.54us
+--- Mode: full_read (wrapping sum over every value; transit = send -> post-read) ---
+mode=full_read  transport=framed_stream  batch=  64 KiB batches=16384 bytes=1073741824 parent_elapsed=0.093s producer_elapsed=0.093s throughput= 11567.9 MB/s ( 11032.1 MiB/s) | recv p50=   4.75us p99=    8.04us | transit p50=   15.00us p99=    33.00us | send p50=   5.50us p99=    7.96us
+mode=full_read  transport=scm_rights_shm batch=  64 KiB batches=16384 bytes=1073741824 parent_elapsed=0.187s producer_elapsed=0.187s throughput=  5738.6 MB/s (  5472.8 MiB/s) | recv p50=   5.62us p99=   18.67us | transit p50=   20.00us p99=    33.00us | send p50=  11.04us p99=   16.38us
+mode=full_read  transport=framed_stream  batch=1024 KiB batches= 1024 bytes=1073741824 parent_elapsed=0.062s producer_elapsed=0.062s throughput= 17248.6 MB/s ( 16449.6 MiB/s) | recv p50=  49.62us p99=   71.25us | transit p50=   80.00us p99=   101.00us | send p50=  59.88us p99=   80.62us
+mode=full_read  transport=scm_rights_shm batch=1024 KiB batches= 1024 bytes=1073741824 parent_elapsed=0.102s producer_elapsed=0.101s throughput= 10521.5 MB/s ( 10034.1 MiB/s) | recv p50=  37.08us p99=  113.75us | transit p50=  148.00us p99=  1804.00us | send p50=  92.12us p99=  197.33us
+test test_throughput_benchmark ... ok
+test test_recv_timeout_expires ... ok
+[sigkill_isolation] transport=framed_stream PASS | child2_pid=89826 killed_by=SIGKILL(9) in_flight_before_kill=(frames=1, bytes=4160) discarded=(frames=1, bytes=4160) surviving_at_kill={#1:2, #3:1, #4:1} post_kill_sends={#1:58, #3:58, #4:59} surviving_final={#1:60, #3:60, #4:60} victim_pre_kill=#2:5 open_fds=(4->4)
+[sigkill_unpaced] transport=framed_stream PASS | rounds=20 kills_with_partial_frame=20/20 truncated_bytes=(min=235432 max=235432) min_post_kill_sends={#1:8, #3:7, #4:7} total_victim_batches_verified=179 shm_names_unlinked=n/a open_fds=(4->4)
+[sigkill_isolation] transport=scm_rights_shm PASS | child2_pid=89940 killed_by=SIGKILL(9) in_flight_before_kill=(frames=1, bytes=2064) discarded=(frames=1, bytes=2064) surviving_at_kill={#1:1, #3:1, #4:2} post_kill_sends={#1:59, #3:59, #4:58} surviving_final={#1:60, #3:60, #4:60} victim_pre_kill=#2:5 open_fds=(4->4)
+[sigkill_unpaced] transport=scm_rights_shm PASS | rounds=20 kills_with_partial_frame=0/20 truncated_bytes=(none) min_post_kill_sends={#1:8, #3:7, #4:7} total_victim_batches_verified=1551 shm_names_unlinked=0 open_fds=(4->4)
+test test_sigkill_producer_isolation ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.11s
+
+   Doc-tests p2_uds_ipc
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+# exit status: 0
+```
+
+Runs 2 to 5, result lines only:
+
+```text
+# code commit 460bfdf (checked out at e5fbd98, which changes only FINDINGS.md and REVIEW.md after it) | local macOS 26.4, Apple M5 Pro, 18 cores | run 2 | 2026-12-19T06:44:24Z | load: { 4.09 4.70 10.65 }
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+[sigkill_isolation] transport=framed_stream PASS | child2_pid=90157 killed_by=SIGKILL(9) in_flight_before_kill=(frames=1, bytes=4160) discarded=(frames=1, bytes=4160) surviving_at_kill={#1:1, #3:0, #4:0} post_kill_sends={#1:59, #3:60, #4:59} surviving_final={#1:60, #3:60, #4:60} victim_pre_kill=#2:5 open_fds=(4->4)
+[sigkill_unpaced] transport=framed_stream PASS | rounds=20 kills_with_partial_frame=19/20 truncated_bytes=(min=235432 max=235432) min_post_kill_sends={#1:8, #3:7, #4:7} total_victim_batches_verified=180 shm_names_unlinked=n/a open_fds=(4->4)
+[sigkill_isolation] transport=scm_rights_shm PASS | child2_pid=90342 killed_by=SIGKILL(9) in_flight_before_kill=(frames=1, bytes=2064) discarded=(frames=1, bytes=2064) surviving_at_kill={#1:1, #3:1, #4:1} post_kill_sends={#1:59, #3:59, #4:59} surviving_final={#1:60, #3:60, #4:60} victim_pre_kill=#2:5 open_fds=(4->4)
+[sigkill_unpaced] transport=scm_rights_shm PASS | rounds=20 kills_with_partial_frame=0/20 truncated_bytes=(none) min_post_kill_sends={#1:8, #3:7, #4:7} total_victim_batches_verified=1569 shm_names_unlinked=1 open_fds=(4->4)
+effective_sockbuf transport=framed_stream  producer(SO_SNDBUF=4194304, SO_RCVBUF=4194304) consumer(SO_SNDBUF=4194304, SO_RCVBUF=4194304)
+mode=page_probe transport=framed_stream  batch=  64 KiB batches=16384 bytes=1073741824 parent_elapsed=0.113s producer_elapsed=0.113s throughput=  9508.3 MB/s (  9067.8 MiB/s) | recv p50=   5.42us p99=   18.67us | transit p50=   13.00us p99=    44.00us | send p50=   6.62us p99=   10.58us
+effective_sockbuf transport=scm_rights_shm producer(SO_SNDBUF=32768, SO_RCVBUF=32768) consumer(SO_SNDBUF=32768, SO_RCVBUF=32768)
+mode=page_probe transport=scm_rights_shm batch=  64 KiB batches=16384 bytes=1073741824 parent_elapsed=0.216s producer_elapsed=0.216s throughput=  4975.4 MB/s (  4744.9 MiB/s) | recv p50=   6.00us p99=   21.33us | transit p50=   22.00us p99=  6387.00us | send p50=  11.96us p99=   37.08us
+mode=page_probe transport=framed_stream  batch=1024 KiB batches= 1024 bytes=1073741824 parent_elapsed=0.069s producer_elapsed=0.069s throughput= 15657.8 MB/s ( 14932.5 MiB/s) | recv p50=  63.83us p99=   94.46us | transit p50=   77.00us p99=   105.00us | send p50=  64.79us p99=   95.50us
+mode=page_probe transport=scm_rights_shm batch=1024 KiB batches= 1024 bytes=1073741824 parent_elapsed=0.093s producer_elapsed=0.093s throughput= 11522.5 MB/s ( 10988.7 MiB/s) | recv p50=  52.00us p99=   76.46us | transit p50=  102.00us p99=   232.00us | send p50=  89.12us p99=  117.29us
+mode=full_read  transport=framed_stream  batch=  64 KiB batches=16384 bytes=1073741824 parent_elapsed=0.100s producer_elapsed=0.100s throughput= 10714.0 MB/s ( 10217.7 MiB/s) | recv p50=   4.88us p99=   15.38us | transit p50=   13.00us p99=    29.00us | send p50=   5.88us p99=    9.38us
+mode=full_read  transport=scm_rights_shm batch=  64 KiB batches=16384 bytes=1073741824 parent_elapsed=0.195s producer_elapsed=0.194s throughput=  5496.5 MB/s (  5241.8 MiB/s) | recv p50=   5.67us p99=   19.12us | transit p50=   21.00us p99=  5504.00us | send p50=  11.12us p99=   18.83us
+mode=full_read  transport=framed_stream  batch=1024 KiB batches= 1024 bytes=1073741824 parent_elapsed=0.065s producer_elapsed=0.065s throughput= 16590.8 MB/s ( 15822.3 MiB/s) | recv p50=  49.46us p99=   80.12us | transit p50=   82.00us p99=   112.00us | send p50=  59.79us p99=   92.17us
+mode=full_read  transport=scm_rights_shm batch=1024 KiB batches= 1024 bytes=1073741824 parent_elapsed=0.092s producer_elapsed=0.092s throughput= 11633.9 MB/s ( 11094.9 MiB/s) | recv p50=  35.00us p99=   73.58us | transit p50=  139.00us p99=   349.00us | send p50=  86.50us p99=  170.50us
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.15s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+# exit status: 0
+# code commit 460bfdf (checked out at e5fbd98, which changes only FINDINGS.md and REVIEW.md after it) | local macOS 26.4, Apple M5 Pro, 18 cores | run 3 | 2026-12-19T06:44:29Z | load: { 4.16 4.70 10.61 }
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+[sigkill_isolation] transport=framed_stream PASS | child2_pid=90577 killed_by=SIGKILL(9) in_flight_before_kill=(frames=1, bytes=4160) discarded=(frames=1, bytes=4160) surviving_at_kill={#1:1, #3:1, #4:1} post_kill_sends={#1:59, #3:59, #4:59} surviving_final={#1:60, #3:60, #4:60} victim_pre_kill=#2:5 open_fds=(4->4)
+[sigkill_unpaced] transport=framed_stream PASS | rounds=20 kills_with_partial_frame=20/20 truncated_bytes=(min=235432 max=235432) min_post_kill_sends={#1:8, #3:7, #4:7} total_victim_batches_verified=179 shm_names_unlinked=n/a open_fds=(4->4)
+[sigkill_isolation] transport=scm_rights_shm PASS | child2_pid=90694 killed_by=SIGKILL(9) in_flight_before_kill=(frames=1, bytes=2064) discarded=(frames=1, bytes=2064) surviving_at_kill={#1:1, #3:1, #4:1} post_kill_sends={#1:59, #3:59, #4:59} surviving_final={#1:60, #3:60, #4:60} victim_pre_kill=#2:5 open_fds=(4->4)
+[sigkill_unpaced] transport=scm_rights_shm PASS | rounds=20 kills_with_partial_frame=0/20 truncated_bytes=(none) min_post_kill_sends={#1:7, #3:7, #4:7} total_victim_batches_verified=1416 shm_names_unlinked=0 open_fds=(4->4)
+effective_sockbuf transport=framed_stream  producer(SO_SNDBUF=4194304, SO_RCVBUF=4194304) consumer(SO_SNDBUF=4194304, SO_RCVBUF=4194304)
+mode=page_probe transport=framed_stream  batch=  64 KiB batches=16384 bytes=1073741824 parent_elapsed=0.110s producer_elapsed=0.110s throughput=  9795.1 MB/s (  9341.3 MiB/s) | recv p50=   5.46us p99=   17.38us | transit p50=   12.00us p99=    32.00us | send p50=   6.46us p99=    9.42us
+effective_sockbuf transport=scm_rights_shm producer(SO_SNDBUF=32768, SO_RCVBUF=32768) consumer(SO_SNDBUF=32768, SO_RCVBUF=32768)
+mode=page_probe transport=scm_rights_shm batch=  64 KiB batches=16384 bytes=1073741824 parent_elapsed=0.376s producer_elapsed=0.376s throughput=  2859.2 MB/s (  2726.7 MiB/s) | recv p50=   7.21us p99=   54.12us | transit p50=   23.00us p99= 12365.00us | send p50=  12.62us p99=  185.33us
+mode=page_probe transport=framed_stream  batch=1024 KiB batches= 1024 bytes=1073741824 parent_elapsed=0.080s producer_elapsed=0.080s throughput= 13428.5 MB/s ( 12806.4 MiB/s) | recv p50=  74.62us p99=  183.88us | transit p50=   87.00us p99=   291.00us | send p50=  76.42us p99=  137.12us
+mode=page_probe transport=scm_rights_shm batch=1024 KiB batches= 1024 bytes=1073741824 parent_elapsed=0.089s producer_elapsed=0.089s throughput= 12095.0 MB/s ( 11534.7 MiB/s) | recv p50=  48.88us p99=   68.42us | transit p50=   99.00us p99=   127.00us | send p50=  85.04us p99=  113.04us
+mode=full_read  transport=framed_stream  batch=  64 KiB batches=16384 bytes=1073741824 parent_elapsed=0.098s producer_elapsed=0.098s throughput= 10962.2 MB/s ( 10454.3 MiB/s) | recv p50=   4.83us p99=   13.08us | transit p50=   13.00us p99=    25.00us | send p50=   5.71us p99=    8.62us
+mode=full_read  transport=scm_rights_shm batch=  64 KiB batches=16384 bytes=1073741824 parent_elapsed=0.237s producer_elapsed=0.233s throughput=  4525.9 MB/s (  4316.3 MiB/s) | recv p50=   6.08us p99=   21.54us | transit p50=   26.00us p99=  7071.00us | send p50=  12.08us p99=   42.62us
+mode=full_read  transport=framed_stream  batch=1024 KiB batches= 1024 bytes=1073741824 parent_elapsed=0.067s producer_elapsed=0.067s throughput= 15940.9 MB/s ( 15202.4 MiB/s) | recv p50=  53.38us p99=   84.54us | transit p50=   84.00us p99=   114.00us | send p50=  63.46us p99=   94.04us
+mode=full_read  transport=scm_rights_shm batch=1024 KiB batches= 1024 bytes=1073741824 parent_elapsed=0.089s producer_elapsed=0.089s throughput= 12097.2 MB/s ( 11536.8 MiB/s) | recv p50=  34.50us p99=   63.21us | transit p50=  138.00us p99=   612.00us | send p50=  84.92us p99=  125.54us
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.45s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+# exit status: 0
+# code commit 460bfdf (checked out at e5fbd98, which changes only FINDINGS.md and REVIEW.md after it) | local macOS 26.4, Apple M5 Pro, 18 cores | run 4 | 2026-12-19T06:44:35Z | load: { 3.98 4.65 10.52 }
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+[sigkill_isolation] transport=framed_stream PASS | child2_pid=91007 killed_by=SIGKILL(9) in_flight_before_kill=(frames=1, bytes=4160) discarded=(frames=1, bytes=4160) surviving_at_kill={#1:1, #3:1, #4:1} post_kill_sends={#1:59, #3:59, #4:59} surviving_final={#1:60, #3:60, #4:60} victim_pre_kill=#2:5 open_fds=(4->4)
+[sigkill_unpaced] transport=framed_stream PASS | rounds=20 kills_with_partial_frame=20/20 truncated_bytes=(min=235432 max=235432) min_post_kill_sends={#1:8, #3:7, #4:7} total_victim_batches_verified=179 shm_names_unlinked=n/a open_fds=(4->4)
+[sigkill_isolation] transport=scm_rights_shm PASS | child2_pid=91132 killed_by=SIGKILL(9) in_flight_before_kill=(frames=1, bytes=2064) discarded=(frames=1, bytes=2064) surviving_at_kill={#1:1, #3:2, #4:1} post_kill_sends={#1:58, #3:58, #4:58} surviving_final={#1:60, #3:60, #4:60} victim_pre_kill=#2:5 open_fds=(4->4)
+[sigkill_unpaced] transport=scm_rights_shm PASS | rounds=20 kills_with_partial_frame=0/20 truncated_bytes=(none) min_post_kill_sends={#1:8, #3:7, #4:7} total_victim_batches_verified=1471 shm_names_unlinked=0 open_fds=(4->4)
+effective_sockbuf transport=framed_stream  producer(SO_SNDBUF=4194304, SO_RCVBUF=4194304) consumer(SO_SNDBUF=4194304, SO_RCVBUF=4194304)
+mode=page_probe transport=framed_stream  batch=  64 KiB batches=16384 bytes=1073741824 parent_elapsed=0.140s producer_elapsed=0.140s throughput=  7673.3 MB/s (  7317.8 MiB/s) | recv p50=   5.62us p99=   41.12us | transit p50=   17.00us p99=   182.00us | send p50=   7.88us p99=   26.46us
+effective_sockbuf transport=scm_rights_shm producer(SO_SNDBUF=32768, SO_RCVBUF=32768) consumer(SO_SNDBUF=32768, SO_RCVBUF=32768)
+mode=page_probe transport=scm_rights_shm batch=  64 KiB batches=16384 bytes=1073741824 parent_elapsed=0.230s producer_elapsed=0.230s throughput=  4674.5 MB/s (  4458.0 MiB/s) | recv p50=   6.46us p99=   21.54us | transit p50=   23.00us p99=  5961.00us | send p50=  12.42us p99=   37.67us
+mode=page_probe transport=framed_stream  batch=1024 KiB batches= 1024 bytes=1073741824 parent_elapsed=0.085s producer_elapsed=0.085s throughput= 12668.8 MB/s ( 12081.9 MiB/s) | recv p50=  81.17us p99=  144.54us | transit p50=   89.00us p99=   250.00us | send p50=  82.46us p99=  110.67us
+mode=page_probe transport=scm_rights_shm batch=1024 KiB batches= 1024 bytes=1073741824 parent_elapsed=0.161s producer_elapsed=0.161s throughput=  6660.5 MB/s (  6352.0 MiB/s) | recv p50=  71.33us p99=  358.08us | transit p50=  167.00us p99=   582.00us | send p50= 134.04us p99=  477.00us
+mode=full_read  transport=framed_stream  batch=  64 KiB batches=16384 bytes=1073741824 parent_elapsed=0.160s producer_elapsed=0.160s throughput=  6705.1 MB/s (  6394.5 MiB/s) | recv p50=   5.71us p99=   48.71us | transit p50=   21.00us p99=   870.00us | send p50=   8.12us p99=   33.46us
+mode=full_read  transport=scm_rights_shm batch=  64 KiB batches=16384 bytes=1073741824 parent_elapsed=0.211s producer_elapsed=0.211s throughput=  5091.5 MB/s (  4855.7 MiB/s) | recv p50=   5.75us p99=   25.79us | transit p50=   24.00us p99=  1525.00us | send p50=  12.17us p99=   24.71us
+mode=full_read  transport=framed_stream  batch=1024 KiB batches= 1024 bytes=1073741824 parent_elapsed=0.083s producer_elapsed=0.083s throughput= 12865.4 MB/s ( 12269.4 MiB/s) | recv p50=  70.83us p99=  143.08us | transit p50=   98.00us p99=   199.00us | send p50=  81.46us p99=  134.04us
+mode=full_read  transport=scm_rights_shm batch=1024 KiB batches= 1024 bytes=1073741824 parent_elapsed=0.167s producer_elapsed=0.151s throughput=  6411.2 MB/s (  6114.2 MiB/s) | recv p50=   9.17us p99=  219.92us | transit p50=12386.00us p99= 19301.00us | send p50= 112.83us p99=  427.83us
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.55s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+# exit status: 0
+# code commit 460bfdf (checked out at e5fbd98, which changes only FINDINGS.md and REVIEW.md after it) | local macOS 26.4, Apple M5 Pro, 18 cores | run 5 | 2026-12-19T06:44:41Z | load: { 4.23 4.69 10.50 }
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+effective_sockbuf transport=framed_stream  producer(SO_SNDBUF=4194304, SO_RCVBUF=4194304) consumer(SO_SNDBUF=4194304, SO_RCVBUF=4194304)
+mode=page_probe transport=framed_stream  batch=  64 KiB batches=16384 bytes=1073741824 parent_elapsed=0.143s producer_elapsed=0.143s throughput=  7485.3 MB/s (  7138.5 MiB/s) | recv p50=   5.54us p99=   43.83us | transit p50=   18.00us p99=   262.00us | send p50=   7.71us p99=   29.83us
+effective_sockbuf transport=scm_rights_shm producer(SO_SNDBUF=32768, SO_RCVBUF=32768) consumer(SO_SNDBUF=32768, SO_RCVBUF=32768)
+mode=page_probe transport=scm_rights_shm batch=  64 KiB batches=16384 bytes=1073741824 parent_elapsed=0.214s producer_elapsed=0.214s throughput=  5007.3 MB/s (  4775.3 MiB/s) | recv p50=   6.08us p99=   28.21us | transit p50=   21.00us p99=  6105.00us | send p50=  12.21us p99=   32.75us
+mode=page_probe transport=framed_stream  batch=1024 KiB batches= 1024 bytes=1073741824 parent_elapsed=0.159s producer_elapsed=0.159s throughput=  6751.7 MB/s (  6438.9 MiB/s) | recv p50=  90.50us p99= 1535.38us | transit p50=  107.00us p99=  1894.00us | send p50=  96.00us p99= 1124.92us
+mode=page_probe transport=scm_rights_shm batch=1024 KiB batches= 1024 bytes=1073741824 parent_elapsed=0.475s producer_elapsed=0.462s throughput=  2260.0 MB/s (  2155.3 MiB/s) | recv p50=  21.46us p99= 1145.62us | transit p50=16037.00us p99=155214.00us | send p50= 126.21us p99= 5561.58us
+mode=full_read  transport=framed_stream  batch=  64 KiB batches=16384 bytes=1073741824 parent_elapsed=0.266s producer_elapsed=0.265s throughput=  4036.3 MB/s (  3849.3 MiB/s) | recv p50=  11.21us p99=   85.92us | transit p50=  658.00us p99=  1631.00us | send p50=  12.04us p99=   86.67us
+mode=full_read  transport=scm_rights_shm batch=  64 KiB batches=16384 bytes=1073741824 parent_elapsed=0.702s producer_elapsed=0.694s throughput=  1528.7 MB/s (  1457.9 MiB/s) | recv p50=   8.92us p99=  193.83us | transit p50= 9091.00us p99= 26079.00us | send p50=  17.96us p99=  476.75us
+mode=full_read  transport=framed_stream  batch=1024 KiB batches= 1024 bytes=1073741824 parent_elapsed=0.365s producer_elapsed=0.364s throughput=  2940.5 MB/s (  2804.2 MiB/s) | recv p50= 181.83us p99= 2639.54us | transit p50= 1047.00us p99=  5021.00us | send p50= 205.92us p99= 2842.67us
+mode=full_read  transport=scm_rights_shm batch=1024 KiB batches= 1024 bytes=1073741824 parent_elapsed=0.487s producer_elapsed=0.427s throughput=  2205.8 MB/s (  2103.6 MiB/s) | recv p50=  14.67us p99= 1626.12us | transit p50=79346.00us p99=125560.00us | send p50= 158.42us p99= 4506.54us
+[sigkill_isolation] transport=framed_stream PASS | child2_pid=95242 killed_by=SIGKILL(9) in_flight_before_kill=(frames=1, bytes=4160) discarded=(frames=1, bytes=4160) surviving_at_kill={#1:3, #3:0, #4:0} post_kill_sends={#1:57, #3:60, #4:60} surviving_final={#1:60, #3:60, #4:60} victim_pre_kill=#2:5 open_fds=(4->4)
+[sigkill_unpaced] transport=framed_stream PASS | rounds=20 kills_with_partial_frame=17/20 truncated_bytes=(min=235432 max=235432) min_post_kill_sends={#1:8, #3:7, #4:7} total_victim_batches_verified=182 shm_names_unlinked=n/a open_fds=(4->4)
+[sigkill_isolation] transport=scm_rights_shm PASS | child2_pid=1770 killed_by=SIGKILL(9) in_flight_before_kill=(frames=1, bytes=2064) discarded=(frames=1, bytes=2064) surviving_at_kill={#1:1, #3:1, #4:1} post_kill_sends={#1:59, #3:59, #4:59} surviving_final={#1:60, #3:60, #4:60} victim_pre_kill=#2:5 open_fds=(4->4)
+[sigkill_unpaced] transport=scm_rights_shm PASS | rounds=20 kills_with_partial_frame=0/20 truncated_bytes=(none) min_post_kill_sends={#1:8, #3:7, #4:7} total_victim_batches_verified=1195 shm_names_unlinked=2 open_fds=(4->4)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.49s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+# exit status: 0
+```
+
+---
+
 ## macOS Read-Only Protection: What It Does and Does Not Guarantee
 
 macOS (XNU) has neither `memfd_create(2)` nor `F_ADD_SEALS`/`F_GET_SEALS`. On `#[cfg(not(target_os = "linux"))]`, `scm_rights_shm` implements the POSIX `shm_open` fallback:
@@ -534,6 +779,7 @@ macOS (XNU) has neither `memfd_create(2)` nor `F_ADD_SEALS`/`F_GET_SEALS`. On `#
   - On **macOS**, `producer_kept_mapping_can_mutate_consumer_view` (`#[cfg(target_os = "macos")]`, compile-checked for `aarch64-apple-darwin` here; executed on macOS by the manager) proves the opposite: a producer that keeps its writable mapping after sending `ro_fd` can write `0x42` over `0x11` and the consumer's already-established read-only mapping immediately observes `0x42` (concurrent mutation behind immutable Rust `&[u8]` / Arrow `Buffer` references would be Undefined Behavior).
 - **No consumer-side immutability verification**: macOS has no `F_GET_SEALS` equivalent; `memmap2::MmapOptions::map_if_safe()` returns `MapIfSafeError::NotSupported`, so the consumer must trust producer protocol discipline.
 - **Unmeasured global-namespace window**: Between `shm_open(O_CREAT)` and `shm_unlink()`, the name exists in the global POSIX shm namespace. The duration of this window is **not measured** here, and scheduler preemption of the producer between those two syscalls widens it arbitrarily. If a producer is `SIGKILL`ed before `shm_unlink()`, that named shm entry leaks in the kernel until explicitly unlinked or rebooted (the unpaced SIGKILL test on non-Linux actively sweeps and counts any leaked `/p2_<pid>_<seq>` names via `shm_unlink`). Linux `memfd_create` has no name in any namespace and cannot leak a name on `SIGKILL`.
+- **Measured leak (manager, local macOS):** the sweep removed 3 leaked names in the 100 unpaced kills of the five final runs, and 4 in the 300 kills of all fifteen saved runs. The length of the window itself is still not measured.
 
 ---
 
@@ -583,7 +829,10 @@ The product crates (`crates/libtransect`, `crates/transect`, `crates/transectpy`
 
 ## What Could Not Be Tested Here
 
-- **macOS Apple Silicon (`aarch64-apple-darwin`) runtime execution**: This builder runs on remote Linux x86_64. The macOS `shm_open` + `O_RDONLY` + `SO_NOSIGPIPE` + `fcntl(FD_CLOEXEC)` code path (including `producer_kept_mapping_can_mutate_consumer_view`) was compile-checked via `cargo check --tests --target aarch64-apple-darwin` (0 errors, 0 warnings), **not executed**. Actual macOS throughput, `shm_open`/`ftruncate`/`O_RDONLY` runtime behavior, `RLIMIT_NOFILE` headroom under 16,384 `SCM_RIGHTS` transfers, and Apple Silicon page-size effects remain to be verified by the manager's macOS rerun.
+- **macOS runtime, by the builder**: the builder runs on remote Linux x86_64 and only compile-checked the macOS path. The manager ran it; see `## Local macOS results`. Still untested on macOS: `RLIMIT_NOFILE` headroom was not probed (the 16,384-transfer benchmark ran without hitting it), the second-`ftruncate` and `write(2)` behaviours stay **read**, and the victim's system call at the kill could not be read because macOS has no `/proc`.
+- **Quiet machines**: neither machine was quiet. The Linux VM is a shared 4-vCPU guest and the Mac ran other prototype sessions at the same time. Tail latencies and the lowest throughput figures on both are upper bounds on noise, not properties of the transports.
+- **Linux numbers seen by the manager**: the manager could not run Linux and did not see the builder's runs produced. They are quoted output.
+- **The macOS kills that left no partial frame** (4 of 100 in the final runs) were not investigated.
 - **Slow consumer / memory back-pressure on `scm_rights_shm`**: Because `scm_rights_shm` back-pressure counts 36-byte control messages (and kernel fd accounting) rather than Arrow payload bytes, a slow or stalled consumer can accumulate many large in-flight shared-memory objects up to the control socket's message limit. Slow-consumer memory pressure and application-level byte budgets were not tested.
 - **Multi-producer throughput and fresh (non-reused) benchmark batches**: `test_throughput_benchmark` runs a single producer re-sending one pre-built `RecordBatch` (hot in producer caches, with fresh per-batch metadata) to an immediately draining consumer. Contended multi-producer throughput and freshly constructed/cold-cache batches were not tested.
 - **Bare-metal Linux latency stability**: This remote Linux host is a 4-vCPU KVM VM. *Inference (unmeasured here)*: the multi-millisecond p99 spikes (`3.2 – 4.5 ms`) and single-run throughput dips observed on both transports likely reflect hypervisor vCPU preemption rather than deterministic protocol bottlenecks and should be re-checked on bare metal if tail latency is decision-critical.
