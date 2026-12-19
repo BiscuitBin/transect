@@ -11,9 +11,10 @@ use std::sync::{
 };
 use std::time::Duration;
 
-use kameo::actor::{Actor, ActorRef, Spawn, WeakActorRef};
+use kameo::actor::{Actor, ActorId, ActorRef, Spawn, WeakActorRef};
 use kameo::error::{ActorStopReason, Infallible};
-use kameo::message::{Context, Message};
+use kameo::mailbox::{self, MailboxSender};
+use kameo::message::{BoxMessage, Context, Message};
 use kameo::supervision::{RestartPolicy, SupervisionStrategy};
 use tokio::sync::Notify;
 
@@ -25,11 +26,16 @@ pub enum Stage {
     Worker,
 }
 
-/// Lifecycle event recorded from actor hooks (`on_start` / `on_stop`).
+/// Lifecycle event recorded from actor hooks (`on_start`, `on_stop`, `on_undelivered`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LifecycleEvent {
     StartEntered { stage: Stage, generation: u32 },
+    /// Recorded inside `WorkerActor::on_start` after receiving `SessionActor`'s generation-2
+    /// entry handshake and immediately before releasing `SessionActor::on_start`.
+    OverlapHandshake { stage: Stage, generation: u32 },
+    /// Completion marker logged immediately before `on_start` returns `Ok(...)`.
     StartCompleted { stage: Stage, generation: u32 },
+    Undelivered { stage: Stage, generation: u32, count: usize },
     Stopped { stage: Stage, generation: u32, reason: String },
 }
 
@@ -88,11 +94,28 @@ impl Actor for PipelineSupervisor {
     }
 }
 
+/// Lightweight ping to verify whether `PipelineSupervisor`'s own mailbox still answers.
+#[derive(Clone, Copy, Debug)]
+pub struct PingSupervisor;
+
+impl Message<PingSupervisor> for PipelineSupervisor {
+    type Reply = &'static str;
+
+    async fn handle(
+        &mut self,
+        _msg: PingSupervisor,
+        _ctx: &mut Context<Self, Self::Reply>,
+    ) -> Self::Reply {
+        "pong"
+    }
+}
+
 // ============================================================================
 // Messages
 // ============================================================================
 
-/// Query an actor's current generation (set in `on_start`) and owned internal counter.
+/// Query an actor's current generation (set in `on_start`), `ActorId` (captured in `on_start`),
+/// and owned internal counter.
 #[derive(Clone, Copy, Debug)]
 pub struct GetGeneration;
 
@@ -101,6 +124,7 @@ pub struct GetGeneration;
 pub struct GenerationSnapshot {
     pub generation: u32,
     pub counter: u32,
+    pub actor_id: ActorId,
 }
 
 /// Mutate an actor's owned internal counter to a specific non-default value.
@@ -119,9 +143,57 @@ pub struct GetToken;
 #[derive(Clone, Copy, Debug)]
 pub struct ReadUpstreamToken;
 
+/// Gated variant of [`ReadUpstreamToken`]: enqueues `GetToken` into `SessionActor`'s mailbox,
+/// notifies `queued`, and then awaits the reply (optionally with kameo's `AskRequest::reply_timeout`).
+#[derive(Clone, Debug)]
+pub struct ReadUpstreamTokenGated {
+    pub queued: Arc<Notify>,
+    pub reply_timeout: Option<Duration>,
+}
+
+/// Blocks an actor inside its message handler until `release` is notified, notifying `entered`
+/// as soon as the handler begins. Used to deterministically queue subsequent messages behind it.
+#[derive(Clone, Debug)]
+pub struct HoldUntil {
+    pub entered: Arc<Notify>,
+    pub release: Arc<Notify>,
+}
+
 /// Trigger an intentional panic inside `Message::handle` to exercise supervision recovery.
 #[derive(Clone, Copy, Debug)]
 pub struct CrashNow;
+
+// ============================================================================
+// Test coordination probes
+// ============================================================================
+
+/// Two-way handshake probe used to prove true concurrent overlap between
+/// `SessionActor::on_start` and `WorkerActor::on_start` on generation 2.
+///
+/// On generation 2:
+/// - `SessionActor::on_start` logs `StartEntered`, notifies `session_entered`, and waits (bounded)
+///   for `worker_notified`.
+/// - `WorkerActor::on_start` logs `StartEntered`, waits (bounded) for `session_entered`, logs
+///   `OverlapHandshake`, and notifies `worker_notified`.
+///
+/// Neither hook can complete the handshake unless both `on_start` futures are simultaneously live.
+#[derive(Clone, Debug)]
+pub struct StartupOverlapProbe {
+    pub session_entered: Arc<Notify>,
+    pub worker_notified: Arc<Notify>,
+    pub handshake_succeeded_in_session: Arc<AtomicBool>,
+    pub handshake_succeeded_in_worker: Arc<AtomicBool>,
+    pub wait_timeout: Duration,
+}
+
+/// Gate installed in `WorkerActor::on_stop` (generation 1) to test whether the supervisor starts
+/// generation 2 before generation 1's `on_stop` completes.
+#[derive(Clone, Debug)]
+pub struct OnStopGate {
+    pub entered: Arc<Notify>,
+    pub release: Arc<Notify>,
+    pub wait_timeout: Duration,
+}
 
 // ============================================================================
 // ConnectionActor (stage 1 — upstream)
@@ -135,6 +207,7 @@ pub struct ConnectionArgs {
 
 #[derive(Debug)]
 pub struct ConnectionActor {
+    actor_id: ActorId,
     generation: u32,
     counter: u32,
     /// Owned state (not wrapped in an `Arc`), so a restart resets it to `None`.
@@ -146,7 +219,7 @@ impl Actor for ConnectionActor {
     type Args = ConnectionArgs;
     type Error = Infallible;
 
-    async fn on_start(args: Self::Args, _actor_ref: ActorRef<Self>) -> Result<Self, Self::Error> {
+    async fn on_start(args: Self::Args, actor_ref: ActorRef<Self>) -> Result<Self, Self::Error> {
         let generation = args.generation_counter.fetch_add(1, Ordering::SeqCst) + 1;
         args.log.push(LifecycleEvent::StartEntered {
             stage: Stage::Connection,
@@ -157,6 +230,7 @@ impl Actor for ConnectionActor {
             generation,
         });
         Ok(Self {
+            actor_id: actor_ref.id(),
             generation,
             counter: 0,
             token: None,
@@ -189,6 +263,7 @@ impl Message<GetGeneration> for ConnectionActor {
         GenerationSnapshot {
             generation: self.generation,
             counter: self.counter,
+            actor_id: self.actor_id,
         }
     }
 }
@@ -246,25 +321,19 @@ impl Message<CrashNow> for ConnectionActor {
 // SessionActor (stage 2 — middle)
 // ============================================================================
 
-/// Optional hook allowing tests to observe whether `WorkerActor::on_start` runs
-/// concurrently while `SessionActor::on_start` is still in progress on restart.
-#[derive(Clone, Debug)]
-pub struct StartupOverlapProbe {
-    pub worker_started: Arc<Notify>,
-    pub worker_finished_before_session: Arc<AtomicBool>,
-    pub wait_timeout: Duration,
-}
-
 #[derive(Clone, Debug)]
 pub struct SessionArgs {
     pub generation_counter: Arc<AtomicU32>,
     pub connection: ActorRef<ConnectionActor>,
     pub log: EventLog,
     pub overlap_probe: Option<StartupOverlapProbe>,
+    /// Records the `ActorRef` handed to `SessionActor::on_start` on each incarnation.
+    pub latest_ref: Arc<Mutex<Option<ActorRef<SessionActor>>>>,
 }
 
 #[derive(Debug)]
 pub struct SessionActor {
+    actor_id: ActorId,
     generation: u32,
     /// Owned state, reset to `0` on every restart.
     counter: u32,
@@ -276,28 +345,30 @@ impl Actor for SessionActor {
     type Args = SessionArgs;
     type Error = Infallible;
 
-    async fn on_start(args: Self::Args, _actor_ref: ActorRef<Self>) -> Result<Self, Self::Error> {
+    async fn on_start(args: Self::Args, actor_ref: ActorRef<Self>) -> Result<Self, Self::Error> {
         let generation = args.generation_counter.fetch_add(1, Ordering::SeqCst) + 1;
+        *args
+            .latest_ref
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(actor_ref.clone());
+
         args.log.push(LifecycleEvent::StartEntered {
             stage: Stage::Session,
             generation,
         });
 
-        // On restart (generation >= 2), if an overlap probe is installed, wait briefly for
-        // WorkerActor::on_start to signal. Under true OTP RestForOne serialization, WorkerActor
-        // would not even begin on_start until SessionActor::on_start returned, so this wait
-        // would time out. If it resolves, WorkerActor ran concurrently with SessionActor's startup.
         if generation >= 2
             && let Some(probe) = &args.overlap_probe
         {
+            probe.session_entered.notify_one();
             let notified = tokio::time::timeout(
                 probe.wait_timeout,
-                probe.worker_started.notified(),
+                probe.worker_notified.notified(),
             )
             .await
             .is_ok();
             probe
-                .worker_finished_before_session
+                .handshake_succeeded_in_session
                 .store(notified, Ordering::SeqCst);
         }
 
@@ -306,6 +377,7 @@ impl Actor for SessionActor {
             generation,
         });
         Ok(Self {
+            actor_id: actor_ref.id(),
             generation,
             counter: 0,
             connection: args.connection,
@@ -338,6 +410,7 @@ impl Message<GetGeneration> for SessionActor {
         GenerationSnapshot {
             generation: self.generation,
             counter: self.counter,
+            actor_id: self.actor_id,
         }
     }
 }
@@ -370,6 +443,19 @@ impl Message<GetToken> for SessionActor {
     }
 }
 
+impl Message<HoldUntil> for SessionActor {
+    type Reply = ();
+
+    async fn handle(
+        &mut self,
+        msg: HoldUntil,
+        _ctx: &mut Context<Self, Self::Reply>,
+    ) -> Self::Reply {
+        msg.entered.notify_one();
+        msg.release.notified().await;
+    }
+}
+
 impl Message<CrashNow> for SessionActor {
     type Reply = ();
 
@@ -392,28 +478,27 @@ pub struct WorkerArgs {
     pub session: ActorRef<SessionActor>,
     pub log: EventLog,
     pub overlap_probe: Option<StartupOverlapProbe>,
+    pub on_stop_gate: Option<OnStopGate>,
 }
 
 #[derive(Debug)]
 pub struct WorkerActor {
+    actor_id: ActorId,
     generation: u32,
     /// Owned state, reset to `0` on every restart.
     counter: u32,
     session: ActorRef<SessionActor>,
     log: EventLog,
+    on_stop_gate: Option<OnStopGate>,
 }
 
 impl Actor for WorkerActor {
     type Args = WorkerArgs;
     type Error = Infallible;
 
-    async fn on_start(args: Self::Args, _actor_ref: ActorRef<Self>) -> Result<Self, Self::Error> {
+    async fn on_start(args: Self::Args, actor_ref: ActorRef<Self>) -> Result<Self, Self::Error> {
         let generation = args.generation_counter.fetch_add(1, Ordering::SeqCst) + 1;
         args.log.push(LifecycleEvent::StartEntered {
-            stage: Stage::Worker,
-            generation,
-        });
-        args.log.push(LifecycleEvent::StartCompleted {
             stage: Stage::Worker,
             generation,
         });
@@ -421,15 +506,50 @@ impl Actor for WorkerActor {
         if generation >= 2
             && let Some(probe) = &args.overlap_probe
         {
-            probe.worker_started.notify_one();
+            let saw_session = tokio::time::timeout(
+                probe.wait_timeout,
+                probe.session_entered.notified(),
+            )
+            .await
+            .is_ok();
+            probe
+                .handshake_succeeded_in_worker
+                .store(saw_session, Ordering::SeqCst);
+            if saw_session {
+                args.log.push(LifecycleEvent::OverlapHandshake {
+                    stage: Stage::Worker,
+                    generation,
+                });
+                probe.worker_notified.notify_one();
+            }
         }
 
+        args.log.push(LifecycleEvent::StartCompleted {
+            stage: Stage::Worker,
+            generation,
+        });
+
         Ok(Self {
+            actor_id: actor_ref.id(),
             generation,
             counter: 0,
             session: args.session,
             log: args.log,
+            on_stop_gate: args.on_stop_gate,
         })
+    }
+
+    async fn on_undelivered(
+        &mut self,
+        _reason: ActorStopReason,
+        undelivered: Vec<BoxMessage<Self>>,
+    ) -> Result<(), Self::Error> {
+        self.log.push(LifecycleEvent::Undelivered {
+            stage: Stage::Worker,
+            generation: self.generation,
+            count: undelivered.len(),
+        });
+        Ok(())
     }
 
     async fn on_stop(
@@ -437,6 +557,12 @@ impl Actor for WorkerActor {
         _actor_ref: WeakActorRef<Self>,
         reason: ActorStopReason,
     ) -> Result<(), Self::Error> {
+        if self.generation == 1
+            && let Some(gate) = &self.on_stop_gate
+        {
+            gate.entered.notify_one();
+            let _ = tokio::time::timeout(gate.wait_timeout, gate.release.notified()).await;
+        }
         self.log.push(LifecycleEvent::Stopped {
             stage: Stage::Worker,
             generation: self.generation,
@@ -457,6 +583,7 @@ impl Message<GetGeneration> for WorkerActor {
         GenerationSnapshot {
             generation: self.generation,
             counter: self.counter,
+            actor_id: self.actor_id,
         }
     }
 }
@@ -489,6 +616,49 @@ impl Message<ReadUpstreamToken> for WorkerActor {
     }
 }
 
+impl Message<ReadUpstreamTokenGated> for WorkerActor {
+    type Reply = Result<Option<String>, String>;
+
+    async fn handle(
+        &mut self,
+        msg: ReadUpstreamTokenGated,
+        _ctx: &mut Context<Self, Self::Reply>,
+    ) -> Self::Reply {
+        let pending = match msg.reply_timeout {
+            Some(timeout) => self
+                .session
+                .ask(GetToken)
+                .reply_timeout(timeout)
+                .enqueue()
+                .await
+                .map_err(|err| format!("SessionActor enqueue failed: {err:?}"))?,
+            None => self
+                .session
+                .ask(GetToken)
+                .enqueue()
+                .await
+                .map_err(|err| format!("SessionActor enqueue failed: {err:?}"))?,
+        };
+        msg.queued.notify_one();
+        pending
+            .await
+            .map_err(|err| format!("SessionActor reply failed: {err:?}"))
+    }
+}
+
+impl Message<HoldUntil> for WorkerActor {
+    type Reply = ();
+
+    async fn handle(
+        &mut self,
+        msg: HoldUntil,
+        _ctx: &mut Context<Self, Self::Reply>,
+    ) -> Self::Reply {
+        msg.entered.notify_one();
+        msg.release.notified().await;
+    }
+}
+
 impl Message<CrashNow> for WorkerActor {
     type Reply = ();
 
@@ -505,12 +675,36 @@ impl Message<CrashNow> for WorkerActor {
 // Supervised pipeline builder
 // ============================================================================
 
+/// Configuration options for spawning a [`SupervisedPipeline`].
+#[derive(Clone, Debug)]
+pub struct PipelineConfig {
+    pub restart_policy: RestartPolicy,
+    pub max_restarts: u32,
+    pub restart_window: Duration,
+    pub overlap_probe: Option<StartupOverlapProbe>,
+    pub worker_on_stop_gate: Option<OnStopGate>,
+}
+
+impl PipelineConfig {
+    pub fn new(restart_policy: RestartPolicy, max_restarts: u32, restart_window: Duration) -> Self {
+        Self {
+            restart_policy,
+            max_restarts,
+            restart_window,
+            overlap_probe: None,
+            worker_on_stop_gate: None,
+        }
+    }
+}
+
 /// Handles to the supervised pipeline and its shared lifecycle observer.
 pub struct SupervisedPipeline {
     pub supervisor: ActorRef<PipelineSupervisor>,
     pub connection: ActorRef<ConnectionActor>,
     pub session: ActorRef<SessionActor>,
     pub worker: ActorRef<WorkerActor>,
+    pub worker_mailbox_tx: MailboxSender<WorkerActor>,
+    pub latest_session_ref: Arc<Mutex<Option<ActorRef<SessionActor>>>>,
     pub connection_gen: Arc<AtomicU32>,
     pub session_gen: Arc<AtomicU32>,
     pub worker_gen: Arc<AtomicU32>,
@@ -520,16 +714,12 @@ pub struct SupervisedPipeline {
 impl SupervisedPipeline {
     /// Spawns `PipelineSupervisor` (`RestForOne`) and its three children in order:
     /// `ConnectionActor` -> `SessionActor` -> `WorkerActor`.
-    pub async fn spawn(
-        restart_policy: RestartPolicy,
-        max_restarts: u32,
-        restart_window: Duration,
-        overlap_probe: Option<StartupOverlapProbe>,
-    ) -> Self {
+    pub async fn spawn(config: PipelineConfig) -> Self {
         let log = EventLog::new();
         let connection_gen = Arc::new(AtomicU32::new(0));
         let session_gen = Arc::new(AtomicU32::new(0));
         let worker_gen = Arc::new(AtomicU32::new(0));
+        let latest_session_ref = Arc::new(Mutex::new(None));
 
         let supervisor = PipelineSupervisor::spawn(PipelineSupervisor);
         supervisor.wait_for_startup().await;
@@ -541,8 +731,8 @@ impl SupervisedPipeline {
                 log: log.clone(),
             },
         )
-        .restart_policy(restart_policy)
-        .restart_limit(max_restarts, restart_window)
+        .restart_policy(config.restart_policy)
+        .restart_limit(config.max_restarts, config.restart_window)
         .spawn()
         .await;
         connection.wait_for_startup().await;
@@ -553,27 +743,31 @@ impl SupervisedPipeline {
                 generation_counter: Arc::clone(&session_gen),
                 connection: connection.clone(),
                 log: log.clone(),
-                overlap_probe: overlap_probe.clone(),
+                overlap_probe: config.overlap_probe.clone(),
+                latest_ref: Arc::clone(&latest_session_ref),
             },
         )
-        .restart_policy(restart_policy)
-        .restart_limit(max_restarts, restart_window)
+        .restart_policy(config.restart_policy)
+        .restart_limit(config.max_restarts, config.restart_window)
         .spawn()
         .await;
         session.wait_for_startup().await;
 
+        let (worker_tx, worker_rx) = mailbox::bounded(64);
+        let worker_mailbox_tx = worker_tx.clone();
         let worker = WorkerActor::supervise(
             &supervisor,
             WorkerArgs {
                 generation_counter: Arc::clone(&worker_gen),
                 session: session.clone(),
                 log: log.clone(),
-                overlap_probe,
+                overlap_probe: config.overlap_probe,
+                on_stop_gate: config.worker_on_stop_gate,
             },
         )
-        .restart_policy(restart_policy)
-        .restart_limit(max_restarts, restart_window)
-        .spawn()
+        .restart_policy(config.restart_policy)
+        .restart_limit(config.max_restarts, config.restart_window)
+        .spawn_with_mailbox((worker_tx, worker_rx))
         .await;
         worker.wait_for_startup().await;
 
@@ -582,6 +776,8 @@ impl SupervisedPipeline {
             connection,
             session,
             worker,
+            worker_mailbox_tx,
+            latest_session_ref,
             connection_gen,
             session_gen,
             worker_gen,
@@ -589,9 +785,21 @@ impl SupervisedPipeline {
         }
     }
 
-    /// Gracefully shuts down the supervisor and waits for it to stop.
+    /// Returns the most recent `ActorRef<SessionActor>` passed to `SessionActor::on_start`.
+    pub fn current_session_ref(&self) -> Option<ActorRef<SessionActor>> {
+        self.latest_session_ref
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Gracefully shuts down the supervisor and waits for it to stop (bounded).
     pub async fn shutdown(self) {
         let _ = self.supervisor.stop_gracefully().await;
-        self.supervisor.wait_for_shutdown().await;
+        let _ = tokio::time::timeout(
+            Duration::from_secs(2),
+            self.supervisor.wait_for_shutdown(),
+        )
+        .await;
     }
 }
