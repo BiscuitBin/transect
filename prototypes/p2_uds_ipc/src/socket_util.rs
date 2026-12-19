@@ -9,15 +9,32 @@ use rustix::net::{RecvFlags, SendFlags};
 
 use crate::error::{IpcError, Result};
 
-/// Preferred socket buffer sizes to request (best effort; OS caps may apply).
+/// Preferred socket buffer sizes for bulk data streaming (`framed_stream`).
 /// macOS defaults `net.local.stream.{send,recv}space` to 8 KiB, which severely
 /// throttles 64 KiB – 1 MiB transfers if left untouched.
-const PREFERRED_SOCKBUF_SIZES: &[usize] = &[4 * 1024 * 1024, 1024 * 1024, 256 * 1024, 64 * 1024];
+const BULK_SOCKBUF_SIZES: &[usize] = &[4 * 1024 * 1024, 1024 * 1024, 256 * 1024, 64 * 1024];
 
-/// Configure a UDS stream socket for cross-platform safety and throughput:
-/// - Suppresses `SIGPIPE` on macOS (`SO_NOSIGPIPE`).
+/// Modest socket buffer sizes for `scm_rights_shm` control frames (each message
+/// carries only a 16-byte header + small metadata + 1 `SCM_RIGHTS` fd). Keeping
+/// this bounded limits in-flight fds and unfreed shm objects on macOS where
+/// default `RLIMIT_NOFILE` can be as low as 256.
+const CONTROL_SOCKBUF_SIZES: &[usize] = &[32 * 1024, 16 * 1024];
+
+/// Configure a bulk-data UDS stream socket (`framed_stream`):
+/// - Suppresses `SIGPIPE` on macOS/BSD (`SO_NOSIGPIPE`).
 /// - Requests larger kernel send/recv buffers (gracefully falling back if capped).
-pub fn configure_stream_socket(stream: &UnixStream) -> Result<()> {
+pub fn configure_bulk_stream_socket(stream: &UnixStream) -> Result<()> {
+    configure_stream_with_sizes(stream, BULK_SOCKBUF_SIZES)
+}
+
+/// Configure a control-channel UDS stream socket (`scm_rights_shm`):
+/// - Suppresses `SIGPIPE` on macOS/BSD (`SO_NOSIGPIPE`).
+/// - Keeps send/recv buffers modest to bound in-flight `SCM_RIGHTS` fds.
+pub fn configure_control_stream_socket(stream: &UnixStream) -> Result<()> {
+    configure_stream_with_sizes(stream, CONTROL_SOCKBUF_SIZES)
+}
+
+fn configure_stream_with_sizes(stream: &UnixStream, sizes: &[usize]) -> Result<()> {
     #[cfg(any(
         target_os = "macos",
         target_os = "ios",
@@ -30,12 +47,12 @@ pub fn configure_stream_socket(stream: &UnixStream) -> Result<()> {
         sockopt::set_socket_nosigpipe(stream, true)?;
     }
 
-    for &size in PREFERRED_SOCKBUF_SIZES {
+    for &size in sizes {
         if sockopt::set_socket_send_buffer_size(stream, size).is_ok() {
             break;
         }
     }
-    for &size in PREFERRED_SOCKBUF_SIZES {
+    for &size in sizes {
         if sockopt::set_socket_recv_buffer_size(stream, size).is_ok() {
             break;
         }

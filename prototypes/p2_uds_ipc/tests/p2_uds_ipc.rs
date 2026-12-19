@@ -1,0 +1,933 @@
+use std::collections::BTreeMap;
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::process::ExitStatusExt;
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use arrow_array::{Array, Float64Array, Int32Array, Int64Array, RecordBatch};
+use arrow_schema::{DataType, Field, Schema};
+use rustix::process::{kill_process, Pid, Signal};
+
+use p2_uds_ipc::ipc::verify_batch_buffers;
+use p2_uds_ipc::socket_util::{host_machine_label, monotonic_now_ns};
+use p2_uds_ipc::{framed_stream, scm_rights_shm, ConsumerStats, IpcError};
+
+/// Process-wide lock so `libtest`'s parallel test threads never run the SIGKILL
+/// tests and the 1 GB throughput benchmarks concurrently on the same host.
+static SERIAL_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+const ENV_CHILD_MODE: &str = "P2_CHILD_MODE";
+const ENV_TRANSPORT: &str = "P2_TRANSPORT";
+const ENV_SOCKET: &str = "P2_SOCKET";
+const ENV_PRODUCER_ID: &str = "P2_PRODUCER_ID";
+const ENV_BATCH_COUNT: &str = "P2_BATCH_COUNT";
+const ENV_ROWS: &str = "P2_ROWS";
+const ENV_KILL_AFTER: &str = "P2_KILL_AFTER";
+const ENV_STAGGER_MS: &str = "P2_STAGGER_MS";
+
+const MID_WRITE_MARKER: &str = "P2_MID_WRITE_ACTIVE";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Transport {
+    FramedStream,
+    ScmRightsShm,
+}
+
+impl Transport {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::FramedStream => "framed_stream",
+            Self::ScmRightsShm => "scm_rights_shm",
+        }
+    }
+
+    fn from_str(s: &str) -> Self {
+        match s {
+            "framed_stream" => Self::FramedStream,
+            "scm_rights_shm" => Self::ScmRightsShm,
+            other => panic!("unknown transport: {other}"),
+        }
+    }
+}
+
+enum AnyProducer {
+    Framed(framed_stream::Producer),
+    Shm(scm_rights_shm::Producer),
+}
+
+impl AnyProducer {
+    fn connect(transport: Transport, path: &Path) -> Self {
+        match transport {
+            Transport::FramedStream => {
+                Self::Framed(framed_stream::Producer::connect(path).expect("connect framed"))
+            }
+            Transport::ScmRightsShm => {
+                Self::Shm(scm_rights_shm::Producer::connect(path).expect("connect shm"))
+            }
+        }
+    }
+
+    fn send(&mut self, meta: &[u8], batch: &RecordBatch) -> p2_uds_ipc::Result<()> {
+        match self {
+            Self::Framed(p) => p.send(meta, batch),
+            Self::Shm(p) => p.send(meta, batch),
+        }
+    }
+
+    fn send_paced(
+        &mut self,
+        meta: &[u8],
+        batch: &RecordBatch,
+        chunk_size: usize,
+        chunk_delay: Duration,
+        on_first_chunk: impl FnOnce(),
+    ) -> p2_uds_ipc::Result<()> {
+        match self {
+            Self::Framed(p) => p.send_paced(meta, batch, chunk_size, chunk_delay, on_first_chunk),
+            Self::Shm(p) => p.send_paced(meta, batch, chunk_size, chunk_delay, on_first_chunk),
+        }
+    }
+}
+
+enum AnyConsumer {
+    Framed(framed_stream::Consumer),
+    Shm(scm_rights_shm::Consumer),
+}
+
+impl AnyConsumer {
+    fn bind(transport: Transport, path: &Path) -> Self {
+        match transport {
+            Transport::FramedStream => {
+                Self::Framed(framed_stream::Consumer::bind(path).expect("bind framed"))
+            }
+            Transport::ScmRightsShm => {
+                Self::Shm(scm_rights_shm::Consumer::bind(path).expect("bind shm"))
+            }
+        }
+    }
+
+    fn recv_timeout(
+        &mut self,
+        timeout: Duration,
+    ) -> p2_uds_ipc::Result<(Vec<u8>, RecordBatch, Option<(usize, usize)>)> {
+        match self {
+            Self::Framed(c) => {
+                let (m, b) = c.recv_timeout(timeout)?;
+                Ok((m, b, None))
+            }
+            Self::Shm(c) => {
+                let (m, b, range) = c.recv_with_mapping_range(Some(timeout))?;
+                Ok((m, b, Some(range)))
+            }
+        }
+    }
+
+    fn poll_nonblocking(&mut self) -> p2_uds_ipc::Result<()> {
+        match self {
+            Self::Framed(c) => c.poll_nonblocking(),
+            Self::Shm(c) => c.poll_nonblocking(),
+        }
+    }
+
+    fn stats(&self) -> ConsumerStats {
+        match self {
+            Self::Framed(c) => c.stats(),
+            Self::Shm(c) => c.stats(),
+        }
+    }
+
+    fn live_mappings(&self) -> usize {
+        match self {
+            Self::Framed(_) => 0,
+            Self::Shm(c) => c.live_mappings(),
+        }
+    }
+}
+
+/// Deterministic batch for SIGKILL isolation verification:
+/// - `id`: `Int64Array` (non-null)
+/// - `val`: `Float64Array` (non-null)
+/// - `tag`: `Int32Array` (nullable: exercises validity bitmaps & 64-byte alignment)
+fn build_isolation_batch(producer_id: u32, seq: u64, rows: usize) -> RecordBatch {
+    let schema = Arc::new(Schema::new(vec![
+        Field::new("id", DataType::Int64, false),
+        Field::new("val", DataType::Float64, false),
+        Field::new("tag", DataType::Int32, true),
+    ]));
+    let base = (producer_id as i64) * 1_000_000 + (seq as i64) * 10_000;
+    let ids = Int64Array::from_iter_values((0..rows).map(|r| base + r as i64));
+    let vals = Float64Array::from_iter_values(
+        (0..rows).map(|r| (producer_id as f64) * 1000.0 + (seq as f64) + (r as f64) * 0.125),
+    );
+    let tags = Int32Array::from_iter((0..rows).map(|r| {
+        if r % 4 == 0 {
+            None
+        } else {
+            Some(((producer_id as u64 + seq + r as u64) & 0x7fff_ffff) as i32)
+        }
+    }));
+    RecordBatch::try_new(schema, vec![Arc::new(ids), Arc::new(vals), Arc::new(tags)]).unwrap()
+}
+
+fn verify_isolation_batch(batch: &RecordBatch, producer_id: u32, seq: u64, expected_rows: usize) {
+    assert_eq!(batch.num_rows(), expected_rows, "row count mismatch");
+    assert_eq!(batch.num_columns(), 3, "column count mismatch");
+
+    let ids = batch
+        .column(0)
+        .as_any()
+        .downcast_ref::<Int64Array>()
+        .expect("id column Int64");
+    let vals = batch
+        .column(1)
+        .as_any()
+        .downcast_ref::<Float64Array>()
+        .expect("val column Float64");
+    let tags = batch
+        .column(2)
+        .as_any()
+        .downcast_ref::<Int32Array>()
+        .expect("tag column Int32");
+
+    let base = (producer_id as i64) * 1_000_000 + (seq as i64) * 10_000;
+    for r in 0..expected_rows {
+        assert_eq!(
+            ids.value(r),
+            base + r as i64,
+            "id mismatch at producer={producer_id} seq={seq} row={r}"
+        );
+        let exp_val = (producer_id as f64) * 1000.0 + (seq as f64) + (r as f64) * 0.125;
+        assert_eq!(
+            vals.value(r).to_bits(),
+            exp_val.to_bits(),
+            "val mismatch at producer={producer_id} seq={seq} row={r}"
+        );
+        if r % 4 == 0 {
+            assert!(
+                tags.is_null(r),
+                "expected null tag at producer={producer_id} seq={seq} row={r}"
+            );
+        } else {
+            let exp_tag = ((producer_id as u64 + seq + r as u64) & 0x7fff_ffff) as i32;
+            assert!(!tags.is_null(r));
+            assert_eq!(
+                tags.value(r),
+                exp_tag,
+                "tag mismatch at producer={producer_id} seq={seq} row={r}"
+            );
+        }
+    }
+}
+
+/// Synthetic fixed-width benchmark batch:
+/// 2 x 8-byte columns (`Int64`, `Float64`) = exact 16 bytes of Arrow array data per row:
+/// - 4,096 rows = 65,536 bytes (64 KiB)
+/// - 65,536 rows = 1,048,576 bytes (1 MiB)
+fn build_benchmark_batch(rows: usize) -> RecordBatch {
+    let schema = Arc::new(Schema::new(vec![
+        Field::new("id", DataType::Int64, false),
+        Field::new("value", DataType::Float64, false),
+    ]));
+    let ids = Int64Array::from_iter_values(0..rows as i64);
+    let vals = Float64Array::from_iter_values((0..rows).map(|i| (i as f64) * 0.5 + 1.0));
+    RecordBatch::try_new(schema, vec![Arc::new(ids), Arc::new(vals)]).unwrap()
+}
+
+fn encode_meta(producer_id: u32, seq: u64, send_ns: u64) -> [u8; 20] {
+    let mut out = [0u8; 20];
+    out[0..4].copy_from_slice(&producer_id.to_le_bytes());
+    out[4..12].copy_from_slice(&seq.to_le_bytes());
+    out[12..20].copy_from_slice(&send_ns.to_le_bytes());
+    out
+}
+
+fn decode_meta(meta: &[u8]) -> (u32, u64, u64) {
+    assert!(
+        meta.len() >= 20,
+        "metadata too short: expected >=20 bytes, got {}",
+        meta.len()
+    );
+    let producer_id = u32::from_le_bytes(meta[0..4].try_into().unwrap());
+    let seq = u64::from_le_bytes(meta[4..12].try_into().unwrap());
+    let send_ns = u64::from_le_bytes(meta[12..20].try_into().unwrap());
+    (producer_id, seq, send_ns)
+}
+
+fn percentile(sorted: &[u64], pct: f64) -> u64 {
+    if sorted.is_empty() {
+        return 0;
+    }
+    let idx = (((sorted.len() - 1) as f64) * pct / 100.0).round() as usize;
+    sorted[idx.min(sorted.len() - 1)]
+}
+
+/// Child-process entrypoint re-invoked via `std::env::current_exe()` so every
+/// producer runs in its own OS process without external binaries.
+#[test]
+fn producer_child_entrypoint() {
+    let Ok(mode) = std::env::var(ENV_CHILD_MODE) else {
+        // Normal `cargo test` run (parent harness): no-op.
+        return;
+    };
+
+    let transport = Transport::from_str(&std::env::var(ENV_TRANSPORT).expect("P2_TRANSPORT"));
+    let sock_path = std::path::PathBuf::from(std::env::var(ENV_SOCKET).expect("P2_SOCKET"));
+
+    match mode.as_str() {
+        "sigkill_worker" => run_sigkill_child(transport, &sock_path),
+        "bench_worker" => run_bench_child(transport, &sock_path),
+        other => panic!("unknown child mode: {other}"),
+    }
+}
+
+fn run_sigkill_child(transport: Transport, sock_path: &Path) {
+    let producer_id: u32 = std::env::var(ENV_PRODUCER_ID)
+        .expect("P2_PRODUCER_ID")
+        .parse()
+        .unwrap();
+    let batch_count: u64 = std::env::var(ENV_BATCH_COUNT)
+        .expect("P2_BATCH_COUNT")
+        .parse()
+        .unwrap();
+    let rows: usize = std::env::var(ENV_ROWS).expect("P2_ROWS").parse().unwrap();
+    let kill_after: Option<u64> = std::env::var(ENV_KILL_AFTER)
+        .ok()
+        .map(|s| s.parse().unwrap());
+    let stagger_ms: u64 = std::env::var(ENV_STAGGER_MS)
+        .ok()
+        .map(|s| s.parse().unwrap())
+        .unwrap_or(0);
+
+    let mut producer = AnyProducer::connect(transport, sock_path);
+
+    if let Some(victim_seq) = kill_after {
+        // Send `0..victim_seq` complete batches first so the consumer observes
+        // this producer as healthy and active prior to the crash.
+        for seq in 0..victim_seq {
+            let batch = build_isolation_batch(producer_id, seq, rows);
+            let meta = encode_meta(producer_id, seq, monotonic_now_ns());
+            producer.send(&meta, &batch).expect("victim pre-kill send");
+        }
+
+        // Now send the victim batch paced in small chunks over ~1.5-2.0 seconds
+        // so the parent can observe the in-flight partial frame in the consumer
+        // and deliver SIGKILL strictly mid-write.
+        let (victim_meta, victim_batch, chunk_size, chunk_delay) = match transport {
+            Transport::FramedStream => {
+                // 1 MiB Arrow batch written in 4 KiB chunks every 8 ms (~2.0 s).
+                let meta = encode_meta(producer_id, victim_seq, monotonic_now_ns()).to_vec();
+                let batch = build_isolation_batch(producer_id, victim_seq, 52_428);
+                (meta, batch, 4096usize, Duration::from_millis(8))
+            }
+            Transport::ScmRightsShm => {
+                // Send header + sealed/ro SCM_RIGHTS fd + first 2 KiB of a
+                // 256 KiB metadata payload, then stream the remaining 254 KiB
+                // in 2 KiB chunks every 12 ms (~1.5 s).
+                let mut meta = vec![0xA5u8; 256 * 1024];
+                meta[0..20].copy_from_slice(&encode_meta(
+                    producer_id,
+                    victim_seq,
+                    monotonic_now_ns(),
+                ));
+                let batch = build_isolation_batch(producer_id, victim_seq, rows);
+                (meta, batch, 2048usize, Duration::from_millis(12))
+            }
+        };
+
+        let _ = producer.send_paced(
+            &victim_meta,
+            &victim_batch,
+            chunk_size,
+            chunk_delay,
+            || {
+                let mut out = std::io::stdout().lock();
+                let _ = writeln!(out, "{MID_WRITE_MARKER}");
+                let _ = out.flush();
+            },
+        );
+
+        // If SIGKILL somehow failed to kill us mid-write, exit non-zero so the
+        // parent's `status.signal() == Some(9)` assertion fails loudly.
+        std::process::exit(99);
+    } else {
+        for seq in 0..batch_count {
+            let batch = build_isolation_batch(producer_id, seq, rows);
+            let meta = encode_meta(producer_id, seq, monotonic_now_ns());
+            producer.send(&meta, &batch).expect("surviving worker send");
+            if stagger_ms > 0 {
+                std::thread::sleep(Duration::from_millis(stagger_ms));
+            }
+        }
+    }
+}
+
+fn run_bench_child(transport: Transport, sock_path: &Path) {
+    let batch_count: u64 = std::env::var(ENV_BATCH_COUNT)
+        .expect("P2_BATCH_COUNT")
+        .parse()
+        .unwrap();
+    let rows: usize = std::env::var(ENV_ROWS).expect("P2_ROWS").parse().unwrap();
+
+    let batch = build_benchmark_batch(rows);
+    let mut producer = AnyProducer::connect(transport, sock_path);
+
+    // 1 warmup batch (seq = u64::MAX) to synchronize start after child execve.
+    let warmup_meta = encode_meta(1, u64::MAX, monotonic_now_ns());
+    producer.send(&warmup_meta, &batch).expect("warmup send");
+
+    let mut send_latencies_ns = Vec::with_capacity(batch_count as usize);
+    for seq in 0..batch_count {
+        let t0 = Instant::now();
+        let meta = encode_meta(1, seq, monotonic_now_ns());
+        producer.send(&meta, &batch).expect("bench send");
+        send_latencies_ns.push(t0.elapsed().as_nanos() as u64);
+    }
+
+    send_latencies_ns.sort_unstable();
+    let p50_us = percentile(&send_latencies_ns, 50.0) as f64 / 1000.0;
+    let p99_us = percentile(&send_latencies_ns, 99.0) as f64 / 1000.0;
+    println!("PRODUCER_SEND_LATENCY p50_us={p50_us:.2} p99_us={p99_us:.2}");
+}
+
+fn spawn_child(
+    mode: &str,
+    transport: Transport,
+    sock_path: &Path,
+    extra_envs: &[(&str, String)],
+    pipe_stdout: bool,
+) -> Child {
+    let exe = std::env::current_exe().expect("current_exe");
+    let mut cmd = Command::new(exe);
+    cmd.args(["--exact", "producer_child_entrypoint", "--nocapture"])
+        .env(ENV_CHILD_MODE, mode)
+        .env(ENV_TRANSPORT, transport.as_str())
+        .env(ENV_SOCKET, sock_path);
+    for (k, v) in extra_envs {
+        cmd.env(k, v);
+    }
+    if pipe_stdout {
+        cmd.stdout(Stdio::piped());
+    } else {
+        cmd.stdout(Stdio::null());
+    }
+    cmd.spawn().expect("spawn producer child process")
+}
+
+#[test]
+fn test_recv_timeout_expires() {
+    let _serial = SERIAL_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+    for transport in [Transport::FramedStream, Transport::ScmRightsShm] {
+        let dir = tempfile::tempdir().unwrap();
+        let sock_path = dir.path().join("p2.sock");
+        let mut consumer = AnyConsumer::bind(transport, &sock_path);
+
+        // 1. Timeout with no connected producer.
+        let t0 = Instant::now();
+        let err = consumer
+            .recv_timeout(Duration::from_millis(120))
+            .expect_err("expected Timeout with no producer");
+        let elapsed = t0.elapsed();
+        assert!(
+            matches!(err, IpcError::Timeout),
+            "expected IpcError::Timeout, got {err:?}"
+        );
+        assert!(
+            elapsed >= Duration::from_millis(80) && elapsed < Duration::from_secs(3),
+            "unexpected timeout duration: {elapsed:?}"
+        );
+
+        // 2. Timeout with an idle connected producer that sends nothing.
+        let _silent_producer = AnyProducer::connect(transport, &sock_path);
+        let t1 = Instant::now();
+        let err = consumer
+            .recv_timeout(Duration::from_millis(120))
+            .expect_err("expected Timeout with silent producer");
+        let elapsed = t1.elapsed();
+        assert!(
+            matches!(err, IpcError::Timeout),
+            "expected IpcError::Timeout, got {err:?}"
+        );
+        assert!(
+            elapsed >= Duration::from_millis(80) && elapsed < Duration::from_secs(3),
+            "unexpected timeout duration with silent producer: {elapsed:?}"
+        );
+    }
+}
+
+#[test]
+fn test_sigkill_producer_isolation() {
+    let _serial = SERIAL_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+    run_sigkill_isolation(Transport::FramedStream);
+    run_sigkill_isolation(Transport::ScmRightsShm);
+}
+
+fn run_sigkill_isolation(transport: Transport) {
+    const SURVIVING_BATCHES: u64 = 60;
+    const VICTIM_PRE_KILL_BATCHES: u64 = 5;
+    const ROWS: usize = 512;
+    const OVERALL_TIMEOUT: Duration = Duration::from_secs(20);
+
+    let dir = tempfile::tempdir().unwrap();
+    let sock_path = dir.path().join("p2.sock");
+    let mut consumer = AnyConsumer::bind(transport, &sock_path);
+
+    let parent_pid = std::process::id();
+
+    // Spawn 4 separate producer OS processes via std::env::current_exe().
+    // Children #1, #3, #4 stagger slightly (3 ms/batch => ~180 ms stream) so
+    // they are actively writing before, during, and after child #2's SIGKILL.
+    // Child #2 sends 5 batches immediately, then begins its paced mid-write
+    // victim batch #5 and prints MID_WRITE_MARKER once chunk 1 is on the wire.
+    let mut child1 = spawn_child(
+        "sigkill_worker",
+        transport,
+        &sock_path,
+        &[
+            (ENV_PRODUCER_ID, "1".to_string()),
+            (ENV_BATCH_COUNT, SURVIVING_BATCHES.to_string()),
+            (ENV_ROWS, ROWS.to_string()),
+            (ENV_STAGGER_MS, "3".to_string()),
+        ],
+        false,
+    );
+    let mut child2 = spawn_child(
+        "sigkill_worker",
+        transport,
+        &sock_path,
+        &[
+            (ENV_PRODUCER_ID, "2".to_string()),
+            (ENV_BATCH_COUNT, SURVIVING_BATCHES.to_string()),
+            (ENV_ROWS, ROWS.to_string()),
+            (ENV_KILL_AFTER, VICTIM_PRE_KILL_BATCHES.to_string()),
+        ],
+        true,
+    );
+    let mut child3 = spawn_child(
+        "sigkill_worker",
+        transport,
+        &sock_path,
+        &[
+            (ENV_PRODUCER_ID, "3".to_string()),
+            (ENV_BATCH_COUNT, SURVIVING_BATCHES.to_string()),
+            (ENV_ROWS, ROWS.to_string()),
+            (ENV_STAGGER_MS, "3".to_string()),
+        ],
+        false,
+    );
+    let mut child4 = spawn_child(
+        "sigkill_worker",
+        transport,
+        &sock_path,
+        &[
+            (ENV_PRODUCER_ID, "4".to_string()),
+            (ENV_BATCH_COUNT, SURVIVING_BATCHES.to_string()),
+            (ENV_ROWS, ROWS.to_string()),
+            (ENV_STAGGER_MS, "3".to_string()),
+        ],
+        false,
+    );
+
+    let child2_pid = child2.id();
+    for pid in [child1.id(), child2_pid, child3.id(), child4.id()] {
+        assert_ne!(pid, parent_pid, "producer must be a separate OS process");
+    }
+
+    let child2_mid_write = Arc::new(AtomicBool::new(false));
+    let child2_mid_write_flag = Arc::clone(&child2_mid_write);
+    let child2_stdout = child2.stdout.take().expect("child2 piped stdout");
+    let stdout_watcher = std::thread::spawn(move || {
+        let reader = BufReader::new(child2_stdout);
+        for line in reader.lines().map_while(std::result::Result::ok) {
+            if line.contains(MID_WRITE_MARKER) {
+                child2_mid_write_flag.store(true, Ordering::Release);
+                break;
+            }
+        }
+    });
+
+    let deadline = Instant::now() + OVERALL_TIMEOUT;
+    let mut received: BTreeMap<u32, Vec<u64>> = BTreeMap::new();
+    let mut child2_killed = false;
+    let mut observed_partial_bytes_before_kill = 0usize;
+    let mut observed_partial_frames_before_kill = 0usize;
+    let mut surviving_at_kill = [0usize; 3];
+
+    let surviving_complete = |map: &BTreeMap<u32, Vec<u64>>| -> bool {
+        [1u32, 3, 4]
+            .iter()
+            .all(|pid| map.get(pid).map(Vec::len).unwrap_or(0) == SURVIVING_BATCHES as usize)
+    };
+
+    while !surviving_complete(&received) || !child2_killed {
+        let now = Instant::now();
+        assert!(
+            now < deadline,
+            "[{}] timed out waiting for surviving producers (killed={}, received={:?}, stats={:?})",
+            transport.as_str(),
+            child2_killed,
+            received
+                .iter()
+                .map(|(k, v)| (*k, v.len()))
+                .collect::<Vec<_>>(),
+            consumer.stats()
+        );
+
+        // Wait until:
+        // (1) all `VICTIM_PRE_KILL_BATCHES` from child #2 have been decoded,
+        // (2) child #2 emitted `MID_WRITE_MARKER` after sending chunk 1 of batch #5, AND
+        // (3) the consumer itself has ingested partial bytes of that incomplete frame.
+        // Only then deliver SIGKILL so the kill is provably mid-write.
+        let child2_pre_done =
+            received.get(&2).map(Vec::len).unwrap_or(0) == VICTIM_PRE_KILL_BATCHES as usize;
+        if !child2_killed && child2_pre_done && child2_mid_write.load(Ordering::Acquire) {
+            consumer.poll_nonblocking().expect("poll_nonblocking");
+            let st = consumer.stats();
+            if st.in_flight_partial_frames > 0 && st.in_flight_partial_bytes > 0 {
+                observed_partial_frames_before_kill = st.in_flight_partial_frames;
+                observed_partial_bytes_before_kill = st.in_flight_partial_bytes;
+                surviving_at_kill = [
+                    received.get(&1).map(Vec::len).unwrap_or(0),
+                    received.get(&3).map(Vec::len).unwrap_or(0),
+                    received.get(&4).map(Vec::len).unwrap_or(0),
+                ];
+                let pid = Pid::from_raw(child2_pid as i32).expect("valid child2 pid");
+                kill_process(pid, Signal::KILL).expect("kill -9 child2");
+                child2_killed = true;
+            }
+        }
+
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let step_timeout = if !child2_killed {
+            remaining.min(Duration::from_millis(10))
+        } else {
+            remaining
+        };
+
+        match consumer.recv_timeout(step_timeout) {
+            Ok((meta, batch, mapped_range)) => {
+                let (producer_id, seq, _ts) = decode_meta(&meta);
+                assert!(
+                    (1..=4).contains(&producer_id),
+                    "unexpected producer_id {producer_id}"
+                );
+                if producer_id == 2 {
+                    assert!(
+                        seq < VICTIM_PRE_KILL_BATCHES,
+                        "[{}] killed producer #2's victim batch seq={seq} must not arrive complete",
+                        transport.as_str()
+                    );
+                }
+                if let Some((start, end)) = mapped_range {
+                    assert_eq!(consumer.live_mappings(), 1);
+                    let checked = verify_batch_buffers(&batch, Some((start, end)))
+                        .expect("zero-copy + 64-byte alignment check");
+                    assert!(checked >= 3);
+                } else {
+                    let checked = verify_batch_buffers(&batch, None).expect("64-byte alignment");
+                    assert!(checked >= 3);
+                }
+
+                verify_isolation_batch(&batch, producer_id, seq, ROWS);
+                drop(batch);
+                if transport == Transport::ScmRightsShm {
+                    assert_eq!(
+                        consumer.live_mappings(),
+                        0,
+                        "RecordBatch drop must unmap shm region immediately"
+                    );
+                }
+                received.entry(producer_id).or_default().push(seq);
+            }
+            Err(IpcError::Timeout) if !child2_killed && Instant::now() < deadline => {
+                continue;
+            }
+            Err(err) => {
+                panic!(
+                    "[{}] consumer recv failed: {err:?} (stats={:?})",
+                    transport.as_str(),
+                    consumer.stats()
+                );
+            }
+        }
+    }
+
+    // Reap child #2 and verify it died by SIGKILL (signal 9).
+    let status2 = child2.wait().expect("wait child2");
+    let _ = stdout_watcher.join();
+    assert_eq!(
+        status2.signal(),
+        Some(9),
+        "[{}] expected child #2 to terminate via SIGKILL (9), got {status2:?}",
+        transport.as_str()
+    );
+
+    // Pump until consumer observes EOF on child #2's closed socket.
+    let eof_deadline = Instant::now() + Duration::from_secs(2);
+    while consumer.stats().partial_frames_discarded == 0 && Instant::now() < eof_deadline {
+        consumer.poll_nonblocking().expect("poll_nonblocking eof");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+
+    // Reap surviving children and verify clean exit.
+    for (idx, child) in [(1, &mut child1), (3, &mut child3), (4, &mut child4)] {
+        let st = child.wait().expect("wait surviving child");
+        assert!(
+            st.success(),
+            "[{}] surviving child #{idx} exited abnormally: {st:?}",
+            transport.as_str()
+        );
+    }
+
+    let final_stats = consumer.stats();
+    assert!(child2_killed, "child #2 was never killed");
+    assert!(
+        surviving_at_kill.iter().any(|&c| c < SURVIVING_BATCHES as usize),
+        "[{}] surviving producers had already finished before SIGKILL landed: {surviving_at_kill:?}",
+        transport.as_str()
+    );
+    assert!(
+        observed_partial_bytes_before_kill > 0,
+        "must observe in-flight partial bytes before sending SIGKILL"
+    );
+    assert_eq!(
+        final_stats.partial_frames_discarded, 1,
+        "[{}] expected exactly 1 truncated mid-write frame discarded from child #2, got {final_stats:?}",
+        transport.as_str()
+    );
+    assert!(
+        final_stats.truncated_bytes_discarded >= observed_partial_bytes_before_kill,
+        "[{}] expected truncated_bytes_discarded ({}) >= observed_partial_bytes_before_kill ({})",
+        transport.as_str(),
+        final_stats.truncated_bytes_discarded,
+        observed_partial_bytes_before_kill
+    );
+    assert_eq!(consumer.live_mappings(), 0);
+
+    // Exact count and strictly monotonic sequence `0..SURVIVING_BATCHES` per surviving producer.
+    let expected_surviving: Vec<u64> = (0..SURVIVING_BATCHES).collect();
+    for pid in [1u32, 3, 4] {
+        let seqs = received
+            .get(&pid)
+            .unwrap_or_else(|| panic!("missing batches from surviving producer #{pid}"));
+        assert_eq!(
+            seqs,
+            &expected_surviving,
+            "[{}] surviving producer #{pid} sequence mismatch",
+            transport.as_str()
+        );
+    }
+    let expected_victim_pre: Vec<u64> = (0..VICTIM_PRE_KILL_BATCHES).collect();
+    assert_eq!(
+        received.get(&2).map(Vec::as_slice).unwrap_or(&[]),
+        expected_victim_pre.as_slice(),
+        "[{}] victim producer #2 pre-kill batches mismatch",
+        transport.as_str()
+    );
+
+    println!(
+        "[sigkill_isolation] transport={} PASS | child2_pid={} killed_by=SIGKILL(9) \
+         in_flight_before_kill=(frames={}, bytes={}) discarded=(frames={}, bytes={}) \
+         surviving_at_kill={{#1:{}, #3:{}, #4:{}}} surviving_final={{#1:{}, #3:{}, #4:{}}} victim_pre_kill=#2:{}",
+        transport.as_str(),
+        child2_pid,
+        observed_partial_frames_before_kill,
+        observed_partial_bytes_before_kill,
+        final_stats.partial_frames_discarded,
+        final_stats.truncated_bytes_discarded,
+        surviving_at_kill[0],
+        surviving_at_kill[1],
+        surviving_at_kill[2],
+        received[&1].len(),
+        received[&3].len(),
+        received[&4].len(),
+        received[&2].len(),
+    );
+}
+
+#[derive(Debug)]
+struct BenchResult {
+    transport: Transport,
+    batch_bytes: usize,
+    batch_count: u64,
+    total_arrow_bytes: u64,
+    elapsed: Duration,
+    throughput_mb_s: f64,
+    throughput_mib_s: f64,
+    recv_p50_us: f64,
+    recv_p99_us: f64,
+    transit_p50_us: f64,
+    transit_p99_us: f64,
+    send_latency_line: String,
+}
+
+fn run_single_benchmark(transport: Transport, batch_bytes: usize, rows: usize) -> BenchResult {
+    const TOTAL_TARGET_BYTES: u64 = 1024 * 1024 * 1024; // 1 GiB = 1,073,741,824 bytes (> 1.07 GB)
+    assert_eq!(TOTAL_TARGET_BYTES % batch_bytes as u64, 0);
+    let batch_count = TOTAL_TARGET_BYTES / batch_bytes as u64;
+
+    let dir = tempfile::tempdir().unwrap();
+    let sock_path = dir.path().join("p2.sock");
+    let mut consumer = AnyConsumer::bind(transport, &sock_path);
+
+    let child = spawn_child(
+        "bench_worker",
+        transport,
+        &sock_path,
+        &[
+            (ENV_BATCH_COUNT, batch_count.to_string()),
+            (ENV_ROWS, rows.to_string()),
+        ],
+        true,
+    );
+    assert_ne!(child.id(), std::process::id());
+
+    // Receive warmup batch so measurement starts after child `execve` completes.
+    let (warm_meta, warm_batch, warm_range) = consumer
+        .recv_timeout(Duration::from_secs(30))
+        .expect("warmup recv");
+    let (_, warm_seq, _) = decode_meta(&warm_meta);
+    assert_eq!(warm_seq, u64::MAX);
+    assert_eq!(warm_batch.num_rows(), rows);
+    if let Some((start, end)) = warm_range {
+        verify_batch_buffers(&warm_batch, Some((start, end))).expect("warmup zero-copy");
+    }
+    drop(warm_batch);
+    assert_eq!(consumer.live_mappings(), 0);
+
+    let mut recv_latencies_ns = Vec::with_capacity(batch_count as usize);
+    let mut transit_latencies_ns = Vec::with_capacity(batch_count as usize);
+    let mut total_rows = 0u64;
+
+    let bench_start = Instant::now();
+    for expected_seq in 0..batch_count {
+        let r0 = Instant::now();
+        let (meta, batch, _mapped_range) = consumer
+            .recv_timeout(Duration::from_secs(60))
+            .expect("bench recv");
+        let recv_ns = r0.elapsed().as_nanos() as u64;
+        let now_mono = monotonic_now_ns();
+
+        let (_pid, seq, send_ns) = decode_meta(&meta);
+        assert_eq!(seq, expected_seq, "out-of-order batch in benchmark");
+        assert_eq!(batch.num_rows(), rows);
+
+        // Touch and verify 1 row per 4 KiB page of BOTH columns (512 * 8B = 4 KiB)
+        // plus the final row so `scm_rights_shm` pays the real consumer minor
+        // page-fault cost of actually reading every mapped page of the batch.
+        let ids = batch
+            .column(0)
+            .as_any()
+            .downcast_ref::<Int64Array>()
+            .unwrap();
+        let vals = batch
+            .column(1)
+            .as_any()
+            .downcast_ref::<Float64Array>()
+            .unwrap();
+        let mut r = 0usize;
+        while r < rows {
+            assert_eq!(ids.value(r), r as i64);
+            assert_eq!(vals.value(r).to_bits(), ((r as f64) * 0.5 + 1.0).to_bits());
+            r += 512;
+        }
+        assert_eq!(ids.value(rows - 1), (rows - 1) as i64);
+        assert_eq!(
+            vals.value(rows - 1).to_bits(),
+            (((rows - 1) as f64) * 0.5 + 1.0).to_bits()
+        );
+
+        total_rows += batch.num_rows() as u64;
+        drop(batch);
+
+        recv_latencies_ns.push(recv_ns);
+        transit_latencies_ns.push(now_mono.saturating_sub(send_ns));
+    }
+    let elapsed = bench_start.elapsed();
+
+    assert_eq!(total_rows, batch_count * rows as u64);
+    assert_eq!(consumer.live_mappings(), 0);
+
+    let output = child.wait_with_output().expect("wait bench child");
+    assert!(
+        output.status.success(),
+        "bench child failed: {:?}",
+        output.status
+    );
+    let stdout_str = String::from_utf8_lossy(&output.stdout);
+    let send_latency_line = stdout_str
+        .lines()
+        .find(|l| l.starts_with("PRODUCER_SEND_LATENCY"))
+        .unwrap_or("PRODUCER_SEND_LATENCY unavailable")
+        .to_string();
+
+    recv_latencies_ns.sort_unstable();
+    transit_latencies_ns.sort_unstable();
+
+    let secs = elapsed.as_secs_f64();
+    let throughput_mb_s = (TOTAL_TARGET_BYTES as f64 / 1_000_000.0) / secs;
+    let throughput_mib_s = (TOTAL_TARGET_BYTES as f64 / (1024.0 * 1024.0)) / secs;
+
+    BenchResult {
+        transport,
+        batch_bytes,
+        batch_count,
+        total_arrow_bytes: TOTAL_TARGET_BYTES,
+        elapsed,
+        throughput_mb_s,
+        throughput_mib_s,
+        recv_p50_us: percentile(&recv_latencies_ns, 50.0) as f64 / 1000.0,
+        recv_p99_us: percentile(&recv_latencies_ns, 99.0) as f64 / 1000.0,
+        transit_p50_us: percentile(&transit_latencies_ns, 50.0) as f64 / 1000.0,
+        transit_p99_us: percentile(&transit_latencies_ns, 99.0) as f64 / 1000.0,
+        send_latency_line,
+    }
+}
+
+#[test]
+fn test_throughput_benchmark() {
+    let _serial = SERIAL_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+    let machine = host_machine_label();
+    println!("=========================================================================");
+    println!("Prototype 2 Throughput Benchmark (1 GiB = 1,073,741,824 B Arrow data/run)");
+    println!("Consumer touches every 4 KiB page of both columns on every batch");
+    println!("Machine: {machine}");
+    println!("=========================================================================");
+
+    let cases: &[(usize, usize)] = &[
+        (64 * 1024, 4_096),    // 64 KiB Arrow array data (16,384 batches = 1 GiB)
+        (1024 * 1024, 65_536), // 1 MiB Arrow array data (1,024 batches = 1 GiB)
+    ];
+
+    let mut results = Vec::new();
+    for &(batch_bytes, rows) in cases {
+        for transport in [Transport::FramedStream, Transport::ScmRightsShm] {
+            let res = run_single_benchmark(transport, batch_bytes, rows);
+            println!(
+                "transport={:<14} batch={:>4} KiB batches={:>5} bytes={} elapsed={:.3}s \
+                 throughput={:>8.1} MB/s ({:>8.1} MiB/s) | recv p50={:>7.2}us p99={:>8.2}us | \
+                 transit p50={:>8.2}us p99={:>9.2}us | {}",
+                res.transport.as_str(),
+                res.batch_bytes / 1024,
+                res.batch_count,
+                res.total_arrow_bytes,
+                res.elapsed.as_secs_f64(),
+                res.throughput_mb_s,
+                res.throughput_mib_s,
+                res.recv_p50_us,
+                res.recv_p99_us,
+                res.transit_p50_us,
+                res.transit_p99_us,
+                res.send_latency_line,
+            );
+            results.push(res);
+        }
+    }
+
+    assert_eq!(results.len(), 4);
+}

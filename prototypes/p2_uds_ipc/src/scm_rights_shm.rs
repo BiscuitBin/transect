@@ -22,7 +22,7 @@ use rustix::net::{
 use crate::error::{ConsumerStats, IpcError, Result};
 use crate::ipc::{decode_single_batch_aligned, verify_batch_buffers};
 use crate::socket_util::{
-    configure_stream_socket, ensure_fd_cloexec, is_peer_disconnect, poll_until_deadline,
+    configure_control_stream_socket, ensure_fd_cloexec, is_peer_disconnect, poll_until_deadline,
     recvmsg_flags_cmsg_cloexec, send_all_nosignal, send_flags_nosignal,
 };
 
@@ -124,7 +124,7 @@ impl Producer {
     /// Connect to a `Consumer` bound at `path`.
     pub fn connect(path: impl AsRef<Path>) -> Result<Self> {
         let stream = UnixStream::connect(path)?;
-        configure_stream_socket(&stream)?;
+        configure_control_stream_socket(&stream)?;
         Ok(Self {
             stream,
             #[cfg(not(target_os = "linux"))]
@@ -641,7 +641,7 @@ impl Consumer {
             match self.listener.accept() {
                 Ok((stream, _addr)) => {
                     stream.set_nonblocking(true)?;
-                    configure_stream_socket(&stream)?;
+                    configure_control_stream_socket(&stream)?;
                     self.connections.push(ClientConn {
                         stream,
                         state: ConnReadState::new(),
