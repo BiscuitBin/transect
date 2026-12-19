@@ -47,7 +47,7 @@ Keep the paced round: it is the deterministic truncated-frame case. Add a second
 
 Use one deadline from spawn through receipt, EOF handling and reaping: poll `try_wait` against it, and fail if it expires. Add a guard that kills and reaps every child when the test fails or panics, so a failed run leaves no producer behind to disturb the benchmark.
 
-**Resolution:**
+**Resolution:** fixed in ea135db: started one shared `deadline` before spawning children and enforced it through receive, EOF draining, helper-thread join (`wait_thread_with_deadline`), and `try_wait` reaping (`ChildGuard::wait_with_deadline`); added panic-safe `ChildGuard::drop` that `SIGKILL`s and reaps any remaining child processes on failure.
 
 ### R3. Survivors are not shown to be still sending when the kill lands
 
