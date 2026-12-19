@@ -171,12 +171,12 @@ In five of the six local runs the publish took longer in wall time with the GIL 
 
 ### Quoted test output (local macOS, commit `7128e05`)
 
-Run in `prototypes/p3_python_ffi/` with `uv sync --locked --python 3.13 && source .venv/bin/activate && maturin develop && python -m pytest -s`. The long `worker_errors` line repeats the same `OSError` four times and is quoted in full.
+Run in `prototypes/p3_python_ffi/` with `uv sync --locked --python 3.13 && source .venv/bin/activate && maturin develop && python -m pytest -s`. The long `worker_errors` line repeats the same `OSError` four times and is quoted in full. The only edit to the output is that the home directory in two paths is replaced by `<worktree>` and `<home>`.
 
 ```text
 ============================= test session starts ==============================
 platform darwin -- Python 3.13.13, pytest-9.2.0, pluggy-1.7.0
-rootdir: /Users/scutting/.supacode/repos/transect/prototype/p3-python-ffi/prototypes/p3_python_ffi
+rootdir: <worktree>/prototypes/p3_python_ffi
 configfile: pyproject.toml
 collected 9 items
 
@@ -261,7 +261,7 @@ tests/test_p3_python_ffi.py::test_multiprocessing_fork_safety_control_without_pi
 tests/test_p3_python_ffi.py::test_multiprocessing_fork_safety_control_without_pid_check
 tests/test_p3_python_ffi.py::test_multiprocessing_fork_safety_control_without_pid_check
 tests/test_p3_python_ffi.py::test_multiprocessing_fork_safety_control_without_pid_check
-  /Users/scutting/.local/share/uv/python/cpython-3.13.13-macos-aarch64-none/lib/python3.13/multiprocessing/popen_fork.py:67: DeprecationWarning: This process (pid=37936) is multi-threaded, use of fork() may lead to deadlocks in the child.
+  <home>/.local/share/uv/python/cpython-3.13.13-macos-aarch64-none/lib/python3.13/multiprocessing/popen_fork.py:67: DeprecationWarning: This process (pid=37936) is multi-threaded, use of fork() may lead to deadlocks in the child.
     self.pid = os.fork()
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
