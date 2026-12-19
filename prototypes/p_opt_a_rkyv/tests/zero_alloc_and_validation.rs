@@ -10,7 +10,7 @@
 
 use crossbeam_channel::bounded;
 use duckdb::ffi;
-use duckdb::types::{ToSqlOutput, ValueRef};
+use duckdb::types::{TimeUnit, ToSqlOutput, Value, ValueRef};
 use duckdb::{Connection, ToSql, appender_params_from_iter};
 use p_opt_a_rkyv::consumer::{DuckDbConsumer, append_archived_row};
 use p_opt_a_rkyv::schema::{ColumnDef, SchemaDef, SchemaRegistry};
@@ -723,6 +723,10 @@ fn test_zero_allocation_archived_read_and_validation() {
         prefix_accepted,
         prefix_accepted_changed
     );
+    assert_eq!(recv_buf.len(), 232);
+    assert_eq!(prefix_rejected, 232);
+    assert_eq!(prefix_accepted, 0);
+    assert_eq!(prefix_accepted_changed, 0);
 
     // Item 7b: Exhaustive single-bit flip sweep (every byte x every bit)
     let mut bit_rejected = 0_usize;
@@ -748,7 +752,7 @@ fn test_zero_allocation_archived_read_and_validation() {
     }
     let total_bit_flips = recv_buf.len() * 8;
     println!(
-        "  sweep 7b (single-bit flips): total={}, rejected={}, accepted={} (changed_value={}, unchanged_padding={})",
+        "  sweep 7b (single-bit flips): total={}, rejected={}, accepted={} (changed_value={}, no_field_value_changed={})",
         total_bit_flips,
         bit_rejected,
         bit_accepted_changed + bit_accepted_unchanged,
@@ -759,6 +763,9 @@ fn test_zero_allocation_archived_read_and_validation() {
         bit_rejected + bit_accepted_changed + bit_accepted_unchanged,
         total_bit_flips
     );
+    assert_eq!(bit_rejected, 490);
+    assert_eq!(bit_accepted_changed, 782);
+    assert_eq!(bit_accepted_unchanged, 584);
 
     // Item 7c: Exhaustive whole-byte flip sweep (`^= 0xFF`)
     let mut byte_rejected = 0_usize;
@@ -781,7 +788,7 @@ fn test_zero_allocation_archived_read_and_validation() {
         }
     }
     println!(
-        "  sweep 7c (whole-byte flips ^= 0xFF): total={}, rejected={}, accepted={} (changed_value={}, unchanged_padding={})",
+        "  sweep 7c (whole-byte flips ^= 0xFF): total={}, rejected={}, accepted={} (changed_value={}, no_field_value_changed={})",
         recv_buf.len(),
         byte_rejected,
         byte_accepted_changed + byte_accepted_unchanged,
@@ -792,6 +799,9 @@ fn test_zero_allocation_archived_read_and_validation() {
         byte_rejected + byte_accepted_changed + byte_accepted_unchanged,
         recv_buf.len()
     );
+    assert_eq!(byte_rejected, 111);
+    assert_eq!(byte_accepted_changed, 48);
+    assert_eq!(byte_accepted_unchanged, 73);
 
     println!("\n=== 4. Measured Consumer-Side Rust Heap Allocations Per Row ===");
     println!(
@@ -1048,9 +1058,16 @@ fn test_zero_allocation_archived_read_and_validation() {
     println!(
         "    decomposed: once-per-drain = {once_alloc_calls} alloc ({once_alloc_bytes} B), {once_dealloc_calls} dealloc; per-row = {per_row_alloc_calls} alloc + {per_row_realloc_calls} realloc, {per_row_dealloc_calls} dealloc (3 append_row Vecs + 1 producer AlignedVec drop)"
     );
-    assert_eq!(per_row_alloc_calls, 3);
-    assert_eq!(per_row_realloc_calls, 1);
-    assert_eq!(per_row_dealloc_calls, 4);
+    // Review 2 Item 1: Assert both Window C3 snapshots against the exact whole formulas.
+    let assert_drain_formula = |n: usize, snap: AllocSnapshot| {
+        assert_eq!(snap.alloc_calls, 3 * n + 3, "N={n} alloc_calls");
+        assert_eq!(snap.alloc_bytes, 424 * n + 20, "N={n} alloc_bytes");
+        assert_eq!(snap.realloc_calls, n, "N={n} realloc_calls");
+        assert_eq!(snap.realloc_bytes, 512 * n, "N={n} realloc_bytes");
+        assert_eq!(snap.dealloc_calls, 4 * n + 3, "N={n} dealloc_calls");
+    };
+    assert_drain_formula(DRAIN_N1, snap_drain_100);
+    assert_drain_formula(DRAIN_N2, snap_drain_1000);
 
     // Item 3 (Window D — labelled deviation beside `append_row`): Raw `duckdb::ffi` C appender.
     // `duckdb::Connection` does not expose its raw `ffi::duckdb_connection`, so we open a
@@ -1150,20 +1167,65 @@ fn test_zero_allocation_archived_read_and_validation() {
             "expected strictly 0 Rust heap allocations via raw duckdb::ffi C appender, got {snap_d:?}"
         );
 
-        // Verify the raw FFI appended rows actually committed to DuckDB on disk.
+        // Review 2 Item 2: Verify EVERY row and EVERY column committed via raw FFI,
+        // including exact row_id sequence and explicit WireValue::Null landing as SQL NULL.
         let verify_conn = Connection::open(&raw_db_path).expect("reopen raw_ffi db");
-        let raw_count: i64 = verify_conn
-            .query_row("SELECT COUNT(*) FROM events", [], |r| r.get(0))
-            .expect("raw ffi count");
-        assert_eq!(raw_count, (ALLOC_ROWS + WARMUP_ROWS) as i64);
-        let sample_label: String = verify_conn
-            .query_row(
-                "SELECT label FROM events WHERE row_id = 42 LIMIT 1",
-                [],
-                |r| r.get(0),
+        let total_expected = ALLOC_ROWS + WARMUP_ROWS;
+        let mut stmt = verify_conn
+            .prepare(
+                "SELECT row_id, is_active, score, event_ts, label, payload, optional_note FROM events ORDER BY row_id",
             )
-            .expect("raw ffi sample query");
-        assert_eq!(sample_label, "event_marker_000042");
+            .expect("prepare raw ffi read-back");
+        let mut rows = stmt.query([]).expect("query raw ffi read-back");
+        let mut actual_ids = Vec::with_capacity(total_expected);
+        let mut explicit_null_count = 0_usize;
+
+        while let Some(row) = rows.next().expect("next raw ffi row") {
+            let seq: i64 = row.get(0).expect("row_id");
+            let is_active: bool = row.get(1).expect("is_active");
+            let score: f64 = row.get(2).expect("score");
+            let event_ts: Value = row.get(3).expect("event_ts");
+            let label: String = row.get(4).expect("label");
+            let payload: Vec<u8> = row.get(5).expect("payload");
+            let optional_note: Option<String> = row.get(6).expect("optional_note");
+            actual_ids.push(seq);
+
+            assert_eq!(is_active, seq % 2 == 0);
+            assert_eq!(score.to_bits(), ((seq as f64) * 0.25 + 1.5).to_bits());
+            assert_eq!(
+                event_ts,
+                Value::Timestamp(TimeUnit::Microsecond, 1_735_000_000_000_000 + seq * 10)
+            );
+            assert_eq!(label, format!("event_marker_{seq:06}"));
+            assert_eq!(
+                payload,
+                vec![
+                    0xDE,
+                    0xAD,
+                    (seq & 0xFF) as u8,
+                    ((seq >> 8) & 0xFF) as u8,
+                    0xBE,
+                    0xEF
+                ]
+            );
+            if seq % 3 == 0 {
+                assert_eq!(
+                    optional_note, None,
+                    "explicit WireValue::Null at seq={seq} must read back as SQL NULL"
+                );
+                explicit_null_count += 1;
+            } else {
+                assert_eq!(optional_note.as_deref(), Some("non_null_note"));
+            }
+        }
+        let expected_ids: Vec<i64> = (0..total_expected as i64).collect();
+        assert_eq!(actual_ids, expected_ids);
+        let expected_nulls = (0..total_expected).filter(|s| s % 3 == 0).count();
+        assert_eq!(explicit_null_count, expected_nulls);
+        println!(
+            "    Window D read-back verified: all {total_expected} rows (row_id 0..{}), all 7 columns exact, {explicit_null_count} explicit WireValue::Null rows read back as SQL NULL",
+            total_expected - 1
+        );
     }
 
     // Confirm rows landed in the main `alloc_measure.duckdb` table (C1 + C2 + C3_100 + C3_1000).

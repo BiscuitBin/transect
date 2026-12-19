@@ -220,13 +220,10 @@ fn record_schema_stats(stats: &mut ConsumerStats, schema_id: u32, msg: &Archived
     }
 }
 
-/// Flush the active `Appender`, apply additive `ALTER TABLE ADD COLUMN` DDL,
-/// commit the schema plan to `registry` ONLY after DDL succeeds, and reopen
-/// the `Appender`.
-///
-/// Note: if multiple columns are added and the second `ALTER TABLE` fails,
-/// DuckDB does not roll back earlier auto-committed DDL statements; that
-/// partial-migration limitation is recorded in `FINDINGS.md`.
+/// Flush the active `Appender`, apply additive `ALTER TABLE ADD COLUMN` DDL
+/// inside an explicit transaction (rolling back all statements if any column
+/// fails), commit the schema plan to `registry` ONLY after `COMMIT` succeeds,
+/// and reopen the `Appender`.
 fn evolve_table<'conn>(
     conn: &'conn Connection,
     table_name: &str,
@@ -245,13 +242,18 @@ fn evolve_table<'conn>(
     appender.flush()?;
     drop(appender);
 
+    conn.execute_batch("BEGIN TRANSACTION")?;
     for col in pending.added_columns() {
         let alter_sql = format!(
             "ALTER TABLE {} ADD COLUMN {} {}",
             table_name, col.name, col.sql_type
         );
-        conn.execute_batch(&alter_sql)?;
+        if let Err(err) = conn.execute_batch(&alter_sql) {
+            let _ = conn.execute_batch("ROLLBACK");
+            return Err(err.into());
+        }
     }
+    conn.execute_batch("COMMIT")?;
 
     registry.commit_activation(pending);
     let reopened = conn.appender(table_name)?;
