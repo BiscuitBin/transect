@@ -3,10 +3,13 @@
 //!       vs split-before-write contrast).
 //! - M16: consumer-side Rust heap allocations per row inside `duckdb 1.20001.0`'s
 //!        `Appender::append_row` (`append_row_tape`).
+//! - R11: decomposition of `append_row_tape` cost vs raw `Appender::append_row` with constant
+//!        values (no RowTape at all), so the RowTape decode share is a measured subtraction.
 
 use bytes::{Bytes, BytesMut};
-use duckdb::Connection;
-use p_opt_c_rowtape::{RowTapeBuilder, RowTapeView, append_row_tape};
+use duckdb::types::{TimeUnit, ToSqlOutput, ValueRef};
+use duckdb::{Connection, ToSql, appender_params_from_iter};
+use p_opt_c_rowtape::{RowTapeBuilder, RowTapeView, TapeValue, append_row_tape};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::hint::black_box;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -112,6 +115,22 @@ fn encode_event_into_bytes_mut(buf: &mut BytesMut, i: usize) -> usize {
     b.finish().unwrap()
 }
 
+fn create_events_table(conn: &Connection) {
+    conn.execute_batch(
+        "CREATE TABLE events (
+            row_id BIGINT NOT NULL,
+            flag BOOLEAN,
+            score DOUBLE,
+            ts TIMESTAMP,
+            label VARCHAR,
+            payload BLOB,
+            tag_opt VARCHAR,
+            amount BIGINT
+        );",
+    )
+    .expect("create table");
+}
+
 #[test]
 fn test_producer_and_consumer_alloc_profiles() {
     // Positive control on CountingAllocator.
@@ -119,7 +138,10 @@ fn test_producer_and_consumer_alloc_profiles() {
     let probe = black_box(Box::new([9u8; 128]));
     let p1 = AllocSnapshot::now();
     drop(probe);
-    assert!(p0.delta(p1).allocs >= 1, "counting allocator positive control failed");
+    assert!(
+        p0.delta(p1).allocs >= 1,
+        "counting allocator positive control failed"
+    );
 
     // ---- M2: Producer-side channel hand-off allocations (BytesMut slab) ----
     const M2_FRAMES: usize = 10_000;
@@ -139,12 +161,11 @@ fn test_producer_and_consumer_alloc_profiles() {
     let m2_fixed = m2_before.delta(AllocSnapshot::now());
     let m2_fixed_per_frame = (m2_fixed.allocs + m2_fixed.reallocs) as f64 / M2_FRAMES as f64;
 
-    // Contrast: buggy split-before-write pattern on 1,000 frames.
     const M2_BAD_FRAMES: usize = 1_000;
     let mut bad_slab = BytesMut::with_capacity(64 * 1024);
     let m2_bad_before = AllocSnapshot::now();
     for i in 0..M2_BAD_FRAMES {
-        let mut frame_buf = bad_slab.split(); // empty split -> 0 capacity!
+        let mut frame_buf = bad_slab.split();
         let _ = encode_event_into_bytes_mut(&mut frame_buf, i);
         let frozen: Bytes = frame_buf.freeze();
         black_box(&frozen);
@@ -153,75 +174,181 @@ fn test_producer_and_consumer_alloc_profiles() {
     let m2_bad = m2_bad_before.delta(AllocSnapshot::now());
     let m2_bad_per_frame = (m2_bad.allocs + m2_bad.reallocs) as f64 / M2_BAD_FRAMES as f64;
 
-    // Fixed slab should amortize dramatically compared to per-frame allocation.
     assert!(
         m2_fixed_per_frame < 0.05,
         "expected fixed 64 KiB BytesMut slab to allocate < 0.05 times/frame, got {m2_fixed_per_frame:.4}"
     );
 
-    // ---- M16: Consumer-side Rust allocations in `append_row_tape` / `Appender::append_row` ----
+    // ---- M16 & R11: Consumer-side DuckDB append_row allocations & timing breakdown ----
     const WARMUP_ROWS: usize = 100;
-    const M16_ROWS: usize = 10_000;
+    const MEASURED_ROWS: usize = 10_000;
+    const TIMING_RUNS: usize = 5;
 
-    // Pre-encode all (WARMUP + M16) frames into a contiguous arena BEFORE counting.
-    let mut arena: Vec<u8> = Vec::with_capacity((WARMUP_ROWS + M16_ROWS) * 160);
-    let mut ranges: Vec<(usize, usize)> = Vec::with_capacity(WARMUP_ROWS + M16_ROWS);
+    // Pre-encode all frames into a contiguous arena BEFORE counting.
+    let mut arena: Vec<u8> = Vec::with_capacity((WARMUP_ROWS + MEASURED_ROWS) * 160);
+    let mut ranges: Vec<(usize, usize)> = Vec::with_capacity(WARMUP_ROWS + MEASURED_ROWS);
     let mut tmp = BytesMut::with_capacity(512);
-    for i in 0..(WARMUP_ROWS + M16_ROWS) {
+    for i in 0..(WARMUP_ROWS + MEASURED_ROWS) {
         let len = encode_event_into_bytes_mut(&mut tmp, i);
         let start = arena.len();
         arena.extend_from_slice(&tmp[..len]);
         ranges.push((start, start + len));
     }
 
-    let mut conn = Connection::open_in_memory().expect("open in-memory duckdb");
-    conn.execute_batch(
-        "CREATE TABLE events (
-            row_id BIGINT NOT NULL,
-            flag BOOLEAN,
-            score DOUBLE,
-            ts TIMESTAMP,
-            label VARCHAR,
-            payload BLOB,
-            tag_opt VARCHAR,
-            amount BIGINT
-        );",
-    )
-    .expect("create table");
+    // Path A: `append_row_tape` (RowTape parse + decode + appender_params_from_iter).
+    let mut path_a_ns = Vec::with_capacity(TIMING_RUNS);
+    let mut path_a_alloc = AllocSnapshot {
+        allocs: 0,
+        reallocs: 0,
+        deallocs: 0,
+        bytes: 0,
+    };
+    for run in 0..TIMING_RUNS {
+        let mut conn = Connection::open_in_memory().unwrap();
+        create_events_table(&conn);
+        let tx = conn.transaction().unwrap();
+        let mut app = tx.appender("events").unwrap();
 
-    let tx = conn.transaction().expect("begin tx");
-    let mut app = tx.appender("events").expect("create appender");
+        for &(start, end) in &ranges[..WARMUP_ROWS] {
+            let view = RowTapeView::parse(&arena[start..end]).unwrap();
+            append_row_tape(&mut app, &view).unwrap();
+        }
 
-    // Warm up DuckDB's appender outside the counted region.
-    for &(start, end) in &ranges[..WARMUP_ROWS] {
-        let view = RowTapeView::parse(&arena[start..end]).unwrap();
-        append_row_tape(&mut app, &view).unwrap();
+        let before = AllocSnapshot::now();
+        let t0 = Instant::now();
+        for &(start, end) in &ranges[WARMUP_ROWS..] {
+            let view = RowTapeView::parse(black_box(&arena[start..end])).unwrap();
+            append_row_tape(&mut app, &view).unwrap();
+        }
+        let elapsed = t0.elapsed();
+        let delta = before.delta(AllocSnapshot::now());
+        if run == 0 {
+            path_a_alloc = delta;
+        }
+        path_a_ns.push(elapsed.as_nanos() as f64 / MEASURED_ROWS as f64);
+
+        app.flush().unwrap();
+        drop(app);
+        tx.commit().unwrap();
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM events", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, (WARMUP_ROWS + MEASURED_ROWS) as i64);
     }
 
-    // Count Rust-side global allocations across 10,000 `append_row_tape` calls (single-threaded).
-    let m16_t0 = Instant::now();
-    let m16_before = AllocSnapshot::now();
-    for &(start, end) in &ranges[WARMUP_ROWS..] {
-        let view = RowTapeView::parse(&arena[start..end]).unwrap();
-        append_row_tape(&mut app, &view).unwrap();
+    // Path B (R11): Raw `Appender::append_row` with 8 constant values via `&[&dyn ToSql]`
+    // (NO RowTape parse/decode and NO iterator collection).
+    let c_id: i64 = 1;
+    let c_flag: bool = true;
+    let c_score: f64 = 12.5;
+    let c_ts = ToSqlOutput::Borrowed(ValueRef::Timestamp(
+        TimeUnit::Microsecond,
+        1_700_000_000_000_000i64,
+    ));
+    let c_label: &str = "event-alpha";
+    let c_blob: &[u8] = &[0x01, 0x02, 0x03, 0x04];
+    let c_tag: &str = "prod";
+    let c_amount: i64 = 42;
+    let const_slice: [&dyn ToSql; 8] = [
+        &c_id, &c_flag, &c_score, &c_ts, &c_label, &c_blob, &c_tag, &c_amount,
+    ];
+
+    let mut path_b_ns = Vec::with_capacity(TIMING_RUNS);
+    let mut path_b_alloc = AllocSnapshot {
+        allocs: 0,
+        reallocs: 0,
+        deallocs: 0,
+        bytes: 0,
+    };
+    for run in 0..TIMING_RUNS {
+        let mut conn = Connection::open_in_memory().unwrap();
+        create_events_table(&conn);
+        let tx = conn.transaction().unwrap();
+        let mut app = tx.appender("events").unwrap();
+
+        for _ in 0..WARMUP_ROWS {
+            app.append_row(&const_slice[..]).unwrap();
+        }
+
+        let before = AllocSnapshot::now();
+        let t0 = Instant::now();
+        for _ in 0..MEASURED_ROWS {
+            app.append_row(black_box(&const_slice[..])).unwrap();
+        }
+        let elapsed = t0.elapsed();
+        let delta = before.delta(AllocSnapshot::now());
+        if run == 0 {
+            path_b_alloc = delta;
+        }
+        path_b_ns.push(elapsed.as_nanos() as f64 / MEASURED_ROWS as f64);
+
+        app.flush().unwrap();
+        drop(app);
+        tx.commit().unwrap();
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM events", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, (WARMUP_ROWS + MEASURED_ROWS) as i64);
     }
-    let m16_delta = m16_before.delta(AllocSnapshot::now());
-    let m16_elapsed = m16_t0.elapsed();
 
-    app.flush().expect("flush");
-    drop(app);
-    tx.commit().expect("commit");
+    // Path C (R11): `Appender::append_row(appender_params_from_iter(...))` over a pre-built
+    // constant `[TapeValue; 8]` array (isolates iterator overhead vs RowTape parse/decode).
+    let const_tape_vals: [TapeValue<'static>; 8] = [
+        TapeValue::I64(1),
+        TapeValue::Bool(true),
+        TapeValue::F64(12.5),
+        TapeValue::TimestampUs(1_700_000_000_000_000),
+        TapeValue::Utf8("event-alpha"),
+        TapeValue::Bytes(&[0x01, 0x02, 0x03, 0x04]),
+        TapeValue::Utf8("prod"),
+        TapeValue::I64(42),
+    ];
 
-    let count: i64 = conn
-        .query_row("SELECT COUNT(*) FROM events", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(count, (WARMUP_ROWS + M16_ROWS) as i64);
+    let mut path_c_ns = Vec::with_capacity(TIMING_RUNS);
+    let mut path_c_alloc = AllocSnapshot {
+        allocs: 0,
+        reallocs: 0,
+        deallocs: 0,
+        bytes: 0,
+    };
+    for run in 0..TIMING_RUNS {
+        let mut conn = Connection::open_in_memory().unwrap();
+        create_events_table(&conn);
+        let tx = conn.transaction().unwrap();
+        let mut app = tx.appender("events").unwrap();
 
-    let m16_allocs_per_row = (m16_delta.allocs + m16_delta.reallocs) as f64 / M16_ROWS as f64;
-    let m16_bytes_per_row = m16_delta.bytes as f64 / M16_ROWS as f64;
-    let m16_ns_per_row = m16_elapsed.as_nanos() as f64 / M16_ROWS as f64;
+        for _ in 0..WARMUP_ROWS {
+            app.append_row(appender_params_from_iter(const_tape_vals))
+                .unwrap();
+        }
 
-    println!("\n=== test_producer_and_consumer_alloc_profiles (M2 & M16) ===");
+        let before = AllocSnapshot::now();
+        let t0 = Instant::now();
+        for _ in 0..MEASURED_ROWS {
+            app.append_row(appender_params_from_iter(black_box(const_tape_vals)))
+                .unwrap();
+        }
+        let elapsed = t0.elapsed();
+        let delta = before.delta(AllocSnapshot::now());
+        if run == 0 {
+            path_c_alloc = delta;
+        }
+        path_c_ns.push(elapsed.as_nanos() as f64 / MEASURED_ROWS as f64);
+
+        app.flush().unwrap();
+        drop(app);
+        tx.commit().unwrap();
+    }
+
+    path_a_ns.sort_by(f64::total_cmp);
+    path_b_ns.sort_by(f64::total_cmp);
+    path_c_ns.sort_by(f64::total_cmp);
+
+    let a_med = path_a_ns[TIMING_RUNS / 2];
+    let b_med = path_b_ns[TIMING_RUNS / 2];
+    let c_med = path_c_ns[TIMING_RUNS / 2];
+
+    println!("\n=== test_producer_and_consumer_alloc_profiles (M2, M16 & R11) ===");
     println!(
         "M2 Producer BytesMut slab (64 KiB, write-then-split, {M2_FRAMES} frames, {:.2} B/frame): allocs={}, reallocs={}, total={:.4} allocs/frame, {:.2} B/frame",
         wire_bytes as f64 / M2_FRAMES as f64,
@@ -235,12 +362,42 @@ fn test_producer_and_consumer_alloc_profiles() {
         m2_bad.allocs, m2_bad.reallocs, m2_bad_per_frame
     );
     println!(
-        "M16 Consumer append_row_tape (duckdb 1.20001.0, {M16_ROWS} rows, single thread): allocs={}, reallocs={}, deallocs={}, total={:.2} Rust allocs/row, {:.1} Rust B/row, {:.1} ns/row",
-        m16_delta.allocs,
-        m16_delta.reallocs,
-        m16_delta.deallocs,
-        m16_allocs_per_row,
-        m16_bytes_per_row,
-        m16_ns_per_row
+        "M16/R11 Path A — append_row_tape (RowTape + iter, {MEASURED_ROWS} rows x {TIMING_RUNS} runs): allocs={}, reallocs={}, total={:.2} Rust allocs/row ({:.1} B/row) | min={:.1}, median={:.1}, max={:.1} ns/row",
+        path_a_alloc.allocs,
+        path_a_alloc.reallocs,
+        (path_a_alloc.allocs + path_a_alloc.reallocs) as f64 / MEASURED_ROWS as f64,
+        path_a_alloc.bytes as f64 / MEASURED_ROWS as f64,
+        path_a_ns[0],
+        a_med,
+        path_a_ns[TIMING_RUNS - 1]
+    );
+    println!(
+        "R11 Path B — raw append_row(&[&dyn ToSql], NO RowTape, {MEASURED_ROWS} rows x {TIMING_RUNS} runs): allocs={}, reallocs={}, total={:.2} Rust allocs/row ({:.1} B/row) | min={:.1}, median={:.1}, max={:.1} ns/row",
+        path_b_alloc.allocs,
+        path_b_alloc.reallocs,
+        (path_b_alloc.allocs + path_b_alloc.reallocs) as f64 / MEASURED_ROWS as f64,
+        path_b_alloc.bytes as f64 / MEASURED_ROWS as f64,
+        path_b_ns[0],
+        b_med,
+        path_b_ns[TIMING_RUNS - 1]
+    );
+    println!(
+        "R11 Path C — appender_params_from_iter([TapeValue; 8], NO RowTape): allocs={}, reallocs={}, total={:.2} Rust allocs/row ({:.1} B/row) | min={:.1}, median={:.1}, max={:.1} ns/row",
+        path_c_alloc.allocs,
+        path_c_alloc.reallocs,
+        (path_c_alloc.allocs + path_c_alloc.reallocs) as f64 / MEASURED_ROWS as f64,
+        path_c_alloc.bytes as f64 / MEASURED_ROWS as f64,
+        path_c_ns[0],
+        c_med,
+        path_c_ns[TIMING_RUNS - 1]
+    );
+    println!(
+        "R11 Attribution at median: DuckDB raw append_row floor = {:.1} ns ({:.1}%), RowTape parse+decode delta (A - C) = {:.1} ns ({:.1}%), total RowTape+iter over raw slice (A - B) = {:.1} ns ({:.1}%)",
+        b_med,
+        100.0 * b_med / a_med,
+        a_med - c_med,
+        100.0 * (a_med - c_med) / a_med,
+        a_med - b_med,
+        100.0 * (a_med - b_med) / a_med
     );
 }

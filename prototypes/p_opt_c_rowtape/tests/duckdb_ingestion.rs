@@ -1,5 +1,8 @@
-//! End-to-end DuckDB coalesced ingestion test (M2 fixed slab hand-off) and
-//! malformed-frame mid-batch clean-skip verification (M6).
+//! End-to-end DuckDB coalesced ingestion tests:
+//! - `test_duckdb_coalesced_ingestion`: 100,000 rows in 2 x 50,000-row transactions (prompt).
+//! - `test_duckdb_coalesced_ingestion_2m_steady_state`: 2,000,000 rows in 40 x 50,000-row
+//!   transactions for steady-state throughput (R10).
+//! - `test_duckdb_appender_malformed_mid_batch_clean_skip`: malformed col 4 mid-batch recovery (M6).
 
 use bytes::{Bytes, BytesMut};
 use crossbeam_channel::bounded;
@@ -26,10 +29,7 @@ struct ProducerAggregates {
     total_wire_bytes: u64,
 }
 
-#[test]
-fn test_duckdb_coalesced_ingestion() {
-    const TOTAL_ROWS: usize = 100_000;
-    const TX_BATCH_SIZE: usize = 50_000;
+fn run_coalesced_ingestion(total_rows: usize, tx_batch_size: usize, banner: &str) {
     const CHANNEL_CAP: usize = 4096;
     const SCHEMA_ID: u32 = 101;
     const COL_COUNT: u16 = 8;
@@ -114,7 +114,7 @@ fn test_duckdb_coalesced_ingestion() {
                 rows_written += 1;
             }
 
-            while batch_rows < TX_BATCH_SIZE {
+            while batch_rows < tx_batch_size {
                 match rx.recv() {
                     Ok(frame) => {
                         let view = RowTapeView::parse(&frame).expect("parse frame");
@@ -128,14 +128,13 @@ fn test_duckdb_coalesced_ingestion() {
 
             app.flush().expect("flush appender before commit");
             drop(app);
-            db_tx.commit().expect("commit 50k-row transaction");
+            db_tx.commit().expect("commit transaction");
             tx_count += 1;
         }
 
         (rows_written, tx_count)
     });
 
-    // Producer side: stream 100,000 RowTape frames and independently compute exact aggregates.
     let label_pool = [
         "event-alpha",
         "event-beta-🚀",
@@ -156,11 +155,9 @@ fn test_duckdb_coalesced_ingestion() {
         ..Default::default()
     };
 
-    // M2 fix: write directly into `slab` while it has remaining capacity, THEN `slab.split().freeze()`
-    // so each 64 KiB slab backs ~490 frames (~0.002-0.004 allocs/row, measured in tests/alloc_profiles.rs).
     let mut slab = BytesMut::with_capacity(64 * 1024);
 
-    for i in 0..TOTAL_ROWS {
+    for i in 0..total_rows {
         let row_id = (i as i64) + 1;
         let flag = match i % 5 {
             0 | 1 => Some(true),
@@ -231,8 +228,8 @@ fn test_duckdb_coalesced_ingestion() {
     let (rows_written, tx_count) = consumer.join().expect("join DuckDB writer thread");
     let elapsed = start.elapsed();
 
-    assert_eq!(rows_written, TOTAL_ROWS);
-    assert_eq!(tx_count, TOTAL_ROWS / TX_BATCH_SIZE);
+    assert_eq!(rows_written, total_rows);
+    assert_eq!(tx_count, total_rows.div_ceil(tx_batch_size));
 
     let verify_conn = Connection::open(&db_path).expect("reopen on-disk duckdb");
     let (
@@ -293,15 +290,26 @@ fn test_duckdb_coalesced_ingestion() {
     assert_eq!(sql_min_ts_us, agg.min_ts_us);
     assert_eq!(sql_max_ts_us, agg.max_ts_us);
 
-    let (s_label, s_blob): (String, Vec<u8>) = verify_conn
+    // Spot-check both an empty-blob Unicode row (row_id=3) and a non-empty-blob row (row_id=2).
+    let (s_label_3, s_blob_3): (String, Vec<u8>) = verify_conn
         .query_row(
             "SELECT label, payload FROM events WHERE row_id = 3",
             [],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .unwrap();
-    assert_eq!(s_label, "event-gamma-日本語");
-    assert!(s_blob.is_empty());
+    assert_eq!(s_label_3, "event-gamma-日本語");
+    assert!(s_blob_3.is_empty());
+
+    let (s_label_2, s_blob_2): (String, Vec<u8>) = verify_conn
+        .query_row(
+            "SELECT label, payload FROM events WHERE row_id = 2",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(s_label_2, "event-beta-🚀");
+    assert_eq!(s_blob_2, &[0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff]);
 
     assert_eq!(
         TapeValue::TimestampUs(agg.min_ts_us).to_duckdb_value_ref(),
@@ -310,40 +318,54 @@ fn test_duckdb_coalesced_ingestion() {
 
     let db_file_size = std::fs::metadata(&db_path).map(|m| m.len()).unwrap_or(0);
     let secs = elapsed.as_secs_f64();
-    let rows_per_sec = TOTAL_ROWS as f64 / secs;
+    let rows_per_sec = total_rows as f64 / secs;
     let wire_mb_per_sec = (agg.total_wire_bytes as f64 / (1024.0 * 1024.0)) / secs;
 
-    println!("\n=== test_duckdb_coalesced_ingestion ===");
+    println!("\n=== {banner} ===");
     println!(
-        "Rows ingested: {TOTAL_ROWS} across {tx_count} transactions ({TX_BATCH_SIZE} rows/tx) via bounded channel (cap={CHANNEL_CAP})"
+        "Rows ingested: {total_rows} across {tx_count} transactions ({tx_batch_size} rows/tx) via bounded channel (cap={CHANNEL_CAP})"
     );
     println!(
         "Wire bytes sent: {} bytes ({:.2} B/row)",
         agg.total_wire_bytes,
-        agg.total_wire_bytes as f64 / TOTAL_ROWS as f64
+        agg.total_wire_bytes as f64 / total_rows as f64
     );
     println!("On-disk .duckdb size: {db_file_size} bytes");
     println!(
-        "End-to-end wall time: {:.3} s | Throughput: {:.0} rows/sec ({:.2} MiB/sec wire)",
-        secs, rows_per_sec, wire_mb_per_sec
+        "End-to-end ({total_rows} rows): wall={secs:.3} s | Throughput: {rows_per_sec:.0} rows/sec ({wire_mb_per_sec:.2} MiB/sec wire)"
+    );
+}
+
+#[test]
+fn test_duckdb_coalesced_ingestion() {
+    run_coalesced_ingestion(100_000, 50_000, "test_duckdb_coalesced_ingestion (100k rows)");
+}
+
+/// R10: Steady-state 2,000,000-row ingestion run across 40 x 50,000-row transactions so
+/// startup overhead is amortized out of the throughput figure.
+#[test]
+fn test_duckdb_coalesced_ingestion_2m_steady_state() {
+    run_coalesced_ingestion(
+        2_000_000,
+        50_000,
+        "test_duckdb_coalesced_ingestion_2m_steady_state (2M rows, R10)",
     );
 }
 
 /// M6: Feeds a lazily-parsed frame whose column 4 is invalid UTF-8 between good frames on the
-/// same DuckDB `Appender`, verifying whether DuckDB cleanly skips the malformed row (no partial
-/// row, no shifted columns, subsequent good rows flush and commit cleanly).
+/// same DuckDB `Appender`, verifying DuckDB cleanly skips the malformed row.
 #[test]
 fn test_duckdb_appender_malformed_mid_batch_clean_skip() {
     fn encode_event_row(buf: &mut Vec<u8>, row_id: i64, label: &str) {
         let mut b = RowTapeBuilder::positional_in_vec(buf, 101, 8, b"m6").unwrap();
-        b.put_i64(row_id).unwrap(); // 0: row_id
-        b.put_bool(row_id % 2 == 0).unwrap(); // 1: flag
-        b.put_f64(row_id as f64 * 0.5).unwrap(); // 2: score
-        b.put_timestamp_us(1_700_000_000_000_000 + row_id).unwrap(); // 3: ts
-        b.put_str(label).unwrap(); // 4: label (target of corruption for row 4)
-        b.put_bytes(&[0x01, 0x02]).unwrap(); // 5: payload
-        b.put_str("ok").unwrap(); // 6: tag_opt
-        b.put_i64(row_id * 10).unwrap(); // 7: amount
+        b.put_i64(row_id).unwrap();
+        b.put_bool(row_id % 2 == 0).unwrap();
+        b.put_f64(row_id as f64 * 0.5).unwrap();
+        b.put_timestamp_us(1_700_000_000_000_000 + row_id).unwrap();
+        b.put_str(label).unwrap();
+        b.put_bytes(&[0x01, 0x02]).unwrap();
+        b.put_str("ok").unwrap();
+        b.put_i64(row_id * 10).unwrap();
         b.finish().unwrap();
     }
 
@@ -366,16 +388,14 @@ fn test_duckdb_appender_malformed_mid_batch_clean_skip() {
     let tx = conn.transaction().expect("begin tx");
     let mut app = tx.appender("events").expect("create appender");
 
-    // Append 3 good rows (row_id = 1, 2, 3).
     for id in 1..=3 {
         encode_event_row(&mut scratch, id, &format!("good-{id}"));
         let view = RowTapeView::parse(&scratch).unwrap();
         append_row_tape(&mut app, &view).expect("good pre-row must append");
     }
 
-    // Build row 4, then corrupt column 4 (`label`) with invalid UTF-8 bytes in-place.
     encode_event_row(&mut scratch, 4, "bad-utf8-row");
-    let offsets_start = HEADER_LEN + 2 + 8; // header(16) + meta("m6", 2) + tags(8)
+    let offsets_start = HEADER_LEN + 2 + 8;
     let payload_start = offsets_start + 8 * 4;
     let col4_off = u32::from_le_bytes(
         scratch[offsets_start + 4 * 4..offsets_start + 5 * 4]
@@ -385,11 +405,9 @@ fn test_duckdb_appender_malformed_mid_batch_clean_skip() {
     scratch[payload_start + col4_off + 4] = 0xFF;
     scratch[payload_start + col4_off + 5] = 0xFE;
 
-    // Lazy parse succeeds, then `append_row_tape` must return `Err` without poisoning the appender.
     let bad_view = RowTapeView::parse(&scratch).expect("lazy parse succeeds on invalid UTF-8");
     let err = append_row_tape(&mut app, &bad_view).expect_err("malformed col 4 must fail append");
 
-    // Append 3 MORE good rows (row_id = 5, 6, 7) on the exact same appender.
     for id in 5..=7 {
         encode_event_row(&mut scratch, id, &format!("good-{id}"));
         let view = RowTapeView::parse(&scratch).unwrap();
@@ -421,5 +439,7 @@ fn test_duckdb_appender_malformed_mid_batch_clean_skip() {
 
     println!("\n=== test_duckdb_appender_malformed_mid_batch_clean_skip (M6) ===");
     println!("Malformed row 4 error returned: {err}");
-    println!("Result after flush + commit: clean skip confirmed; persisted row_ids={expected_ids:?} (0 shifted/partial rows)");
+    println!(
+        "Result after flush + commit: clean skip confirmed; persisted row_ids={expected_ids:?} (0 shifted/partial rows)"
+    );
 }
