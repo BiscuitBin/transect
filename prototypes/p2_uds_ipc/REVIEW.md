@@ -39,7 +39,7 @@ Keep the paced round: it is the deterministic truncated-frame case. Add a second
 - For `scm_rights_shm`, expect about zero partial frames on the socket in this round: the 36-byte control message goes out in one `sendmsg`, and a kill while the producer fills its shared memory is invisible to the consumer. That is the result to record. Do not inflate the metadata to manufacture partial frames here.
 - Named shared memory on macOS: an unsynchronised kill can land between `shm_open` and `shm_unlink`, and `FINDINGS.md:151` says the name then outlives the process. The manager runs this round many times on a Mac, so clean up and measure it. On non-Linux targets, after reaping the victim, have the parent try `shm_unlink` on `/p2_<victim pid in hex>_<seq in hex>` for every sequence number from 0 to a bounded margin past the last one it received, and print how many unlinks succeeded across the 20 kills. A non-zero count is a measured leak; zero is also a result.
 
-**Resolution:**
+**Resolution:** fixed in f010d1d: kept the paced truncated-frame round and added a 20-iteration unpaced round (`run_sigkill_unpaced_rounds`) for both transports where child #2 sends 1 MiB+ batches in a tight loop with no sleep or marker, gets killed unsynchronised by signal 9, prints the partial-frame truncation distribution (6/20 kills truncated at 365,440 B on Linux `framed_stream`, 0/20 on `scm_rights_shm`), and on non-Linux unlinks and counts any leftover `/p2_<pid>_<seq>` shm names via `scm_rights_shm::shm_object_name`.
 
 ### R2. The timeout does not bound the whole test
 
