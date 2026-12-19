@@ -30,10 +30,9 @@ Original hypothesis:
 
 On this Linux x86_64 4-vCPU KVM VM, **per-batch anonymous `memfd` + `SCM_RIGHTS` does not beat framed `SOCK_STREAM` at 64 KiB**, and trades places with it at 1 MiB depending on scheduling jitter:
 
-- **At 64 KiB (16,384 batches = 1 GiB)**: `framed_stream` (`2,396 – 4,439 MB/s`, `recv p50 = 10.1 – 13.8 µs`) consistently outperforms `scm_rights_shm` (`1,048 – 2,286 MB/s`, `send p50 = 19.6 – 29.8 µs`). Per-batch `memfd_create` + tmpfs page allocation + `F_ADD_SEALS` + `SCM_RIGHTS` + `F_GET_SEALS` + `mmap` + 16 minor page faults + `munmap` (TLB shootdown) + tmpfs page reclamation costs more than a 64 KiB UDS socket copy.
-- **At 1 MiB (1,024 batches = 1 GiB)**: `scm_rights_shm` is far more consistent (`2,027 – 3,284 MB/s`, `recv p99 = 555 – 582 µs` in 3 of 4 runs) than `framed_stream` (`848 – 3,654 MB/s`, `recv p99 = 4.15 – 4.63 ms` in 3 of 4 runs), even though the consumer touches every 4 KiB page (256 minor page faults per batch).
-- **Consumer page-fault effect on `scm_rights_shm`**: When the consumer only checked first and last rows (faulting 2 of 256 pages per 1 MiB batch), `scm_rights_shm @ 1 MiB` measured `3,262.7 MB/s` (`recv p50 = 193.5 µs`). Touching 1 row per 4 KiB page of both columns added ~45 µs/batch of minor page faults (`2,652 – 3,284 MB/s` on non-preempted runs). A real DuckDB sink scans every page, so the per-page-touch measurement is the honest baseline.
-- **Implication for Transect**: Per-batch `memfd` + `SCM_RIGHTS` still requires 1 producer copy (Arrow buffers -> `memfd`, done directly via `StackBufFdWriter` with 0 extra userspace copies on Linux) plus kernel VM teardown per batch. True zero-copy on both ends without per-batch `mmap`/`munmap` requires either much larger batches (multi-MiB) or pre-allocated pooled shared memory (at the cost of losing per-batch `F_SEAL_WRITE` immutability).
+- **At 64 KiB (16,384 batches = 1 GiB)**: `framed_stream` consistently outperforms `scm_rights_shm` in throughput and in like-for-like latency (`transit` p50, `send` p50, and `recv` p50; exact 5-run ranges refreshed in R11/R14 below).
+- **At 1 MiB (1,024 batches = 1 GiB)**: `scm_rights_shm` and `framed_stream` trade places depending on scheduling jitter and read mode (exact 5-run ranges refreshed in R11/R14 below).
+- **Implication for Transect**: Per-batch `memfd` + `SCM_RIGHTS` still requires 1 producer copy on Linux (2 on macOS) plus per-batch kernel mapping and teardown.
 
 ---
 
@@ -42,7 +41,17 @@ On this Linux x86_64 4-vCPU KVM VM, **per-batch anonymous `memfd` + `SCM_RIGHTS`
 All numbers below were measured on:
 `Linux 6.18.65 (x86_64), INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz, 4 logical cores [VM]`.
 
-Each benchmark cell transfers **1 GiB (`1,073,741,824` bytes)** of Arrow column data (2 fixed-width 8-byte columns: `Int64`, `Float64`; 16 bytes/row) between two separate OS processes (`bench_worker` child -> parent consumer), after 1 uncounted warmup batch. The consumer reads and verifies 1 row per 4 KiB page of both columns on every batch.
+Each benchmark cell transfers **1 GiB (`1,073,741,824` bytes)** of Arrow column data (2 fixed-width 8-byte columns: `Int64`, `Float64`; 16 bytes/row) between two separate OS processes (`bench_worker` child -> parent consumer), after 1 uncounted warmup batch and a parent-sent 1-byte stdin go signal.
+
+### Latency Metric Definitions
+
+The benchmark reports three distinct per-batch timing boundaries — they must only be compared like-for-like:
+
+1. **`recv`** (consumer-side call duration): elapsed wall time inside `Consumer::recv_timeout(...)` until the decoded `RecordBatch` is returned. Excludes producer serialization/enqueueing, consumer value reads, and `RecordBatch` drop.
+2. **`send`** (producer-side call duration): elapsed wall time inside `Producer::send(...)` (encoding, shm creation/sealing for `scm_rights_shm`, and kernel socket write including back-pressure blocking). Excludes consumer receive, mapping, decoding, and reads.
+3. **`transit`** (cross-process send-to-delivery latency — the per-batch latency metric quoted in verdict tables): difference on shared `CLOCK_MONOTONIC` (`monotonic_now_ns()`) from immediately before `Producer::send(...)` to:
+   - **`mode=page_probe`**: immediately after `Consumer::recv_timeout(...)` returns the decoded `RecordBatch` (send-to-decoded-batch, including serialization, kernel queueing, receive, and decode, before page probes).
+   - **`mode=full_read`**: immediately after the consumer finishes reading and checksum-verifying every value of both columns (send-to-post-read, covering the full cost of consuming all 100% of batch bytes including any lazy shared-memory page faults).
 
 ### Summary Across 4 Repeated Runs (`cargo test --release -- --nocapture`)
 
@@ -52,8 +61,6 @@ Each benchmark cell transfers **1 GiB (`1,073,741,824` bytes)** of Arrow column 
 | `scm_rights_shm` | 64 KiB | 16,384 | `1,047.6 – 2,285.5` | `999.1 – 2,179.6` | `11.72 – 15.11` | `44.33 – 416.50` | `78.74 – 1,279.33` | `19.58 – 29.78` |
 | `framed_stream` | 1,024 KiB | 1,024 | `848.0 – 3,653.9` | `808.7 – 3,484.6` | `252.15 – 315.72` | `557.74 – 4,633.44` | `280.75 – 349.74` | `253.78 – 314.05` |
 | `scm_rights_shm` | 1,024 KiB | 1,024 | `2,026.6 – 3,283.8` | `1,932.7 – 3,131.7` | `130.48 – 246.72` | `554.64 – 3,776.40` | `306.39 – 410.35` | `271.54 – 375.60` |
-
-*(Note: `transit` measures `CLOCK_MONOTONIC` from immediately before `Producer::send()` to immediately after `Consumer::recv()` and therefore includes socket queueing delay while the producer streams ahead of the consumer.)*
 
 ### Verbatim Test Output (Commit `e4ca7ca`, Linux x86_64 KVM VM)
 

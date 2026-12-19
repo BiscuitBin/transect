@@ -1630,7 +1630,7 @@ fn run_single_benchmark(
         let r0 = Instant::now();
         let (meta, batch, _mapped_range) = consumer.recv_timeout(rem).expect("bench recv");
         let recv_ns = r0.elapsed().as_nanos() as u64;
-        let now_mono = monotonic_now_ns();
+        let decoded_mono = monotonic_now_ns();
 
         let (_pid, seq, send_ns) = decode_meta(&meta);
         assert_eq!(seq, expected_seq, "out-of-order batch in benchmark");
@@ -1647,7 +1647,7 @@ fn run_single_benchmark(
             .downcast_ref::<Float64Array>()
             .unwrap();
 
-        match mode {
+        let transit_end_mono = match mode {
             ReadMode::PageProbe => {
                 // Touch and verify 1 row per 4 KiB page of BOTH columns (512 * 8B = 4 KiB)
                 // plus the final row so `scm_rights_shm` touches every mapped 4 KiB page.
@@ -1662,6 +1662,7 @@ fn run_single_benchmark(
                     vals.value(rows - 1).to_bits(),
                     (((rows - 1) as f64) * 0.5 + 1.0).to_bits()
                 );
+                decoded_mono
             }
             ReadMode::FullRead => {
                 // Read every single 8-byte value of BOTH columns (100% of the 1 GiB
@@ -1682,14 +1683,17 @@ fn run_single_benchmark(
                     val_bits_sum, expected_val_bits_sum,
                     "full_read val bits sum mismatch at seq={expected_seq}"
                 );
+                // R9: take receive timestamp AFTER the full-column scan completes so
+                // `transit` covers producer send through full consumption of the batch.
+                monotonic_now_ns()
             }
-        }
+        };
 
         total_rows += batch.num_rows() as u64;
         drop(batch);
 
         recv_latencies_ns.push(recv_ns);
-        transit_latencies_ns.push(now_mono.saturating_sub(send_ns));
+        transit_latencies_ns.push(transit_end_mono.saturating_sub(send_ns));
     }
     let elapsed = bench_start.elapsed();
 
@@ -1761,11 +1765,11 @@ fn test_throughput_benchmark() {
     for (mode, banner) in [
         (
             ReadMode::PageProbe,
-            "--- Mode: page_probe (1 row per 4 KiB page + final row of both columns) ---",
+            "--- Mode: page_probe (1 row per 4 KiB page + final row; transit = send -> decoded batch) ---",
         ),
         (
             ReadMode::FullRead,
-            "--- Mode: full_read (wrapping sum over every value of both columns, verified) ---",
+            "--- Mode: full_read (wrapping sum over every value; transit = send -> post-read) ---",
         ),
     ] {
         println!("{banner}");
