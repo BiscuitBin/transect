@@ -130,7 +130,7 @@ Define all three in `FINDINGS.md`, quote `transit` p50 and p99 as the per-batch 
 
 After the code changes, run the gate at least five times at the final commit and quote all five outputs in full. Build every range in `FINDINGS.md` from those quoted runs only. Quote the commands that produced the machine facts. Delete figures from uncommitted code, or label them "not reproducible from this commit". Label each explanation as an inference.
 
-**Resolution:**
+**Resolution:** fixed in f3d64f6: quoted verbatim command output for host OS/CPU/RAM/toolchain/sysctl/`ulimit -n`/`aarch64-apple-darwin` check, ran `cargo test --release -- --nocapture` 5 full consecutive times and quoted all 5 outputs uncut in `FINDINGS.md`, rebuilt every summary range strictly from those 5 quoted runs (will be refreshed again after the final unit test in R15), deleted all uncommitted-code figures (`3,262.7 MB/s`, `193.5 µs`, `~45 µs`) and unmeasured fault-count/TLB claims, labelled causal explanations explicitly as inferences, and corrected `Cargo.toml` to compatible SemVer ranges resolved by `Cargo.lock`.
 
 ### R12. Larger batches do not give zero-copy on the producer side
 
