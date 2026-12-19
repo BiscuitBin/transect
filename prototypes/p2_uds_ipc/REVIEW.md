@@ -71,7 +71,7 @@ Use 4,096 rows (64 KiB) for the survivors in the paced round and 65,536 rows (1 
 
 After the expected batches, keep receiving under the deadline until every producer connection has reached EOF, and fail on any further batch. Compare each batch's schema with the expected schema.
 
-**Resolution:**
+**Resolution:** fixed in 8e4c624: added `Consumer::has_ready_frames()`, updated both `run_sigkill_isolation` and `run_sigkill_unpaced_rounds` to reject extra/duplicate survivor batches immediately and continue draining under the shared deadline until all 4 producer connections reach EOF (`closed_connections == 4 && active_connections == 0 && !has_ready_frames()`), and extracted `isolation_schema()` (with custom metadata) asserted via full `Schema` equality inside `verify_isolation_batch`.
 
 ### R6. Closing the orphaned fd is assumed, not asserted
 
