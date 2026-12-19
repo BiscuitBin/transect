@@ -8,8 +8,8 @@ pub mod wire;
 
 pub use compactor::{
     fold_column_key, format_blob_duckdb, format_f64_duckdb, format_timestamp_micros_duckdb,
-    ColumnType, CompactorError, DynamicColumnBuilder, NaiveTableCompactor, TableCompactor,
-    TypePromotion, DEFAULT_FLUSH_THRESHOLD, MAX_EXACT_F64_INT,
+    i64_loses_precision_as_f64, ColumnType, CompactorError, DynamicColumnBuilder,
+    NaiveTableCompactor, TableCompactor, TypePromotion, DEFAULT_FLUSH_THRESHOLD, MAX_EXACT_F64_INT,
 };
 pub use consumer::{run_single_table_consumer, ConsumerConfig, ConsumerStats};
 pub use duckdb_sink::{DuckDbSink, FlushReport, SinkError};

@@ -15,15 +15,25 @@ use duckdb::arrow::array::{
     NullArray, StringBuilder, TimestampMicrosecondBuilder, UInt64Builder,
 };
 use duckdb::arrow::datatypes::{DataType, Field, Schema, TimeUnit};
-use duckdb::arrow::record_batch::RecordBatch;
+use duckdb::arrow::record_batch::{RecordBatch, RecordBatchOptions};
 use indexmap::IndexMap;
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::fmt;
 use std::sync::Arc;
 
-/// Maximum magnitude of an `i64` that can be represented exactly in IEEE-754 `f64` (2^53).
+/// Maximum magnitude of an `i64` where every consecutive integer is exactly representable
+/// in IEEE-754 `f64` (2^53). Note that even integers above 2^53 (such as `2^53 + 2`) are
+/// still exact in `f64`; use [`i64_loses_precision_as_f64`] for exact loss detection (E15).
 pub const MAX_EXACT_F64_INT: i64 = 1_i64 << 53;
+
+/// Returns `true` iff converting `v` to `f64` actually changes its mathematical integer value.
+/// Exact for every `i64` including `i64::MIN` (`-2^63`, exact) and `i64::MAX` (`2^63 - 1`, lossy) (E15).
+#[inline]
+pub fn i64_loses_precision_as_f64(v: i64) -> bool {
+    let f = v as f64;
+    (f as i128) != i128::from(v)
+}
 
 /// Default row threshold for flushing a `TableCompactor` batch.
 pub const DEFAULT_FLUSH_THRESHOLD: usize = 50_000;
@@ -63,7 +73,9 @@ impl fmt::Display for ColumnType {
 }
 
 /// Audit record emitted whenever a column changes type within a batch or experiences
-/// a potentially lossy widening (e.g. `|i64| > 2^53` converted to `Float64`).
+/// a precision-losing conversion (e.g. an `i64` that rounds when converted to `Float64`).
+/// Repeated occurrences of the same `(column, from, to, lossless)` within a batch are
+/// aggregated via `occurrences` and cleared at `finish_batch` so log memory stays O(columns) (D7).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TypePromotion {
     pub column: String,
@@ -71,12 +83,14 @@ pub struct TypePromotion {
     pub to: ColumnType,
     pub at_row: usize,
     pub lossless: bool,
+    pub occurrences: usize,
     pub detail: String,
 }
 
 #[derive(Debug)]
 pub enum CompactorError {
     TableMismatch { expected: String, actual: String },
+    EmptyKeyInRow { row_index: usize },
     DuplicateKeyInRow { column: String, row_index: usize },
     Decode(String),
     Arrow(String),
@@ -87,6 +101,9 @@ impl fmt::Display for CompactorError {
         match self {
             CompactorError::TableMismatch { expected, actual } => {
                 write!(f, "frame table '{actual}' does not match compactor '{expected}'")
+            }
+            CompactorError::EmptyKeyInRow { row_index } => {
+                write!(f, "empty key \"\" in row {row_index}")
             }
             CompactorError::DuplicateKeyInRow { column, row_index } => {
                 write!(f, "duplicate key '{column}' in row {row_index}")
@@ -443,18 +460,22 @@ impl DynamicColumnBuilder {
             }
             (TypedBuilder::Float64(b), BorrowedValue::Int64(v)) => {
                 let v = *v;
-                if v.saturating_abs() > MAX_EXACT_F64_INT {
-                    promotions.push(TypePromotion {
-                        column: col_name.to_owned(),
-                        from: ColumnType::Int64,
-                        to: ColumnType::Float64,
-                        at_row: row_idx,
-                        lossless: false,
-                        detail: format!(
-                            "i64 value {v} exceeds 2^53 ({MAX_EXACT_F64_INT}); cast to f64 ({}) loses precision",
-                            v as f64
-                        ),
-                    });
+                if i64_loses_precision_as_f64(v) {
+                    record_promotion(
+                        promotions,
+                        col_name,
+                        ColumnType::Int64,
+                        ColumnType::Float64,
+                        row_idx,
+                        false,
+                        1,
+                        || {
+                            format!(
+                                "i64 value {v} loses precision when cast to f64 ({})",
+                                v as f64
+                            )
+                        },
+                    );
                 }
                 b.append_value(v as f64);
                 return;
@@ -494,7 +515,7 @@ impl DynamicColumnBuilder {
                         f_builder.append_null();
                     } else {
                         let v = arr.value(i);
-                        if v.saturating_abs() > MAX_EXACT_F64_INT {
+                        if i64_loses_precision_as_f64(v) {
                             lossy_count += 1;
                         }
                         f_builder.append_value(v as f64);
@@ -502,36 +523,47 @@ impl DynamicColumnBuilder {
                 }
                 f_builder.append_value(*new_f);
                 self.inner = TypedBuilder::Float64(f_builder);
-                promotions.push(TypePromotion {
-                    column: col_name.to_owned(),
-                    from: from_type,
-                    to: ColumnType::Float64,
-                    at_row: row_idx,
-                    lossless: lossy_count == 0,
-                    detail: if lossy_count == 0 {
-                        format!("widened {} buffered Int64 rows to Float64 losslessly", arr.len())
-                    } else {
-                        format!(
-                            "widened {} buffered Int64 rows to Float64 with {lossy_count} value(s) exceeding 2^53 (lossy)",
-                            arr.len()
-                        )
+                record_promotion(
+                    promotions,
+                    col_name,
+                    from_type,
+                    ColumnType::Float64,
+                    row_idx,
+                    lossy_count == 0,
+                    lossy_count.max(1),
+                    || {
+                        if lossy_count == 0 {
+                            format!(
+                                "widened {} buffered Int64 rows to Float64 losslessly",
+                                arr.len()
+                            )
+                        } else {
+                            format!(
+                                "widened {} buffered Int64 rows to Float64 with {lossy_count} value(s) losing integer precision",
+                                arr.len()
+                            )
+                        }
                     },
-                });
+                );
             }
             _ => {
                 let mut str_builder = self.drain_into_varchar_builder();
                 append_value_as_varchar(&mut str_builder, &value);
                 self.inner = TypedBuilder::Utf8(str_builder);
-                promotions.push(TypePromotion {
-                    column: col_name.to_owned(),
-                    from: from_type,
-                    to: ColumnType::Utf8,
-                    at_row: row_idx,
-                    lossless: true,
-                    detail: format!(
-                        "promoted {from_type} -> Utf8 (VARCHAR) on conflicting incoming value"
-                    ),
-                });
+                record_promotion(
+                    promotions,
+                    col_name,
+                    from_type,
+                    ColumnType::Utf8,
+                    row_idx,
+                    true,
+                    1,
+                    || {
+                        format!(
+                            "promoted {from_type} -> Utf8 (VARCHAR) on conflicting incoming value"
+                        )
+                    },
+                );
             }
         }
     }
@@ -680,12 +712,46 @@ fn append_value_as_varchar(b: &mut StringBuilder, value: &BorrowedValue<'_>) {
     }
 }
 
-/// Validate that a decoded row contains no duplicate keys after ASCII case folding.
+#[allow(clippy::too_many_arguments)]
+fn record_promotion(
+    promotions: &mut Vec<TypePromotion>,
+    col_name: &str,
+    from: ColumnType,
+    to: ColumnType,
+    row_idx: usize,
+    lossless: bool,
+    count: usize,
+    detail: impl FnOnce() -> String,
+) {
+    if let Some(existing) = promotions.iter_mut().find(|p| {
+        p.column == col_name && p.from == from && p.to == to && p.lossless == lossless
+    }) {
+        existing.occurrences += count;
+    } else {
+        promotions.push(TypePromotion {
+            column: col_name.to_owned(),
+            from,
+            to,
+            at_row: row_idx,
+            lossless,
+            occurrences: count,
+            detail: detail(),
+        });
+    }
+}
+
+/// Validate that a decoded row contains no empty keys (`""`, D6) and no duplicate keys
+/// after ASCII case folding (A4).
 /// Uses an allocation-free O(k^2) scan for typical rows (<= 16 fields) and a HashSet for wider rows.
-fn validate_no_duplicate_keys(
+fn validate_row_keys(
     fields: &[(&str, BorrowedValue<'_>)],
     row_idx: usize,
 ) -> Result<(), CompactorError> {
+    for (k, _) in fields {
+        if k.is_empty() {
+            return Err(CompactorError::EmptyKeyInRow { row_index: row_idx });
+        }
+    }
     if fields.len() <= 16 {
         for i in 0..fields.len() {
             for j in (i + 1)..fields.len() {
@@ -720,6 +786,7 @@ pub struct TableCompactor {
     pub row_count: usize,
     pub columns: IndexMap<String, DynamicColumnBuilder>,
     pub promotions: Vec<TypePromotion>,
+    last_batch_promotions: Vec<TypePromotion>,
 }
 
 impl TableCompactor {
@@ -730,6 +797,7 @@ impl TableCompactor {
             row_count: 0,
             columns: IndexMap::new(),
             promotions: Vec::new(),
+            last_batch_promotions: Vec::new(),
         }
     }
 
@@ -753,12 +821,18 @@ impl TableCompactor {
         self.row_count >= self.flush_threshold
     }
 
+    /// Promotions accumulated in the current in-progress batch (cleared at `finish_batch`, D7).
     pub fn promotions(&self) -> &[TypePromotion] {
         &self.promotions
     }
 
+    /// Promotions emitted by the most recently finalized batch (bounded to O(columns), D7).
+    pub fn last_batch_promotions(&self) -> &[TypePromotion] {
+        &self.last_batch_promotions
+    }
+
     /// Ingest a parsed frame atomically (validating table name, full MessagePack decode,
-    /// and case-folded key uniqueness before mutating any column builder).
+    /// non-empty keys, and case-folded key uniqueness before mutating any column builder).
     pub fn push_frame(&mut self, frame: &BorrowedFrame<'_>) -> Result<(), CompactorError> {
         if frame.table_name != self.table_name {
             return Err(CompactorError::TableMismatch {
@@ -770,14 +844,14 @@ impl TableCompactor {
     }
 
     /// Decode and validate a complete MessagePack map row BEFORE touching any Arrow builder,
-    /// guaranteeing all-or-nothing row atomicity (A1).
+    /// guaranteeing all-or-nothing row atomicity (A1, D6, E8).
     pub fn push_row_bytes(&mut self, row_bytes: &[u8]) -> Result<(), CompactorError> {
         let row =
             BorrowedRow::from_slice(row_bytes).map_err(|e| CompactorError::Decode(e.to_string()))?;
         let row_idx = self.row_count;
-        validate_no_duplicate_keys(&row.fields, row_idx)?;
+        validate_row_keys(&row.fields, row_idx)?;
 
-        // From here on, all appends are infallible (duplicates already rejected).
+        // From here on, all appends are infallible (duplicates and empty keys already rejected).
         for (key, val) in row.fields {
             let folded = fold_column_key(key);
             append_field_to_map(&mut self.columns, &mut self.promotions, row_idx, &folded, val)?;
@@ -796,6 +870,9 @@ impl TableCompactor {
         let columns = &mut self.columns;
         let promotions = &mut self.promotions;
         visit_row_fields(row_bytes, |key, val| {
+            if key.is_empty() {
+                return Err(CompactorError::EmptyKeyInRow { row_index: row_idx });
+            }
             let folded = fold_column_key(key);
             append_field_to_map(columns, promotions, row_idx, &folded, val)
         })
@@ -810,7 +887,7 @@ impl TableCompactor {
     /// Ingest a previously deserialized `BorrowedRow<'_>` atomically.
     pub fn push_borrowed_row(&mut self, row: &BorrowedRow<'_>) -> Result<(), CompactorError> {
         let row_idx = self.row_count;
-        validate_no_duplicate_keys(&row.fields, row_idx)?;
+        validate_row_keys(&row.fields, row_idx)?;
         for (key, val) in &row.fields {
             let folded = fold_column_key(key);
             append_field_to_map(
@@ -826,7 +903,8 @@ impl TableCompactor {
     }
 
     /// Finalize all builders to `row_count`, emit a unified `RecordBatch`, and reset the
-    /// compactor for the next batch.
+    /// compactor (including clearing the per-batch promotions log, D7) for the next batch.
+    /// Supports batches made solely of empty maps `{}` via `RecordBatchOptions::with_row_count` (E7).
     pub fn finish_batch(&mut self) -> Result<Option<RecordBatch>, CompactorError> {
         if self.row_count == 0 {
             return Ok(None);
@@ -840,11 +918,19 @@ impl TableCompactor {
             fields.push(Field::new(name, dt, true));
             arrays.push(arr);
         }
-        self.row_count = 0;
 
         let schema = Arc::new(Schema::new(fields));
-        let batch = RecordBatch::try_new(schema, arrays)
-            .map_err(|e| CompactorError::Arrow(e.to_string()))?;
+        let batch = if arrays.is_empty() {
+            let opts = RecordBatchOptions::new().with_row_count(Some(total_rows));
+            RecordBatch::try_new_with_options(schema, arrays, &opts)
+                .map_err(|e| CompactorError::Arrow(e.to_string()))?
+        } else {
+            RecordBatch::try_new(schema, arrays)
+                .map_err(|e| CompactorError::Arrow(e.to_string()))?
+        };
+
+        self.row_count = 0;
+        self.last_batch_promotions = std::mem::take(&mut self.promotions);
         Ok(Some(batch))
     }
 }
@@ -888,7 +974,7 @@ impl NaiveTableCompactor {
         let row =
             BorrowedRow::from_slice(row_bytes).map_err(|e| CompactorError::Decode(e.to_string()))?;
         let row_idx = self.row_count;
-        validate_no_duplicate_keys(&row.fields, row_idx)?;
+        validate_row_keys(&row.fields, row_idx)?;
         for (key, val) in row.fields {
             let folded = fold_column_key(key);
             append_field_to_map(&mut self.columns, &mut self.promotions, row_idx, &folded, val)?;
@@ -917,11 +1003,18 @@ impl NaiveTableCompactor {
             fields.push(Field::new(name, dt, true));
             arrays.push(arr);
         }
-        self.row_count = 0;
 
         let schema = Arc::new(Schema::new(fields));
-        let batch = RecordBatch::try_new(schema, arrays)
-            .map_err(|e| CompactorError::Arrow(e.to_string()))?;
+        let batch = if arrays.is_empty() {
+            let opts = RecordBatchOptions::new().with_row_count(Some(total_rows));
+            RecordBatch::try_new_with_options(schema, arrays, &opts)
+                .map_err(|e| CompactorError::Arrow(e.to_string()))?
+        } else {
+            RecordBatch::try_new(schema, arrays)
+                .map_err(|e| CompactorError::Arrow(e.to_string()))?
+        };
+        self.row_count = 0;
+        self.promotions.clear();
         Ok(Some(batch))
     }
 }

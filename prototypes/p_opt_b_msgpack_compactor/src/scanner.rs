@@ -42,8 +42,41 @@ pub struct BorrowedRow<'a> {
 impl<'a> BorrowedRow<'a> {
     /// Deserialize a MessagePack map directly from `slice`, borrowing all keys,
     /// string values, binary values, and ext payloads from `slice`.
+    /// Rejects any trailing bytes after the map (E8).
     pub fn from_slice(slice: &'a [u8]) -> Result<Self, rmp_serde::decode::Error> {
-        rmp_serde::from_slice(slice)
+        let mut de = rmp_serde::Deserializer::from_read_ref(slice);
+        let row = BorrowedRow::deserialize(&mut de)?;
+        ensure_eof(&mut de)?;
+        Ok(row)
+    }
+}
+
+/// Verifies that `de` has zero unread bytes remaining.
+/// `rmp_serde::Deserializer<ReadRefReader<'de, [u8]>>` does not expose `into_inner()`,
+/// so we probe the next marker via `deserialize_any` with a visitor that rejects every type
+/// without advancing further: `InvalidMarkerRead(UnexpectedEof)` occurs iff 0 bytes remain.
+fn ensure_eof<'de, R>(
+    de: &mut rmp_serde::Deserializer<R>,
+) -> Result<(), rmp_serde::decode::Error>
+where
+    R: ReadSlice<'de>,
+{
+    struct ExpectEofVisitor;
+    impl<'de> Visitor<'de> for ExpectEofVisitor {
+        type Value = ();
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("end of MessagePack row buffer")
+        }
+    }
+    match de.deserialize_any(ExpectEofVisitor) {
+        Err(rmp_serde::decode::Error::InvalidMarkerRead(e))
+            if e.kind() == std::io::ErrorKind::UnexpectedEof =>
+        {
+            Ok(())
+        }
+        _ => Err(rmp_serde::decode::Error::Uncategorized(
+            "trailing bytes after MessagePack map".to_owned(),
+        )),
     }
 }
 
@@ -317,10 +350,9 @@ where
     match seed.deserialize(&mut de) {
         Ok(()) => {
             if let Some(e) = err_slot {
-                Err(ScanError::Callback(e))
-            } else {
-                Ok(())
+                return Err(ScanError::Callback(e));
             }
+            ensure_eof(&mut de).map_err(ScanError::Decode)
         }
         Err(de_err) => {
             if let Some(e) = err_slot {
@@ -411,6 +443,7 @@ pub enum RmpScanError {
     NotAMap(rmp::Marker),
     InvalidMarker(String),
     UnexpectedEof,
+    TrailingBytes(usize),
     InvalidUtf8(std::str::Utf8Error),
     UnsupportedMarker(rmp::Marker),
 }
@@ -430,6 +463,9 @@ pub fn scan_row_rmp<'a>(mut slice: &'a [u8]) -> Result<BorrowedRow<'a>, RmpScanE
         let key = read_str_borrowed(&mut slice)?;
         let val = read_val_borrowed(&mut slice)?;
         fields.push((key, val));
+    }
+    if !slice.is_empty() {
+        return Err(RmpScanError::TrailingBytes(slice.len()));
     }
     Ok(BorrowedRow { fields })
 }

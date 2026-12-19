@@ -1063,40 +1063,53 @@ fn test_type_conflict_promotion() {
     );
 }
 
-/// Companion to Manager Check #5: in-batch widening of `i64 > 2^53` to `Float64`.
+/// Companion to Manager Check #5 + D7 + E15 + F3:
+/// Uses explicit literals (not derived from MAX_EXACT_F64_INT) to prove that
+/// 9007199254740993 (2^53+1) rounds to 9007199254740992, 9007199254740995 (2^53+3)
+/// rounds to 9007199254740996, and exact 9007199254740994 (2^53+2) is NOT counted lossy.
 #[test]
 fn test_int64_above_2_pow_53_widening_precision_loss() {
-    let exact_plus_one: i64 = MAX_EXACT_F64_INT + 1;
     let mut compactor = TableCompactor::with_default_threshold("big_ints");
 
     compactor
         .push_row_bytes(
             &encode_row_pairs(&[
                 ("id", WireValue::Int(0)),
-                ("val", WireValue::Int(exact_plus_one)),
+                ("val", WireValue::Int(9_007_199_254_740_993)), // 2^53 + 1 -> rounds to 9007199254740992
             ])
             .unwrap(),
         )
         .unwrap();
     compactor
         .push_row_bytes(
-            &encode_row_pairs(&[("id", WireValue::Int(1)), ("val", WireValue::Float(1.5))])
+            &encode_row_pairs(&[
+                ("id", WireValue::Int(1)),
+                ("val", WireValue::Int(9_007_199_254_740_994)), // 2^53 + 2 -> exact in f64!
+            ])
+            .unwrap(),
+        )
+        .unwrap();
+    compactor
+        .push_row_bytes(
+            &encode_row_pairs(&[("id", WireValue::Int(2)), ("val", WireValue::Float(1.5))])
                 .unwrap(),
         )
         .unwrap();
     compactor
         .push_row_bytes(
             &encode_row_pairs(&[
-                ("id", WireValue::Int(2)),
-                ("val", WireValue::Int(exact_plus_one + 2)),
+                ("id", WireValue::Int(3)),
+                ("val", WireValue::Int(9_007_199_254_740_995)), // 2^53 + 3 -> rounds to 9007199254740996
             ])
             .unwrap(),
         )
         .unwrap();
 
-    assert_eq!(compactor.promotions().len(), 2);
+    // Aggregated into 1 bounded promotion record (D7) with occurrences == 2 (rows 0 and 3 only;
+    // row 1's 9007199254740994 is exact in f64 and NOT counted lossy, E15).
+    assert_eq!(compactor.promotions().len(), 1);
     assert!(!compactor.promotions()[0].lossless);
-    assert!(!compactor.promotions()[1].lossless);
+    assert_eq!(compactor.promotions()[0].occurrences, 2);
 
     let batch = compactor.finish_batch().unwrap().unwrap();
     let mut sink = DuckDbSink::open_in_memory().unwrap();
@@ -1106,18 +1119,22 @@ fn test_int64_above_2_pow_53_widening_precision_loss() {
         .conn()
         .query_row("SELECT val FROM big_ints WHERE id = 0", [], |r| r.get(0))
         .unwrap();
-    let v2: f64 = sink
+    let v1: f64 = sink
         .conn()
-        .query_row("SELECT val FROM big_ints WHERE id = 2", [], |r| r.get(0))
+        .query_row("SELECT val FROM big_ints WHERE id = 1", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(v0 as i64, MAX_EXACT_F64_INT);
-    assert_ne!(v0 as i64, exact_plus_one);
-    assert_eq!(v2 as i64, MAX_EXACT_F64_INT + 4);
+    let v3: f64 = sink
+        .conn()
+        .query_row("SELECT val FROM big_ints WHERE id = 3", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(v0 as i64, 9_007_199_254_740_992);
+    assert_eq!(v1 as i64, 9_007_199_254_740_994);
+    assert_eq!(v3 as i64, 9_007_199_254_740_996);
 
     println!(
-        "[i64>2^53] exact={exact_plus_one} -> DOUBLE {:.0} (loss={}), flagged lossless=false",
-        v0,
-        exact_plus_one - (v0 as i64)
+        "[i64>2^53] 9007199254740993 -> {:.0} (lossy), 9007199254740994 -> {:.0} (exact), \
+         9007199254740995 -> {:.0} (lossy); occurrences=2",
+        v0, v1, v3
     );
 }
 
@@ -1903,7 +1920,7 @@ fn test_b8_cross_flush_bigint_to_double_and_alter_cost() {
 
     // Part 2: Measure `ALTER COLUMN ... SET DATA TYPE` rewrite cost on 1,000,000 on-disk rows.
     {
-        let mut sink = DuckDbSink::open(dir.path().join("alter_1m.duckdb")).unwrap();
+        let sink = DuckDbSink::open(dir.path().join("alter_1m.duckdb")).unwrap();
         sink.conn()
             .execute_batch(
                 "CREATE TABLE t_dbl AS SELECT i::BIGINT AS id, (i * 3)::BIGINT AS metric FROM range(1000000) t(i); \
