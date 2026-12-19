@@ -1,0 +1,15 @@
+[workspace]
+
+[package]
+name = "p5_duckdb_sink"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+# Enables the `ipc` feature on the exact same `arrow` 60 crate that `duckdb 1.20001.0`
+# depends on (which disables default features and only enables `prettyprint` + `ffi`),
+# so `duckdb::arrow::ipc` works for dead-letter `.arrow` IPC files with zero version mismatch.
+arrow = { version = "60", default-features = false, features = ["ipc"] }
+crossbeam-channel = "0.5"
+duckdb = { version = "1.20001.0", features = ["bundled", "appender-arrow", "vtab-arrow"] }
+tempfile = "3"
