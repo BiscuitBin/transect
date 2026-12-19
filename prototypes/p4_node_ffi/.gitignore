@@ -3,3 +3,5 @@ node_modules/
 .venv/
 *.node
 dist/
+index.js
+index.d.ts

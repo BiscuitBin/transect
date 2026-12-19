@@ -13,7 +13,7 @@
     ]
   },
   "scripts": {
-    "build": "napi build --platform --release --esm",
+    "build": "napi build --platform --release --esm -- --locked",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && npm run typecheck && vitest run"
   },
