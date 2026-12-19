@@ -1,0 +1,21 @@
+[package]
+name = "c2_mailbox_panic_supervisor"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Keep this prototype crate detached from the repository's root Cargo workspace.
+[workspace]
+
+[dependencies]
+futures = "0.3"
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
+
+# `panic = "unwind"` is Cargo's default for dev/test/release profiles; declare it
+# explicitly on `dev` (inherited by `test`) and `release` so unwinding is guaranteed
+# for `FutureExt::catch_unwind`.
+[profile.dev]
+panic = "unwind"
+
+[profile.release]
+panic = "unwind"
