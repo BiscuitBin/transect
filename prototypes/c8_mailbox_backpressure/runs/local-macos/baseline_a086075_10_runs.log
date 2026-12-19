@@ -1,0 +1,300 @@
+=== RUN 1 (a086075-run01.txt) ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-96219eb0b2747048)
+
+running 1 test
+
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    341.268ms |    702.118ms |    702.118ms |          -
+BoundedBackpressure       |       50 |    0 |    338.480ms |    688.813ms |    688.813ms |          -
+BoundedLoadShed           |        9 |   41 |     70.365ms |    126.535ms |    126.535ms |    0.002ms
+BoundedReserveWithTimeout |       11 |   39 |     83.625ms |    155.998ms |    155.998ms |   26.359ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=674.896ms, max_queue_wait=688.954ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=657.372ms, max_queue_wait=672.267ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=126.535ms, max_queue_wait=110.431ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=155.998ms, max_queue_wait=116.985ms, peak_queued_waiting=8
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.68s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit 0
+
+=== RUN 2 (a086075-run02.txt) ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-96219eb0b2747048)
+
+running 1 test
+
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    349.031ms |    671.198ms |    671.198ms |          -
+BoundedBackpressure       |       50 |    0 |    346.547ms |    674.494ms |    674.494ms |          -
+BoundedLoadShed           |        9 |   41 |     80.469ms |    135.912ms |    135.912ms |    0.001ms
+BoundedReserveWithTimeout |       11 |   39 |     90.388ms |    163.206ms |    163.206ms |   31.186ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=644.239ms, max_queue_wait=657.986ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=648.446ms, max_queue_wait=664.069ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=135.912ms, max_queue_wait=122.106ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=163.206ms, max_queue_wait=120.081ms, peak_queued_waiting=8
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.65s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit 0
+
+=== RUN 3 (a086075-run03.txt) ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-96219eb0b2747048)
+
+running 1 test
+
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    328.472ms |    670.138ms |    670.138ms |          -
+BoundedBackpressure       |       50 |    0 |    341.465ms |    674.920ms |    674.920ms |          -
+BoundedLoadShed           |        9 |   41 |     64.389ms |    115.575ms |    115.575ms |    0.001ms
+BoundedReserveWithTimeout |       11 |   39 |     83.910ms |    151.625ms |    151.625ms |   28.640ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=640.808ms, max_queue_wait=656.257ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=647.541ms, max_queue_wait=661.046ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=115.575ms, max_queue_wait=101.818ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=151.625ms, max_queue_wait=112.886ms, peak_queued_waiting=8
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.61s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit 0
+
+=== RUN 4 (a086075-run04.txt) ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-96219eb0b2747048)
+
+running 1 test
+
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    338.924ms |    680.156ms |    680.156ms |          -
+BoundedBackpressure       |       50 |    0 |    346.655ms |    692.319ms |    692.319ms |          -
+BoundedLoadShed           |        9 |   41 |     66.201ms |    119.584ms |    119.584ms |    0.001ms
+BoundedReserveWithTimeout |       11 |   39 |     86.891ms |    151.396ms |    151.396ms |   29.530ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=649.416ms, max_queue_wait=665.432ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=664.079ms, max_queue_wait=676.116ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=119.584ms, max_queue_wait=104.034ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=151.396ms, max_queue_wait=112.761ms, peak_queued_waiting=8
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.64s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit 0
+
+=== RUN 5 (a086075-run05.txt) ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-96219eb0b2747048)
+
+running 1 test
+
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    354.738ms |    703.333ms |    703.333ms |          -
+BoundedBackpressure       |       50 |    0 |    347.284ms |    700.761ms |    700.761ms |          -
+BoundedLoadShed           |        9 |   41 |     68.308ms |    130.026ms |    130.026ms |    0.000ms
+BoundedReserveWithTimeout |       11 |   39 |     83.320ms |    152.084ms |    152.084ms |   27.408ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=671.359ms, max_queue_wait=687.323ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=672.363ms, max_queue_wait=685.048ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=130.026ms, max_queue_wait=113.640ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=152.084ms, max_queue_wait=109.564ms, peak_queued_waiting=8
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.69s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit 0
+
+=== RUN 6 (a086075-run06.txt) ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-96219eb0b2747048)
+
+running 1 test
+
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    343.196ms |    701.744ms |    701.744ms |          -
+BoundedBackpressure       |       50 |    0 |    336.329ms |    681.118ms |    681.118ms |          -
+BoundedLoadShed           |        9 |   41 |     66.536ms |    121.343ms |    121.343ms |    0.000ms
+BoundedReserveWithTimeout |       11 |   39 |     77.683ms |    150.578ms |    150.578ms |   27.191ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=671.213ms, max_queue_wait=686.786ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=651.535ms, max_queue_wait=666.139ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=121.343ms, max_queue_wait=108.732ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=150.578ms, max_queue_wait=109.756ms, peak_queued_waiting=8
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.66s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit 0
+
+=== RUN 7 (a086075-run07.txt) ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-96219eb0b2747048)
+
+running 1 test
+
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    349.412ms |    699.116ms |    699.116ms |          -
+BoundedBackpressure       |       50 |    0 |    345.257ms |    712.723ms |    712.723ms |          -
+BoundedLoadShed           |        9 |   41 |     72.269ms |    126.587ms |    126.587ms |    0.001ms
+BoundedReserveWithTimeout |       11 |   39 |     89.624ms |    159.675ms |    159.675ms |   31.472ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=673.009ms, max_queue_wait=686.166ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=685.626ms, max_queue_wait=700.701ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=126.587ms, max_queue_wait=116.189ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=159.675ms, max_queue_wait=118.882ms, peak_queued_waiting=8
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.70s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit 0
+
+=== RUN 8 (a086075-run08.txt) ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-96219eb0b2747048)
+
+running 1 test
+
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    344.273ms |    696.684ms |    696.684ms |          -
+BoundedBackpressure       |       50 |    0 |    348.086ms |    704.463ms |    704.463ms |          -
+BoundedLoadShed           |        9 |   41 |     59.520ms |    118.784ms |    118.784ms |    0.003ms
+BoundedReserveWithTimeout |       11 |   39 |     82.229ms |    148.172ms |    148.172ms |   26.622ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=671.290ms, max_queue_wait=683.233ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=673.739ms, max_queue_wait=689.810ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=118.784ms, max_queue_wait=102.748ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=148.172ms, max_queue_wait=109.726ms, peak_queued_waiting=8
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.67s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit 0
+
+=== RUN 9 (a086075-run09.txt) ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-96219eb0b2747048)
+
+running 1 test
+
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    345.707ms |    695.277ms |    695.277ms |          -
+BoundedBackpressure       |       50 |    0 |    353.935ms |    708.960ms |    708.960ms |          -
+BoundedLoadShed           |        9 |   41 |     70.319ms |    134.712ms |    134.712ms |    0.000ms
+BoundedReserveWithTimeout |       11 |   39 |     78.493ms |    147.382ms |    147.382ms |   26.278ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=667.144ms, max_queue_wait=681.389ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=679.583ms, max_queue_wait=695.182ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=134.712ms, max_queue_wait=118.387ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=147.382ms, max_queue_wait=108.351ms, peak_queued_waiting=8
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.69s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit 0
+
+=== RUN 10 (a086075-run10.txt) ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-96219eb0b2747048)
+
+running 1 test
+
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    343.848ms |    702.676ms |    702.676ms |          -
+BoundedBackpressure       |       50 |    0 |    333.367ms |    673.455ms |    673.455ms |          -
+BoundedLoadShed           |        9 |   41 |     74.779ms |    130.193ms |    130.193ms |    0.001ms
+BoundedReserveWithTimeout |       11 |   39 |     87.486ms |    156.744ms |    156.744ms |   27.469ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=674.464ms, max_queue_wait=690.108ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=642.092ms, max_queue_wait=656.916ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=130.193ms, max_queue_wait=116.759ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=156.744ms, max_queue_wait=115.112ms, peak_queued_waiting=8
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.66s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit 0
+

@@ -1,5 +1,52 @@
 # Prototype c8 Findings: Bounded Mailbox Backpressure vs. Load-Shedding
 
+## Summary (manager)
+
+Written by the manager (Claude) after rereading the code, rerunning every test on
+macOS and recomputing the builder's remote figures from its committed logs. The
+builder's own sections follow unchanged; the manager's macOS results and checks
+are at the end, under "Local macOS results (manager)".
+
+Labels: *measured (remote Linux)* is the builder's 4-vCPU Xeon container;
+*measured (local macOS)* is the manager's Apple M5 Pro. Ranges are minimum to
+maximum over the runs named.
+
+| Hypothesis | The prompt's assertions | The hypothesis as worded | What decided it |
+| :--- | :--- | :--- | :--- |
+| 1. Unbounded mailbox | **Held** on both platforms | **Partly** | Every caller enqueued in under 0.04 ms and the mailbox queued the other 49 behind the one in service. The "about 500 ms" tail was 556 to 565 ms *measured (remote Linux)* and 611 to 724 ms *measured (local macOS)*, with one 820 ms outlier. |
+| 2. Bounded backpressure, `send().await` | **Held** on both platforms | **Partly** | 50 of 50 delivered and the tail equalled the unbounded one, as claimed. The mailbox never held more than 8. But "peak queued memory strictly capped at 8 + 1" is **false for live messages**: 50 `Request`s were alive at once in every run on both platforms, because each stalled sender holds the message it built. |
+| 3. Bounded load-shedding, `try_send` | **Held** on both platforms | **Partly** | 9 accepted and 41 shed in every run; rejections took at most 0.058 ms. The "about 90 ms" accepted tail was 98.5 to 102.2 ms *measured (remote Linux)* and 104 to 137 ms *measured (local macOS)*. "Preventing cascading upstream timeouts" was only derived from recorded latencies, never run against a real caller deadline. |
+| 4. Stretch: `timeout(25 ms, reserve())` | **Held** on both platforms | **Held**, narrowly on macOS | Accepted 11 against 9, built no message for a caller it shed, and a sweep of the window (25, 55, 105, 1000 ms) raised the accepted count each time. On macOS the 11th admission lands at 22.1 to 27.4 ms, around the 25 ms window itself, and one run of 137 accepted 10. |
+
+What the spike found beyond the prompt:
+
+- **`send().await` bounds the mailbox, not the messages.** Peak live `Request`s:
+  50 under `Unbounded`, 50 under `BoundedBackpressure`, 10 to 13 under
+  `BoundedLoadShed`, 9 under the reserve mode. *Measured (remote Linux and local
+  macOS)*, every run.
+- **Reserve, then build the message.** `reserve()` with a window long enough
+  that nothing is shed (1000 ms) delivered 50 of 50 with the same tail latency
+  as `send().await` while never holding more than 9 live `Request`s. *Measured
+  (remote Linux and local macOS)*, every run.
+- **The gate test cannot tell hypothesis 1 from hypothesis 2.** The medians of
+  its two rows differ by under 8 ms on a figure of 560 to 700 ms. Only the
+  supplementary admission-wait measurement separates them: under 0.04 ms
+  against 457 to 534 ms.
+- **`sleep(10 ms)` is not 10 ms.** Mean per message: 11.2 ms *measured (remote
+  Linux)*; 12.6 ms *measured (local macOS)* in one session and about 13.8 ms
+  (*derived*: 690 ms / 50) in a session about 20 minutes earlier on the same
+  Mac. Every latency figure in the hypotheses is off by that factor.
+- **The prototype needed no `unsafe`** and nothing beyond first-party `tokio`.
+  It does use what the product crates forbid: assertion macros (clippy with the
+  repository's root `clippy.toml` rejects 76 of them, *measured (local macOS)*),
+  and `expect`, integer division and `println!` (*read* from `AGENTS.md`).
+
+Every test passed in every run: 47 of 47 runs *(remote Linux, counted in the
+builder's logs; 27 of them with the two supplementary tests)* and 73 of 73 runs
+*(local macOS; 32 of them with the two supplementary tests)*.
+
+---
+
 ## Measurement Environment (Builder — Remote Linux)
 
 Every number in the builder sections below was measured on the following machine:
@@ -322,4 +369,280 @@ Although repository lint/dependency rules do not bind `prototypes/`, checking ag
 
 ## Local macOS results (manager)
 
-*(To be filled by the manager after rerunning on macOS / Apple Silicon.)*
+Written by the manager (Claude). Every figure here is *measured (local macOS)*
+unless it is marked *measured (remote Linux)*, *derived* or *read*.
+
+### Machine and commands
+
+- **Machine:** Apple M5 Pro, 18 cores (6 + 12), macOS 26.4, arm64.
+- **Toolchain:** `rustc 1.99.1 (58cf8f9c3 2026-10-13)`, `tokio 1.54.2` from the
+  committed `Cargo.lock`.
+- **Command:** `cargo test --locked -- --nocapture` inside
+  `prototypes/c8_mailbox_backpressure/` (the prompt's command, with `--locked`
+  added so the committed lockfile is the pin), debug test profile. The serial
+  runs add `--test-threads=1`.
+- **The machine was not quiet.** Other prototype spikes were building and
+  testing on it at the same time. Treat the spreads as "a busy developer Mac",
+  not as a clean benchmark.
+- **Raw output:** every run is in `runs/local-macos/`, with the scripts that
+  computed the figures below (`spread.py`, `gen_table.py`, `order_check.py`).
+
+| Commit | Tests in the suite | Mode | Runs | Passed |
+| :--- | :--- | :--- | :--- | :--- |
+| `55280fd` | gate only | default | 31 | 31 |
+| `a086075` | gate only (same `src/lib.rs` as `55280fd`) | default | 10 | 10 |
+| `c30a29e` | gate + 2 supplementary | default (parallel) | 20 | 20 |
+| `c30a29e` | gate + 2 supplementary | `--test-threads=1` | 12 | 12 |
+
+`src/lib.rs`, `Cargo.toml` and `Cargo.lock` are byte-identical from `1864663`
+through every later commit on this branch (`git diff --stat 1864663 HEAD` over
+those paths is empty): the commits after `c30a29e` add only `FINDINGS.md` text
+and run logs. So the `c30a29e` runs are runs of the final code.
+
+### Remote Linux beside local macOS
+
+Each cell is minimum / median / maximum over the runs, or a count with how many
+runs showed it. The remote column was recomputed by the manager from the
+builder's committed log `runs/remote-linux/r1_r8_serial_12_runs.log` with
+`runs/local-macos/gen_table.py`; it matches the builder's tables above.
+
+| Quantity | Remote Linux, serial, 12 runs | Local macOS, serial, 12 runs | Local macOS, parallel, 20 runs |
+| :--- | :--- | :--- | :--- |
+| Gate: `Unbounded` accepted p99 (= max), ms | 555.938 / 559.914 / 565.044 | 625.292 / 635.958 / 819.698 | 611.290 / 631.009 / 641.291 |
+| Gate: `BoundedBackpressure` accepted p99 (= max), ms | 559.101 / 561.196 / 563.194 | 628.583 / 636.486 / 648.332 | 615.731 / 627.695 / 642.825 |
+| Gate: `BoundedLoadShed` accepted count | 9 (12/12) | 9 (12/12) | 9 (20/20) |
+| Gate: `BoundedLoadShed` accepted max, ms (limit 160) | 99.608 / 100.732 / 101.950 | 107.700 / 114.642 / 118.059 | 103.736 / 112.864 / 118.722 |
+| Gate: `BoundedLoadShed` shed max, ms (limit 10) | 0.003 / 0.006 / 0.023 | 0.001 / 0.001 / 0.023 | 0.000 / 0.002 / 0.020 |
+| Gate: `BoundedReserveWithTimeout` accepted count | 11 (12/12) | 11 (12/12) | 11 (20/20) |
+| Gate: `BoundedReserveWithTimeout` accepted max, ms | 122.544 / 123.482 / 124.946 | 134.445 / 139.409 / 147.392 | 129.692 / 138.470 / 145.277 |
+| Gate: `BoundedReserveWithTimeout` shed max, ms (limit 60) | 25.985 / 26.211 / 27.278 | 25.491 / 26.421 / 27.297 | 25.529 / 26.540 / 27.812 |
+| R1: `Unbounded` max admission wait, ms | 0.004 / 0.007 / 0.013 | 0.001 / 0.002 / 0.017 | 0.001 / 0.007 / 0.015 |
+| R1: `BoundedBackpressure` max admission wait, ms | 457.680 / 460.606 / 464.656 | 508.365 / 516.191 / 534.161 | 499.023 / 516.122 / 529.755 |
+| R1: `BoundedLoadShed` max admission wait, ms | 0.004 / 0.005 / 0.036 | 0.001 / 0.003 / 0.021 | 0.001 / 0.002 / 0.022 |
+| R1: reserve, accepted max admission wait, ms | 21.613 / 22.623 / 22.748 | 22.131 / 24.493 / 26.855 | 22.528 / 25.256 / 27.342 |
+| R1: reserve, rejected min admission wait, ms | 25.757 / 25.881 / 26.840 | 25.489 / 26.840 / 27.277 | 25.480 / 26.572 / 27.684 |
+| R2: `Unbounded` peak live requests | 50 (12/12) | 50 (12/12) | 50 (20/20) |
+| R2: `BoundedBackpressure` peak live requests | 50 (12/12) | 50 (12/12) | 50 (20/20) |
+| R2: `BoundedLoadShed` peak live requests | 10 (1/12), 11 (10/12), 12 (1/12) | 11 (6/12), 12 (6/12) | 10 (2/20), 11 (16/20), 12 (1/20), 13 (1/20) |
+| R2: `BoundedLoadShed` requests constructed | 50 (12/12) | 50 (12/12) | 50 (20/20) |
+| R2: reserve (25 ms) peak live requests | 9 (12/12) | 9 (12/12) | 9 (20/20) |
+| R2: reserve (25 ms) requests constructed | 11 (12/12) | 11 (12/12) | 11 (20/20) |
+| R2: `Unbounded` sampled mailbox depth | 49 (12/12) | 49 (12/12) | 49 (20/20) |
+| R2: `BoundedBackpressure` sampled mailbox depth | 8 (12/12) | 8 (12/12) | 8 (20/20) |
+| R4: `Reserve(25ms)` accepted | 11 (12/12) | 11 (12/12) | 11 (20/20) |
+| R4: `Reserve(55ms)` accepted | 13 (2/12), 14 (10/12) | 13 (12/12) | 13 (19/20), 14 (1/20) |
+| R4: `Reserve(105ms)` accepted | 18 (12/12) | 17 (11/12), 18 (1/12) | 17 (17/20), 18 (3/20) |
+| R4: `Reserve(1000ms)` accepted | 50 (12/12) | 50 (12/12) | 50 (20/20) |
+| R4: `Reserve(25ms)` accepted max, ms | 121.391 / 123.731 / 124.733 | 132.527 / 139.550 / 143.023 | 132.737 / 140.051 / 143.530 |
+| R4: `Reserve(55ms)` accepted max, ms | 146.187 / 155.669 / 158.004 | 159.224 / 166.533 / 173.222 | 160.246 / 165.017 / 174.135 |
+| R4: `Reserve(105ms)` accepted max, ms | 200.826 / 202.637 / 204.315 | 210.181 / 215.821 / 221.543 | 206.413 / 213.141 / 221.197 |
+| R4: `Reserve(1000ms)` accepted max, ms | 558.672 / 561.540 / 564.847 | 627.744 / 637.445 / 644.395 | 612.379 / 626.500 / 635.936 |
+| R4: `BoundedBackpressure` accepted max, ms | 558.915 / 562.621 / 564.936 | 625.293 / 634.995 / 643.451 | 602.547 / 630.230 / 647.835 |
+| R4: `Reserve(1000ms)` peak live requests | 9 (12/12) | 9 (12/12) | 9 (20/20) |
+| R4: `BoundedBackpressure` peak live requests | 50 (12/12) | 50 (12/12) | 50 (20/20) |
+| R5: `BoundedLoadShed` entry spread of the 50 callers, ms | 0.164 / 0.181 / 0.233 | 0.045 / 0.095 / 0.177 | 0.042 / 0.076 / 0.116 |
+| R5: reserve, 10th admission offset, ms | 10.354 / 11.392 / 11.574 | 11.090 / 11.811 / 13.603 | 11.123 / 12.617 / 13.934 |
+| R5: reserve, 11th admission offset, ms | 21.668 / 22.688 / 22.872 | 22.143 / 24.505 / 26.867 | 22.551 / 25.267 / 27.361 |
+| R6: `Unbounded` mean service time per run, ms | 11.088 / 11.200 / 11.232 | 12.465 / 12.647 / 12.872 | 12.399 / 12.601 / 12.858 |
+| R6: `Unbounded` longest single sleep per run, ms | 11.420 / 11.469 / 13.379 | 13.796 / 13.818 / 13.891 | 13.788 / 13.814 / 14.004 |
+| R6: `Unbounded` shortest single sleep per run, ms | 10.198 / 10.239 / 10.299 | 10.464 / 10.976 / 11.319 | 10.062 / 10.773 / 11.264 |
+| R7: `Unbounded` callers over 200 ms, of 50 | 32 (1/12), 33 (11/12) | 34 (3/12), 35 (9/12) | 34 (7/20), 35 (13/20) |
+| R7: `BoundedBackpressure` callers over 200 ms, of 50 | 32 (1/12), 33 (11/12) | 34 (5/12), 35 (7/12) | 34 (5/20), 35 (15/20) |
+| R7: `BoundedLoadShed` callers over 200 ms, of 50 | 0 (12/12) | 0 (12/12) | 0 (20/20) |
+| R7: reserve (25 ms) callers over 200 ms, of 50 | 0 (12/12) | 0 (12/12) | 0 (20/20) |
+| R8: `BoundedLoadShed` caller-observed rejection max, ms | 0.004 / 0.005 / 0.042 | 0.001 / 0.003 / 0.022 | 0.001 / 0.003 / 0.023 |
+| R8: reserve caller-observed rejection max, ms | 26.022 / 26.198 / 27.215 | 25.647 / 26.936 / 27.414 | 25.579 / 26.739 / 27.843 |
+
+Gate figures from the two earlier local sessions, gate test only:
+
+| Quantity | `55280fd`, 31 runs | `a086075`, 10 runs |
+| :--- | :--- | :--- |
+| `Unbounded` accepted p99 (= max), ms | 663.142 / 690.068 / 723.856 | 670.138 / 697.900 / 703.333 |
+| `BoundedBackpressure` accepted p99 (= max), ms | 666.056 / 696.412 / 712.647 | 673.455 / 690.566 / 712.723 |
+| `BoundedLoadShed` accepted count | 9 (31/31) | 9 (10/10) |
+| `BoundedLoadShed` accepted max, ms (limit 160) | 113.740 / 123.622 / 137.270 | 115.575 / 126.561 / 135.912 |
+| `BoundedLoadShed` shed max, ms (limit 10) | 0.000 / 0.001 / 0.058 | 0.000 / 0.001 / 0.003 |
+| `BoundedReserveWithTimeout` accepted count | 10 (1/31), 11 (30/31) | 11 (10/10) |
+| `BoundedReserveWithTimeout` accepted max, ms | 134.591 / 151.904 / 161.159 | 147.382 / 151.855 / 163.206 |
+| `BoundedReserveWithTimeout` shed max, ms (limit 60) | 26.006 / 27.734 / 31.147 | 26.278 / 27.439 / 31.472 |
+
+### Where the two platforms differ
+
+1. **No test passes on one platform and fails on the other.** Every assertion
+   the prompt lists held in all 73 local gate runs and in all 47 remote ones
+   (*measured (remote Linux)*, counted by the manager in the builder's logs).
+2. **A 10 ms sleep costs more on macOS, and the cost moved between sessions.**
+   Mean service time per message was 12.6 ms over the `c30a29e` runs (single
+   sleeps from 10.06 to 14.30 ms), and about 13.8 ms in the `55280fd` runs
+   about 20 minutes earlier (*derived*: 690 ms / 50; that commit did not time
+   the sleeps). The remote container gave 11.2 ms (single sleeps from 10.18 to
+   13.38 ms). Why the Mac changed between sessions was not investigated; other
+   load on the machine is a guess, not a finding. Every latency scales with
+   this figure, so every "about N ms" in the hypotheses is 12% low on that
+   Linux container and 26% to 38% low on this Mac.
+3. **The narrowest gate margin is on macOS.** `BoundedLoadShed` accepted max
+   reached 137.3 ms against the 160 ms limit; on remote Linux it never passed
+   102.2 ms. That worst run spent 15.3 ms per accepted message (*derived*:
+   137.3 ms / 9); the limit fails at 17.8 ms per message (*derived*: 160 ms / 9).
+4. **The stretch mode's "11 accepted" is a near-tie on macOS.** The 11th
+   request is admitted when the third dequeue frees a permit, at 22.1 to
+   27.4 ms after the spike; the 25 ms timeouts fire at 25.5 to 27.7 ms (both
+   over the `c30a29e` runs). On
+   remote Linux the same admission lands at 21.7 to 22.9 ms, clear of the
+   window. One local run of 137 of this scenario accepted 10. The gate's
+   `accepted > load_shed.accepted` still held there (10 > 9).
+5. **The window sweep follows the service time.** `Reserve(55ms)` accepted 13
+   in 31 of 32 local runs and 14 in 10 of 12 remote serial runs;
+   `Reserve(105ms)` accepted 17 in 28 of 32 local runs and 18 in every remote
+   run. Both fit accepted ≈ 9 + floor(window / service time) (*derived*).
+6. **The barrier releases the 50 callers within a fraction of a millisecond.**
+   Entry spread was 0.02 to 0.18 ms locally and 0.08 to 0.79 ms remotely
+   (*measured (remote Linux)*). "The exact same instant" in the prompt means
+   "inside 0.2 ms" on this Mac and "inside 0.8 ms" on that container.
+7. **One outlier.** In serial run 10 at `c30a29e` the gate's `Unbounded`
+   scenario took 819.7 ms where the other 31 took 611 to 644 ms. It still
+   passed (the assertion is a floor). Not investigated.
+
+### What the manager checked, and how
+
+- **The gate test is unchanged.** The body of
+  `bounded_mailbox_backpressure_vs_load_shedding_spike` is byte-identical
+  between `a086075` and `c30a29e` (compared with `diff`). Its thresholds are
+  the prompt's: `== 50`, `== 0`, `>= 400ms`, `8..=12`, `>= 38`, `< 10ms`,
+  `< 160ms`, `> load_shed.accepted_count`, `< 50`, `< 60ms`.
+- **The gate runs on instrumented code.** The supplementary work added an
+  atomic counter to `Request` and extra timestamps to `submit_request`, which
+  the gate test also exercises. The remote gate figures before and after are
+  within 1 ms of each other (*measured (remote Linux)*: `Unbounded` median
+  559.6 ms at `a086075`, 559.9 ms at `c30a29e`).
+- **The builder's timeline claims hold run by run.** In every remote and local
+  run the first dequeue is stamped before the 9th admission under
+  `BoundedLoadShed` (27 of 27 remote, 32 of 32 local), and the second dequeue
+  never comes before 10.2 ms. One correction to the builder's text above: the
+  10th and 11th admissions follow their dequeues by 14 to 54 µs in its logs,
+  not "~16–20µs".
+- **An independent review.** Codex `gpt-6-astra`, read-only, reviewed
+  `a086075`. It found no assertion loosened and all four hypotheses only
+  partly proved by the gate test alone. `REVIEW.md` merges its findings with
+  the manager's; the builder answered them in `1864663` and `c30a29e`. Codex's
+  sandbox could not run `cargo`, so its review is by reading.
+- **Clippy, as the builder reported.** `cargo clippy --locked --all-targets --
+  -D warnings` in this directory picks up the repository's root `clippy.toml`
+  and fails with 77 errors on the final code: 43 `assert_eq!`, 33 `assert!`
+  and one "block is too nested". The workspace lint tables are not inherited
+  by a standalone crate, so `expect`, integer division and `println!` were not
+  flagged here; that the product crates reject them is *read* from
+  `AGENTS.md`, not run.
+
+### What is still unknown
+
+- **Real memory.** Live `Request`s were counted; bytes were not. With a
+  `Request` this small the 50-against-9 difference is a count, not a
+  measurable difference in resident memory.
+- **A real caller deadline.** No caller was cancelled at a deadline, so what a
+  dropped `oneshot` receiver costs the actor (work done for nobody) was not
+  seen.
+- **Anything but one spike.** One burst of 50, one fixed 10 ms service time,
+  one actor, capacity 8. No sustained overload, no variable service time, no
+  real I/O.
+- **Fairness.** That `reserve()` and `send().await` complete in the order they
+  were requested is *read* from the doc comments in tokio 1.54.2
+  (`src/sync/mpsc/bounded.rs`); no test here checks the order in which stalled
+  callers were admitted.
+- **A quiet machine, and release mode.** Neither platform was run with
+  `--release`, and the Mac was shared with other work.
+- **The remote machine itself.** Its description (Xeon at 2.30 GHz, 4 vCPUs,
+  Ubuntu 24.04.5) is the builder's report. The manager saw the committed logs,
+  not the runs.
+
+### Quoted local output
+
+`cargo test --locked -- --nocapture`, run 1 of 20 in the default (parallel)
+mode at `c30a29e`, *measured (local macOS)*. The three tests print as they
+finish, so their order differs from the remote serial transcript above.
+
+```text
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.00s
+     Running unittests src/lib.rs (target/debug/deps/c8_mailbox_backpressure-96219eb0b2747048)
+
+running 3 tests
+
+=== R1: Admission Wait vs Queue Wait vs Post-Admission Mailbox Residence ===
+  Unbounded                : max_admit=0.015ms (acc_max=0.015ms, rej_min=-, rej_max=-), max_queue_wait=613.885ms, max_mailbox_residence=613.884ms
+  BoundedBackpressure      : max_admit=519.553ms (acc_max=519.553ms, rej_min=-, rej_max=-), max_queue_wait=616.919ms, max_mailbox_residence=106.937ms
+  BoundedLoadShed          : max_admit=0.001ms (acc_max=0.001ms, rej_min=0.000ms, rej_max=0.001ms), max_queue_wait=100.038ms, max_mailbox_residence=100.037ms
+  BoundedReserveWithTimeout: max_admit=26.170ms (acc_max=23.569ms, rej_min=26.081ms, rej_max=26.170ms), max_queue_wait=95.821ms, max_mailbox_residence=95.821ms
+
+=== R2: Live Request Counts & Sampled Mailbox Depth ===
+  Unbounded                : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=49, max_capacity=None
+  BoundedBackpressure      : constructed=50, shed_dropped=0, peak_alive=50, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedLoadShed          : constructed=50, shed_dropped=41, peak_alive=11, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+  BoundedReserveWithTimeout: constructed=11, shed_dropped=0, peak_alive=9, alive_end=0, sampled_peak_waiting=8, max_capacity=Some(8)
+
+=== R3: Error Kind Counts ===
+  Unbounded                : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedBackpressure      : mailbox_full=0, reserve_timeout=0, actor_closed=0
+  BoundedLoadShed          : mailbox_full=41, reserve_timeout=0, actor_closed=0
+  BoundedReserveWithTimeout: mailbox_full=0, reserve_timeout=39, actor_closed=0
+
+=== R5: Barrier Entry Spread & Admission/Dequeue Timeline ===
+  Unbounded                : entry_spread=0.052ms
+  BoundedBackpressure      : entry_spread=0.031ms
+  BoundedLoadShed          : entry_spread=0.087ms
+  BoundedReserveWithTimeout: entry_spread=0.048ms
+  BoundedLoadShed accepted admission offsets (9): [0.001ms, 0.001ms, 0.002ms, 0.003ms, 0.004ms, 0.005ms, 0.005ms, 0.006ms, 0.006ms]
+  BoundedLoadShed actor dequeue offsets      (9): [0.002ms, 13.853ms, 25.093ms, 37.719ms, 49.339ms, 63.105ms, 75.130ms, 88.161ms, 100.044ms]
+  BoundedReserveWithTimeout admission offsets(11): [0.002ms, 0.006ms, 0.008ms, 0.009ms, 0.010ms, 0.010ms, 0.011ms, 0.011ms, 0.013ms, 11.133ms, 23.583ms]
+  BoundedReserveWithTimeout dequeue offsets  (11): [0.004ms, 11.130ms, 23.580ms, 35.277ms, 47.783ms, 58.819ms, 70.221ms, 81.853ms, 95.636ms, 106.954ms, 119.012ms]
+
+=== R6: Measured Actor Service Time (sleep(10ms)) ===
+  Unbounded                : min=10.728ms, mean=12.543ms, max=13.822ms
+  BoundedBackpressure      : min=10.639ms, mean=12.563ms, max=13.778ms
+  BoundedLoadShed          : min=11.238ms, mean=12.644ms, max=13.849ms
+  BoundedReserveWithTimeout: min=11.032ms, mean=12.068ms, max=13.779ms
+
+=== R7 (Derived): Callers Exceeding 200ms Upstream Deadline (from recorded latencies) ===
+  Unbounded                : 34/50 callers > 200ms
+  BoundedBackpressure      : 35/50 callers > 200ms
+  BoundedLoadShed          : 0/50 callers > 200ms
+  BoundedReserveWithTimeout: 0/50 callers > 200ms
+
+=== R8: Inner vs Caller-Observed Rejection Max Latency ===
+  Unbounded                : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedBackpressure      : inner_rejected_max=-, caller_observed_rejected_max=-
+  BoundedLoadShed          : inner_rejected_max=0.001ms, caller_observed_rejected_max=0.001ms
+  BoundedReserveWithTimeout: inner_rejected_max=26.170ms, caller_observed_rejected_max=26.170ms
+test tests::supplementary_r1_r2_r3_r5_r6_r7_r8_diagnostics ... ok
+
+Policy                    | Accepted | Shed | Accepted p50 | Accepted p99 | Accepted Max |   Shed Max
+--------------------------+----------+------+--------------+--------------+--------------+-----------
+Unbounded                 |       50 |    0 |    319.972ms |    641.247ms |    641.247ms |          -
+BoundedBackpressure       |       50 |    0 |    317.388ms |    634.404ms |    634.404ms |          -
+BoundedLoadShed           |        9 |   41 |     62.929ms |    112.256ms |    112.256ms |    0.001ms
+BoundedReserveWithTimeout |       11 |   39 |     73.788ms |    137.734ms |    137.734ms |   25.529ms
+
+Additional observability (not in required assertions):
+  Unbounded                : accepted_p95=614.863ms, max_queue_wait=627.471ms, peak_queued_waiting=49
+  BoundedBackpressure      : accepted_p95=610.290ms, max_queue_wait=622.454ms, peak_queued_waiting=8
+  BoundedLoadShed          : accepted_p95=112.256ms, max_queue_wait=99.712ms, peak_queued_waiting=8
+  BoundedReserveWithTimeout: accepted_p95=137.734ms, max_queue_wait=99.611ms, peak_queued_waiting=8
+test tests::bounded_mailbox_backpressure_vs_load_shedding_spike ... ok
+
+=== R4: BoundedReserveWithTimeout Window Sweep vs BoundedBackpressure ===
+Mode / Window             | Accepted | Shed | Accepted Max |   Shed Max | Peak Live | Constructed |    Max Admit
+--------------------------+----------+------+--------------+------------+-----------+-------------+-------------
+Reserve(25ms)             |       11 |   39 |    138.604ms |   27.099ms |         9 |          11 |     27.099ms
+Reserve(55ms)             |       13 |   37 |    164.138ms |   57.068ms |         9 |          13 |     57.068ms
+Reserve(105ms)            |       18 |   32 |    220.118ms |  108.302ms |         9 |          18 |    108.302ms
+Reserve(1000ms)           |       50 |    0 |    620.141ms |          - |         9 |          50 |    510.523ms
+BoundedBackpressure       |       50 |    0 |    623.549ms |          - |        50 |          50 |    517.588ms
+test tests::supplementary_r4_tunable_reserve_windows ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.77s
+
+   Doc-tests c8_mailbox_backpressure
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+```
