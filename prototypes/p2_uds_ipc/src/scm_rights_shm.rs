@@ -587,6 +587,12 @@ impl Consumer {
         Ok(())
     }
 
+    /// Returns true if at least one complete frame is queued internally waiting
+    /// to be mapped and returned by `recv`.
+    pub fn has_ready_frames(&self) -> bool {
+        !self.ready.is_empty()
+    }
+
     /// Return current diagnostic counters.
     pub fn stats(&self) -> ConsumerStats {
         let mut in_flight_partial_frames = 0usize;

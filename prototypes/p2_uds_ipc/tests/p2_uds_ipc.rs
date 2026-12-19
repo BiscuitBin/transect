@@ -132,6 +132,13 @@ impl AnyConsumer {
         }
     }
 
+    fn has_ready_frames(&self) -> bool {
+        match self {
+            Self::Framed(c) => c.has_ready_frames(),
+            Self::Shm(c) => c.has_ready_frames(),
+        }
+    }
+
     fn stats(&self) -> ConsumerStats {
         match self {
             Self::Framed(c) => c.stats(),
@@ -147,16 +154,25 @@ impl AnyConsumer {
     }
 }
 
+fn isolation_schema() -> Arc<Schema> {
+    let mut metadata = std::collections::HashMap::new();
+    metadata.insert("p2.kind".to_string(), "isolation".to_string());
+    Arc::new(Schema::new_with_metadata(
+        vec![
+            Field::new("id", DataType::Int64, false),
+            Field::new("val", DataType::Float64, false),
+            Field::new("tag", DataType::Int32, true),
+        ],
+        metadata,
+    ))
+}
+
 /// Deterministic batch for SIGKILL isolation verification:
 /// - `id`: `Int64Array` (non-null)
 /// - `val`: `Float64Array` (non-null)
 /// - `tag`: `Int32Array` (nullable: exercises validity bitmaps & 64-byte alignment)
 fn build_isolation_batch(producer_id: u32, seq: u64, rows: usize) -> RecordBatch {
-    let schema = Arc::new(Schema::new(vec![
-        Field::new("id", DataType::Int64, false),
-        Field::new("val", DataType::Float64, false),
-        Field::new("tag", DataType::Int32, true),
-    ]));
+    let schema = isolation_schema();
     let base = (producer_id as i64) * 1_000_000 + (seq as i64) * 10_000;
     let ids = Int64Array::from_iter_values((0..rows).map(|r| base + r as i64));
     let vals = Float64Array::from_iter_values(
@@ -173,6 +189,12 @@ fn build_isolation_batch(producer_id: u32, seq: u64, rows: usize) -> RecordBatch
 }
 
 fn verify_isolation_batch(batch: &RecordBatch, producer_id: u32, seq: u64, expected_rows: usize) {
+    let expected_schema = isolation_schema();
+    assert_eq!(
+        batch.schema().as_ref(),
+        expected_schema.as_ref(),
+        "schema mismatch at producer={producer_id} seq={seq}"
+    );
     assert_eq!(batch.num_rows(), expected_rows, "row count mismatch");
     assert_eq!(batch.num_columns(), 3, "column count mismatch");
 
@@ -772,6 +794,13 @@ fn run_sigkill_isolation(transport: Transport) {
                         "[{}] killed producer #2's victim batch seq={seq} must not arrive complete",
                         transport.as_str()
                     );
+                } else {
+                    let seen = received.get(&producer_id).map(Vec::len).unwrap_or(0);
+                    assert!(
+                        seen < SURVIVING_BATCHES as usize,
+                        "[{}] unexpected extra/duplicate batch from survivor #{producer_id} seq={seq} (already received {seen})",
+                        transport.as_str()
+                    );
                 }
                 if let Some((start, end)) = mapped_range {
                     assert_eq!(consumer.live_mappings(), 1);
@@ -818,16 +847,33 @@ fn run_sigkill_isolation(transport: Transport) {
         transport.as_str()
     );
 
-    // Pump until consumer observes EOF on child #2's closed socket (bounded by the same deadline).
-    while consumer.stats().partial_frames_discarded == 0 {
+    // Keep draining under the same deadline until ALL 4 producer connections
+    // have reached EOF and no ready frames remain; fail on ANY further batch.
+    while consumer.stats().closed_connections < 4
+        || consumer.stats().active_connections > 0
+        || consumer.has_ready_frames()
+    {
         assert!(
             Instant::now() < deadline,
-            "[{}] timed out waiting for EOF on killed child #2 (stats={:?})",
+            "[{}] timed out waiting for EOF on all 4 producers (stats={:?})",
             transport.as_str(),
             consumer.stats()
         );
         consumer.poll_nonblocking().expect("poll_nonblocking eof");
-        std::thread::sleep(Duration::from_millis(2));
+        if consumer.has_ready_frames() {
+            let rem = deadline.saturating_duration_since(Instant::now());
+            let (meta, _batch, _range) = consumer
+                .recv_timeout(rem)
+                .expect("drain unexpected trailing frame");
+            let (producer_id, seq, _ts) = decode_meta(&meta);
+            panic!(
+                "[{}] unexpected extra/duplicate trailing batch after expected counts: producer=#{producer_id} seq={seq}",
+                transport.as_str()
+            );
+        }
+        if consumer.stats().closed_connections < 4 || consumer.stats().active_connections > 0 {
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
 
     // Reap surviving children under the same overall deadline and verify clean exit.
@@ -844,7 +890,25 @@ fn run_sigkill_isolation(transport: Transport) {
         );
     }
 
+    // Final non-blocking poll after all children are reaped: confirm no extra
+    // connection or trailing frame arrived after EOF drain.
+    consumer.poll_nonblocking().expect("final poll_nonblocking");
+    assert!(
+        !consumer.has_ready_frames(),
+        "[{}] unexpected ready frame after all children exited",
+        transport.as_str()
+    );
     let final_stats = consumer.stats();
+    assert_eq!(
+        final_stats.closed_connections, 4,
+        "[{}] expected all 4 producer connections closed at EOF, got {final_stats:?}",
+        transport.as_str()
+    );
+    assert_eq!(
+        final_stats.active_connections, 0,
+        "[{}] expected 0 active connections after EOF, got {final_stats:?}",
+        transport.as_str()
+    );
     assert!(child2_killed, "child #2 was never killed");
     assert!(kill_ts_ns > 0, "kill_ts_ns was never recorded");
     assert!(
@@ -1090,6 +1154,14 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
                 Ok((meta, batch, mapped_range)) => {
                     let (producer_id, seq, send_ns) = decode_meta(&meta);
                     assert!((1..=4).contains(&producer_id));
+                    if producer_id != 2 {
+                        let seen = received.get(&producer_id).map(Vec::len).unwrap_or(0);
+                        assert!(
+                            seen < SURVIVING_BATCHES as usize,
+                            "[{} unpaced round {round}] unexpected extra/duplicate batch from survivor #{producer_id} seq={seq} (already received {seen})",
+                            transport.as_str()
+                        );
+                    }
 
                     if let Some((start, end)) = mapped_range {
                         assert_eq!(consumer.live_mappings(), 1);
@@ -1155,6 +1227,57 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
             transport.as_str()
         );
 
+        // Drain all remaining buffered complete victim frames and wait for EOF
+        // on all 4 producer sockets under the same deadline; fail on ANY
+        // extra/duplicate frame from a surviving producer (#1, #3, #4).
+        while consumer.stats().closed_connections < 4
+            || consumer.stats().active_connections > 0
+            || consumer.has_ready_frames()
+        {
+            assert!(
+                Instant::now() < deadline,
+                "[{} unpaced round {round}] timed out draining EOFs (stats={:?})",
+                transport.as_str(),
+                consumer.stats()
+            );
+            consumer.poll_nonblocking().expect("poll_nonblocking drain");
+            let mut drained_any = false;
+            while consumer.has_ready_frames() {
+                drained_any = true;
+                let rem = deadline.saturating_duration_since(Instant::now());
+                let (meta, batch, mapped_range) = consumer
+                    .recv_timeout(rem)
+                    .expect("drain ready frame");
+                let (producer_id, seq, _ts) = decode_meta(&meta);
+                assert_eq!(
+                    producer_id, 2,
+                    "[{} unpaced round {round}] unexpected extra/duplicate trailing batch from survivor #{producer_id} seq={seq}",
+                    transport.as_str()
+                );
+                if let Some((start, end)) = mapped_range {
+                    assert_eq!(consumer.live_mappings(), 1);
+                    let checked = verify_batch_buffers(&batch, Some((start, end)))
+                        .expect("trailing zero-copy + alignment");
+                    assert!(checked >= 3);
+                } else {
+                    let checked = verify_batch_buffers(&batch, None).expect("trailing alignment");
+                    assert!(checked >= 3);
+                }
+                verify_isolation_batch(&batch, producer_id, seq, VICTIM_ROWS);
+                drop(batch);
+                if transport == Transport::ScmRightsShm {
+                    assert_eq!(consumer.live_mappings(), 0);
+                }
+                received.entry(producer_id).or_default().push(seq);
+            }
+            if !drained_any
+                && (consumer.stats().closed_connections < 4
+                    || consumer.stats().active_connections > 0)
+            {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+
         // Reap surviving children under the same deadline and confirm clean exit.
         for (label, idx) in [
             ("unpaced survivor #1", c1),
@@ -1169,44 +1292,15 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
             );
         }
 
-        // Drain any remaining complete victim frames already buffered before
-        // SIGKILL and process EOF on all closed sockets under the same deadline.
-        while consumer.stats().active_connections > 0 {
-            assert!(
-                Instant::now() < deadline,
-                "[{} unpaced round {round}] timed out draining EOFs",
-                transport.as_str()
-            );
-            let rem = deadline
-                .saturating_duration_since(Instant::now())
-                .min(Duration::from_millis(5));
-            match consumer.recv_timeout(rem) {
-                Ok((meta, batch, mapped_range)) => {
-                    let (producer_id, seq, _ts) = decode_meta(&meta);
-                    assert_eq!(
-                        producer_id, 2,
-                        "[{} unpaced round {round}] unexpected trailing batch from survivor #{producer_id}",
-                        transport.as_str()
-                    );
-                    if let Some((start, end)) = mapped_range {
-                        verify_batch_buffers(&batch, Some((start, end)))
-                            .expect("trailing zero-copy + alignment");
-                    } else {
-                        verify_batch_buffers(&batch, None).expect("trailing alignment");
-                    }
-                    verify_isolation_batch(&batch, producer_id, seq, VICTIM_ROWS);
-                    drop(batch);
-                    received.entry(producer_id).or_default().push(seq);
-                }
-                Err(IpcError::Timeout) => {
-                    consumer.poll_nonblocking().expect("poll_nonblocking drain");
-                }
-                Err(err) => panic!(
-                    "[{} unpaced round {round}] drain error: {err:?}",
-                    transport.as_str()
-                ),
-            }
-        }
+        // Final non-blocking check after all children exited.
+        consumer.poll_nonblocking().expect("final poll_nonblocking");
+        assert!(
+            !consumer.has_ready_frames(),
+            "[{} unpaced round {round}] unexpected ready frame after all children exited",
+            transport.as_str()
+        );
+        assert_eq!(consumer.stats().closed_connections, 4);
+        assert_eq!(consumer.stats().active_connections, 0);
 
         // Verify victim received sequence is a gap-free prefix 0..k (k >= kill_after_recv).
         let victim_seqs = received.get(&2).map(Vec::as_slice).unwrap_or(&[]);
