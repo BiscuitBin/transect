@@ -1,8 +1,8 @@
 //! Wire message definitions, rkyv serialization/access helpers, and zero-copy
 //! DuckDB `ValueRef` / `ToSql` adapters.
 
-use duckdb::types::{TimeUnit, ToSqlOutput, ValueRef};
 use duckdb::ToSql;
+use duckdb::types::{TimeUnit, ToSqlOutput, ValueRef};
 use rkyv::rancor::Error as RkyvError;
 use rkyv::util::AlignedVec;
 use rkyv::{Archive, Deserialize, Serialize};

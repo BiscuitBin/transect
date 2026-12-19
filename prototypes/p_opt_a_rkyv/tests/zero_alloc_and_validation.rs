@@ -163,7 +163,14 @@ fn make_sample_message(seq: i64) -> WireMessage {
             WireValue::Float64((seq as f64) * 0.25 + 1.5),
             WireValue::TimestampMicros(1_735_000_000_000_000 + seq * 10),
             WireValue::Str(format!("event_marker_{seq:06}")),
-            WireValue::Bytes(vec![0xDE, 0xAD, (seq & 0xFF) as u8, ((seq >> 8) & 0xFF) as u8, 0xBE, 0xEF]),
+            WireValue::Bytes(vec![
+                0xDE,
+                0xAD,
+                (seq & 0xFF) as u8,
+                ((seq >> 8) & 0xFF) as u8,
+                0xBE,
+                0xEF,
+            ]),
             if seq % 3 == 0 {
                 WireValue::Null
             } else {
@@ -293,7 +300,8 @@ fn test_zero_allocation_archived_read_and_validation() {
         "received AlignedVec is not aligned to ArchivedWireMessage ({required_align})"
     );
 
-    let archived = access_validated(&recv_buf).expect("valid aligned buffer must pass rkyv::access");
+    let archived =
+        access_validated(&recv_buf).expect("valid aligned buffer must pass rkyv::access");
 
     // Check routing_meta borrowed &str pointers lie inside [recv_ptr, recv_end].
     for pair in archived.routing_meta.iter() {
@@ -365,27 +373,35 @@ fn test_zero_allocation_archived_read_and_validation() {
         0,
         "expected deliberately shifted slice to be misaligned"
     );
-    let misalign_err = access_validated(misaligned_slice)
-        .expect_err("rkyv::access must reject a misaligned slice");
+    assert!(
+        access_validated(misaligned_slice).is_err(),
+        "rkyv::access::<_, rancor::Error> must reject a misaligned slice"
+    );
+    let misalign_diag =
+        rkyv::access::<ArchivedWireMessage, rkyv::rancor::BoxedError>(misaligned_slice)
+            .expect_err("rkyv::access::<_, rancor::BoxedError> must reject a misaligned slice");
     println!(
-        "  misaligned slice (ptr=0x{misaligned_ptr:x}, mod {required_align} = {}) rejected: {misalign_err}",
+        "  misaligned slice (ptr=0x{misaligned_ptr:x}, mod {required_align} = {}) rejected: {misalign_diag}",
         misaligned_ptr % required_align
     );
 
-    println!("\n=== 3. Corruption & Truncation Rejection by rkyv::access (No access_unchecked) ===");
-    let empty_err = access_validated(&[]).expect_err("empty buffer must fail");
-    println!("  empty slice rejected: {empty_err}");
+    println!(
+        "\n=== 3. Corruption & Truncation Rejection by rkyv::access (No access_unchecked) ==="
+    );
+    let check_rejected = |label: &str, bytes: &[u8]| {
+        assert!(
+            access_validated(bytes).is_err(),
+            "{label}: expected rkyv::access::<_, rancor::Error> to fail"
+        );
+        let diag = rkyv::access::<ArchivedWireMessage, rkyv::rancor::BoxedError>(bytes)
+            .expect_err("{label}: expected rkyv::access::<_, rancor::BoxedError> to fail");
+        println!("  {label} rejected: {diag}");
+    };
 
-    let one_byte_err = access_validated(&recv_buf[..1]).expect_err("1-byte slice must fail");
-    println!("  1-byte slice rejected: {one_byte_err}");
-
-    let half_err =
-        access_validated(&recv_buf[..recv_buf.len() / 2]).expect_err("half-truncated must fail");
-    println!("  half-truncated slice rejected: {half_err}");
-
-    let minus_one_err =
-        access_validated(&recv_buf[..recv_buf.len() - 1]).expect_err("len-1 slice must fail");
-    println!("  len-1 truncated slice rejected: {minus_one_err}");
+    check_rejected("empty slice", &[]);
+    check_rejected("1-byte slice", &recv_buf[..1]);
+    check_rejected("half-truncated slice", &recv_buf[..recv_buf.len() / 2]);
+    check_rejected("len-1 truncated slice", &recv_buf[..recv_buf.len() - 1]);
 
     // Invalid UTF-8 bytes injected into the archived Str payload.
     let marker = b"event_marker_000042";
@@ -396,29 +412,24 @@ fn test_zero_allocation_archived_read_and_validation() {
     let mut bad_utf8 = AlignedVec::<16>::new();
     bad_utf8.extend_from_slice(&recv_buf);
     bad_utf8[marker_pos..marker_pos + 4].copy_from_slice(&[0xFF, 0xFE, 0xFF, 0xFE]);
-    let utf8_err = access_validated(&bad_utf8).expect_err("invalid UTF-8 must fail bytecheck");
-    println!("  invalid UTF-8 inside ArchivedString rejected: {utf8_err}");
+    check_rejected("invalid UTF-8 inside ArchivedString", &bad_utf8);
 
     // Corrupted root Vec relative pointer / length at the tail of the archive.
     let mut bad_root = AlignedVec::<16>::new();
     bad_root.extend_from_slice(&recv_buf);
     let root_start = bad_root.len() - std::mem::size_of::<ArchivedWireMessage>();
-    // Flip bytes across the ArchivedVec header inside the root struct.
     for byte in &mut bad_root[root_start..] {
         *byte ^= 0xFF;
     }
-    let root_err = access_validated(&bad_root).expect_err("corrupted root struct must fail");
-    println!("  corrupted root ArchivedWireMessage rejected: {root_err}");
+    check_rejected("corrupted root ArchivedWireMessage", &bad_root);
 
     // Corrupted ArchivedWireValue enum tag (discriminant) inside the values slice.
     let values_slice_ptr = archived.values.as_slice().as_ptr() as usize;
     let values_offset = values_slice_ptr - recv_ptr;
     let mut bad_tag = AlignedVec::<16>::new();
     bad_tag.extend_from_slice(&recv_buf);
-    // First byte of ArchivedWireValue is the repr(u8) discriminant tag; 0xFE is invalid.
     bad_tag[values_offset] = 0xFE;
-    let tag_err = access_validated(&bad_tag).expect_err("invalid enum discriminant must fail");
-    println!("  corrupted ArchivedWireValue enum discriminant rejected: {tag_err}");
+    check_rejected("corrupted ArchivedWireValue enum discriminant", &bad_tag);
 
     println!("\n=== 4. Measured Consumer-Side Rust Heap Allocations Per Row ===");
     const ALLOC_ROWS: usize = 1_000;
@@ -440,10 +451,9 @@ fn test_zero_allocation_archived_read_and_validation() {
     for _ in 0..WARMUP_ROWS {
         warmup_bufs.push(alloc_rx.recv().expect("recv warmup buf"));
     }
+    // Pre-reserve a holding Vec so receiving from `alloc_rx` during Window A does not
+    // grow the Vec or drop `AlignedVec` inside the counting window.
     let mut test_bufs = Vec::with_capacity(ALLOC_ROWS);
-    for _ in 0..ALLOC_ROWS {
-        test_bufs.push(alloc_rx.recv().expect("recv test buf"));
-    }
 
     let registry = SchemaRegistry::new(sample_schema_all_types()).expect("init schema registry");
     let tmp_dir = TempDir::new().expect("temp dir");
@@ -452,11 +462,12 @@ fn test_zero_allocation_archived_read_and_validation() {
     let consumer = DuckDbConsumer::create(conn, "events", registry).expect("create consumer table");
     let plan = consumer.registry().plan_for(1).expect("plan for schema 1");
 
-    // Window A: Validated rkyv::access + SchemaPlan::row_iter + ToSql::to_sql() (NO DuckDB call).
+    // Window A: crossbeam rx.recv() + rkyv::access + SchemaPlan::row_iter + ToSql::to_sql() (NO DuckDB call).
     ALLOC.start();
     let mut checksum_a: u64 = 0;
-    for buf in &test_bufs {
-        let msg = access_validated(buf).expect("validated access");
+    for _ in 0..ALLOC_ROWS {
+        let buf = alloc_rx.recv().expect("recv test buf");
+        let msg = access_validated(&buf).expect("validated access");
         let iter = plan.row_iter(msg.values.as_slice()).expect("row_iter");
         for field in iter {
             let out = field.to_sql().expect("to_sql");
@@ -474,17 +485,18 @@ fn test_zero_allocation_archived_read_and_validation() {
                 }
             }
         }
+        test_bufs.push(buf);
     }
     let snap_a = ALLOC.stop();
     black_box(checksum_a);
     println!(
-        "  Window A (rkyv::access + SchemaPlan::row_iter + BorrowedField::to_sql, {ALLOC_ROWS} rows): alloc_calls={}, alloc_bytes={}, realloc_calls={}",
-        snap_a.alloc_calls, snap_a.alloc_bytes, snap_a.realloc_calls
+        "  Window A (rx.recv + rkyv::access + SchemaPlan::row_iter + BorrowedField::to_sql, {ALLOC_ROWS} rows): alloc_calls={}, alloc_bytes={}, realloc_calls={}, dealloc_calls={}",
+        snap_a.alloc_calls, snap_a.alloc_bytes, snap_a.realloc_calls, snap_a.dealloc_calls
     );
     assert_eq!(
         snap_a.total_alloc_ops(),
         0,
-        "expected strictly 0 Rust heap allocations in rkyv::access + row_iter + ToSql path, got {snap_a:?}"
+        "expected strictly 0 Rust heap allocations in rx.recv + rkyv::access + row_iter + ToSql path, got {snap_a:?}"
     );
 
     // Window B: Trusted access_unchecked + SchemaPlan::row_iter + ToSql::to_sql() (NO DuckDB call).
@@ -500,13 +512,19 @@ fn test_zero_allocation_archived_read_and_validation() {
     }
     let snap_b = ALLOC.stop();
     println!(
-        "  Window B (rkyv::access_unchecked + SchemaPlan::row_iter + BorrowedField::to_sql, {ALLOC_ROWS} rows): alloc_calls={}, alloc_bytes={}, realloc_calls={}",
-        snap_b.alloc_calls, snap_b.alloc_bytes, snap_b.realloc_calls
+        "  Window B (rkyv::access_unchecked + SchemaPlan::row_iter + BorrowedField::to_sql, {ALLOC_ROWS} rows): alloc_calls={}, alloc_bytes={}, realloc_calls={}, dealloc_calls={}",
+        snap_b.alloc_calls, snap_b.alloc_bytes, snap_b.realloc_calls, snap_b.dealloc_calls
     );
     assert_eq!(
         snap_b.total_alloc_ops(),
         0,
         "expected strictly 0 Rust heap allocations in access_unchecked + row_iter + ToSql path, got {snap_b:?}"
+    );
+
+    println!(
+        "  type sizes for Window C accounting: size_of::<BorrowedField>()={}, size_of::<ToSqlOutput>()={}",
+        std::mem::size_of::<BorrowedField<'_>>(),
+        std::mem::size_of::<ToSqlOutput<'_>>()
     );
 
     // Window C1: Full consumer per-row path INCLUDING duckdb::Appender::append_row(appender_params_from_iter(...)).
@@ -529,8 +547,9 @@ fn test_zero_allocation_archived_read_and_validation() {
     appender.flush().expect("flush appender C1");
     drop(appender);
 
-    let c1_allocs_per_row = (snap_c1.total_alloc_ops() as f64) / (ALLOC_ROWS as f64);
-    let c1_bytes_per_row = ((snap_c1.alloc_bytes + snap_c1.realloc_bytes) as f64) / (ALLOC_ROWS as f64);
+    let c1_ops_per_row = (snap_c1.total_alloc_ops() as f64) / (ALLOC_ROWS as f64);
+    let c1_alloc_bytes_per_row = (snap_c1.alloc_bytes as f64) / (ALLOC_ROWS as f64);
+    let c1_realloc_bytes_per_row = (snap_c1.realloc_bytes as f64) / (ALLOC_ROWS as f64);
     println!(
         "  Window C1 (full rkyv::access -> duckdb::Appender::append_row(appender_params_from_iter), {ALLOC_ROWS} rows):"
     );
@@ -538,12 +557,14 @@ fn test_zero_allocation_archived_read_and_validation() {
         "    Rust GlobalAlloc only (bundled DuckDB C++ malloc/new is NOT visible to Rust GlobalAlloc):"
     );
     println!(
-        "    alloc_calls={} ({:.2}/row), realloc_calls={}, alloc_bytes={} ({:.1} B/row), dealloc_calls={}",
+        "    alloc_calls={}, realloc_calls={} ({:.2} ops/row), alloc_bytes={} ({:.1} B/row), realloc_bytes={} ({:.1} B/row), dealloc_calls={}",
         snap_c1.alloc_calls,
-        c1_allocs_per_row,
         snap_c1.realloc_calls,
+        c1_ops_per_row,
         snap_c1.alloc_bytes,
-        c1_bytes_per_row,
+        c1_alloc_bytes_per_row,
+        snap_c1.realloc_bytes,
+        c1_realloc_bytes_per_row,
         snap_c1.dealloc_calls
     );
 
@@ -572,24 +593,29 @@ fn test_zero_allocation_archived_read_and_validation() {
             BorrowedField::Value(&vals[5]),
             BorrowedField::Value(&vals[6]),
         ];
-        appender2.append_row(row_arr).expect("append_row fixed array");
+        appender2
+            .append_row(row_arr)
+            .expect("append_row fixed array");
     }
     let snap_c2 = ALLOC.stop();
     appender2.flush().expect("flush appender2");
     drop(appender2);
 
-    let c2_allocs_per_row = (snap_c2.total_alloc_ops() as f64) / (ALLOC_ROWS as f64);
-    let c2_bytes_per_row = ((snap_c2.alloc_bytes + snap_c2.realloc_bytes) as f64) / (ALLOC_ROWS as f64);
+    let c2_ops_per_row = (snap_c2.total_alloc_ops() as f64) / (ALLOC_ROWS as f64);
+    let c2_alloc_bytes_per_row = (snap_c2.alloc_bytes as f64) / (ALLOC_ROWS as f64);
+    let c2_realloc_bytes_per_row = (snap_c2.realloc_bytes as f64) / (ALLOC_ROWS as f64);
     println!(
         "  Window C2 (comparison: rkyv::access -> duckdb::Appender::append_row([BorrowedField; 7]), {ALLOC_ROWS} rows):"
     );
     println!(
-        "    Rust GlobalAlloc only: alloc_calls={} ({:.2}/row), realloc_calls={}, alloc_bytes={} ({:.1} B/row), dealloc_calls={}",
+        "    Rust GlobalAlloc only: alloc_calls={}, realloc_calls={} ({:.2} ops/row), alloc_bytes={} ({:.1} B/row), realloc_bytes={} ({:.1} B/row), dealloc_calls={}",
         snap_c2.alloc_calls,
-        c2_allocs_per_row,
         snap_c2.realloc_calls,
+        c2_ops_per_row,
         snap_c2.alloc_bytes,
-        c2_bytes_per_row,
+        c2_alloc_bytes_per_row,
+        snap_c2.realloc_bytes,
+        c2_realloc_bytes_per_row,
         snap_c2.dealloc_calls
     );
 
@@ -696,7 +722,9 @@ fn test_zero_allocation_archived_read_and_validation() {
         .expect("bench appender");
     for buf in &bench_bufs {
         let msg = access_validated(buf).expect("e2e validated access");
-        let iter = bench_plan.row_iter(msg.values.as_slice()).expect("row_iter");
+        let iter = bench_plan
+            .row_iter(msg.values.as_slice())
+            .expect("row_iter");
         bench_app
             .append_row(appender_params_from_iter(iter))
             .expect("e2e append_row");

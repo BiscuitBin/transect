@@ -165,26 +165,25 @@ impl DuckDbConsumer {
 
             let schema_id = msg.schema_id.to_native();
 
-            if self.registry.plan_for(schema_id).is_none() {
-                let added_columns = self.registry.activate_schema(schema_id)?;
-                if !added_columns.is_empty() {
-                    appender.flush()?;
-                    drop(appender);
+            let altered = if self.registry.plan_for(schema_id).is_none() {
+                let (reopened, did_alter) = evolve_table(
+                    &self.conn,
+                    &self.table_name,
+                    &mut self.registry,
+                    appender,
+                    schema_id,
+                )?;
+                appender = reopened;
+                did_alter
+            } else {
+                false
+            };
 
-                    for col in &added_columns {
-                        let alter_sql = format!(
-                            "ALTER TABLE {} ADD COLUMN {} {}",
-                            self.table_name, col.name, col.sql_type
-                        );
-                        self.conn.execute_batch(&alter_sql)?;
-                    }
-                    stats.alter_count += 1;
-
-                    appender = self.conn.appender(&self.table_name)?;
-                    if let Some(flag) = on_alter_flag {
-                        flag.store(true, Ordering::Release);
-                    }
-                }
+            if altered {
+                stats.alter_count += 1;
+            }
+            if let (true, Some(flag)) = (altered, on_alter_flag) {
+                flag.store(true, Ordering::Release);
             }
 
             let plan = self
@@ -195,18 +194,42 @@ impl DuckDbConsumer {
             append_archived_row(&mut appender, plan, msg)?;
             stats.rows_appended += 1;
 
-            if schema_id == 1 {
-                if stats.alter_count == 0 {
-                    stats.v1_rows_before_alter += 1;
-                } else {
-                    stats.v1_rows_after_alter += 1;
-                }
-            } else if schema_id == 2 {
-                stats.v2_rows_appended += 1;
+            match (schema_id, stats.alter_count) {
+                (1, 0) => stats.v1_rows_before_alter += 1,
+                (1, _) => stats.v1_rows_after_alter += 1,
+                (2, _) => stats.v2_rows_appended += 1,
+                _ => {}
             }
         }
 
         appender.flush()?;
         Ok(stats)
     }
+}
+
+fn evolve_table<'conn>(
+    conn: &'conn Connection,
+    table_name: &str,
+    registry: &mut SchemaRegistry,
+    mut appender: Appender<'conn>,
+    schema_id: u32,
+) -> Result<(Appender<'conn>, bool), ConsumerError> {
+    let added_columns = registry.activate_schema(schema_id)?;
+    if added_columns.is_empty() {
+        return Ok((appender, false));
+    }
+
+    appender.flush()?;
+    drop(appender);
+
+    for col in &added_columns {
+        let alter_sql = format!(
+            "ALTER TABLE {} ADD COLUMN {} {}",
+            table_name, col.name, col.sql_type
+        );
+        conn.execute_batch(&alter_sql)?;
+    }
+
+    let reopened = conn.appender(table_name)?;
+    Ok((reopened, true))
 }

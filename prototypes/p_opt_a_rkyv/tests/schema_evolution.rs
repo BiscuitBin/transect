@@ -17,8 +17,8 @@ use p_opt_a_rkyv::schema::{ColumnDef, SchemaDef, SchemaError, SchemaRegistry};
 use p_opt_a_rkyv::wire::{WireMessage, WireValue, encode_message};
 use rkyv::util::AlignedVec;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Barrier;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use tempfile::TempDir;
 
@@ -190,11 +190,19 @@ fn test_additive_schema_evolution_in_flight() {
     assert_eq!(stats.alter_count, 1, "table must be altered exactly once");
     assert_eq!(stats.rows_appended, V1_ROWS + V2_ROWS);
     assert!(
+        stats.v1_rows_before_alter >= 1,
+        "at least one v1 row must be appended before ALTER TABLE (got {})",
+        stats.v1_rows_before_alter
+    );
+    assert!(
         stats.v1_rows_after_alter >= 1,
         "at least one v1 row must be appended after ALTER TABLE (got {})",
         stats.v1_rows_after_alter
     );
-    assert_eq!(stats.v1_rows_before_alter + stats.v1_rows_after_alter, V1_ROWS);
+    assert_eq!(
+        stats.v1_rows_before_alter + stats.v1_rows_after_alter,
+        V1_ROWS
+    );
     assert_eq!(stats.v2_rows_appended, V2_ROWS);
 
     // Inspect evolved table schema via PRAGMA table_info.
@@ -260,9 +268,15 @@ fn test_additive_schema_evolution_in_flight() {
             let i = (row_id - 10_000) as usize;
             let expected_ts = 1_735_100_000_000_000 + (i as i64) * 100;
             assert_eq!(is_active, i % 2 == 0);
-            assert_eq!(event_ts, Value::Timestamp(TimeUnit::Microsecond, expected_ts));
+            assert_eq!(
+                event_ts,
+                Value::Timestamp(TimeUnit::Microsecond, expected_ts)
+            );
             assert_eq!(label, format!("v1_label_{i:04}"));
-            assert_eq!(payload, vec![0x11, (i & 0xFF) as u8, ((i >> 8) & 0xFF) as u8]);
+            assert_eq!(
+                payload,
+                vec![0x11, (i & 0xFF) as u8, ((i >> 8) & 0xFF) as u8]
+            );
             assert_eq!(extra_tag, None);
             assert_eq!(extra_metric, None);
             seen_v1 += 1;
@@ -270,10 +284,19 @@ fn test_additive_schema_evolution_in_flight() {
             let i = (row_id - 20_000) as usize;
             let expected_ts = 1_735_200_000_000_000 + (i as i64) * 100;
             assert_eq!(is_active, i % 3 == 0);
-            assert_eq!(event_ts, Value::Timestamp(TimeUnit::Microsecond, expected_ts));
+            assert_eq!(
+                event_ts,
+                Value::Timestamp(TimeUnit::Microsecond, expected_ts)
+            );
             assert_eq!(label, format!("v2_label_{i:04}"));
-            assert_eq!(payload, vec![0x22, (i & 0xFF) as u8, ((i >> 8) & 0xFF) as u8]);
-            assert_eq!(extra_tag.as_deref(), Some(format!("extra_tag_{i:04}").as_str()));
+            assert_eq!(
+                payload,
+                vec![0x22, (i & 0xFF) as u8, ((i >> 8) & 0xFF) as u8]
+            );
+            assert_eq!(
+                extra_tag.as_deref(),
+                Some(format!("extra_tag_{i:04}").as_str())
+            );
             assert_eq!(extra_metric, Some((i as f64) * 1.5 + 0.125));
             seen_v2 += 1;
         }
@@ -293,7 +316,10 @@ fn test_additive_schema_evolution_in_flight() {
     let err = consumer
         .drain_validated(&err_rx, None)
         .expect_err("unknown schema_id must fail cleanly");
-    assert!(matches!(err, ConsumerError::Schema(SchemaError::UnknownSchema(99))));
+    assert!(matches!(
+        err,
+        ConsumerError::Schema(SchemaError::UnknownSchema(99))
+    ));
 
     let (err_tx2, err_rx2) = bounded::<AlignedVec>(2);
     let mut short_v1 = make_v1_message(0);

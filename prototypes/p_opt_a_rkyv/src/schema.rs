@@ -247,27 +247,8 @@ impl SchemaRegistry {
                     column_name: col.name.clone(),
                 });
             }
-
-            if let Some((existing_pos, existing_col)) = self
-                .table_columns
-                .iter()
-                .enumerate()
-                .find(|(_, c)| c.name == col.name)
-            {
-                if existing_col.sql_type != col.sql_type {
-                    return Err(SchemaError::IncompatibleColumnType {
-                        schema_id,
-                        column_name: col.name.clone(),
-                        existing_type: existing_col.sql_type.clone(),
-                        new_type: col.sql_type.clone(),
-                    });
-                }
-                field_table_positions.push(existing_pos);
-            } else {
-                let new_pos = self.table_columns.len() + added_columns.len();
-                added_columns.push(col.clone());
-                field_table_positions.push(new_pos);
-            }
+            let pos = self.resolve_column_position(schema_id, col, &mut added_columns)?;
+            field_table_positions.push(pos);
         }
 
         // Commit the additive table columns and pad all existing active plans.
@@ -310,5 +291,34 @@ impl SchemaRegistry {
             .collect::<Vec<_>>()
             .join(", ");
         format!("CREATE TABLE {table_name} ({cols})")
+    }
+
+    fn resolve_column_position(
+        &self,
+        schema_id: u32,
+        col: &ColumnDef,
+        added_columns: &mut Vec<ColumnDef>,
+    ) -> Result<usize, SchemaError> {
+        let existing = self
+            .table_columns
+            .iter()
+            .enumerate()
+            .find(|(_, c)| c.name == col.name);
+
+        let Some((existing_pos, existing_col)) = existing else {
+            let new_pos = self.table_columns.len() + added_columns.len();
+            added_columns.push(col.clone());
+            return Ok(new_pos);
+        };
+
+        if existing_col.sql_type != col.sql_type {
+            return Err(SchemaError::IncompatibleColumnType {
+                schema_id,
+                column_name: col.name.clone(),
+                existing_type: existing_col.sql_type.clone(),
+                new_type: col.sql_type.clone(),
+            });
+        }
+        Ok(existing_pos)
     }
 }
