@@ -25,7 +25,7 @@ Asked:
 - Have the counter thread measure its longest gap between consecutive iterations (and the gaps over 1 ms), and add assertions that are relative to durations measured in the same run, not absolute: with the GIL released, the longest gap during a large publish is well below both that call's encode duration and its write duration (so the counter was not stalled for the whole of either phase); with the GIL held, there is one gap per publish at least as long as most of encode plus write. Use calls large enough for the phases to dwarf the 5 ms switch interval (for example 2 x 125 MiB instead of 10 x 25 MiB, still 250 MiB), and/or a run with `simulated_delay_ms`.
 - Keep the in-flight ratio assertions and state every bound in `FINDINGS.md`.
 
-Resolution:
+Resolution: Fixed in `8a04873` (`src/lib.rs`, `tests/test_p3_python_ffi.py`) and documented in `FINDINGS.md`. Removed `overall_rate < baseline * 0.65`. `RustPublisher` now records per-publish `encode_ns` and `write_ns` inside `encode_and_send()`, exposes them in `last_publish_info()`, and clears `in_flight` inside `py.detach()` before GIL reacquisition. Switched the workload to `2 x 125 MiB` (250.00 MiB, `delay_ms=0`) and tracked counter inter-iteration gaps overlapping the publish window: under `release_gil=True`, in-flight rate is `43.90M inc/s` (`104.2%` of baseline, `>= 15%` bound) with longest gap `1.99 ms` vs `min_encode=337.69 ms` and `min_write=282.35 ms` (asserted `< 50%` of each phase); under `release_gil=False`, in-flight increments are `0` and stalls are `[220.15, 208.19] ms` matching `encode + write` `[216.96, 204.85] ms` (asserted `>= n_batches` stalls `>= 80%` of `min(encode + write)`).
 
 ### R2. Polars zero-copy: the first export is never tested (Codex 2) — accepted
 
@@ -33,7 +33,7 @@ Resolution:
 
 Asked: take the native pointer before any Arrow export with `df[col]._s.as_single_ptr()` (private API, present in Polars 2.2.0; record that it is private), then make the **first** export of that never-exported frame the Rust one, and assert the addresses match. Do this in the interop test (publish path) for the numeric columns; keep the existing cross-check for the string and boolean columns and say in `FINDINGS.md` that those two are only proved for already-exported frames unless you find a native pointer for them.
 
-Resolution:
+Resolution: Fixed in `8a04873` (`tests/test_p3_python_ffi.py`) and documented in `FINDINGS.md`. Strict `PyRecordBatch` rejection now runs on a separate probe frame; for the fresh, never-exported `pl_df`, we capture `pl_df["id"]._s.as_single_ptr()` and `pl_df["score"]._s.as_single_ptr()` before any Arrow export (and verify `str`/`bool` raise `InvalidOperationError`), make `pub.publish(meta_pl, pl_df)` the very first export, assert exact pointer matches on `id` and `score`, retain the post-export cross-check for `label` (`Utf8View`) and `flag` (`Boolean`), and record the private-API and already-exported caveats in `FINDINGS.md`.
 
 ### R3. Polars multi-chunk: "second export is zero-copy" can pass through address reuse (Codex 1) — accepted
 
@@ -41,7 +41,7 @@ Resolution:
 
 Asked: hold a live reference to the rechunked storage (for example a retained `pa.RecordBatchReader.from_stream(df_multi).read_next_batch()`, or `as_single_ptr()` after the rechunk) while the second Rust import happens, and compare against that.
 
-Resolution:
+Resolution: Fixed in `8a04873` (`tests/test_p3_python_ffi.py`). `test_polars_multichunk_rechunks_on_arrow_c_stream` now captures pre-concat `as_single_ptr()` addresses, and after the first rechunking export holds a live `pa.RecordBatchReader.from_stream(df_multi).read_next_batch()` (verified equal to `df_multi["id"]._s.as_single_ptr()`) in scope across `second_export = inspect_arrow_input(df_multi)` and asserts `live_batch.num_rows == 200_000` afterward so the buffer cannot be freed and reused.
 
 ### R4. Fork control accepts any failure (manager; Codex 4) — accepted
 
@@ -49,7 +49,7 @@ Resolution:
 
 Asked: replace the blanket `xfail` with a test that asserts the control's specific symptom and lets anything else fail: `accepted_connections == 1`, no child reconnected, and either more than one pid on connection 1 or a server framing error. Bound it to a few seconds on both platforms (a shorter client write timeout and shorter result timeouts in the control are fine). Record both observed outcomes (Linux: 201 clean frames on one connection; macOS: corruption) in `FINDINGS.md`.
 
-Resolution:
+Resolution: Fixed in `8a04873` (`src/lib.rs`, `tests/test_p3_python_ffi.py`) and documented in `FINDINGS.md`. Added `write_timeout_secs` to `RustPublisher` and immediate `stream.shutdown(Shutdown::Both)` on server protocol error so blocked writers fail fast. Replaced `@pytest.mark.xfail` on `test_multiprocessing_fork_safety_control_without_pid_check` with an ordinary passing test (`write_timeout_secs=1.5`, shared 6 s worker-collection deadline, `< 15 s` elapsed assertion; takes `0.05 s` on Linux) that specifically asserts `accepted_connections == 1`, `reconnect_count == 0` / `connected_pid == parent_pid` for completed workers, and `(len(conn1.pids) > 1) or (len(server_errors) > 0)`. Both Linux and macOS outcomes are recorded in `FINDINGS.md`.
 
 ### R5. Fork test checks counts, not messages (Codex 6) — accepted
 
@@ -57,7 +57,7 @@ Resolution:
 
 Asked: assert the exact expected set of metadata values (parent pre-fork, every `worker=i;seq=j;pid=p`, parent post-fork), that each child's frames arrive in sequence order on its own connection, and `num_rows`/`num_batches` per record.
 
-Resolution:
+Resolution: Fixed in `8a04873` (`tests/test_p3_python_ffi.py`). `_fork_worker` now returns `worker_idx`; `test_multiprocessing_fork_safety` asserts the exact 201-item expected metadata set (parent pre-fork plus every `worker=i;seq=j;pid=p`), exact `seq=0..49` arrival order on each child's dedicated connection, exact post-fork parent metadata, and `num_rows == 1024`, `num_batches == 1` on every record.
 
 ### R6. O(1) timing only asserts an absolute ceiling, after warm-up (Codex 5) — accepted
 
@@ -65,7 +65,7 @@ Resolution:
 
 Asked: also time the **first** extraction of fresh, never-exported inputs at three sizes (100, 1M, 10M rows) for Polars and pyarrow, after one throwaway call to absorb the one-off per-process cost; assert a generous relative bound (for example large no more than 10x small, and far below a measured `memcpy`-scale time for the same bytes); report the numbers. In `FINDINGS.md` say "consistent with O(1)" and give the evidence, not "proves".
 
-Resolution:
+Resolution: Fixed in `8a04873` (`tests/test_p3_python_ffi.py`) and updated in `FINDINGS.md`. After one throwaway call per engine, `test_pycapsule_o1_extraction_timing` times fresh, never-exported inputs at 100, 1M, and 10M rows (5/5/3 fresh objects each; Polars verified against `as_single_ptr()`), measures a 160 MB `bytearray.copy()` baseline (`97.81 ms`), and asserts `10M <= 10x * 100` (`3.70x` PyArrow, `5.04x` Polars), `10M < 0.25 * memcpy` (observed `98.45 us` and `136.21 us`), plus steady-state `<= 5x` and `< 1000 us`. `FINDINGS.md` reports all numbers as "consistent with O(1)".
 
 ### R7. "Exact schema" and "arbitrary metadata bytes" are weaker than the prompt (Codex 10) — accepted
 
@@ -73,7 +73,7 @@ Resolution:
 
 Asked: compare with `equals(..., check_metadata=True)`, add field-level metadata to the pyarrow leg, assert what schema metadata the Polars leg carries, and publish message metadata that is empty, contains NUL, and is not valid UTF-8, asserting byte equality.
 
-Resolution:
+Resolution: Fixed in `8a04873` (`tests/test_p3_python_ffi.py`). Schema comparisons now use `equals(..., check_metadata=True)`; PyArrow leg includes field-level metadata on `id` and `score` alongside schema metadata; Polars leg explicitly asserts `schema.metadata is None` (`{}`) and `field.metadata is None` on all fields; and `publish()` now tests `b""`, `b"before\x00middle\x00after"`, and invalid UTF-8 `b"\x80\xff\xfe\x00\xc0\xaf\xed\xa0\x80"` asserting exact `bytes` equality.
 
 ### R8. Missing cases and missing limitations (Codex 9) — accepted in part
 
@@ -83,7 +83,7 @@ Asked, `FINDINGS.md` "What Could Not Be Tested Here": add Polars export inside a
 
 Declined: tests for nested/dictionary arrays and for mid-publish fork. They are worth knowing but outside this spike's three hypotheses.
 
-Resolution:
+Resolution: Fixed in `8a04873` (`src/lib.rs`, `tests/test_p3_python_ffi.py`) and updated in `FINDINGS.md`. Added `null_buffer_offset` to Rust's snapshot and added `test_pyarrow_sliced_batch_zero_copy` (`offset=2, length=2`), confirming `arrow-rs` folds byte-aligned offsets into the buffer pointers (`ArrayData::offset() == 0`, `Int64` `+16 B`, `Utf8` offsets `+8 B`, `Utf8` values base) while preserving `NullBuffer::offset() == 2` on the base validity bitmap, plus IPC roundtrip. Added all five requested items to "What Could Not Be Tested Here" in `FINDINGS.md`.
 
 ### R9. Claims in `FINDINGS.md` beyond the evidence (Codex 7 and 11; manager) — accepted in part
 
@@ -93,7 +93,7 @@ Resolution:
 - `FINDINGS.md:249`: remove the macOS item from "could not be tested"; the manager will add the local macOS results.
 - State next to the GIL verdict that it is for a non-free-threaded build with one competing pure-Python thread.
 
-Resolution:
+Resolution: Fixed in `8a04873` (`tests/test_p3_python_ffi.py`) and updated in `FINDINGS.md`: added `test_polars_default_to_arrow_copies_strings` empirically verifying fresh `large_string` offset/value buffers on consecutive `df.to_arrow()` calls while both tables stay live; measured and printed `AF_UNIX SO_SNDBUF=212,992` / `SO_RCVBUF=212,992` bytes and marked the Linux atomic-write explanation as an inference; reworded the server read-deadline / shutdown description accurately without claiming "never hangs"; removed macOS from "What Could Not Be Tested Here"; and qualified the GIL verdict with non-free-threaded `CPython 3.12.16` and one competing pure-Python thread.
 
 ## Checked and found sound (no change asked)
 
