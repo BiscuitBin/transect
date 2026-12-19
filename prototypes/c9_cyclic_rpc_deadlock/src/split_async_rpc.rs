@@ -9,19 +9,20 @@
 //! 4. Handles incoming `SplitMsg::PeerReply` by removing `corr_id` from the pending map and
 //!    delivering `Ok(...)` to the external caller.
 //!
-//! Trade-off exposed by [`SendPolicy`]:
+//! Trade-offs exposed by [`SendPolicy`]:
 //! - `InlineSend`: calls `peer_tx.send(...).await` directly in the actor loop (zero `JoinSet`).
 //!   Eliminates Case 1 when mailbox capacity suffices, **but reintroduces Case 2 bounded-mailbox
-//!   backpressure deadlock** under capacity-1 bursts because both `PeerQuery` and `PeerReply`
-//!   travel through bounded mailboxes.
+//!   backpressure deadlocks** under capacity-1 saturation — both on `PeerQuery` sends and,
+//!   uniquely to this pattern, on `PeerReply` sends (whereas `oneshot` replies can never block
+//!   on a bounded mailbox).
 //! - `TrySend`: never blocks the actor loop, surfacing `RpcError::PeerOverloaded` on full
 //!   mailboxes when sending `PeerQuery` and shedding `PeerReply` when the peer's mailbox is full
-//!   (which leaves orphaned entries in the peer's `pending` map unless paired with a reaper/timeout).
+//!   (leaving orphaned entries in the requester's `pending` map unless paired with a reaper/timeout).
 //! - `OffloadSend`: hands outbound `peer_tx.send(...).await` calls to a `JoinSet<()>` so the
 //!   actor's `rx.recv()` loop never blocks even at capacity 1 (at the cost of spawned send tasks
 //!   and heap buffering unless capped).
 
-use crate::{ActorPair, RpcError, RpcStats, format_pong};
+use crate::{ActorPair, ReleaseGate, RpcError, RpcStats, format_pong};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::mpsc::error::TrySendError;
@@ -65,6 +66,12 @@ pub struct SplitOptions {
     pub post_query_send_barrier: Option<Arc<Barrier>>,
     /// Optional entry barrier consumed once upon receiving the first `ExternalTrigger`.
     pub entry_barrier: Option<Arc<Barrier>>,
+    /// Optional barrier consumed once inside `PeerQuery` right *before* sending `PeerReply`
+    /// (used only by reply-path deadlock / orphan tests, never by the capacity-4 overlap test).
+    pub before_reply_send_barrier: Option<Arc<Barrier>>,
+    /// Optional one-way gate awaited once inside `PeerQuery` right *before* sending `PeerReply`
+    /// (used only to hold a real `PeerReply` until the requester's mailbox is filled).
+    pub before_reply_send_gate: Option<ReleaseGate>,
 }
 
 impl Default for SplitOptions {
@@ -73,6 +80,8 @@ impl Default for SplitOptions {
             send_policy: SendPolicy::InlineSend,
             post_query_send_barrier: None,
             entry_barrier: None,
+            before_reply_send_barrier: None,
+            before_reply_send_gate: None,
         }
     }
 }
@@ -92,6 +101,8 @@ pub fn spawn_pair(capacity: usize, options: SplitOptions) -> ActorPair<SplitMsg,
         options.send_policy,
         options.entry_barrier.clone(),
         options.post_query_send_barrier.clone(),
+        options.before_reply_send_barrier.clone(),
+        options.before_reply_send_gate.clone(),
     ));
     let handle_b = tokio::spawn(run_actor(
         "ActorB",
@@ -101,6 +112,8 @@ pub fn spawn_pair(capacity: usize, options: SplitOptions) -> ActorPair<SplitMsg,
         options.send_policy,
         options.entry_barrier,
         options.post_query_send_barrier,
+        options.before_reply_send_barrier,
+        options.before_reply_send_gate,
     ));
 
     ActorPair::new(tx_a, tx_b, stats_a, stats_b, handle_a, handle_b)
@@ -115,6 +128,8 @@ async fn run_actor(
     send_policy: SendPolicy,
     mut entry_barrier: Option<Arc<Barrier>>,
     mut post_query_send_barrier: Option<Arc<Barrier>>,
+    mut before_reply_send_barrier: Option<Arc<Barrier>>,
+    mut before_reply_send_gate: Option<ReleaseGate>,
 ) {
     let mut pending: HashMap<u64, oneshot::Sender<Result<String, RpcError>>> = HashMap::new();
     let mut next_corr_id: u64 = 1;
@@ -189,16 +204,26 @@ async fn run_actor(
                     }
                     SplitMsg::PeerQuery { corr_id, req_id } => {
                         stats.record_peer_query_handled();
+                        if let Some(b) = before_reply_send_barrier.take() {
+                            b.wait().await;
+                        }
+                        if let Some(g) = before_reply_send_gate.take() {
+                            g.wait().await;
+                        }
                         let reply_msg = SplitMsg::PeerReply {
                             corr_id,
                             payload: format_pong(name, req_id),
                         };
                         match send_policy {
                             SendPolicy::InlineSend => {
-                                let _ = peer_tx.send(reply_msg).await;
+                                if peer_tx.send(reply_msg).await.is_ok() {
+                                    stats.record_reply_sent();
+                                }
                             }
                             SendPolicy::TrySend => {
-                                if peer_tx.try_send(reply_msg).is_err() {
+                                if peer_tx.try_send(reply_msg).is_ok() {
+                                    stats.record_reply_sent();
+                                } else {
                                     // Shedding a PeerReply leaves the peer's pending entry
                                     // orphaned unless the peer enforces a reaper/timeout!
                                     stats.record_reply_shed();
@@ -206,8 +231,11 @@ async fn run_actor(
                             }
                             SendPolicy::OffloadSend => {
                                 let peer = peer_tx.clone();
+                                let s = Arc::clone(&stats);
                                 outbound_sends.spawn(async move {
-                                    let _ = peer.send(reply_msg).await;
+                                    if peer.send(reply_msg).await.is_ok() {
+                                        s.record_reply_sent();
+                                    }
                                 });
                             }
                         }

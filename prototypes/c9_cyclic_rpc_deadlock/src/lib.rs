@@ -125,6 +125,7 @@ pub struct RpcSnapshot {
     pub external_triggers_completed: u64,
     pub in_flight_current: u64,
     pub in_flight_high_water: u64,
+    pub replies_sent: u64,
     pub replies_shed: u64,
 }
 
@@ -138,6 +139,7 @@ pub struct RpcStats {
     external_triggers_completed: AtomicU64,
     in_flight_current: AtomicU64,
     in_flight_high_water: AtomicU64,
+    replies_sent: AtomicU64,
     replies_shed: AtomicU64,
     tx: watch::Sender<RpcSnapshot>,
 }
@@ -153,6 +155,7 @@ impl RpcStats {
             external_triggers_completed: AtomicU64::new(0),
             in_flight_current: AtomicU64::new(0),
             in_flight_high_water: AtomicU64::new(0),
+            replies_sent: AtomicU64::new(0),
             replies_shed: AtomicU64::new(0),
             tx,
         })
@@ -167,6 +170,7 @@ impl RpcStats {
             external_triggers_completed: self.external_triggers_completed.load(Ordering::Acquire),
             in_flight_current: self.in_flight_current.load(Ordering::Acquire),
             in_flight_high_water: self.in_flight_high_water.load(Ordering::Acquire),
+            replies_sent: self.replies_sent.load(Ordering::Acquire),
             replies_shed: self.replies_shed.load(Ordering::Acquire),
         }
     }
@@ -189,8 +193,11 @@ impl RpcStats {
     }
 
     fn publish(&self) {
-        let snap = self.snapshot();
-        self.tx.send_replace(snap);
+        // Build the snapshot while holding the watch write lock so concurrent publishers
+        // (actor loop + spawned JoinSet tasks) can never overwrite a newer snapshot with an older one.
+        self.tx.send_modify(|snap| {
+            *snap = self.snapshot();
+        });
     }
 
     pub(crate) fn record_loop_iteration(&self) {
@@ -228,6 +235,11 @@ impl RpcStats {
 
     pub(crate) fn record_in_flight_exit(&self) {
         self.in_flight_current.fetch_sub(1, Ordering::AcqRel);
+        self.publish();
+    }
+
+    pub(crate) fn record_reply_sent(&self) {
+        self.replies_sent.fetch_add(1, Ordering::AcqRel);
         self.publish();
     }
 
@@ -318,8 +330,9 @@ impl ForwardStats {
     }
 
     fn publish(&self) {
-        let snap = self.snapshot();
-        self.tx.send_replace(snap);
+        self.tx.send_modify(|snap| {
+            *snap = self.snapshot();
+        });
     }
 
     pub(crate) fn record_loop_iteration(&self) {
