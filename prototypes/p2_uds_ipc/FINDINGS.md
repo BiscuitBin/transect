@@ -45,7 +45,7 @@ $ cargo check --tests --target aarch64-apple-darwin
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
 ```
 
-- **Cross-target compile check**: `cargo check --tests --target aarch64-apple-darwin` passed with 0 errors and 0 warnings at commit `33621cc` (compile-time only; macOS runtime was not executed here).
+- **Cross-target compile check**: `cargo check --tests --target aarch64-apple-darwin` passed with 0 errors and 0 warnings at commit `33621cc` and again at commit `460bfdf` (which adds only the `#[cfg(target_os = "linux")]` `/proc` diagnostic for R16 and leaves macOS code, assertions, and the benchmark unchanged; compile-time only — macOS runtime was not executed here).
 
 ---
 
@@ -55,13 +55,13 @@ Original hypothesis:
 
 > Both framed `SOCK_STREAM` UDS and `SCM_RIGHTS` fd-passing can sustain >1 GB/s local throughput on 64 KB – 1 MB Arrow batches while surviving an abrupt `SIGKILL` of an active producer process mid-message without hanging, corrupting state, or dropping messages from surviving producers.
 
-**Overall verdict (builder-measured, remote Linux VM, 5 full runs at `33621cc`):** **Partly.** Crash isolation under `SIGKILL`, 64-byte alignment (enforced by this crate's own pointer checks), and consumer-side zero-copy with automatic `munmap` **held** on 5/5 runs for both transports; the `>1 GB/s` sustained throughput claim **partly held** on this shared 4-vCPU KVM VM because 1 of 5 runs dipped below 1 GB/s on `scm_rights_shm` @ 1 MiB (`page_probe`: `902.9 MB/s`), `framed_stream` @ 64 KiB (`full_read`: `755.6 MB/s`), and `framed_stream` @ 1 MiB (`full_read`: `931.7 MB/s`).
+**Overall verdict (builder-measured, remote Linux VM, 5 full runs at `33621cc` + 5 diagnostic runs at `460bfdf`):** **Partly.** Crash isolation under `SIGKILL` (with the unpaced Linux `/proc` evidence split by transport below), 64-byte alignment (enforced by this crate's own pointer checks), and consumer-side zero-copy with automatic `munmap` **held** on 5/5 runs for both transports; the `>1 GB/s` sustained throughput claim **partly held** on this shared 4-vCPU KVM VM because 1 of 5 runs at `33621cc` dipped below 1 GB/s on `scm_rights_shm` @ 1 MiB (`page_probe`: `902.9 MB/s`), `framed_stream` @ 64 KiB (`full_read`: `755.6 MB/s`), and `framed_stream` @ 1 MiB (`full_read`: `931.7 MB/s`).
 
 ### Functional Verdicts (Crash Isolation, Alignment, Consumer Zero-Copy & Producer Copies)
 
 | Sub-hypothesis | Platform | Verdict | Evidence |
 | --- | --- | --- | --- |
-| **1. `SIGKILL` crash isolation (`framed_stream` & `scm_rights_shm`)** | Remote Linux VM *(builder-measured)* | **Held** *(5/5 runs)* | Paced round (all 5 runs): child #2 killed by `SIGKILL(9)` with in-flight partial bytes (`4,160 B` framed / `2,064 B` shm), 1 partial frame discarded, exact `0..60` (64 KiB) from `#1, #3, #4` with every survivor delivering `>= 58` post-kill batches (`send_ns > kill_ts_ns`), full `Schema` + value equality, all 4 sockets drained to EOF, `open_fds=(4->4)` under one 20 s deadline. Unpaced 20-round stress (100 rounds/transport across 5 runs): 0 hangs, 0 extra survivor frames, `min_post_kill_sends >= 6`, `open_fds=(4->4)`; `framed_stream` captured 1/20 unsynchronised partial-frame truncation (`365,440 B` on Run 3), `scm_rights_shm` 0/20 (expected for 36 B control message). |
+| **1. `SIGKILL` crash isolation (`framed_stream` & `scm_rights_shm`)** | Remote Linux VM *(builder-measured)* | **Held** *(5/5 runs at `33621cc` & `460bfdf`; unpaced send-syscall proof holds for `framed_stream`, not `scm_rights_shm`)* | **Paced round** (5/5 runs at both `33621cc` and `460bfdf`): deterministic truncated frame (`4,160 B` framed / `2,064 B` shm), 1 partial frame discarded, exact `0..60` (64 KiB) from `#1, #3, #4` with every survivor delivering `>= 58` post-kill batches (`send_ns > kill_ts_ns`), full `Schema` + value equality, all 4 sockets drained to EOF, `open_fds=(4->4)` under one 20 s deadline. **Unpaced 20-round stress** (100 kills/transport across 5 runs at `460bfdf`, with a 3 ms consumer sleep after each pre-kill victim batch to induce back-pressure; see R16 section below): 0 hangs, 0 extra survivor frames, `min_post_kill_sends >= 6`, `open_fds=(4->4)`. For **`framed_stream`**, **`100/100` unpaced kills were measured inside `sendmsg` (`syscall 46`, `stat={S:100}`)**, with `0/100` partial frames at `460bfdf` (`1/100` at `365,440 B` at `33621cc`) and `453` complete victim frames delivered after `SIGKILL` (`3–7`/round). For **`scm_rights_shm`**, **`0/100` unpaced kills were measured inside a blocked send syscall** (`100/100` `running`, `stat={R:100}`), with `0/100` partial frames and `3,197` complete victim frames delivered after `SIGKILL` (`27–39`/round) — proving an actively running producer with a deep control-socket queue was killed without corrupting survivors or leaking fds, **not** that `SIGKILL` interrupted a blocked send syscall. |
 | **1. `SIGKILL` crash isolation (`framed_stream` & `scm_rights_shm`)** | macOS Apple Silicon | **Not executed by builder** | Compile-checked via `cargo check --tests --target aarch64-apple-darwin` (0 errors, 0 warnings); includes non-Linux `shm_unlink` leak sweep and `/dev/fd` check. |
 | **2. 64-byte alignment + `.with_require_alignment(true)` + consumer zero-copy `Bytes::from_owner` (`munmap` on drop)** | Remote Linux VM *(builder-measured)* | **Held** *(64-byte check is crate-enforced; zero-copy is consumer decode only; 5/5 runs)* | Both transports decode with `StreamDecoder::new().with_require_alignment(true)` and produce 64-byte aligned column buffers (including nullable validity bitmaps). **Alignment attribution (R15):** `StreamDecoder::new().with_require_alignment(true)` rejected a 1-byte shift (`require_alignment_rejects_unaligned_stream`) and **accepted** an 8-byte shift (`8 mod 64` for `Int64`/`Float64`, pinned by `require_alignment_accepts_8_mod_64_while_crate_rejects_it`); the **64-byte alignment property is enforced by this crate's own pointer checks** (`decode_single_batch_aligned` and `verify_batch_buffers`), not by Arrow's flag. **Zero-copy & producer copies:** in `scm_rights_shm`, **zero-copy holds on the consumer decode side only** (every decoded Arrow buffer pointer lies strictly inside `[map_start, map_end)`, and `live_mappings` transitions `1 -> 0` on `RecordBatch` drop); the producer copies **once on Linux** (`write(2)` into the memfd) and **twice on macOS** (encode into scratch `Vec`, then copy into writable `mmap`). Sealed-memfd immutability under `mprotect` and kept producer fd is directly tested on Linux (`5/5` runs). |
 | **2. 64-byte alignment + `.with_require_alignment(true)` + consumer zero-copy `Bytes::from_owner` (`munmap` on drop)** | macOS Apple Silicon | **Not executed by builder** | Compile-checked via `cargo check --tests --target aarch64-apple-darwin` (0 errors, 0 warnings); includes `require_alignment_accepts_8_mod_64_while_crate_rejects_it`, `shm_fd_mprotect_write_rejected`, and `producer_kept_mapping_can_mutate_consumer_view`. |
@@ -400,6 +400,110 @@ test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+```
+
+### Linux Unpaced `SIGKILL` Diagnostic (R16, Commit `460bfdf`, builder-measured, remote Linux VM)
+
+Commit `460bfdf` changes **only** a `#[cfg(target_os = "linux")]` diagnostic inside `run_sigkill_unpaced_rounds` (`tests/p2_uds_ipc.rs`): immediately before `kill_process(pid, Signal::KILL)` it reads the victim's producer thread `/proc/<pid>/task/<tid>/syscall` and `/proc/<pid>/task/<tid>/stat`, tallies `sendmsg`/`sendto`/`write`, `running`, `other`, and `stat` states across the 20 rounds, and counts complete victim frames delivered after the kill. It changes **no assertions, nothing in the benchmark, and nothing compiled on macOS** (`cargo check --tests --target aarch64-apple-darwin` passed with 0 errors and 0 warnings at `460bfdf`).
+
+- **Consumer 3 ms sleep in `run_sigkill_unpaced_rounds` (previously undisclosed):** After decoding each victim #2 batch prior to `SIGKILL`, the parent consumer calls `std::thread::sleep(Duration::from_millis(3))` (`tests/p2_uds_ipc.rs:1467-1469`, `:1278-1280` at `33621cc`). This was added to simulate ~3 ms of consumer sink work per 1.32 MiB batch so that the unpaced victim naturally fills the kernel UDS socket buffer and enters blocking back-pressure inside `sendmsg` rather than racing an empty zero-work sink.
+- **Note on `/proc` thread selection (Measured):** Because `libtest` executes `producer_child_entrypoint` on a dedicated test worker thread (`comm = producer_child_`) while the process's main thread (`TID == PID`) sleeps in `futex` (`syscall 202`), reading `/proc/<pid>/syscall` alone saw `20/20` kills in `futex(202)`. Commit `460bfdf` resolves the producer thread under `/proc/<pid>/task/<tid>/{syscall,stat}` (preferring `comm` starting with `producer_child`).
+
+#### 100-Kill Summary Across 5 Runs at `460bfdf` (builder-measured, remote Linux VM)
+
+| Transport | Unpaced kills | Inside send syscall (`sendmsg`/`sendto`/`write`) | `running` (`/proc/.../syscall`) | `other` | `/proc/.../stat` | Kills with partial frame | Complete victim frames after kill |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `framed_stream` | 100 (5 × 20) | **100/100** (`sendmsg=100`, `sendto=0`, `write=0`) | 0/100 | 0/100 | `{S:100}` | 0/100 *(1/100 at `365,440 B` at `33621cc`)* | **453** (`90–91` per 20-round run; `3–7`/round) |
+| `scm_rights_shm` | 100 (5 × 20) | **0/100** (`sendmsg=0`, `sendto=0`, `write=0`) | **100/100** | 0/100 | `{R:100}` | 0/100 | **3,197** (`627–647` per 20-round run; `27–39`/round) |
+
+#### Why Linux Shows Almost No Partial Frames vs. macOS
+
+- **Measured (`460bfdf`, remote Linux VM):** On `framed_stream`, **100/100** unpaced kills found child #2's producer thread sleeping (`stat=S`) inside `sendmsg` (`syscall 46`), yet **0/100** kills at `460bfdf` (and **1/100** at `365,440` B at `33621cc`) left a partial frame, while **3–7 complete victim frames** (`453` across 100 rounds, after `119` pre-kill frames per 20-round run) arrived after `SIGKILL`.
+- **Measured (reproducible standalone Linux `6.18.65` `AF_UNIX`/`SOCK_STREAM` probe, quoted verbatim below):** With `SO_SNDBUF = 8,388,608` (4 MiB requested, doubled by Linux) and `F = 1,319,624`-byte frames (`sendmsg`), the sender fills `8,283,184` bytes (`6` complete frames + `365,440` partial bytes of frame 6) and blocks in `sendmsg` (`syscall 46`, `/proc/<pid>/wchan = sock_alloc_send_pskb`). After the receiver drains `1`, `2`, `3`, or `4` frames (dropping `FIONREAD` to `6,963,560 .. 3,004,688`, still holding the `365,440`-byte partial tail), the sender stays asleep in `sock_alloc_send_pskb` and does not wake until `5` frames are drained. Sending `SIGKILL` in that `1..4`-reads window causes `FIONREAD` to jump immediately upward by `954,184` bytes — e.g., from `6,963,560` (`5f + 365,440p`) before `SIGKILL` to `7,917,744` (`6f + 0p`) after `SIGKILL` — completing frame 6 in-kernel without `sendmsg` returning to userspace. Only when `SIGKILL` arrives immediately after a saturation refill (`reads=0` or `reads=5`, with `FIONREAD = 8,283,184` before kill) does `365,440` partial bytes remain.
+
+```text
+$ python3 -c '
+import array, fcntl, os, signal, socket, termios, time
+F = 1319624
+def fionread(s):
+    buf = array.array("i", [0])
+    fcntl.ioctl(s, termios.FIONREAD, buf)
+    return buf[0]
+for reads in (0, 1, 2, 3, 4, 5):
+    s1, s2 = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+    for s in (s1, s2):
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4*1024*1024)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4*1024*1024)
+    pid = os.fork()
+    if pid == 0:
+        s2.close()
+        frame = b"x" * F
+        for _ in range(30):
+            s1.sendmsg([frame])
+        os._exit(0)
+    s1.close()
+    time.sleep(0.02)
+    for _ in range(reads):
+        rem = F
+        while rem > 0:
+            rem -= len(s2.recv(rem))
+        time.sleep(0.003)
+    time.sleep(0.005)
+    before = fionread(s2)
+    sc = open(f"/proc/{pid}/syscall").read().split()[0]
+    wchan = open(f"/proc/{pid}/wchan").read().strip()
+    os.kill(pid, signal.SIGKILL)
+    os.waitpid(pid, 0)
+    after = fionread(s2)
+    print(f"reads={reads}: sc={sc} wchan={wchan} fionread_before={before} ({before//F}f+{before%F}p) -> fionread_after_kill={after} ({after//F}f+{after%F}p)")
+    s2.close()
+'
+reads=0: sc=46 wchan=sock_alloc_send_pskb fionread_before=8283184 (6f+365440p) -> fionread_after_kill=8283184 (6f+365440p)
+reads=1: sc=46 wchan=sock_alloc_send_pskb fionread_before=6963560 (5f+365440p) -> fionread_after_kill=7917744 (6f+0p)
+reads=2: sc=46 wchan=sock_alloc_send_pskb fionread_before=5643936 (4f+365440p) -> fionread_after_kill=6598120 (5f+0p)
+reads=3: sc=46 wchan=sock_alloc_send_pskb fionread_before=4324312 (3f+365440p) -> fionread_after_kill=5278496 (4f+0p)
+reads=4: sc=46 wchan=sock_alloc_send_pskb fionread_before=3004688 (2f+365440p) -> fionread_after_kill=3958872 (3f+0p)
+reads=5: sc=46 wchan=sock_alloc_send_pskb fionread_before=8283184 (6f+365440p) -> fionread_after_kill=8283184 (6f+365440p)
+```
+
+- **Inferred (Linux kernel mechanism, not kernel-source-verified for this build):** Linux `AF_UNIX` `unix_write_space` wake-up hysteresis does not wake a sender sleeping in `sock_wait_for_wmem` until `sk_wmem_alloc < sk_sndbuf / 2`, so draining `1..4` frames frees `>= 1` full frame of buffer headroom below `sk_sndbuf` (`8,388,608` B) while leaving the sender asleep mid-frame. When `SIGKILL` wakes `sock_wait_for_wmem` inside `sock_alloc_send_pskb`, the wakeup loop re-checks `sk_wmem_alloc < sk_sndbuf` before `signal_pending(current)`, so `unix_stream_sendmsg` copies the remaining `954,184` bytes of the in-progress frame into the peer's receive queue and only terminates the task on syscall exit — leaving `0` partial bytes and `3..6` kernel-queued frames (plus up to `1` already popped into `Consumer::ready`, matching the measured `min=3, max=7` complete post-kill frames). In `run_sigkill_unpaced_rounds`, the consumer reads `4..6` victim frames (plus typically `1` more during `jitter_us`, `119` across 20 rounds) separated by 3 ms sleeps, so `SIGKILL` almost always lands in that drained-but-unwoken window and only rarely lands immediately after a saturation refill (`1/100` at `33621cc`, `0/100` at `460bfdf`), which produces the exact `365,440`-byte truncation.
+- **Inferred (contrast with manager's macOS result of `97/100` partial frames at `235,432` B):** `4,194,304 - 3 * 1,319,624 = 235,432` bytes exactly matches a `4 MiB` macOS `SO_SNDBUF` holding `3` complete frames plus `235,432` bytes of the 4th. Why macOS preserves that `235,432`-byte partial frame on `97/100` kills — whether XNU wakes the blocked writer after every drained frame (re-filling to `3f + 235,432p` during the 3 ms consumer sleep) and/or checks pending `SIGKILL` before copying further bytes — is **inferred** (not probed on macOS by this builder).
+- **Measured + Inferred (`scm_rights_shm` on Linux):** **Measured** at `460bfdf`: `0/100` kills were observed inside a blocked send syscall, `100/100` were `running` (`stat={R:100}`), `0/100` left a partial frame, and `27–39` complete victim frames (`3,197` across 100 rounds) arrived after `SIGKILL`. **Measured from code and counts:** `run_sigkill_unpaced_victim` pre-builds `32` batches (`tests/p2_uds_ipc.rs:334`) and each `scm_rights_shm` frame puts only `36` bytes + `1` fd on the `65,536`-byte control socket, so during the consumer's pre-kill 3 ms sleeps the victim queues `27–39` complete 1.32 MiB `memfd` batches (`~35–51 MiB`) without blocking on the control socket. **Inferred:** at `SIGKILL`, the victim is executing on CPU past the 32 pre-built batches (building fresh arrays, encoding Arrow IPC, calling non-blocked `write(2)` into a `memfd`, sealing, or sending an atomic 36-byte `sendmsg`); on Linux, `/proc/.../syscall` reports `"running"` for any task currently executing on a CPU (whether in user space or non-blocked kernel code), so `/proc` cannot separate user-space work from an unblocked `memfd` `write(2)`.
+
+#### Verbatim `[sigkill_isolation]` and `[sigkill_unpaced]` Lines (5 Runs, Commit `460bfdf`, builder-measured, remote Linux VM)
+
+Only the `[sigkill_isolation]` and `[sigkill_unpaced]` lines from five consecutive runs of `cargo test --release -- --nocapture` at commit `460bfdf` (commit `460bfdf` changes only the Linux-only diagnostic above; the five full benchmark runs at `33621cc` remain verbatim above):
+
+```text
+=== Run 1 (commit 460bfdf) ===
+[sigkill_isolation] transport=framed_stream PASS | child2_pid=86766 killed_by=SIGKILL(9) in_flight_before_kill=(frames=1, bytes=4160) discarded=(frames=1, bytes=4160) surviving_at_kill={#1:2, #3:1, #4:1} post_kill_sends={#1:58, #3:59, #4:59} surviving_final={#1:60, #3:60, #4:60} victim_pre_kill=#2:5 open_fds=(4->4)
+[sigkill_unpaced] transport=framed_stream PASS | rounds=20 kills_with_partial_frame=0/20 truncated_bytes=(none) min_post_kill_sends={#1:7, #3:7, #4:7} total_victim_batches_verified=209 shm_names_unlinked=n/a (memfd) open_fds=(4->4) proc_at_kill=(send_syscall=20[sendmsg=20,sendto=0,write=0] running=0 other=0 stat={S:20}) victim_frames_after_kill=90(min=3,max=7)
+[sigkill_isolation] transport=scm_rights_shm PASS | child2_pid=86935 killed_by=SIGKILL(9) in_flight_before_kill=(frames=1, bytes=2064) discarded=(frames=1, bytes=2064) surviving_at_kill={#1:1, #3:1, #4:1} post_kill_sends={#1:59, #3:59, #4:59} surviving_final={#1:60, #3:60, #4:60} victim_pre_kill=#2:5 open_fds=(4->4)
+[sigkill_unpaced] transport=scm_rights_shm PASS | rounds=20 kills_with_partial_frame=0/20 truncated_bytes=(none) min_post_kill_sends={#1:7, #3:6, #4:7} total_victim_batches_verified=766 shm_names_unlinked=n/a (memfd) open_fds=(4->4) proc_at_kill=(send_syscall=0[sendmsg=0,sendto=0,write=0] running=20 other=0 stat={R:20}) victim_frames_after_kill=647(min=28,max=39)
+
+=== Run 2 (commit 460bfdf) ===
+[sigkill_isolation] transport=framed_stream PASS | child2_pid=87127 killed_by=SIGKILL(9) in_flight_before_kill=(frames=1, bytes=4160) discarded=(frames=1, bytes=4160) surviving_at_kill={#1:2, #3:1, #4:1} post_kill_sends={#1:58, #3:59, #4:58} surviving_final={#1:60, #3:60, #4:60} victim_pre_kill=#2:5 open_fds=(4->4)
+[sigkill_unpaced] transport=framed_stream PASS | rounds=20 kills_with_partial_frame=0/20 truncated_bytes=(none) min_post_kill_sends={#1:8, #3:7, #4:7} total_victim_batches_verified=209 shm_names_unlinked=n/a (memfd) open_fds=(4->4) proc_at_kill=(send_syscall=20[sendmsg=20,sendto=0,write=0] running=0 other=0 stat={S:20}) victim_frames_after_kill=90(min=3,max=7)
+[sigkill_isolation] transport=scm_rights_shm PASS | child2_pid=87313 killed_by=SIGKILL(9) in_flight_before_kill=(frames=1, bytes=2064) discarded=(frames=1, bytes=2064) surviving_at_kill={#1:1, #3:0, #4:0} post_kill_sends={#1:59, #3:59, #4:60} surviving_final={#1:60, #3:60, #4:60} victim_pre_kill=#2:5 open_fds=(4->4)
+[sigkill_unpaced] transport=scm_rights_shm PASS | rounds=20 kills_with_partial_frame=0/20 truncated_bytes=(none) min_post_kill_sends={#1:7, #3:7, #4:7} total_victim_batches_verified=758 shm_names_unlinked=n/a (memfd) open_fds=(4->4) proc_at_kill=(send_syscall=0[sendmsg=0,sendto=0,write=0] running=20 other=0 stat={R:20}) victim_frames_after_kill=639(min=28,max=37)
+
+=== Run 3 (commit 460bfdf) ===
+[sigkill_isolation] transport=framed_stream PASS | child2_pid=87527 killed_by=SIGKILL(9) in_flight_before_kill=(frames=1, bytes=4160) discarded=(frames=1, bytes=4160) surviving_at_kill={#1:2, #3:1, #4:1} post_kill_sends={#1:58, #3:59, #4:59} surviving_final={#1:60, #3:60, #4:60} victim_pre_kill=#2:5 open_fds=(4->4)
+[sigkill_unpaced] transport=framed_stream PASS | rounds=20 kills_with_partial_frame=0/20 truncated_bytes=(none) min_post_kill_sends={#1:8, #3:7, #4:7} total_victim_batches_verified=210 shm_names_unlinked=n/a (memfd) open_fds=(4->4) proc_at_kill=(send_syscall=20[sendmsg=20,sendto=0,write=0] running=0 other=0 stat={S:20}) victim_frames_after_kill=91(min=3,max=7)
+[sigkill_isolation] transport=scm_rights_shm PASS | child2_pid=87702 killed_by=SIGKILL(9) in_flight_before_kill=(frames=1, bytes=2064) discarded=(frames=1, bytes=2064) surviving_at_kill={#1:1, #3:1, #4:0} post_kill_sends={#1:59, #3:59, #4:59} surviving_final={#1:60, #3:60, #4:60} victim_pre_kill=#2:5 open_fds=(4->4)
+[sigkill_unpaced] transport=scm_rights_shm PASS | rounds=20 kills_with_partial_frame=0/20 truncated_bytes=(none) min_post_kill_sends={#1:7, #3:7, #4:7} total_victim_batches_verified=746 shm_names_unlinked=n/a (memfd) open_fds=(4->4) proc_at_kill=(send_syscall=0[sendmsg=0,sendto=0,write=0] running=20 other=0 stat={R:20}) victim_frames_after_kill=627(min=27,max=38)
+
+=== Run 4 (commit 460bfdf) ===
+[sigkill_isolation] transport=framed_stream PASS | child2_pid=87942 killed_by=SIGKILL(9) in_flight_before_kill=(frames=1, bytes=4160) discarded=(frames=1, bytes=4160) surviving_at_kill={#1:2, #3:1, #4:1} post_kill_sends={#1:58, #3:59, #4:59} surviving_final={#1:60, #3:60, #4:60} victim_pre_kill=#2:5 open_fds=(4->4)
+[sigkill_unpaced] transport=framed_stream PASS | rounds=20 kills_with_partial_frame=0/20 truncated_bytes=(none) min_post_kill_sends={#1:8, #3:7, #4:7} total_victim_batches_verified=210 shm_names_unlinked=n/a (memfd) open_fds=(4->4) proc_at_kill=(send_syscall=20[sendmsg=20,sendto=0,write=0] running=0 other=0 stat={S:20}) victim_frames_after_kill=91(min=3,max=7)
+[sigkill_isolation] transport=scm_rights_shm PASS | child2_pid=88111 killed_by=SIGKILL(9) in_flight_before_kill=(frames=1, bytes=2064) discarded=(frames=1, bytes=2064) surviving_at_kill={#1:1, #3:1, #4:0} post_kill_sends={#1:59, #3:59, #4:59} surviving_final={#1:60, #3:60, #4:60} victim_pre_kill=#2:5 open_fds=(4->4)
+[sigkill_unpaced] transport=scm_rights_shm PASS | rounds=20 kills_with_partial_frame=0/20 truncated_bytes=(none) min_post_kill_sends={#1:7, #3:7, #4:7} total_victim_batches_verified=758 shm_names_unlinked=n/a (memfd) open_fds=(4->4) proc_at_kill=(send_syscall=0[sendmsg=0,sendto=0,write=0] running=20 other=0 stat={R:20}) victim_frames_after_kill=639(min=28,max=38)
+
+=== Run 5 (commit 460bfdf) ===
+[sigkill_isolation] transport=framed_stream PASS | child2_pid=88309 killed_by=SIGKILL(9) in_flight_before_kill=(frames=1, bytes=4160) discarded=(frames=1, bytes=4160) surviving_at_kill={#1:1, #3:1, #4:1} post_kill_sends={#1:59, #3:59, #4:59} surviving_final={#1:60, #3:60, #4:60} victim_pre_kill=#2:5 open_fds=(4->4)
+[sigkill_unpaced] transport=framed_stream PASS | rounds=20 kills_with_partial_frame=0/20 truncated_bytes=(none) min_post_kill_sends={#1:8, #3:7, #4:7} total_victim_batches_verified=210 shm_names_unlinked=n/a (memfd) open_fds=(4->4) proc_at_kill=(send_syscall=20[sendmsg=20,sendto=0,write=0] running=0 other=0 stat={S:20}) victim_frames_after_kill=91(min=3,max=7)
+[sigkill_isolation] transport=scm_rights_shm PASS | child2_pid=88478 killed_by=SIGKILL(9) in_flight_before_kill=(frames=1, bytes=2064) discarded=(frames=1, bytes=2064) surviving_at_kill={#1:1, #3:1, #4:0} post_kill_sends={#1:59, #3:59, #4:59} surviving_final={#1:60, #3:60, #4:60} victim_pre_kill=#2:5 open_fds=(4->4)
+[sigkill_unpaced] transport=scm_rights_shm PASS | rounds=20 kills_with_partial_frame=0/20 truncated_bytes=(none) min_post_kill_sends={#1:7, #3:7, #4:7} total_victim_batches_verified=764 shm_names_unlinked=n/a (memfd) open_fds=(4->4) proc_at_kill=(send_syscall=0[sendmsg=0,sendto=0,write=0] running=20 other=0 stat={R:20}) victim_frames_after_kill=645(min=27,max=39)
 ```
 
 ---
