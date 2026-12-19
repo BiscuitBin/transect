@@ -18,10 +18,16 @@ machine below, **measured (remote Linux)** when the builder reported it from its
 
 ### Verdict, clause by clause
 
+**Overall: held in substance, on both platforms, with two clauses that hold only partly as
+worded.** Zero-copy decode, 64-byte alignment and the `Bytes::from_owner` lifetime all work.
+`require_alignment(true)` guards less than the hypothesis credits it with, and the slot reaches
+the publisher's pool on the publisher's next loan or send, not at the moment of the drop. This
+table supersedes the builder's "Overall Hypothesis: HELD" and its H3 "Held" further down.
+
 | Clause of the hypothesis | Verdict | Basis |
 |---|---|---|
 | A consumer decodes a `RecordBatch` straight out of the loaned sample with no read-side payload copy or allocation | **Held** on both platforms | Every decoded buffer lies inside the subscriber's own mapping of the sample. Decoding a 1,311,304-byte payload allocated 1,572 heap bytes in 22 allocations, measured (local macOS) and measured (remote Linux), identical. |
-| ...enforced via `require_alignment(true)` | **Partly** | The flag is what turns a silent heap copy into an error, and the tests show both sides of that. It enforces each buffer's own type alignment (8 bytes for `Int64`), not 64 bytes (read: `arrow-data` `data.rs:1027`). The 64-byte guarantee needs the explicit check `(shm_start + arrow_offset) % 64 == 0` on the receiver and a writer alignment of 64; the prototype does both. |
+| ...enforced via `require_alignment(true)` | **Partly** | The flag closes one copy path and the tests show both sides of it: a buffer misaligned for its type is rejected with the flag and silently copied to the heap without it (measured on both). It does not close the decoder's other copy path: a message body that arrives split across buffers is copied with the flag set (read: `arrow-ipc` `stream.rs:203`). That path is not reached here because each sample holds the whole message, which the allocation test confirms. The flag also checks each buffer's own type alignment (8 bytes for `Int64`), not 64 bytes (read: `arrow-data` `data.rs:1027`); the 64-byte guarantee comes from the receiver's explicit check `(shm_start + arrow_offset) % 64 == 0` and a writer alignment of 64. |
 | 64-byte padding computed against the loaned slice's address | **Held** on both platforms | Needed, not optional: the payload starts at `addr % 64 == 8` and the remainder differs per slot (`[8, 56, 40, 24, ...]`), measured on both. The publisher and subscriber map the segment at different addresses even in one process; the remainder mod 64 is the same in every mapping seen. |
 | The `RecordBatch` is kept alive through `bytes::Bytes::from_owner` and can cross threads | **Held** on both platforms | Compiles with no hand-written `unsafe`; a batch dropped on another thread releases its borrow. "Asynchronously" was tested as `Send + 'static` across threads and processes. No async runtime was used (the prompt allows no such dependency). |
 | The slot returns to the pool the moment the `RecordBatch` is dropped | **Partly** | The subscriber's borrow is released at once, when the *last* owner drops: a clone of the batch or a non-empty metadata slice keeps it. The publisher's pool gets the slot back later, on the publisher's next loan or send (read: `iceoryx2` `sender.rs`; measured on both: a 3-slot pool refuses a 4th loan with `OutOfMemory`, then reuses the dropped sample's address). |
@@ -44,13 +50,21 @@ sample already published. Neither bound was loosened.
 | Data segment size, default vs `payload_alignment(64)` | 8,886 B vs 525,038 B (59.1×) | not measured (the test reads `/dev/shm`, which macOS lacks) |
 | Round trip, 1,000 rows / 36,552 B, debug | 589.0 µs | 355.7 µs |
 | Round trip, 1,000 rows / 36,552 B, release | 17.8 µs (1,957 MiB/s) | 19.5 µs (1,791 MiB/s); 17.2 µs at `39e9603` |
-| Files left under `/tmp/iceoryx2` after the runs | none (builder's listing) | none |
+| Left behind after the runs | only the 16-byte `global_mgmt` segment in `/dev/shm`; nothing under `/tmp/iceoryx2` (builder's listing) | only `global_mgmt`'s 37-byte state file in `/tmp`; nothing under `/tmp/iceoryx2` |
 
 The round-trip figure is a smoke test, not a benchmark: 200 iterations in one thread, about
 4 ms in total in release, and it includes the test's own equality and pointer assertions and
 the writer's two passes over the batch.
 
 No test passed on one platform and failed on the other.
+
+On macOS `iceoryx2` has no `/dev/shm`: each shared-memory object is tracked by a
+`<name>.shm_state` file in `/tmp` (read: `iceoryx2-pal-posix` `macos/mman.rs` and
+`macos/settings.rs`). After every local run listed here the only such file was
+`iox2_..._node.0_10_1.global_mgmt.shm_state`, created by the first run: the same
+`global_mgmt` object that persists on Linux. No data-segment state file remained. This is
+after clean exits only. Other spikes were running on the same machine and may share
+`/tmp/iceoryx2`; nothing of theirs was seen there either.
 
 ### Checks that the tests can fail
 
@@ -64,8 +78,10 @@ suite on macOS:
   allocation test failed with 1,312,896 bytes allocated against its 65,536-byte limit.
 
 An independent read-only reviewer (Codex, `gpt-6-astra`) reviewed `39e9603` for tests that
-could pass vacuously. Its findings and the manager's are R1 to R10 under "Review round 1";
-all ten were accepted and fixed in `bd1231f`. The manager read the whole diff.
+could pass vacuously. Its findings (R1 to R7 and R10) and the manager's own (R8 and R9) are
+under "Review round 1"; the builder accepted and fixed all ten in `bd1231f`. The independent
+review covered `39e9603` only: `bd1231f` had the manager's read of the whole diff and the
+checks above, not a second independent review.
 
 ### What the prototype needed that the product forbids
 
@@ -78,7 +94,7 @@ all ten were accepted and fixed in `bd1231f`. The manager read the whole diff.
   casts, which the product's lint tables reject. Nothing was done to conform.
 - **Dependencies:** six direct, none with a decision note, and 133 in the lock, including
   `bindgen` as a build dependency of `iceoryx2-pal-posix` that is compiled but only run for
-  QNX (read: its `build.rs`). The macOS build needed nothing beyond the Rust toolchain.
+  QNX (read: its `build.rs`). The macOS build compiled `bindgen`, `clang-sys` and `cc` and needed no install beyond what this machine already had (the Rust toolchain and Apple's command-line tools); whether it builds without Apple's tools was not tested.
 
 ### Differences from the prompt
 
@@ -97,13 +113,16 @@ Listed in full under "Deviations from Prompt". The ones that bear on a design:
    service builder), not a subscriber one.
 5. **The command adds `--locked`** to the prompt's `cargo test -- --nocapture`.
 
-### Seen on macOS only
+### A warning in the local runs
 
 A one-line `iceoryx2` warning, `No config file was loaded, a config with default values will
-be used`, appeared in 3 of the 5 saved local runs although every node is built with an
-explicit `Config`. The dead-node cleanup path falls back to the global configuration when it
-has no node details (read: `iceoryx2` `node/mod.rs:622`); that this is the path taken here is
-the manager's inference, not something measured. The tests pass either way.
+be used`, appeared in 3 of the 5 saved local runs. It is not in the builder's quoted Linux
+runs, which may only mean they did not capture it. Every node in the tests is built with an
+explicit `Config`, and the builder's deviation 5 says that prevents this warning; on macOS it
+does not always. `iceoryx2` falls back to the global configuration in two places (read:
+`node/mod.rs:625`, in dead-node cleanup when there are no node details, and `node/mod.rs:1594`,
+when a node is built without a config, which these tests never do). Which path printed it was
+not established. The tests pass either way.
 
 ### Not tested, still unknown
 
@@ -196,6 +215,8 @@ Every measurement and test output in the builder's sections, from here down, was
 ## Hypothesis Verdicts
 
 ### Overall Hypothesis: **HELD** (with exact reclamation timing clarified under H3)
+
+This heading and the table below are the builder's verdicts. The manager's table at the top supersedes them where they differ: it marks the `require_alignment(true)` clause and the reclamation clause "partly".
 
 > *A consumer can decode an Arrow `RecordBatch` directly out of a loaned `iceoryx2` shared-memory `[u8]` sample with zero read-side payload allocation/copying (enforced via `require_alignment(true)`), keep the `RecordBatch` alive asynchronously via `bytes::Bytes::from_owner`, and automatically return the shared-memory slot to the pool the moment the `RecordBatch` is dropped.*
 
