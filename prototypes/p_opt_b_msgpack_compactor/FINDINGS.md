@@ -8,6 +8,43 @@
 
 ---
 
+## Summary (manager)
+
+This section and **Local macOS results (manager)** at the end were written by the spike's manager (Claude Fable 5.2), who read all the code and tests, reran every push on macOS, and probed the code for faults. The builder (remote Antigravity agent, `gemini-4-neon-high`) wrote the code, the tests and the rest of this file from its remote Linux runs. An independent reviewer (Codex `gpt-6-astra`, read-only, static) reviewed commit `445c3b3`; its report is `reviews/reviewer-astra-445c3b3.md`.
+
+Every figure is labelled with where it came from:
+
+- **measured (remote Linux)**: the builder's runs at `f961cb4` on a 4-core Xeon KVM guest; raw logs in [`runs/linux/`](runs/linux/). The manager did not watch these runs. It recomputed every range in section 6.1 from the committed logs with [`runs/summarise.py`](runs/summarise.py) and they match.
+- **measured (local macOS)**: the manager's runs at `4c51019` on an Apple M5 Pro; raw logs in [`runs/macos/`](runs/macos/). `4c51019` has the same `src/`, `tests/`, `Cargo.toml` and `Cargo.lock` as `f961cb4`; it adds only this file, the builder's round-2 reply and the Linux logs.
+- **read**: taken from source, with the file named.
+
+Each range is min / median / max. Throughput ranges pool 25 samples per mode (five test runs, each with five inner repetitions); other ranges are over the five test runs. "Default" is the prompt's command, `cargo test --release --locked -- --nocapture`; "single" adds `--test-threads=1`. All 32 tests (16 + 16) pass in all twenty runs, ten on each machine.
+
+| Hypothesis | Verdict | Measured (remote Linux, 4-core Xeon guest) | Measured (local macOS, M5 Pro) |
+|---|---|---|---|
+| 1. Row payload of about 110–160 B | **Held for the row, not for the frame** (one 10-field row shape) | row 135 / 140.72 / 143 B; whole frame 175 / 183.41 / 187 B | identical (the bytes do not depend on the machine) |
+| 1. Producers omit, reorder and add fields with no registration | **Held** for the cases tested (three producer threads, one table) | all assertions pass | all assertions pass |
+| 2. A row costs O(present fields), not O(table columns): ingest call only, the same four columns every row | **Held** | 10,000-column / 10-column ingest ratio 0.81–1.10x | 0.96–1.11x |
+| 2. Same, when each row's four fields fall anywhere in the table | **Failed** | ingest ratio 25.0–43.5x | 26.7–39.6x |
+| 2. Same, counting the dense batch built at flush | **Failed** | total ratio 27.7–40.5x (same four columns), 40.8–78.1x (spread); a 5,001-row, 10,000-column batch is 388.69 MiB | 29.9–41.3x and 48.5–76.3x; 388.69 MiB |
+| 2. Thousands of mixed rows become one dense batch that flushes into DuckDB by `ADD COLUMN` and `INSERT BY NAME` | **Held** at tens of columns; end to end 100,000 rows | 274,427 / 303,659 / 311,736 rows/s (default) | 1,498,492 / 1,591,654 / 1,642,241 rows/s (default) |
+| 2. Type conflicts are widened or fall back without dropping data | **Partly**: held for the prompt's 502-row case; behaviours that lose or change data remain, each pinned by a test | all assertions pass | all assertions pass |
+| Zero-copy `&str` / `&[u8]` from the frame | **Held**, with no `unsafe` | pointer-range assertions pass | pointer-range assertions pass |
+
+What qualifies each verdict:
+
+- **Wire size.** 78 of the 140.72 bytes (55.4%) are the map header and the ten key names; the same row as a positional MessagePack array is 58 / 63.72 / 66 B. Being self-describing costs 77 B a row, 2.21 times the positional size, for this row shape. A row with longer names or fewer values would do worse; no other shape was measured.
+- **O(present fields).** The watermark only defers the NULL fill. A dense Arrow batch holds a slot for every row of every column, so the bytes written are rows times columns wherever the fill happens: at the next value for that column, or at flush. With the same four columns every row the per-row call is flat (macOS, default threads: 115.7 / 117.2 / 122.2 ns at 10 columns, 117.4 / 119.8 / 128.0 ns at 10,000) and the cost lands in `finish_batch` (18.0 / 19.1 / 24.1 ms for 5,001 rows at 10,000 columns, same runs). The watermark is still cheaper than appending a NULL to every absent column on every row: 7.3–10.9 times at 10,000 columns on macOS and 22.0–43.5 times on Linux, on the same spread input. It changes the constant, not the order.
+- **Wide sparse tables.** Flushing one 5,001-row batch of 1,000 columns (four values a row, 38.98 MiB) into on-disk DuckDB with a checkpoint took 450.7–519.3 ms on Linux and 104.6–114.7 ms on macOS. The 10,000-column flush was not run.
+- **Atomic rows.** The first cut streamed fields straight into the builders, and a row that failed half-way left its values to be read as part of the next row. Decoding and validating the whole row first costs 10.2–20.5% on Linux and 23.7–28.4% on macOS over the streaming path (per test run, both modes).
+- **Throughput** was measured from frames encoded in advance and held in memory, on one thread, with the other prototype sessions loading the Mac. It is a ceiling for this row shape, not a system figure. The Arrow table function with `INSERT BY NAME` and the fixed-schema Arrow appender overlap on both machines; neither is shown to be faster.
+- **Data that is lost or changed, as this prototype stands** (the six main cases; section 2 has them all, with the tests): one row that DuckDB cannot cast rejects its whole batch of up to 50,000 rows and stops the consumer; the text stored for a widened value depends on where the flush boundary fell (`42.0` against `42`, `9007199254740992.0` against `9007199254740993`); a user's `BIGINT` column is altered to `VARCHAR` by one arriving string; nested values go through JSON, where `NaN` and the infinities become `null`; producers' key spelling is folded to lower case; a new table whose first batch is all nil gets `VARCHAR` columns.
+- **What the reviews changed.** The manager's probes found six faults in the first cut and eight more behaviours in the second; the independent reviewer found sixteen items, of which the manager ran eight and all eight reproduced. Section 2 lists each item as fixed or pinned by a test; one (the 2 GiB builder limit) is recorded and untested. The round files under `reviews/` have each item, the probe source and its output.
+
+No `unsafe` was needed (read: no `unsafe` token in `src/` or `tests/`). The prompt's API guesses were right about the crates and their features; the differences from the prompt are in section 5.
+
+---
+
 ## 1. Hypothesis Verdicts
 
 ### Hypothesis 1 — Compact self-describing MessagePack wire payloads (~110–160 B) with decoupled producers
@@ -206,4 +243,68 @@ Measured on the same Linux x86_64 4-core container at commit `445c3b3` (single r
 
 ## Local macOS results (manager)
 
-*(Placeholder left intentionally blank for the manager to fill after `DONE` with five runs each way on Apple Silicon.)*
+Written by the manager. Machine: Apple M5 Pro, 18 logical cores, 64 GiB, macOS 26.4, APFS; `rustc 1.99.1`, `cargo 1.99.1` (the repository's pin); commit `4c51019`. Five runs with the prompt's command and five with `--test-threads=1`, on 2026-12-19. The machine was shared with the other prototype sessions: load average 5.7 at the start and 5.5 at the end ([`runs/macos/env.txt`](runs/macos/env.txt)). Raw logs: `runs/macos/parallel_run_{1..5}.log` and `runs/macos/sequential_run_{1..5}.log`; the ranges below are in [`runs/macos/summary.txt`](runs/macos/summary.txt), produced by [`runs/summarise.py`](runs/summarise.py).
+
+**Result:** 32 of 32 tests pass in all ten runs. Nothing passes on one machine and fails on the other. The first full cut (`cd58cb0`) failed to compile on both for the same reason (the `ArrayBuilder` trait was not in scope).
+
+### Wire size and memory (measured, local macOS; deterministic, equal to Linux)
+
+- Row-only named map 135 / 140.72 / 143 B; positional array 58 / 63.72 / 66 B; whole frame 175 / 183.41 / 187 B.
+- 100,000 rows: 13.42 MiB of row bytes, 17.49 MiB of frames; the two 50,000-row Arrow batches total 11.54 MiB (5.77 MiB each).
+
+### Throughput, 100,000 ten-field rows (measured, local macOS, `4c51019`; min / median / max, n = 25 per cell)
+
+| Metric | Default threads | `--test-threads=1` |
+|---|---|---|
+| Compaction only, atomic rows (rows/s) | 2,907,216 / 3,121,034 / 3,200,559 (320.4 ns/row median) | 2,905,059 / 3,102,210 / 3,152,370 (322.4 ns/row) |
+| Compaction only, streaming baseline (rows/s) | 3,740,054 / 3,963,647 / 4,080,821 (252.3 ns/row) | 3,679,627 / 3,961,017 / 4,031,026 (252.5 ns/row) |
+| Cost of atomic rows, per test run (n = 5) | +25.5 / +25.9 / +27.1 % | +23.7 / +27.6 / +28.4 % |
+| End to end, Arrow table function + `BY NAME` + checkpoint (rows/s) | 1,498,492 / 1,591,654 / 1,642,241 | 1,442,591 / 1,591,825 / 1,640,285 |
+| End to end, fixed-schema Arrow appender + checkpoint (rows/s) | 1,484,445 / 1,562,534 / 1,622,050 | 1,446,110 / 1,547,471 / 1,586,825 |
+| `ALTER COLUMN` on 1,000,000 stored rows + checkpoint, `BIGINT` to `DOUBLE` (ms, n = 5) | 7.1 / 7.1 / 7.3 | 7.0 / 7.3 / 7.6 |
+| Same, `BIGINT` to `VARCHAR` (ms, n = 5) | 31.9 / 33.4 / 34.2 | 30.6 / 32.2 / 34.3 |
+| Timeout flush under a stream of rejected frames, 80 ms timeout (ms, n = 5) | 102.0 / 102.2 / 138.8 | 87.9 / 88.9 / 90.1 |
+
+"Compaction only" is one timer around frame parse, decode, validation, Arrow append and both `finish_batch` calls. "End to end" adds two flushes into a fresh on-disk database and a `CHECKPOINT`.
+
+### Cost per row against table width (measured, local macOS, `4c51019`, `--test-threads=1`; four present fields, 5,000 measured rows; min / median / max over five runs)
+
+| Columns | Watermark, same four columns: ingest ns/row | its total ns/row (ingest + `finish_batch`) | Watermark, spread: ingest ns/row | its total ns/row | Every-column NULL append, spread: ingest ns/row | Batch | DuckDB flush + checkpoint |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 10 | 113.8 / 115.6 / 120.2 | 114.5 / 116.3 / 121.1 | 192.9 / 194.5 / 208.2 | 193.2 / 194.8 / 208.4 | 185.6 / 192.8 / 203.5 | 0.52 MiB | 4.1 / 4.2 / 4.4 ms |
+| 100 | 112.3 / 116.1 / 119.1 | 126.7 / 128.7 / 132.6 | 268.9 / 275.1 / 292.8 | 271.8 / 278.1 / 295.7 | 545.9 / 555.7 / 569.3 | 4.01 MiB | 14.9 / 15.1 / 15.4 ms |
+| 1,000 | 109.0 / 114.6 / 120.1 | 335.8 / 366.4 / 491.7 | 1,419.3 / 1,464.4 / 1,875.1 | 1,508.1 / 1,558.1 / 1,969.5 | 4,990.3 / 5,114.1 / 5,530.8 | 38.98 MiB | 104.6 / 110.3 / 114.6 ms |
+| 10,000 | 114.8 / 117.1 / 121.7 | 3,566.1 / 3,854.6 / 4,456.3 | 6,563.3 / 6,977.0 / 7,235.3 | 12,065.8 / 13,026.3 / 13,770.2 | 55,044.8 / 57,307.8 / 57,739.8 | 388.69 MiB | not run |
+
+Ratios of the 10,000-column figure to the 10-column figure, per run (min / median / max; default threads, then single):
+
+- watermark, same four columns, ingest: 0.96 / 1.02 / 1.11 and 0.97 / 1.01 / 1.06
+- watermark, same four columns, total: 29.91 / 32.98 / 41.33 and 30.59 / 32.90 / 38.37
+- watermark, spread, ingest: 26.72 / 32.26 / 39.63 and 33.52 / 35.31 / 37.50
+- watermark, spread, total: 48.52 / 60.93 / 76.31 and 61.95 / 64.72 / 71.27
+- every-column append, spread, ingest: 265.44 / 297.10 / 307.63 and 282.68 / 298.19 / 302.22
+
+### Differences between the machines
+
+- **Speed.** The Mac is about 4.3 times the Linux guest on compaction (3.12 M against 0.72 M rows/s, default medians) and about 5.2 times end to end (1.59 M against 0.30 M). The Linux guest has 4 cores and an overlay filesystem; the comparison says nothing about Linux as such.
+- **Cost of atomic rows.** About 68 ns a row on the Mac (320.4 against 252.3, default medians) and about 176 ns on Linux (1,391.4 against 1,215.8), which is 24–28% and 10–21% of each machine's streaming path.
+- **Watermark against every-column append, same spread input, 10,000 columns.** 7.3–10.9 times on the Mac and 22.0–43.5 times on Linux. On the Mac the every-column variant costs about the same on spread and on fixed columns (about 57,000 ns/row); on Linux the spread input costs it nearly twice as much (about 843,000 against 447,000 ns/row).
+- **Shape.** The ratios against table width agree: flat for the fixed four columns' ingest, 25–44 times for spread ingest, and 28–78 times once the batch is finalised, on both machines.
+- **`ALTER COLUMN` on 1,000,000 rows.** 7.0–7.6 ms and 30.6–34.3 ms on the Mac; 59.4–92.7 ms and 213.5–255.4 ms on Linux.
+
+### What the manager checked beyond rerunning
+
+- **Probes** (measured, local macOS; source and output under `reviews/`): six faults in the first cut (`manager-round1.md`), eight further behaviours in the second (`manager-round2.md`), and eight of the independent reviewer's findings run and reproduced (`manager-round2-reviewer-checks-output-macos.txt`).
+- **Parity fuzz** (measured, local macOS): the Rust text formatters against DuckDB's own cast: blobs 0 mismatches of 20,002; timestamps 0 of 102,012 from year 1 on and 2,000 of 2,000 before year 1; doubles 39 of 200,033. It is now `test_d2_varchar_formatter_parity_fuzz`.
+- **Tests read for vacuity.** Every test was read. Expected SQL values come from the generators, not from the compactor; the zero-copy test asserts pointer ranges; the scaling test asserts the unfavourable ratios as well as the favourable one; the throughput test checks an aggregate of all ten columns on every run.
+- **Claims read in source.** `duckdb 1.20001.0`'s `Connection::is_autocommit()` returns `true` unconditionally (read: `duckdb-1.20001.0/src/inner_connection.rs:264`), which is why the sink detects an open transaction with two `txid_current()` reads. The 2 GiB limit of the 32-bit string and binary builders (E13) was read by the reviewer and not run by anyone.
+- **A toolchain trap, recorded because it nearly put wrong numbers here.** A first set of ten macOS runs went through a helper script whose shell found a different `cargo` (1.96.0) ahead of the repository's pinned 1.99.1 and rebuilt everything with it. Those logs were discarded and the runs redone; `runs/macos/env.txt` records the toolchain.
+
+### Not known after this spike
+
+- Throughput through the channel with producers running, with several tables, or with backpressure: the benchmark feeds pre-encoded frames from memory on one thread.
+- Peak resident memory during `finish_batch`; only the finished batch was sized.
+- The 10,000-column flush into DuckDB, and `ALTER COLUMN` on tables far above a million rows.
+- Row sizes for any shape other than the one ten-field row, and what producers in other languages emit (32-bit floats, `str8` keys, legacy raw strings).
+- Behaviour on a crash between flushes, and with readers on the database during an `ALTER`.
+- Numbers on an unloaded machine: every macOS figure was taken with other agents running.
