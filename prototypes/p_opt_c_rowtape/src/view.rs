@@ -140,11 +140,21 @@ impl<'buf> RowTapeView<'buf> {
         })
     }
 
-    /// Parse and eagerly validate every column's tag, bounds, and UTF-8 bytes.
+    /// Parse and eagerly validate every column's tag, bounds, and UTF-8 bytes
+    /// (memory-safety check only; permits non-canonical / aliased offsets).
     #[inline]
     pub fn parse_validated(raw: &'buf [u8]) -> Result<Self, TapeError> {
         let view = Self::parse(raw)?;
         view.validate_all()?;
+        Ok(view)
+    }
+
+    /// Parse and strictly validate canonical packed layout in a single pass proportional
+    /// to frame length (rejects aliased, overlapping, decreasing, gapped, or trailing payload bytes).
+    #[inline]
+    pub fn parse_strict(raw: &'buf [u8]) -> Result<Self, TapeError> {
+        let view = Self::parse(raw)?;
+        view.validate_strict()?;
         Ok(view)
     }
 
@@ -472,6 +482,10 @@ impl<'buf> RowTapeView<'buf> {
     }
 
     /// Eagerly validate every column's tag, offset, bounds, and UTF-8 bytes.
+    ///
+    /// Checks memory safety only: does not reject aliased, overlapping, non-monotonic,
+    /// or unreferenced payload bytes. For untrusted inputs where work amplification via
+    /// aliased offsets must be prevented, use [`validate_strict`](Self::validate_strict).
     pub fn validate_all(&self) -> Result<(), TapeError> {
         if self.has_offset_table() {
             for idx in 0..self.col_count() {
@@ -488,6 +502,50 @@ impl<'buf> RowTapeView<'buf> {
             }
             Ok(())
         }
+    }
+
+    /// Single-pass strict canonical validation in O(frame length) time.
+    ///
+    /// Requires:
+    /// - Every column entry starts at the exact payload cursor where the previous entry ended
+    ///   (so offsets, when present, are non-decreasing, non-overlapping, non-aliasing, and gap-free).
+    /// - Every tag, length, name UTF-8, and value UTF-8 is valid.
+    /// - The final column ends at the exact end of the payload (no trailing unreferenced bytes).
+    ///
+    /// Because each payload byte is visited at most once, hostile frames with 65,535 aliased
+    /// offsets are rejected immediately at column 1 rather than amplifying UTF-8 scanning work.
+    pub fn validate_strict(&self) -> Result<(), TapeError> {
+        let mut cursor: usize = 0;
+        let has_offsets = self.has_offset_table();
+        let named = self.is_named();
+
+        for idx in 0..self.col_count() {
+            if has_offsets {
+                let off = self.offset_for(idx)?;
+                if off != cursor {
+                    return Err(TapeError::NonCanonicalOffset {
+                        column: idx,
+                        expected_offset: cursor,
+                        actual_offset: off,
+                    });
+                }
+            }
+            let tag = self.column_tag(idx)?;
+            if named {
+                let (_name, next) = self.decode_name_at(idx, cursor)?;
+                cursor = next;
+            }
+            let (_val, end) = self.decode_value_at(idx, tag, cursor)?;
+            cursor = end;
+        }
+
+        if cursor != self.payload.len() {
+            return Err(TapeError::TrailingPayload {
+                consumed: cursor,
+                payload_len: self.payload.len(),
+            });
+        }
+        Ok(())
     }
 
     /// Sequential zero-copy iterator over all column values.
@@ -565,8 +623,9 @@ impl<'buf> Iterator for RowTapeIter<'buf> {
         if self.failed {
             (0, Some(0))
         } else {
+            // R8: Lower bound must be 0 because an error terminates the iterator early.
             let rem = self.view.col_count().saturating_sub(self.idx);
-            (rem, Some(rem))
+            (0, Some(rem))
         }
     }
 }
@@ -614,8 +673,9 @@ impl<'buf> Iterator for RowTapeNamedIter<'buf> {
         if self.failed {
             (0, Some(0))
         } else {
+            // R8: Lower bound must be 0 because an error terminates the iterator early.
             let rem = self.view.col_count().saturating_sub(self.idx);
-            (rem, Some(rem))
+            (0, Some(rem))
         }
     }
 }

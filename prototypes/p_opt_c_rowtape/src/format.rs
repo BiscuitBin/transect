@@ -161,6 +161,16 @@ pub enum TapeError {
     LengthOverflow { field: &'static str, len: usize },
     /// Fixed-capacity sink (`&mut [u8]`) ran out of space.
     BufferTooSmall { needed: usize, capacity: usize },
+    /// Strict validation: column offset did not match the exact packed cursor position.
+    NonCanonicalOffset {
+        column: usize,
+        expected_offset: usize,
+        actual_offset: usize,
+    },
+    /// Strict validation: unreferenced trailing bytes remained after the last column.
+    TrailingPayload { consumed: usize, payload_len: usize },
+    /// Builder was poisoned by an earlier write error and cannot accept further calls or finish.
+    BuilderPoisoned,
 }
 
 impl fmt::Display for TapeError {
@@ -229,6 +239,24 @@ impl fmt::Display for TapeError {
             }
             Self::BufferTooSmall { needed, capacity } => {
                 write!(f, "RowTape buffer too small: needed {needed} bytes, capacity {capacity}")
+            }
+            Self::NonCanonicalOffset {
+                column,
+                expected_offset,
+                actual_offset,
+            } => write!(
+                f,
+                "non-canonical offset at column {column}: expected {expected_offset}, found {actual_offset}"
+            ),
+            Self::TrailingPayload {
+                consumed,
+                payload_len,
+            } => write!(
+                f,
+                "trailing unreferenced payload bytes: consumed {consumed} of {payload_len} bytes"
+            ),
+            Self::BuilderPoisoned => {
+                write!(f, "RowTapeBuilder is poisoned after an earlier write error")
             }
         }
     }

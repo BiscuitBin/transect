@@ -100,5 +100,7 @@ In Positional Mode, `schema_id` references an entry in an out-of-band `SchemaDic
 
 - `RowTapeView::parse(&[u8])` performs **O(1) structural validation**: checks the 16-byte header, `magic_version`, reserved `flags`, exact `total_len == input.len()`, and overflow-checked section bounds (`meta`, `tags`, optional `offsets`, `payload`). It does **not** scan column tags, offsets, or payload bytes.
 - `RowTapeView::column(k)` (and `named_column(k)`) performs **lazy O(1) per-column validation** when `FLAG_HAS_OFFSET_TABLE` is set: checks `k < col_count`, tag validity, offset bounds, value length bounds, and UTF-8 validity for column `k` alone without touching columns `0..k-1`.
-- `RowTapeView::validate_all()` (or `RowTapeView::parse_validated(&[u8])`) performs **eager full-frame validation** across every column's tag, bounds, and UTF-8 bytes.
+- `RowTapeView::validate_all()` (or `RowTapeView::parse_validated(&[u8])`) performs **eager memory-safety validation** across every column's tag, bounds, and UTF-8 bytes without enforcing canonical packing (aliased, overlapping, non-monotonic, or trailing payload bytes are accepted).
+- `RowTapeView::validate_strict()` (or `RowTapeView::parse_strict(&[u8])`) performs **single-pass canonical validation** in O(frame length) time: every column entry must start at the exact cursor where the previous entry ended (no aliasing, overlap, decreasing offsets, or gaps) and the final entry must end at `payload.len()` (no trailing unreferenced bytes), preventing aliased-offset UTF-8 work amplification.
 - Malformed or adversarial byte sequences never panic and never invoke `unsafe` code; all errors are returned as structured `TapeError` values.
+

@@ -1,6 +1,6 @@
 use crate::format::{
-    FLAG_HAS_OFFSET_TABLE, FLAG_NAMED, HEADER_LEN, MAGIC_VERSION, SliceSink, TapeError, TapeSink,
-    TapeValue, TypeTag,
+    FLAG_HAS_OFFSET_TABLE, FLAG_NAMED, FLAGS_VALID_MASK, HEADER_LEN, MAGIC_VERSION, SliceSink,
+    TapeError, TapeSink, TapeValue, TypeTag,
 };
 use bytes::BytesMut;
 
@@ -9,6 +9,11 @@ use bytes::BytesMut;
 /// Writes header, metadata, tag array, optional column offset table, and packed payload
 /// directly into a reusable `&mut Vec<u8>`, `&mut BytesMut`, or fixed `&mut [u8]` slice
 /// without constructing intermediate `Vec<Value>` or `String` allocations.
+///
+/// Once any write fails (e.g. `BufferTooSmall`, `LengthOverflow`, `ModeMismatch`,
+/// `TooManyColumns`), the builder transitions into a poisoned state so every subsequent
+/// write and `finish` / `finish_slice` returns `Err(TapeError::BuilderPoisoned)` instead
+/// of finalizing a malformed or truncated frame.
 pub struct RowTapeBuilder<'buf, S: TapeSink> {
     sink: S,
     schema_id: u32,
@@ -19,6 +24,7 @@ pub struct RowTapeBuilder<'buf, S: TapeSink> {
     offsets_start: usize,
     payload_start: usize,
     written_cols: usize,
+    poisoned: bool,
     _marker: std::marker::PhantomData<&'buf mut [u8]>,
 }
 
@@ -157,6 +163,9 @@ impl<'buf, S: TapeSink> RowTapeBuilder<'buf, S> {
         meta: &[u8],
         flags: u16,
     ) -> Result<Self, TapeError> {
+        if (flags & !FLAGS_VALID_MASK) != 0 {
+            return Err(TapeError::InvalidFlags { flags });
+        }
         let meta_len = u16::try_from(meta.len()).map_err(|_| TapeError::LengthOverflow {
             field: "meta_len",
             len: meta.len(),
@@ -186,6 +195,7 @@ impl<'buf, S: TapeSink> RowTapeBuilder<'buf, S> {
             offsets_start,
             payload_start,
             written_cols: 0,
+            poisoned: false,
             _marker: std::marker::PhantomData,
         })
     }
@@ -198,6 +208,23 @@ impl<'buf, S: TapeSink> RowTapeBuilder<'buf, S> {
     #[inline]
     const fn has_offset_table(&self) -> bool {
         (self.flags & FLAG_HAS_OFFSET_TABLE) != 0
+    }
+
+    /// Runs a fallible builder operation, rejecting calls on an already-poisoned builder and
+    /// poisoning the builder if `op` returns `Err`.
+    #[inline]
+    fn checked_write<F>(&mut self, op: F) -> Result<(), TapeError>
+    where
+        F: FnOnce(&mut Self) -> Result<(), TapeError>,
+    {
+        if self.poisoned {
+            return Err(TapeError::BuilderPoisoned);
+        }
+        let res = op(self);
+        if res.is_err() {
+            self.poisoned = true;
+        }
+        res
     }
 
     #[inline]
@@ -247,64 +274,78 @@ impl<'buf, S: TapeSink> RowTapeBuilder<'buf, S> {
 
     #[inline]
     pub fn put_null(&mut self) -> Result<(), TapeError> {
-        self.ensure_mode(false)?;
-        self.record_column_header(TypeTag::Null)
+        self.checked_write(|this| {
+            this.ensure_mode(false)?;
+            this.record_column_header(TypeTag::Null)
+        })
     }
 
     #[inline]
     pub fn put_bool(&mut self, value: bool) -> Result<(), TapeError> {
-        self.ensure_mode(false)?;
-        let tag = if value {
-            TypeTag::BoolTrue
-        } else {
-            TypeTag::BoolFalse
-        };
-        self.record_column_header(tag)
+        self.checked_write(|this| {
+            this.ensure_mode(false)?;
+            let tag = if value {
+                TypeTag::BoolTrue
+            } else {
+                TypeTag::BoolFalse
+            };
+            this.record_column_header(tag)
+        })
     }
 
     #[inline]
     pub fn put_i64(&mut self, value: i64) -> Result<(), TapeError> {
-        self.ensure_mode(false)?;
-        self.record_column_header(TypeTag::I64)?;
-        self.sink.append_bytes(&value.to_le_bytes())
+        self.checked_write(|this| {
+            this.ensure_mode(false)?;
+            this.record_column_header(TypeTag::I64)?;
+            this.sink.append_bytes(&value.to_le_bytes())
+        })
     }
 
     #[inline]
     pub fn put_f64(&mut self, value: f64) -> Result<(), TapeError> {
-        self.ensure_mode(false)?;
-        self.record_column_header(TypeTag::F64)?;
-        self.sink.append_bytes(&value.to_bits().to_le_bytes())
+        self.checked_write(|this| {
+            this.ensure_mode(false)?;
+            this.record_column_header(TypeTag::F64)?;
+            this.sink.append_bytes(&value.to_bits().to_le_bytes())
+        })
     }
 
     #[inline]
     pub fn put_timestamp_us(&mut self, micros: i64) -> Result<(), TapeError> {
-        self.ensure_mode(false)?;
-        self.record_column_header(TypeTag::TimestampUs)?;
-        self.sink.append_bytes(&micros.to_le_bytes())
+        self.checked_write(|this| {
+            this.ensure_mode(false)?;
+            this.record_column_header(TypeTag::TimestampUs)?;
+            this.sink.append_bytes(&micros.to_le_bytes())
+        })
     }
 
     #[inline]
     pub fn put_str(&mut self, value: &str) -> Result<(), TapeError> {
-        self.ensure_mode(false)?;
-        let len = u32::try_from(value.len()).map_err(|_| TapeError::LengthOverflow {
-            field: "utf8_len",
-            len: value.len(),
-        })?;
-        self.record_column_header(TypeTag::Utf8)?;
-        self.sink.append_bytes(&len.to_le_bytes())?;
-        self.sink.append_bytes(value.as_bytes())
+        self.checked_write(|this| {
+            this.ensure_mode(false)?;
+            let len = u32::try_from(value.len()).map_err(|_| TapeError::LengthOverflow {
+                field: "utf8_len",
+                len: value.len(),
+            })?;
+            this.record_column_header(TypeTag::Utf8)?;
+            this.sink.append_bytes(&len.to_le_bytes())?;
+            this.sink.append_bytes(value.as_bytes())
+        })
     }
 
     #[inline]
     pub fn put_bytes(&mut self, value: &[u8]) -> Result<(), TapeError> {
-        self.ensure_mode(false)?;
-        let len = u32::try_from(value.len()).map_err(|_| TapeError::LengthOverflow {
-            field: "bytes_len",
-            len: value.len(),
-        })?;
-        self.record_column_header(TypeTag::Bytes)?;
-        self.sink.append_bytes(&len.to_le_bytes())?;
-        self.sink.append_bytes(value)
+        self.checked_write(|this| {
+            this.ensure_mode(false)?;
+            let len = u32::try_from(value.len()).map_err(|_| TapeError::LengthOverflow {
+                field: "bytes_len",
+                len: value.len(),
+            })?;
+            this.record_column_header(TypeTag::Bytes)?;
+            this.sink.append_bytes(&len.to_le_bytes())?;
+            this.sink.append_bytes(value)
+        })
     }
 
     #[inline]
@@ -324,71 +365,85 @@ impl<'buf, S: TapeSink> RowTapeBuilder<'buf, S> {
 
     #[inline]
     pub fn put_named_null(&mut self, name: &str) -> Result<(), TapeError> {
-        self.ensure_mode(true)?;
-        self.record_column_header(TypeTag::Null)?;
-        self.write_name_prefix(name)
+        self.checked_write(|this| {
+            this.ensure_mode(true)?;
+            this.record_column_header(TypeTag::Null)?;
+            this.write_name_prefix(name)
+        })
     }
 
     #[inline]
     pub fn put_named_bool(&mut self, name: &str, value: bool) -> Result<(), TapeError> {
-        self.ensure_mode(true)?;
-        let tag = if value {
-            TypeTag::BoolTrue
-        } else {
-            TypeTag::BoolFalse
-        };
-        self.record_column_header(tag)?;
-        self.write_name_prefix(name)
+        self.checked_write(|this| {
+            this.ensure_mode(true)?;
+            let tag = if value {
+                TypeTag::BoolTrue
+            } else {
+                TypeTag::BoolFalse
+            };
+            this.record_column_header(tag)?;
+            this.write_name_prefix(name)
+        })
     }
 
     #[inline]
     pub fn put_named_i64(&mut self, name: &str, value: i64) -> Result<(), TapeError> {
-        self.ensure_mode(true)?;
-        self.record_column_header(TypeTag::I64)?;
-        self.write_name_prefix(name)?;
-        self.sink.append_bytes(&value.to_le_bytes())
+        self.checked_write(|this| {
+            this.ensure_mode(true)?;
+            this.record_column_header(TypeTag::I64)?;
+            this.write_name_prefix(name)?;
+            this.sink.append_bytes(&value.to_le_bytes())
+        })
     }
 
     #[inline]
     pub fn put_named_f64(&mut self, name: &str, value: f64) -> Result<(), TapeError> {
-        self.ensure_mode(true)?;
-        self.record_column_header(TypeTag::F64)?;
-        self.write_name_prefix(name)?;
-        self.sink.append_bytes(&value.to_bits().to_le_bytes())
+        self.checked_write(|this| {
+            this.ensure_mode(true)?;
+            this.record_column_header(TypeTag::F64)?;
+            this.write_name_prefix(name)?;
+            this.sink.append_bytes(&value.to_bits().to_le_bytes())
+        })
     }
 
     #[inline]
     pub fn put_named_timestamp_us(&mut self, name: &str, micros: i64) -> Result<(), TapeError> {
-        self.ensure_mode(true)?;
-        self.record_column_header(TypeTag::TimestampUs)?;
-        self.write_name_prefix(name)?;
-        self.sink.append_bytes(&micros.to_le_bytes())
+        self.checked_write(|this| {
+            this.ensure_mode(true)?;
+            this.record_column_header(TypeTag::TimestampUs)?;
+            this.write_name_prefix(name)?;
+            this.sink.append_bytes(&micros.to_le_bytes())
+        })
     }
 
     #[inline]
     pub fn put_named_str(&mut self, name: &str, value: &str) -> Result<(), TapeError> {
-        self.ensure_mode(true)?;
-        let len = u32::try_from(value.len()).map_err(|_| TapeError::LengthOverflow {
-            field: "utf8_len",
-            len: value.len(),
-        })?;
-        self.record_column_header(TypeTag::Utf8)?;
-        self.write_name_prefix(name)?;
-        self.sink.append_bytes(&len.to_le_bytes())?;
-        self.sink.append_bytes(value.as_bytes())
+        self.checked_write(|this| {
+            this.ensure_mode(true)?;
+            let len = u32::try_from(value.len()).map_err(|_| TapeError::LengthOverflow {
+                field: "utf8_len",
+                len: value.len(),
+            })?;
+            this.record_column_header(TypeTag::Utf8)?;
+            this.write_name_prefix(name)?;
+            this.sink.append_bytes(&len.to_le_bytes())?;
+            this.sink.append_bytes(value.as_bytes())
+        })
     }
 
     #[inline]
     pub fn put_named_bytes(&mut self, name: &str, value: &[u8]) -> Result<(), TapeError> {
-        self.ensure_mode(true)?;
-        let len = u32::try_from(value.len()).map_err(|_| TapeError::LengthOverflow {
-            field: "bytes_len",
-            len: value.len(),
-        })?;
-        self.record_column_header(TypeTag::Bytes)?;
-        self.write_name_prefix(name)?;
-        self.sink.append_bytes(&len.to_le_bytes())?;
-        self.sink.append_bytes(value)
+        self.checked_write(|this| {
+            this.ensure_mode(true)?;
+            let len = u32::try_from(value.len()).map_err(|_| TapeError::LengthOverflow {
+                field: "bytes_len",
+                len: value.len(),
+            })?;
+            this.record_column_header(TypeTag::Bytes)?;
+            this.write_name_prefix(name)?;
+            this.sink.append_bytes(&len.to_le_bytes())?;
+            this.sink.append_bytes(value)
+        })
     }
 
     #[inline]
@@ -406,17 +461,24 @@ impl<'buf, S: TapeSink> RowTapeBuilder<'buf, S> {
 
     #[inline]
     fn finalize_header(&mut self) -> Result<usize, TapeError> {
+        if self.poisoned {
+            return Err(TapeError::BuilderPoisoned);
+        }
         let expected = usize::from(self.col_count);
         if self.written_cols != expected {
+            self.poisoned = true;
             return Err(TapeError::IncompleteRow {
                 written: self.written_cols,
                 expected,
             });
         }
         let total_len = self.sink.written_len();
-        let total_u32 = u32::try_from(total_len).map_err(|_| TapeError::LengthOverflow {
-            field: "total_len",
-            len: total_len,
+        let total_u32 = u32::try_from(total_len).map_err(|_| {
+            self.poisoned = true;
+            TapeError::LengthOverflow {
+                field: "total_len",
+                len: total_len,
+            }
         })?;
 
         let mut header = [0u8; HEADER_LEN];
@@ -427,7 +489,10 @@ impl<'buf, S: TapeSink> RowTapeBuilder<'buf, S> {
         header[10..12].copy_from_slice(&self.meta_len.to_le_bytes());
         header[12..16].copy_from_slice(&total_u32.to_le_bytes());
 
-        self.sink.patch_bytes(0, &header)?;
+        if let Err(e) = self.sink.patch_bytes(0, &header) {
+            self.poisoned = true;
+            return Err(e);
+        }
         Ok(total_len)
     }
 
