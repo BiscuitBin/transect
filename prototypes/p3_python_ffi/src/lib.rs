@@ -37,6 +37,7 @@ struct ColumnBufferSnapshot {
     len: usize,
     offset: usize,
     null_buffer_addr: Option<usize>,
+    null_buffer_offset: Option<usize>,
     data_buffer_addrs: Vec<usize>,
 }
 
@@ -76,6 +77,7 @@ fn snapshot_batches(schema: &SchemaRef, batches: &[RecordBatch]) -> Vec<BatchBuf
                 .map(|(field, array)| {
                     let data = array.to_data();
                     let null_buffer_addr = data.nulls().map(|n| n.buffer().as_ptr() as usize);
+                    let null_buffer_offset = data.nulls().map(|n| n.offset());
                     let data_buffer_addrs = data
                         .buffers()
                         .iter()
@@ -88,6 +90,7 @@ fn snapshot_batches(schema: &SchemaRef, batches: &[RecordBatch]) -> Vec<BatchBuf
                         len: data.len(),
                         offset: data.offset(),
                         null_buffer_addr,
+                        null_buffer_offset,
                         data_buffer_addrs,
                     }
                 })
@@ -183,6 +186,7 @@ fn extraction_meta_to_pydict<'py>(
             cd.set_item("len", col.len)?;
             cd.set_item("offset", col.offset)?;
             cd.set_item("null_buffer_addr", col.null_buffer_addr)?;
+            cd.set_item("null_buffer_offset", col.null_buffer_offset)?;
             cd.set_item("data_buffer_addrs", col.data_buffer_addrs.clone())?;
             let mut all_addrs: Vec<Option<usize>> = Vec::with_capacity(1 + col.data_buffer_addrs.len());
             all_addrs.push(col.null_buffer_addr);
@@ -467,7 +471,8 @@ fn handle_client_connection(
 ) {
     let _ = stream.set_read_timeout(Some(IO_POLL_TIMEOUT));
 
-    let record_error = |msg: String| {
+    let record_error = |stream: &UnixStream, msg: String| {
+        let _ = stream.shutdown(Shutdown::Both);
         if let Ok(mut errs) = shared.errors.lock() {
             errs.push(msg.clone());
         }
@@ -510,16 +515,19 @@ fn handle_client_connection(
                 break;
             }
             ReadExactStatus::Error(msg) => {
-                record_error(format!("conn {connection_id}: header read failed: {msg}"));
+                record_error(&stream, format!("conn {connection_id}: header read failed: {msg}"));
                 break;
             }
         }
 
         if header[0..4] != FRAME_MAGIC {
-            record_error(format!(
-                "conn {connection_id}: invalid frame magic {:?} (possible concurrent socket corruption)",
-                &header[0..4]
-            ));
+            record_error(
+                &stream,
+                format!(
+                    "conn {connection_id}: invalid frame magic {:?} (possible concurrent socket corruption)",
+                    &header[0..4]
+                ),
+            );
             break;
         }
 
@@ -531,15 +539,19 @@ fn handle_client_connection(
         ]) as usize;
 
         if meta_len > MAX_METADATA_LEN {
-            record_error(format!(
-                "conn {connection_id}: metadata_len {meta_len} exceeds max {MAX_METADATA_LEN}"
-            ));
+            record_error(
+                &stream,
+                format!(
+                    "conn {connection_id}: metadata_len {meta_len} exceeds max {MAX_METADATA_LEN}"
+                ),
+            );
             break;
         }
         if ipc_len > MAX_IPC_LEN {
-            record_error(format!(
-                "conn {connection_id}: ipc_len {ipc_len} exceeds max {MAX_IPC_LEN}"
-            ));
+            record_error(
+                &stream,
+                format!("conn {connection_id}: ipc_len {ipc_len} exceeds max {MAX_IPC_LEN}"),
+            );
             break;
         }
 
@@ -556,11 +568,17 @@ fn handle_client_connection(
                     break;
                 }
                 ReadExactStatus::CleanEof => {
-                    record_error(format!("conn {connection_id}: unexpected EOF reading metadata"));
+                    record_error(
+                        &stream,
+                        format!("conn {connection_id}: unexpected EOF reading metadata"),
+                    );
                     break;
                 }
                 ReadExactStatus::Error(msg) => {
-                    record_error(format!("conn {connection_id}: metadata read failed: {msg}"));
+                    record_error(
+                        &stream,
+                        format!("conn {connection_id}: metadata read failed: {msg}"),
+                    );
                     break;
                 }
             }
@@ -579,11 +597,17 @@ fn handle_client_connection(
                     break;
                 }
                 ReadExactStatus::CleanEof => {
-                    record_error(format!("conn {connection_id}: unexpected EOF reading Arrow IPC"));
+                    record_error(
+                        &stream,
+                        format!("conn {connection_id}: unexpected EOF reading Arrow IPC"),
+                    );
                     break;
                 }
                 ReadExactStatus::Error(msg) => {
-                    record_error(format!("conn {connection_id}: Arrow IPC read failed: {msg}"));
+                    record_error(
+                        &stream,
+                        format!("conn {connection_id}: Arrow IPC read failed: {msg}"),
+                    );
                     break;
                 }
             }
@@ -593,9 +617,10 @@ fn handle_client_connection(
         let reader = match StreamReader::try_new(Cursor::new(&ipc_bytes), None) {
             Ok(r) => r,
             Err(err) => {
-                record_error(format!(
-                    "conn {connection_id}: Arrow IPC StreamReader init failed: {err}"
-                ));
+                record_error(
+                    &stream,
+                    format!("conn {connection_id}: Arrow IPC StreamReader init failed: {err}"),
+                );
                 break;
             }
         };
@@ -621,7 +646,7 @@ fn handle_client_connection(
         }
 
         if let Some(err_msg) = decode_err {
-            record_error(err_msg);
+            record_error(&stream, err_msg);
             break;
         }
 
@@ -893,6 +918,14 @@ impl MockCollectorServer {
 // RustPublisher
 // ---------------------------------------------------------------------------
 
+#[derive(Clone, Debug)]
+struct LastPublishTiming {
+    encode_ns: u64,
+    write_ns: u64,
+    wire_bytes: usize,
+    ipc_bytes: usize,
+}
+
 struct PublisherConnState {
     stream: Option<UnixStream>,
     connected_pid: u32,
@@ -901,6 +934,7 @@ struct PublisherConnState {
     bytes_written: u64,
     ipc_bytes_written: u64,
     last_extraction: Option<ExtractionMetadata>,
+    last_timing: Option<LastPublishTiming>,
 }
 
 struct InFlightGuard<'a>(&'a AtomicBool);
@@ -917,6 +951,7 @@ pub struct RustPublisher {
     check_pid: bool,
     release_gil: bool,
     simulated_delay_ms: u64,
+    write_timeout: Duration,
     in_flight: AtomicBool,
     state: Mutex<PublisherConnState>,
 }
@@ -929,7 +964,10 @@ impl RustPublisher {
         batches: &[RecordBatch],
     ) -> Result<(usize, usize), String> {
         let current_pid = std::process::id();
+
+        let t_encode = Instant::now();
         let (frame, ipc_len) = encode_framed_message(current_pid, metadata, schema, batches)?;
+        let encode_ns = t_encode.elapsed().as_nanos() as u64;
 
         let mut guard = self
             .state
@@ -957,12 +995,13 @@ impl RustPublisher {
                     self.socket_path.display()
                 )
             })?;
-            let _ = stream.set_write_timeout(Some(CLIENT_WRITE_TIMEOUT));
+            let _ = stream.set_write_timeout(Some(self.write_timeout));
             guard.stream = Some(stream);
             guard.connected_pid = current_pid;
             guard.connect_count += 1;
         }
 
+        let t_write = Instant::now();
         if self.simulated_delay_ms > 0 {
             thread::sleep(Duration::from_millis(self.simulated_delay_ms));
         }
@@ -974,10 +1013,17 @@ impl RustPublisher {
         stream
             .write_all(&frame)
             .map_err(|e| format!("Failed to write frame ({} bytes): {e}", frame.len()))?;
+        let write_ns = t_write.elapsed().as_nanos() as u64;
 
         let wire_len = frame.len();
         guard.bytes_written += wire_len as u64;
         guard.ipc_bytes_written += ipc_len as u64;
+        guard.last_timing = Some(LastPublishTiming {
+            encode_ns,
+            write_ns,
+            wire_bytes: wire_len,
+            ipc_bytes: ipc_len,
+        });
         Ok((wire_len, ipc_len))
     }
 }
@@ -985,18 +1031,25 @@ impl RustPublisher {
 #[pymethods]
 impl RustPublisher {
     #[new]
-    #[pyo3(signature = (socket_path, *, check_pid=true, release_gil=true, simulated_delay_ms=0))]
+    #[pyo3(signature = (socket_path, *, check_pid=true, release_gil=true, simulated_delay_ms=0, write_timeout_secs=30.0))]
     fn new(
         socket_path: String,
         check_pid: bool,
         release_gil: bool,
         simulated_delay_ms: u64,
+        write_timeout_secs: f64,
     ) -> Self {
+        let timeout_secs = if write_timeout_secs.is_finite() && write_timeout_secs > 0.05 {
+            write_timeout_secs
+        } else {
+            CLIENT_WRITE_TIMEOUT.as_secs_f64()
+        };
         Self {
             socket_path: PathBuf::from(socket_path),
             check_pid,
             release_gil,
             simulated_delay_ms,
+            write_timeout: Duration::from_secs_f64(timeout_secs),
             in_flight: AtomicBool::new(false),
             state: Mutex::new(PublisherConnState {
                 stream: None,
@@ -1006,6 +1059,7 @@ impl RustPublisher {
                 bytes_written: 0,
                 ipc_bytes_written: 0,
                 last_extraction: None,
+                last_timing: None,
             }),
         }
     }
@@ -1019,23 +1073,26 @@ impl RustPublisher {
                 .lock()
                 .map_err(|_| PyRuntimeError::new_err("publisher state mutex poisoned"))?;
             guard.last_extraction = Some(extracted.meta.clone());
+            guard.last_timing = None;
         }
 
-        // Set in_flight = true while the GIL is still held, and guarantee via RAII
-        // that in_flight returns to false AFTER the GIL is re-acquired and BEFORE
-        // returning to Python. With release_gil=false, another Python thread can
-        // never observe is_in_flight() == True.
+        // Mark in_flight = true right before entering the encode+write work, and clear it
+        // via RAII as soon as encode_and_send() finishes—BEFORE py.detach() waits to
+        // re-acquire the GIL. With release_gil=false, the GIL is held across the entire
+        // in_flight window so no other Python thread can ever observe is_in_flight() == True.
         self.in_flight.store(true, Ordering::Release);
-        let _in_flight_guard = InFlightGuard(&self.in_flight);
 
         let result = if self.release_gil {
-            py.detach(|| self.encode_and_send(metadata, &extracted.schema, &extracted.batches))
+            py.detach(|| {
+                let _guard = InFlightGuard(&self.in_flight);
+                self.encode_and_send(metadata, &extracted.schema, &extracted.batches)
+            })
         } else {
+            let _guard = InFlightGuard(&self.in_flight);
             self.encode_and_send(metadata, &extracted.schema, &extracted.batches)
         };
 
-        // Explicit drop order: drop in_flight_guard and extracted batches while GIL is held.
-        drop(_in_flight_guard);
+        // Drop extracted batches while GIL is held.
         drop(extracted);
 
         let (wire_len, _ipc_len) = result.map_err(PyIOError::new_err)?;
@@ -1093,15 +1150,29 @@ impl RustPublisher {
     }
 
     fn last_publish_info<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyDict>>> {
-        let meta = {
+        let (meta, timing) = {
             let guard = self
                 .state
                 .lock()
                 .map_err(|_| PyRuntimeError::new_err("publisher state mutex poisoned"))?;
-            guard.last_extraction.clone()
+            (guard.last_extraction.clone(), guard.last_timing.clone())
         };
         match meta {
-            Some(m) => Ok(Some(extraction_meta_to_pydict(py, &m)?)),
+            Some(m) => {
+                let d = extraction_meta_to_pydict(py, &m)?;
+                if let Some(t) = timing {
+                    d.set_item("encode_ns", t.encode_ns)?;
+                    d.set_item("write_ns", t.write_ns)?;
+                    d.set_item("wire_bytes", t.wire_bytes)?;
+                    d.set_item("ipc_bytes", t.ipc_bytes)?;
+                } else {
+                    d.set_item("encode_ns", py.None())?;
+                    d.set_item("write_ns", py.None())?;
+                    d.set_item("wire_bytes", py.None())?;
+                    d.set_item("ipc_bytes", py.None())?;
+                }
+                Ok(Some(d))
+            }
             None => Ok(None),
         }
     }
