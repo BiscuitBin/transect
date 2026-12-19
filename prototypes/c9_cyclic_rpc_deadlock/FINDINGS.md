@@ -67,7 +67,7 @@ Other distributions at `4b9917f`, *measured (local macOS)*, 200 runs:
 - The standing-cycle checkpoint in test 3 (both queries sent, neither handled, neither trigger completed) held in 200 of 200.
 - Unequal reply timeouts (A 40 ms, B 80 ms): A `Timeout` and B `Ok` in 200 of 200.
 - `select!` with an unbounded `JoinSet`, peer stalled, mailbox capacity 1: the actor accepted all 1,000 triggers (high-water mark 1,000) in 200 of 200.
-- Split messages with `try_send`, four callers, both mailboxes full: one `Ok` and three `PeerOverloaded` in 182 runs; two and two in 13; one `Ok`, two `PeerOverloaded` and one caller left unresolved for good in 5.
+- Split messages with `try_send`, four callers, both mailboxes full: one `Ok` and three `PeerOverloaded` in 182 runs; two and two in 13; one `Ok`, two `PeerOverloaded` and one caller still unresolved after the 30 ms the test waits in 5. Nothing in the code would resolve it later, *read*: there is no reaper.
 - Neither sensitivity test put any trial in its `undetermined` bucket (0 of 8,000).
 - `try_reserve` on the capacity-1 forward cycle: both actors delivered one item and shed three in 180 runs; in the other 20 one actor delivered two or three. The builder saw one and three in 50 of 50, *measured (remote Linux)*.
 
@@ -77,8 +77,8 @@ All *measured (local macOS)* at `4b9917f` unless marked.
 
 - **Timeouts (hypothesis 3).** The cycle breaks only when a timer fires, so a symmetric mutual call always costs the full reply timeout and always fails at least one caller. The peer still handles the query whose caller has given up. A timed `reserve` stalls the actor's loop for one budget per item it sheds. `try_reserve` on a capacity-1 mailbox shed three of four items on a healthy one-way burst with no cycle at all, in 200 of 200 runs.
 - **`select!` and `JoinSet` (hypothesis 4).** Both calls succeed in well under a millisecond. Unbounded, it removes mailbox backpressure. Capped by pausing `recv`, the hypothesis 1 deadlock returns; capped by rejecting, it does not, and the rejected callers get `PeerOverloaded`. The spawned future must own its data, *read*.
-- **Split request and response messages.** No task per call, but the answer now travels through a bounded mailbox. With inline sends both actors blocked inside the reply send at capacity 1; an answer sent on a `oneshot` cannot block that way. With `try_send` a shed reply left its caller unresolved and its pending entry stuck. Handing the sends to tasks worked, which is the `JoinSet` cost again.
-- **Read across the three,** the manager's inference, not a tested claim: every variant that survived both deadlocks at capacity 1 either never waits on a peer's mailbox from the receive loop and buffers without bound, or sheds work, or pays a timeout. None kept bounded mailboxes, lossless delivery and a prompt answer together on a cycle.
+- **Split request and response messages.** No task per call, but the answer now travels through a bounded mailbox. With inline sends both actors blocked inside the reply send at capacity 1; an answer sent on a `oneshot` cannot block that way. With `try_send` a shed reply left its caller unresolved and its pending entry in place for the 50 ms the test waits; the builder's "permanently" rests on reading the code, which has no reaper. Handing the sends to tasks worked, which is the `JoinSet` cost again.
+- **Read across the three,** the manager's inference, not a tested claim: every variant that survived both deadlocks at capacity 1 either never waits on a peer's mailbox from the receive loop and buffers without bound, or sheds work, or pays a timeout. None of the variants built here kept bounded mailboxes, lossless delivery and a prompt answer together on a cycle; the tests do not show that no such variant exists.
 
 ### Deviations from the prompt, in one place
 
@@ -88,6 +88,7 @@ All *measured (local macOS)* at `4b9917f` unless marked.
 - Test 2 sends one `ForwardBatch(4)` to each actor, reading "a burst of `ForwardBatch(4)` commands" as one command per actor.
 - Test 3 asserts that at least one caller errs and never both succeed, not that both err (see hypothesis 3 above).
 - `JoinSet` is used, not `FuturesUnordered`; `tokio` is the only dependency.
+- In the fixes (not in the two naive reproducers) a peer send is written as `reserve().await`, record the counter, then `permit.send(..)`, where the prompt writes `peer_tx.send(..)`. The builder made this change in `e8f3120`, after both reviews, so that a counter is never behind a message the peer can already see. It does not change blocking behaviour: `Sender::send` in tokio 1.54.2 is itself `reserve().await` followed by `permit.send(value)`, *read* (`tokio-1.54.2/src/sync/mpsc/bounded.rs`, `send`).
 - Seventeen supplementary tests and a third prevention pattern were added at the manager's and the reviewer's request.
 
 ### Reviews
@@ -96,7 +97,7 @@ A read-only reviewer on a different tool (Codex, `gpt-6-astra`) read the suite t
 
 ### Local run on the final code
 
-`cargo test --locked -- --nocapture` at `4b9917f`, *measured (local macOS)*. The commit that adds this section changes only this file. The four required tests' lines are whole; the supplementary tests are listed by result, with six of their printed lines.
+`cargo test --locked -- --nocapture` at `4b9917f`, *measured (local macOS)*. Every commit after `4b9917f` changes only this file. The four required tests' lines are whole; the supplementary tests are listed by result, with six of their printed lines.
 
 ```text
 running 21 tests
@@ -376,7 +377,7 @@ test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 - **Cycles of more than two actors (`N >= 3` rings / arbitrary graphs):** Only 2-actor (`ActorA <-> ActorB`) cycles were tested.
 - **Task cancellation and peer failure mid-RPC:** Dropping an external caller's `oneshot::Receiver` mid-flight, aborting one peer mid-RPC, or panicking inside a `JoinSet` RPC task were not tested (only clean shutdown and normal/overloaded paths were tested).
 - **Sustained overload / memory ceilings:** `supp_fix2_unbounded_vs_bounded_backpressure` measures a 1,000-request burst under a stalled peer, not sustained long-running overload or OOM behavior.
-- **Busy Apple-silicon macOS scheduler and timer coalescing:** All numbers in this file were measured on the remote 4-vCPU x86_64 Linux KVM devbox; local macOS behavior is measured separately by the manager.
+- **Busy Apple-silicon macOS scheduler and timer coalescing:** All numbers in the builder's sections of this file were measured on the remote 4-vCPU x86_64 Linux KVM devbox; local macOS behavior is measured separately by the manager, in the first section.
 
 ---
 
