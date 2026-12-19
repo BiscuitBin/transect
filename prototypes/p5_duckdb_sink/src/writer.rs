@@ -223,6 +223,9 @@ pub fn run_writer(
         if buffered_rows < config.coalesce.max_rows && !config.coalesce.max_wait.is_zero() {
             let deadline = Instant::now() + config.coalesce.max_wait;
             while buffered_rows < config.coalesce.max_rows {
+                if Instant::now() >= deadline {
+                    break;
+                }
                 match rx.recv_deadline(deadline) {
                     Ok(batch) => {
                         let n = batch.batch.num_rows();

@@ -1,4 +1,5 @@
 use std::{
+    path::Path,
     sync::{
         Arc, Barrier, Mutex, MutexGuard,
         atomic::{AtomicUsize, Ordering},
@@ -28,6 +29,42 @@ fn acquire_test_lock() -> MutexGuard<'static, ()> {
     TIMING_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Verify in a single SQL query that every row in `events` matches the exact synthetic
+/// generating formula (`ts_us`, `val`, `tag`, `producer_id`, `ingested_at_us` all derived
+/// from `event_id`) with exact row count and `COUNT(DISTINCT event_id)`.
+fn verify_all_benchmark_rows(db_path: &Path, label: &str, expected_rows: i64, rows_per_batch: i64) {
+    let verify_conn = Connection::open(db_path).expect("reopen duckdb for verification");
+    let (count, distinct_ids, formula_matching): (i64, i64, i64) = verify_conn
+        .query_row(
+            "SELECT
+                COUNT(*),
+                COUNT(DISTINCT event_id),
+                COUNT(*) FILTER (WHERE
+                    event_id >= 0
+                    AND event_id < ?
+                    AND ts_us = 1700000000000000 + event_id * 10
+                    AND val = (event_id * 31 + 7) % 10000
+                    AND tag = 'sensor-' || lpad(CAST(event_id % 256 AS VARCHAR), 3, '0')
+                    AND producer_id = 'producer-' || CAST((event_id // ?) % 4 AS VARCHAR)
+                    AND ingested_at_us = 1700000000000000 + (event_id // ?) * 1000
+                )
+             FROM events",
+            [expected_rows, rows_per_batch, rows_per_batch],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .expect("full-row formula verification query");
+
+    assert_eq!(count, expected_rows, "{label}: row count mismatch");
+    assert_eq!(
+        distinct_ids, expected_rows,
+        "{label}: COUNT(DISTINCT event_id) mismatch"
+    );
+    assert_eq!(
+        formula_matching, expected_rows,
+        "{label}: not every row matched its generating formula"
+    );
+}
+
 fn run_benchmark_mode(
     label: &str,
     backend: WriterBackend,
@@ -35,6 +72,7 @@ fn run_benchmark_mode(
     batches: Vec<EnvelopeBatch>,
     fsync_mode: Option<&str>,
 ) -> (WriterStats, Duration) {
+    let expected_batches = batches.len();
     let dir = tempdir().expect("tempdir");
     let db_path = dir.path().join("bench.duckdb");
     let dead_letter_dir = dir.path().join("dead_letter");
@@ -106,89 +144,17 @@ fn run_benchmark_mode(
         stats.final_wal_bytes,
     );
 
-    // Verify all 500,000 rows query back accurately from the on-disk `.duckdb` file.
-    let verify_conn = Connection::open(&db_path).expect("reopen duckdb for verification");
-    let (count, min_id, max_id, sum_id, sum_val, distinct_producers, distinct_ingested): (
-        i64,
-        i64,
-        i64,
-        i64,
-        i64,
-        i64,
-        i64,
-    ) = verify_conn
-        .query_row(
-            "SELECT
-                COUNT(*),
-                MIN(event_id),
-                MAX(event_id),
-                CAST(SUM(event_id) AS BIGINT),
-                CAST(SUM(val) AS BIGINT),
-                COUNT(DISTINCT producer_id),
-                COUNT(DISTINCT ingested_at_us)
-             FROM events",
-            [],
-            |r| {
-                Ok((
-                    r.get(0)?,
-                    r.get(1)?,
-                    r.get(2)?,
-                    r.get(3)?,
-                    r.get(4)?,
-                    r.get(5)?,
-                    r.get(6)?,
-                ))
-            },
-        )
-        .expect("aggregate verification query");
-
-    let expected_rows: i64 = 500_000;
-    let expected_sum_id: i64 = (expected_rows - 1) * expected_rows / 2;
-    let expected_sum_val: i64 = (0..expected_rows).map(|id| (id * 31 + 7) % 10_000).sum();
-
-    assert_eq!(count, expected_rows, "{label}: row count mismatch");
-    assert_eq!(min_id, 0, "{label}: min event_id mismatch");
-    assert_eq!(max_id, expected_rows - 1, "{label}: max event_id mismatch");
-    assert_eq!(sum_id, expected_sum_id, "{label}: sum(event_id) mismatch");
-    assert_eq!(sum_val, expected_sum_val, "{label}: sum(val) mismatch");
-    assert_eq!(
-        distinct_producers, 4,
-        "{label}: distinct producer_id mismatch"
-    );
-    assert_eq!(
-        distinct_ingested, 500,
-        "{label}: distinct ingested_at_us mismatch"
-    );
-
-    // Spot-check rows across canonical and shuffled batches to verify no column transposition.
-    for sample_id in [0_i64, 1_000, 2_000, 250_000, 499_999] {
-        let batch_idx = (sample_id / 1_000) as usize;
-        let expected_ts = 1_700_000_000_000_000_i64 + sample_id * 10;
-        let expected_val = (sample_id * 31 + 7) % 10_000;
-        let expected_tag = format!("sensor-{:03}", sample_id % 256);
-        let expected_producer = format!("producer-{}", batch_idx % 4);
-        let expected_ingested = 1_700_000_000_000_000_i64 + (batch_idx as i64) * 1_000;
-
-        let (ts, val, tag, prod, ing): (i64, i64, String, String, i64) = verify_conn
-            .query_row(
-                "SELECT ts_us, val, tag, producer_id, ingested_at_us FROM events WHERE event_id = ?",
-                [sample_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
-            )
-            .expect("spot-check query");
-
-        assert_eq!(ts, expected_ts, "{label}: ts_us mismatch at id={sample_id}");
-        assert_eq!(val, expected_val, "{label}: val mismatch at id={sample_id}");
-        assert_eq!(tag, expected_tag, "{label}: tag mismatch at id={sample_id}");
+    if coalesce.max_rows == 1 && coalesce.max_wait.is_zero() {
         assert_eq!(
-            prod, expected_producer,
-            "{label}: producer_id mismatch at id={sample_id}"
-        );
-        assert_eq!(
-            ing, expected_ingested,
-            "{label}: ingested_at_us mismatch at id={sample_id}"
+            stats.flushes, expected_batches,
+            "{label}: expected 1 flush per batch in uncoalesced mode"
         );
     }
+
+    // Verify all 500,000 rows query back accurately and every single row matches its
+    // generating formula across all 6 columns (`event_id`, `ts_us`, `val`, `tag`,
+    // `producer_id`, `ingested_at_us`).
+    verify_all_benchmark_rows(&db_path, label, 500_000, 1_000);
 
     assert_eq!(
         stats.dead_letters.len(),
@@ -482,7 +448,6 @@ fn test_checkpoint_pause_isolation() {
         .map(|w| w.duration())
         .max()
         .unwrap_or(Duration::ZERO);
-    let max_duckdb_pause = max_flush.max(max_checkpoint);
 
     // Measure sends and peak channel depth strictly inside the `FORCE CHECKPOINT;` interval.
     let mut during_cp_durations = Vec::new();
@@ -536,9 +501,9 @@ fn test_checkpoint_pause_isolation() {
         "expected at least one explicit FORCE CHECKPOINT"
     );
     assert!(
-        max_duckdb_pause > Duration::from_millis(20),
-        "expected DuckDB flush/checkpoint pause > 20 ms, measured {:.2} ms",
-        max_duckdb_pause.as_secs_f64() * 1_000.0
+        max_checkpoint > Duration::from_millis(20),
+        "expected FORCE CHECKPOINT pause > 20 ms, measured {:.2} ms",
+        max_checkpoint.as_secs_f64() * 1_000.0
     );
     assert!(
         !during_cp_durations.is_empty(),
@@ -723,6 +688,15 @@ fn test_checkpoint_backpressure_when_channel_undersized() {
         total_writer_pause > Duration::from_millis(20),
         "expected flush #1 + FORCE CHECKPOINT pause > 20 ms, measured {:.2} ms",
         total_writer_pause.as_secs_f64() * 1_000.0
+    );
+    assert!(
+        max_sample.started_at >= flush1.started_at && max_sample.started_at <= cp.finished_at,
+        "expected longest blocked send to start inside [flush #1 start, FORCE CHECKPOINT end]"
+    );
+    assert!(
+        expected_remaining_pause > Duration::ZERO,
+        "expected positive remaining pause at block start, measured {:?}",
+        expected_remaining_pause
     );
     // Once the 16-slot channel fills, send() must block for roughly the pause (at least half of
     // FORCE CHECKPOINT, and at least the remaining time until FORCE CHECKPOINT finishes minus
@@ -999,6 +973,8 @@ fn test_dead_letter_not_null_and_arrow_sql_and_continuation() {
     let writer_handle = spawn_writer(config, rx);
 
     // Window 1: valid + poisoned + valid
+    let poisoned_env = make_event_batch(1, 1_000, 1_000, ColumnOrder::Canonical, Some(10), None);
+    let expected_poisoned_batch = poisoned_env.batch.clone();
     tx.send(make_event_batch(
         0,
         0,
@@ -1008,15 +984,7 @@ fn test_dead_letter_not_null_and_arrow_sql_and_continuation() {
         None,
     ))
     .unwrap();
-    tx.send(make_event_batch(
-        1,
-        1_000,
-        1_000,
-        ColumnOrder::Canonical,
-        Some(10),
-        None,
-    ))
-    .unwrap();
+    tx.send(poisoned_env).unwrap();
     tx.send(make_event_batch(
         2,
         2_000,
@@ -1059,6 +1027,10 @@ fn test_dead_letter_not_null_and_arrow_sql_and_continuation() {
     assert_eq!(stats.rows_committed, 4_000);
     assert_eq!(stats.dead_letters.len(), 1);
     assert_eq!(stats.dead_letters[0].failure_stage, FailureStage::Flush);
+    assert!(stats.dead_letters[0].path.exists());
+    let decoded = read_dead_letter_batches(&stats.dead_letters[0].path)
+        .expect("decode continuation dead-letter .arrow file");
+    assert_eq!(decoded, vec![expected_poisoned_batch]);
 
     let verify_conn = Connection::open(&db_path).unwrap();
     let count: i64 = verify_conn
@@ -1096,21 +1068,25 @@ fn verify_above_internal_flush_window(
 
     let (tx, rx) = bounded::<EnvelopeBatch>(256);
     let writer_handle = spawn_writer(config, rx);
+    let mut expected_poisoned_batch = None;
     for i in 0..total_batches {
         let poison = if i == poison_batch_idx {
             Some(500)
         } else {
             None
         };
-        tx.send(make_event_batch(
+        let env = make_event_batch(
             i,
             (i * ROWS_PER_BATCH) as i64,
             ROWS_PER_BATCH,
             ColumnOrder::Canonical,
             poison,
             None,
-        ))
-        .unwrap();
+        );
+        if i == poison_batch_idx {
+            expected_poisoned_batch = Some(env.batch.clone());
+        }
+        tx.send(env).unwrap();
     }
     drop(tx);
 
@@ -1152,6 +1128,14 @@ fn verify_above_internal_flush_window(
     );
     assert_eq!(stats.dead_letters.len(), 1);
     assert_eq!(stats.dead_letters[0].failure_stage, expected_replay_stage);
+    assert!(stats.dead_letters[0].path.exists());
+    let decoded = read_dead_letter_batches(&stats.dead_letters[0].path)
+        .expect("decode >204.8k dead-letter .arrow file");
+    assert_eq!(
+        decoded,
+        vec![expected_poisoned_batch.expect("poisoned batch captured")],
+        "{label}: decoded dead-letter RecordBatch mismatch"
+    );
     assert_eq!(count, ((total_batches - 1) * ROWS_PER_BATCH) as i64);
     assert_eq!(
         distinct_ids, count,
@@ -1220,6 +1204,10 @@ fn test_appender_rollback_atomicity_past_internal_flush_and_drop_gotcha() {
          tx.commit() returned: {commit_res:?}\n  \
          rows persisted in DB: {rows_after_silent_drop}"
     );
+    assert!(
+        commit_res.is_ok(),
+        "expected tx.commit() to return Ok(()) when Appender::drop discarded flush error, got {commit_res:?}"
+    );
     assert_eq!(rows_after_silent_drop, 0);
 }
 
@@ -1258,6 +1246,7 @@ fn test_appender_with_columns_shuffled_diagnostic() {
 
     let start = Instant::now();
     let mut chunk_start = 0usize;
+    let mut flushes_add_col = 0usize;
     while chunk_start < shuffled_batches.len() {
         let mut rows = 0usize;
         let mut chunk_end = chunk_start;
@@ -1289,33 +1278,28 @@ fn test_appender_with_columns_shuffled_diagnostic() {
             app.flush().expect("flush");
         }
         tx.commit().expect("commit");
+        flushes_add_col += 1;
         chunk_start = chunk_end;
     }
     drop(conn);
     let elapsed = start.elapsed();
 
-    let verify_conn = Connection::open(&db_path).expect("reopen");
-    let (count, sum_id, sum_val): (i64, i64, i64) = verify_conn
-        .query_row(
-            "SELECT COUNT(*), CAST(SUM(event_id) AS BIGINT), CAST(SUM(val) AS BIGINT) FROM events",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )
-        .expect("verify");
-
-    let expected_rows: i64 = 500_000;
-    let expected_sum_id: i64 = (expected_rows - 1) * expected_rows / 2;
-    let expected_sum_val: i64 = (0..expected_rows).map(|id| (id * 31 + 7) % 10_000).sum();
-    assert_eq!(count, expected_rows);
-    assert_eq!(sum_id, expected_sum_id);
-    assert_eq!(sum_val, expected_sum_val);
+    let expected_rows: i64 = (NUM_BATCHES * ROWS_PER_BATCH) as i64;
+    verify_all_benchmark_rows(
+        &db_path,
+        "diagnostic: Appender w/ dynamic add_column()",
+        expected_rows,
+        ROWS_PER_BATCH as i64,
+    );
 
     println!(
         "\n=== Diagnostic: Appender w/ Dynamic add_column() on Shuffled Schemas ===\n  \
          elapsed    = {:.3} s\n  \
-         throughput = {:.0} rows/sec",
+         throughput = {:.0} rows/sec\n  \
+         flushes    = {}",
         elapsed.as_secs_f64(),
-        (expected_rows as f64) / elapsed.as_secs_f64()
+        (expected_rows as f64) / elapsed.as_secs_f64(),
+        flushes_add_col,
     );
 
     // Compare against zero-copy Rust column projection by name (`RecordBatch::project`)
@@ -1328,6 +1312,7 @@ fn test_appender_with_columns_shuffled_diagnostic() {
 
     let start_proj = Instant::now();
     let mut chunk_start = 0usize;
+    let mut flushes_proj = 0usize;
     while chunk_start < shuffled_batches.len() {
         let mut rows = 0usize;
         let mut chunk_end = chunk_start;
@@ -1355,28 +1340,248 @@ fn test_appender_with_columns_shuffled_diagnostic() {
             app.flush().expect("flush proj");
         }
         tx.commit().expect("commit proj");
+        flushes_proj += 1;
         chunk_start = chunk_end;
     }
     drop(conn_proj);
     let elapsed_proj = start_proj.elapsed();
 
-    let verify_proj = Connection::open(&db_path_proj).expect("reopen proj");
-    let (count_p, sum_id_p, sum_val_p): (i64, i64, i64) = verify_proj
-        .query_row(
-            "SELECT COUNT(*), CAST(SUM(event_id) AS BIGINT), CAST(SUM(val) AS BIGINT) FROM events",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )
-        .expect("verify proj");
-    assert_eq!(count_p, expected_rows);
-    assert_eq!(sum_id_p, expected_sum_id);
-    assert_eq!(sum_val_p, expected_sum_val);
+    verify_all_benchmark_rows(
+        &db_path_proj,
+        "diagnostic: zero-copy RecordBatch::project() + PositionalAppender",
+        expected_rows,
+        ROWS_PER_BATCH as i64,
+    );
 
     println!(
         "=== Diagnostic: Zero-Copy Rust RecordBatch::project() + PositionalAppender on Shuffled Schemas ===\n  \
          elapsed    = {:.3} s\n  \
-         throughput = {:.0} rows/sec",
+         throughput = {:.0} rows/sec\n  \
+         flushes    = {}",
         elapsed_proj.as_secs_f64(),
-        (expected_rows as f64) / elapsed_proj.as_secs_f64()
+        (expected_rows as f64) / elapsed_proj.as_secs_f64(),
+        flushes_proj,
     );
+}
+
+#[test]
+fn test_coalescing_time_window_on_slow_trickle() {
+    let _guard = acquire_test_lock();
+
+    // Verify that with a huge `max_rows` (never reached), a slow trickle closes windows
+    // strictly on `max_wait` while still coalescing multiple batches per window.
+    const NUM_BATCHES: usize = 8;
+    const ROWS_PER_BATCH: usize = 100;
+
+    let dir = tempdir().expect("tempdir");
+    let db_path = dir.path().join("slow_trickle.duckdb");
+    let dead_letter_dir = dir.path().join("dead_letters");
+    let config = WriterConfig {
+        db_path: db_path.clone(),
+        table_name: "events".to_string(),
+        ddl: EVENTS_TABLE_DDL.to_string(),
+        backend: WriterBackend::PositionalAppender,
+        coalesce: CoalesceConfig {
+            max_rows: 10_000_000,
+            max_wait: Duration::from_millis(60),
+        },
+        dead_letter_dir,
+        checkpoint_policy: None,
+        checkpoint_threshold: None,
+        fsync_mode: None,
+    };
+
+    let (tx, rx) = bounded::<EnvelopeBatch>(32);
+    let writer_handle = spawn_writer(config, rx);
+
+    for i in 0..NUM_BATCHES {
+        if i > 0 {
+            thread::sleep(Duration::from_millis(40));
+        }
+        tx.send(make_event_batch(
+            i,
+            (i * ROWS_PER_BATCH) as i64,
+            ROWS_PER_BATCH,
+            ColumnOrder::Canonical,
+            None,
+            None,
+        ))
+        .expect("send trickle batch");
+    }
+    drop(tx);
+
+    let stats = writer_handle
+        .join()
+        .expect("join writer")
+        .expect("writer succeeded");
+
+    println!(
+        "\n=== Coalescing Time Window on Slow Trickle ===\n  \
+         batches={} rows={} flushes={} max_rows=10000000 max_wait=60ms",
+        stats.batches_committed, stats.rows_committed, stats.flushes,
+    );
+
+    assert_eq!(stats.batches_committed, NUM_BATCHES);
+    assert_eq!(stats.rows_committed, NUM_BATCHES * ROWS_PER_BATCH);
+    assert!(
+        stats.flushes >= 3 && stats.flushes < NUM_BATCHES,
+        "expected time-triggered coalescing to produce between 3 and {} flushes, got {}",
+        NUM_BATCHES - 1,
+        stats.flushes
+    );
+    verify_all_benchmark_rows(
+        &db_path,
+        "slow trickle time window",
+        (NUM_BATCHES * ROWS_PER_BATCH) as i64,
+        ROWS_PER_BATCH as i64,
+    );
+}
+
+#[test]
+fn test_dead_letter_multiple_poisoned_batches_in_one_window() {
+    let _guard = acquire_test_lock();
+
+    // Verify 3 poisoned batches (mixing CHECK and NOT NULL violations) inside a single
+    // coalesced window produce 3 distinct `.arrow` files each decoding back to its exact
+    // poisoned batch, while all 17 valid sibling batches commit exactly once.
+    const TOTAL_BATCHES: usize = 20;
+    const ROWS_PER_BATCH: usize = 1_000;
+    const POISON_INDICES: [usize; 3] = [3, 10, 17];
+
+    let dir = tempdir().expect("tempdir");
+    let db_path = dir.path().join("multi_poison.duckdb");
+    let dead_letter_dir = dir.path().join("dead_letters");
+    let config = WriterConfig {
+        db_path: db_path.clone(),
+        table_name: "events".to_string(),
+        ddl: CONSTRAINED_EVENTS_TABLE_DDL.to_string(),
+        backend: WriterBackend::PositionalAppender,
+        coalesce: CoalesceConfig::default(),
+        dead_letter_dir,
+        checkpoint_policy: None,
+        checkpoint_threshold: None,
+        fsync_mode: None,
+    };
+
+    let mut all_batches = Vec::with_capacity(TOTAL_BATCHES);
+    let mut expected_poisoned = Vec::new();
+    for i in 0..TOTAL_BATCHES {
+        let (poison_check, poison_null) = match i {
+            3 => (Some(100), None),
+            10 => (None, Some(500)),
+            17 => (Some(999), None),
+            _ => (None, None),
+        };
+        let env = make_event_batch(
+            i,
+            (i * ROWS_PER_BATCH) as i64,
+            ROWS_PER_BATCH,
+            ColumnOrder::Canonical,
+            poison_check,
+            poison_null,
+        );
+        if POISON_INDICES.contains(&i) {
+            expected_poisoned.push(env.batch.clone());
+        }
+        all_batches.push(env);
+    }
+
+    let (tx, rx) = bounded::<EnvelopeBatch>(64);
+    let writer_handle = spawn_writer(config, rx);
+    for batch in all_batches {
+        tx.send(batch).expect("send batch");
+    }
+    drop(tx);
+
+    let stats = writer_handle
+        .join()
+        .expect("join writer")
+        .expect("writer succeeded");
+
+    println!(
+        "\n=== Dead-Letter Isolation (3 poisoned batches in 1 window) ===\n  \
+         flushes={} fallback_replays={} coalesced_failure_stages={:?} batches_committed={} rows_committed={} dead_letters={}",
+        stats.flushes,
+        stats.fallback_replays,
+        stats.coalesced_failure_stages,
+        stats.batches_committed,
+        stats.rows_committed,
+        stats.dead_letters.len(),
+    );
+
+    assert_eq!(stats.flushes, 1);
+    assert_eq!(stats.fallback_replays, 1);
+    assert_eq!(stats.coalesced_failure_stages, vec![FailureStage::Flush]);
+    assert_eq!(
+        stats.batches_committed,
+        TOTAL_BATCHES - POISON_INDICES.len()
+    );
+    assert_eq!(
+        stats.rows_committed,
+        (TOTAL_BATCHES - POISON_INDICES.len()) * ROWS_PER_BATCH
+    );
+    assert_eq!(stats.dead_letters.len(), 3);
+
+    let mut seen_paths = std::collections::HashSet::new();
+    for (idx, (dl, expected_batch)) in stats
+        .dead_letters
+        .iter()
+        .zip(expected_poisoned.iter())
+        .enumerate()
+    {
+        assert!(
+            seen_paths.insert(dl.path.clone()),
+            "duplicate dead-letter path {}",
+            dl.path.display()
+        );
+        assert!(dl.path.exists(), "missing dead-letter file #{idx}");
+        assert_eq!(dl.failure_stage, FailureStage::Flush);
+        let decoded = read_dead_letter_batches(&dl.path).expect("decode dead-letter file");
+        assert_eq!(
+            decoded,
+            vec![expected_batch.clone()],
+            "dead-letter file #{idx} did not decode to exact poisoned batch"
+        );
+    }
+
+    let verify_conn = Connection::open(&db_path).expect("reopen duckdb");
+    let (total_rows, distinct_ids, sum_ids): (i64, i64, i64) = verify_conn
+        .query_row(
+            "SELECT COUNT(*), COUNT(DISTINCT event_id), CAST(SUM(event_id) AS BIGINT) FROM events",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .expect("aggregate verify");
+
+    let total_all_rows = (TOTAL_BATCHES * ROWS_PER_BATCH) as i64;
+    let expected_sum_all = (total_all_rows - 1) * total_all_rows / 2;
+    let expected_sum_poison: i64 = POISON_INDICES
+        .iter()
+        .map(|&idx| {
+            let start = (idx * ROWS_PER_BATCH) as i64;
+            let end = start + ROWS_PER_BATCH as i64;
+            (start + end - 1) * (ROWS_PER_BATCH as i64) / 2
+        })
+        .sum();
+    let expected_valid_rows = ((TOTAL_BATCHES - POISON_INDICES.len()) * ROWS_PER_BATCH) as i64;
+
+    assert_eq!(total_rows, expected_valid_rows);
+    assert_eq!(distinct_ids, expected_valid_rows);
+    assert_eq!(sum_ids, expected_sum_all - expected_sum_poison);
+
+    for poison_idx in POISON_INDICES {
+        let start = (poison_idx * ROWS_PER_BATCH) as i64;
+        let end = start + ROWS_PER_BATCH as i64;
+        let leaked: i64 = verify_conn
+            .query_row(
+                "SELECT COUNT(*) FROM events WHERE event_id >= ? AND event_id < ?",
+                [start, end],
+                |r| r.get(0),
+            )
+            .expect("poison leak check");
+        assert_eq!(
+            leaked, 0,
+            "rows from poisoned batch {poison_idx} leaked into DuckDB"
+        );
+    }
 }
