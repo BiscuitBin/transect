@@ -170,7 +170,7 @@ synchronisation, not of the operating system.
 
 `cargo test --locked` on `32ce264` (load average 31). The code of `32ce264` is identical to
 `4e24ede`: `git diff 4e24ede 32ce264 -- src tests Cargo.toml Cargo.lock` is empty, and the
-commit that adds this section changes `FINDINGS.md` only.
+commits after `32ce264` change `FINDINGS.md` only.
 
 ```text
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
@@ -206,8 +206,8 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 | Commit | What ran | Load average (1 min) | Passed |
 |--------|----------|----------------------|--------|
-| `a319f70` (before review, 8 tests) | full suite, 20 times | 5 to 8 | 20 of 20 |
-| `a319f70` | `mid_operation_cancellation_waits_for_in_flight_completion` alone, 300 times | 5 to 8 | 300 of 300 |
+| `a319f70` (before review, 8 tests) | full suite, 20 times | 4.9 to 5.4 | 20 of 20 |
+| `a319f70` | `mid_operation_cancellation_waits_for_in_flight_completion` alone, 300 times | about 5 | 300 of 300 |
 | `4e24ede` (after review, 9 tests) | full suite, 20 times | 81 to 110 | 20 of 20 |
 | `32ce264` (same code as `4e24ede`) | full suite, 20 times | 21 to 27 | 20 of 20 |
 
@@ -242,7 +242,8 @@ drain takes as long as the unit of work in flight", not as the cost of `Cancella
 ### Do the tests catch a faulty implementation?
 
 Scratch copies of the code of `4e24ede`, each with one fault put into `src/lib.rs`, run through
-`cargo test --locked --offline --test hierarchical_drain` (never committed). The faults
+`cargo test --locked --offline --test hierarchical_drain` (never committed), one run per fault.
+The faults
 include those the Codex review said the first version of the tests would have let through.
 
 | Fault put in | Tests failing (of 9) | Caught by |
@@ -257,13 +258,24 @@ include those the Codex review said the first version of the tests would have le
 | the unit of work is moved inside `select!` beside `cancelled()` | 5 | primary, both mid-operation tests, direct-root, stress |
 | no fault; test thread delayed 50 ms before the gate wait | 0 | (the R1 race no longer fires) |
 
+Only some of these catches are certain. For the two "does not await" faults, the tests that
+poll the pinned shutdown future and assert `Pending` (both mid-operation tests and the
+backpressure probe) fail by construction; the primary, direct-root and stress tests caught them
+in this run because the workers had not yet finished when the test looked, which is timing. The
+other five faults fail on a state assertion (a token, an identity, a payload, a tick count or
+`in_flight_aborted`), not on timing.
+
 ### Not done
 
 - The fixes in `4e24ede` were checked by the manager's reading and by the fault table above, not
   by a second Codex review.
 - The Codex reviewer could not run `cargo` in its read-only sandbox: its review of `8707863` is
   from the source alone.
-- No run was made on Linux by the manager: the remote figures above are the builder's.
+- No run was made on Linux by the manager: the remote figures above are the builder's, and its
+  latency figures are from a single run.
+- No test drops a live `RootSupervisor` without calling a shutdown method. That nothing drains
+  on scope exit is argued from the code (no `Drop` implementation, and the probe showing that a
+  dropped plain `CancellationToken` cancels nothing), not shown by a test of the supervisor.
 
 ---
 
