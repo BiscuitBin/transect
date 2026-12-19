@@ -1,12 +1,11 @@
-//! End-to-end DuckDB coalesced ingestion test:
-//! 100,000 `RowTape` frames streamed over a bounded `crossbeam-channel` into a DuckDB writer
-//! thread using `Appender::append_row` inside 50,000-row transactions to an on-disk `.duckdb` file.
+//! End-to-end DuckDB coalesced ingestion test (M2 fixed slab hand-off) and
+//! malformed-frame mid-batch clean-skip verification (M6).
 
 use bytes::{Bytes, BytesMut};
 use crossbeam_channel::bounded;
 use duckdb::types::ValueRef;
 use duckdb::Connection;
-use p_opt_c_rowtape::{RowTapeBuilder, RowTapeView, TapeValue, append_row_tape};
+use p_opt_c_rowtape::{HEADER_LEN, RowTapeBuilder, RowTapeView, TapeValue, append_row_tape};
 use std::thread;
 use std::time::Instant;
 use tempfile::tempdir;
@@ -41,8 +40,8 @@ fn test_duckdb_coalesced_ingestion() {
     // Verify zero-copy borrowing into `duckdb::types::ValueRef` on a sample frame first.
     {
         let mut sample_buf = BytesMut::with_capacity(256);
-        let mut b = RowTapeBuilder::positional_in_bytes_mut(&mut sample_buf, SCHEMA_ID, 3, b"m")
-            .unwrap();
+        let mut b =
+            RowTapeBuilder::positional_in_bytes_mut(&mut sample_buf, SCHEMA_ID, 3, b"m").unwrap();
         b.put_str("borrowed-text-slice").unwrap();
         b.put_bytes(&[0xde, 0xad, 0xbe, 0xef]).unwrap();
         b.put_timestamp_us(1_700_000_000_000_000).unwrap();
@@ -99,7 +98,6 @@ fn test_duckdb_coalesced_ingestion() {
         let mut tx_count: usize = 0;
 
         loop {
-            // Pull first frame of the next transaction batch; exit if channel closed.
             let first = match rx.recv() {
                 Ok(frame) => frame,
                 Err(_) => break,
@@ -109,7 +107,6 @@ fn test_duckdb_coalesced_ingestion() {
             let mut app = db_tx.appender("events").expect("create appender");
             let mut batch_rows: usize = 0;
 
-            // Append first frame of batch.
             {
                 let view = RowTapeView::parse(&first).expect("parse frame");
                 append_row_tape(&mut app, &view).expect("append_row first");
@@ -117,7 +114,6 @@ fn test_duckdb_coalesced_ingestion() {
                 rows_written += 1;
             }
 
-            // Append remaining frames up to TX_BATCH_SIZE.
             while batch_rows < TX_BATCH_SIZE {
                 match rx.recv() {
                     Ok(frame) => {
@@ -160,7 +156,8 @@ fn test_duckdb_coalesced_ingestion() {
         ..Default::default()
     };
 
-    // Allocate a reusable BytesMut slab; splitting frames off amortizes heap allocations.
+    // M2 fix: write directly into `slab` while it has remaining capacity, THEN `slab.split().freeze()`
+    // so each 64 KiB slab backs ~490 frames (~0.002-0.004 allocs/row, measured in tests/alloc_profiles.rs).
     let mut slab = BytesMut::with_capacity(64 * 1024);
 
     for i in 0..TOTAL_ROWS {
@@ -170,7 +167,6 @@ fn test_duckdb_coalesced_ingestion() {
             2 | 3 => Some(false),
             _ => None,
         };
-        // Exact dyadic quarters (0.00, 0.25, 0.50, ...) so floating-point SUM has zero drift.
         let score = ((i % 400) as f64) * 0.25;
         let ts_us = 1_700_000_000_000_000i64 + (i as i64) * 500;
         let label = label_pool[i % label_pool.len()];
@@ -182,7 +178,6 @@ fn test_duckdb_coalesced_ingestion() {
         };
         let amount = ((i as i64) % 997) - 500;
 
-        // Producer-side independent aggregation.
         agg.row_count += 1;
         agg.row_id_sum += i128::from(row_id);
         match flag {
@@ -200,10 +195,12 @@ fn test_duckdb_coalesced_ingestion() {
         agg.min_ts_us = agg.min_ts_us.min(ts_us);
         agg.max_ts_us = agg.max_ts_us.max(ts_us);
 
-        // Encode directly into BytesMut without constructing intermediate Rust Vec<Value>.
-        let mut frame_buf = slab.split();
+        if slab.capacity() < 512 {
+            slab = BytesMut::with_capacity(64 * 1024);
+        }
+
         let mut b = RowTapeBuilder::positional_in_bytes_mut(
-            &mut frame_buf,
+            &mut slab,
             SCHEMA_ID,
             COL_COUNT,
             b"src=prod",
@@ -226,12 +223,8 @@ fn test_duckdb_coalesced_ingestion() {
         let frame_len = b.finish().unwrap();
         agg.total_wire_bytes += frame_len as u64;
 
-        let frozen: Bytes = frame_buf.freeze();
+        let frozen: Bytes = slab.split().freeze();
         tx.send(frozen).expect("send RowTape frame");
-
-        if slab.capacity() < 512 {
-            slab = BytesMut::with_capacity(64 * 1024);
-        }
     }
 
     drop(tx);
@@ -241,7 +234,6 @@ fn test_duckdb_coalesced_ingestion() {
     assert_eq!(rows_written, TOTAL_ROWS);
     assert_eq!(tx_count, TOTAL_ROWS / TX_BATCH_SIZE);
 
-    // Re-open the on-disk `.duckdb` file from scratch to verify durable persistence and aggregates.
     let verify_conn = Connection::open(&db_path).expect("reopen on-disk duckdb");
     let (
         sql_count,
@@ -301,7 +293,6 @@ fn test_duckdb_coalesced_ingestion() {
     assert_eq!(sql_min_ts_us, agg.min_ts_us);
     assert_eq!(sql_max_ts_us, agg.max_ts_us);
 
-    // Spot-check an individual row round-tripped through DuckDB for exact column values.
     let (s_label, s_blob): (String, Vec<u8>) = verify_conn
         .query_row(
             "SELECT label, payload FROM events WHERE row_id = 3",
@@ -312,7 +303,6 @@ fn test_duckdb_coalesced_ingestion() {
     assert_eq!(s_label, "event-gamma-日本語");
     assert!(s_blob.is_empty());
 
-    // Ensure `TapeValue` is exercised with borrowed ValueRef assertions as well.
     assert_eq!(
         TapeValue::TimestampUs(agg.min_ts_us).to_duckdb_value_ref(),
         ValueRef::Timestamp(duckdb::types::TimeUnit::Microsecond, agg.min_ts_us)
@@ -337,4 +327,99 @@ fn test_duckdb_coalesced_ingestion() {
         "End-to-end wall time: {:.3} s | Throughput: {:.0} rows/sec ({:.2} MiB/sec wire)",
         secs, rows_per_sec, wire_mb_per_sec
     );
+}
+
+/// M6: Feeds a lazily-parsed frame whose column 4 is invalid UTF-8 between good frames on the
+/// same DuckDB `Appender`, verifying whether DuckDB cleanly skips the malformed row (no partial
+/// row, no shifted columns, subsequent good rows flush and commit cleanly).
+#[test]
+fn test_duckdb_appender_malformed_mid_batch_clean_skip() {
+    fn encode_event_row(buf: &mut Vec<u8>, row_id: i64, label: &str) {
+        let mut b = RowTapeBuilder::positional_in_vec(buf, 101, 8, b"m6").unwrap();
+        b.put_i64(row_id).unwrap(); // 0: row_id
+        b.put_bool(row_id % 2 == 0).unwrap(); // 1: flag
+        b.put_f64(row_id as f64 * 0.5).unwrap(); // 2: score
+        b.put_timestamp_us(1_700_000_000_000_000 + row_id).unwrap(); // 3: ts
+        b.put_str(label).unwrap(); // 4: label (target of corruption for row 4)
+        b.put_bytes(&[0x01, 0x02]).unwrap(); // 5: payload
+        b.put_str("ok").unwrap(); // 6: tag_opt
+        b.put_i64(row_id * 10).unwrap(); // 7: amount
+        b.finish().unwrap();
+    }
+
+    let mut conn = Connection::open_in_memory().expect("open in-memory duckdb");
+    conn.execute_batch(
+        "CREATE TABLE events (
+            row_id BIGINT NOT NULL,
+            flag BOOLEAN,
+            score DOUBLE,
+            ts TIMESTAMP,
+            label VARCHAR,
+            payload BLOB,
+            tag_opt VARCHAR,
+            amount BIGINT
+        );",
+    )
+    .expect("create table");
+
+    let mut scratch = Vec::with_capacity(512);
+    let tx = conn.transaction().expect("begin tx");
+    let mut app = tx.appender("events").expect("create appender");
+
+    // Append 3 good rows (row_id = 1, 2, 3).
+    for id in 1..=3 {
+        encode_event_row(&mut scratch, id, &format!("good-{id}"));
+        let view = RowTapeView::parse(&scratch).unwrap();
+        append_row_tape(&mut app, &view).expect("good pre-row must append");
+    }
+
+    // Build row 4, then corrupt column 4 (`label`) with invalid UTF-8 bytes in-place.
+    encode_event_row(&mut scratch, 4, "bad-utf8-row");
+    let offsets_start = HEADER_LEN + 2 + 8; // header(16) + meta("m6", 2) + tags(8)
+    let payload_start = offsets_start + 8 * 4;
+    let col4_off = u32::from_le_bytes(
+        scratch[offsets_start + 4 * 4..offsets_start + 5 * 4]
+            .try_into()
+            .unwrap(),
+    ) as usize;
+    scratch[payload_start + col4_off + 4] = 0xFF;
+    scratch[payload_start + col4_off + 5] = 0xFE;
+
+    // Lazy parse succeeds, then `append_row_tape` must return `Err` without poisoning the appender.
+    let bad_view = RowTapeView::parse(&scratch).expect("lazy parse succeeds on invalid UTF-8");
+    let err = append_row_tape(&mut app, &bad_view).expect_err("malformed col 4 must fail append");
+
+    // Append 3 MORE good rows (row_id = 5, 6, 7) on the exact same appender.
+    for id in 5..=7 {
+        encode_event_row(&mut scratch, id, &format!("good-{id}"));
+        let view = RowTapeView::parse(&scratch).unwrap();
+        append_row_tape(&mut app, &view).expect("good post-row must append cleanly");
+    }
+
+    app.flush().expect("flush appender cleanly");
+    drop(app);
+    tx.commit().expect("commit cleanly");
+
+    let mut stmt = conn
+        .prepare("SELECT row_id, flag, score, label, amount FROM events ORDER BY row_id")
+        .unwrap();
+    let rows: Vec<(i64, bool, f64, String, i64)> = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect();
+
+    assert_eq!(rows.len(), 6, "expected exactly 6 good rows (row 4 cleanly skipped)");
+    let expected_ids = [1i64, 2, 3, 5, 6, 7];
+    for (row, &exp_id) in rows.iter().zip(&expected_ids) {
+        assert_eq!(row.0, exp_id);
+        assert_eq!(row.1, exp_id % 2 == 0);
+        assert_eq!(row.2, exp_id as f64 * 0.5);
+        assert_eq!(row.3, format!("good-{exp_id}"));
+        assert_eq!(row.4, exp_id * 10);
+    }
+
+    println!("\n=== test_duckdb_appender_malformed_mid_batch_clean_skip (M6) ===");
+    println!("Malformed row 4 error returned: {err}");
+    println!("Result after flush + commit: clean skip confirmed; persisted row_ids={expected_ids:?} (0 shifted/partial rows)");
 }
