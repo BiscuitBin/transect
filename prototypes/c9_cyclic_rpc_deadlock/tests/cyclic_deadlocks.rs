@@ -1656,7 +1656,7 @@ async fn supp_fix3_split_async_resolves_mutual_rpc_at_capacity_4() {
         SplitOptions {
             send_policy: SendPolicy::InlineSend,
             post_query_send_barrier: Some(Arc::clone(&post_send)),
-            entry_barrier: None,
+            entry_barrier: Some(Arc::new(Barrier::new(2))),
         },
     );
 
