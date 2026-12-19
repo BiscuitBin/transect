@@ -1,0 +1,11 @@
+[workspace]
+
+[package]
+name = "c3_kameo_rest_for_one"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+kameo = "0.22.2"
+tokio = { version = "1", features = ["full"] }
