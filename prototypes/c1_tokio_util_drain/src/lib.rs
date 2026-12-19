@@ -6,14 +6,15 @@
 //!   `SubsystemA` and `SubsystemB`, each with a `.child_token()` and its own [`TaskTracker`].
 //! - Level 2: Two worker tasks per subsystem (tracked by their subsystem's [`TaskTracker`])
 //!   that loop on `tokio::select!` (biased toward cancellation), execute an in-flight unit
-//!   of work without dropping mid-operation state, increment an atomic counter, and write a
-//!   `"flushed"` teardown [`AuditEvent`] to a shared `tokio::sync::mpsc` log before exiting.
+//!   of work without dropping mid-operation state, increment a per-worker atomic counter, and
+//!   write a `"flushed"` teardown [`AuditEvent`] to a shared `tokio::sync::mpsc` log before
+//!   exiting.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::mpsc;
 use tokio::time::{MissedTickBehavior, interval, sleep};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -55,13 +56,18 @@ impl Drop for InFlightGuard {
     }
 }
 
-/// Optional deterministic synchronization hook used in tests to pause a worker mid-operation.
+/// Optional deterministic synchronization hook used in tests to pause workers mid-operation.
+///
+/// Uses a counting unbounded channel for entry (so concurrent entries never coalesce) and a
+/// latched [`CancellationToken`] for release (so a release fired before a worker reaches
+/// `cancelled().await` is never lost, and workers that loop again do not block).
 #[derive(Clone)]
 pub struct WorkGate {
-    /// Notified by the worker as soon as it enters an in-flight operation.
-    pub entered: Arc<Notify>,
-    /// Awaited by the worker before completing the in-flight operation.
-    pub release: Arc<Notify>,
+    /// Counting channel: worker sends `(subsystem, worker_id)` as soon as it enters an in-flight
+    /// operation.
+    pub entered: mpsc::UnboundedSender<(&'static str, usize)>,
+    /// Latched release signal: awaited by the worker before completing the in-flight operation.
+    pub release: CancellationToken,
 }
 
 /// Configuration for worker tasks in a subsystem.
@@ -87,37 +93,35 @@ pub struct Subsystem {
     name: &'static str,
     token: CancellationToken,
     tracker: TaskTracker,
-    ticks: Arc<AtomicU64>,
+    worker_ticks: Vec<Arc<AtomicU64>>,
     in_flight_aborted: Arc<AtomicU64>,
 }
 
 impl Subsystem {
-    fn new(name: &'static str, parent_token: &CancellationToken) -> Self {
+    fn new(name: &'static str, parent_token: &CancellationToken, worker_count: usize) -> Self {
+        let worker_ticks = (0..worker_count)
+            .map(|_| Arc::new(AtomicU64::new(0)))
+            .collect();
         Self {
             name,
             token: parent_token.child_token(),
             tracker: TaskTracker::new(),
-            ticks: Arc::new(AtomicU64::new(0)),
+            worker_ticks,
             in_flight_aborted: Arc::new(AtomicU64::new(0)),
         }
     }
 
-    /// Spawns `worker_count` worker tasks synchronously into this subsystem's [`TaskTracker`].
+    /// Spawns one worker task per counter synchronously into this subsystem's [`TaskTracker`].
     ///
     /// Synchronous registration guarantees that every worker is accounted for in `self.tracker`
     /// before `start()` returns, avoiding a spawn-vs-shutdown race.
-    fn spawn_workers(
-        &self,
-        worker_count: usize,
-        config: &WorkerConfig,
-        audit_tx: &mpsc::Sender<AuditEvent>,
-    ) {
-        for worker_id in 0..worker_count {
+    fn spawn_workers(&self, config: &WorkerConfig, audit_tx: &mpsc::Sender<AuditEvent>) {
+        for (worker_id, counter) in self.worker_ticks.iter().enumerate() {
             let ctx = WorkerContext {
                 subsystem: self.name,
                 worker_id,
                 token: self.token.clone(),
-                ticks: Arc::clone(&self.ticks),
+                worker_ticks: Arc::clone(counter),
                 in_flight_aborted: Arc::clone(&self.in_flight_aborted),
                 config: config.clone(),
                 audit_tx: audit_tx.clone(),
@@ -131,8 +135,21 @@ impl Subsystem {
         self.name
     }
 
+    pub fn worker_count(&self) -> usize {
+        self.worker_ticks.len()
+    }
+
+    pub fn worker_ticks(&self, worker_id: usize) -> u64 {
+        self.worker_ticks
+            .get(worker_id)
+            .map_or(0, |counter| counter.load(Ordering::SeqCst))
+    }
+
     pub fn ticks(&self) -> u64 {
-        self.ticks.load(Ordering::SeqCst)
+        self.worker_ticks
+            .iter()
+            .map(|counter| counter.load(Ordering::SeqCst))
+            .sum()
     }
 
     pub fn in_flight_aborted(&self) -> u64 {
@@ -171,7 +188,7 @@ struct WorkerContext {
     subsystem: &'static str,
     worker_id: usize,
     token: CancellationToken,
-    ticks: Arc<AtomicU64>,
+    worker_ticks: Arc<AtomicU64>,
     in_flight_aborted: Arc<AtomicU64>,
     config: WorkerConfig,
     audit_tx: mpsc::Sender<AuditEvent>,
@@ -198,20 +215,20 @@ async fn run_worker(ctx: WorkerContext) {
         let guard = InFlightGuard::new(Arc::clone(&ctx.in_flight_aborted));
 
         if let Some(gate) = &ctx.config.gate {
-            gate.entered.notify_one();
-            gate.release.notified().await;
+            let _ = gate.entered.send((ctx.subsystem, ctx.worker_id));
+            gate.release.cancelled().await;
         }
 
         if !ctx.config.work_duration.is_zero() {
             sleep(ctx.config.work_duration).await;
         }
 
-        ctx.ticks.fetch_add(1, Ordering::SeqCst);
+        ctx.worker_ticks.fetch_add(1, Ordering::SeqCst);
         guard.complete();
     }
 
-    // Teardown block: deterministically flush final state before the task exits.
-    let final_ticks = ctx.ticks.load(Ordering::SeqCst);
+    // Teardown block: deterministically flush this worker's final state before exiting.
+    let final_ticks = ctx.worker_ticks.load(Ordering::SeqCst);
     let _ = ctx
         .audit_tx
         .send(AuditEvent {
@@ -246,11 +263,11 @@ impl RootSupervisor {
         let root_token = CancellationToken::new();
         let root_tracker = TaskTracker::new();
 
-        let subsystem_a = Subsystem::new("SubsystemA", &root_token);
-        let subsystem_b = Subsystem::new("SubsystemB", &root_token);
+        let subsystem_a = Subsystem::new("SubsystemA", &root_token, 2);
+        let subsystem_b = Subsystem::new("SubsystemB", &root_token, 2);
 
-        subsystem_a.spawn_workers(2, &config_a, &audit_tx);
-        subsystem_b.spawn_workers(2, &config_b, &audit_tx);
+        subsystem_a.spawn_workers(&config_a, &audit_tx);
+        subsystem_b.spawn_workers(&config_b, &audit_tx);
 
         for sub in [&subsystem_a, &subsystem_b] {
             let sub_token = sub.token.clone();
