@@ -7,8 +7,8 @@
 use crate::scanner::{visit_row_fields, BorrowedRow, BorrowedValue, ScanError};
 use crate::wire::BorrowedFrame;
 use duckdb::arrow::array::{
-    Array, ArrayRef, BinaryBuilder, BooleanBuilder, Float64Builder, Int64Builder, StringBuilder,
-    UInt64Builder,
+    Array, ArrayBuilder, ArrayRef, BinaryBuilder, BooleanBuilder, Float64Builder, Int64Builder,
+    StringBuilder, UInt64Builder,
 };
 use duckdb::arrow::datatypes::{DataType, Field, Schema};
 use duckdb::arrow::record_batch::RecordBatch;

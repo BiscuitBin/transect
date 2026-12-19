@@ -7,6 +7,7 @@ use p_opt_b_msgpack_compactor::{
 };
 use serde::Serialize;
 use std::collections::HashMap;
+#[cfg(target_os = "macos")]
 use std::process::Command;
 use std::thread;
 use std::time::Instant;
@@ -63,7 +64,6 @@ fn detect_cpu_model() -> Option<String> {
             }
         }
     }
-    let _ = Command::new; // keep import used on Linux
     None
 }
 
