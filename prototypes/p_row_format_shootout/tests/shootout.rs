@@ -257,8 +257,10 @@ fn roundtrip_all_100k_events_all_formats() {
     let _guard = TEST_SERIAL_LOCK.lock().unwrap();
     let (shards, _) = generate_workload(TOTAL_ROWS, NUM_PRODUCERS);
     let schema = events_arrow_schema();
+    let mut checked = 0usize;
 
     for ev in shards.iter().flat_map(|s| s.iter()) {
+        checked += 1;
         // 1. ArrowSingleRow
         {
             let wire = arrow_ipc::encode_event(ev, &schema);
@@ -376,6 +378,9 @@ fn roundtrip_all_100k_events_all_formats() {
             assert_eq!(d.row.payload_tag, Some(ev.row.payload_tag.as_slice()));
         }
     }
+
+    // Added by the manager (second review pass): an empty or shortened workload must not pass.
+    assert_eq!(checked, TOTAL_ROWS, "round-trip must cover every generated event");
 }
 
 /// Tests partial final window flushing (non-multiple of window size: 257 rows with window=100 ->
@@ -589,6 +594,81 @@ fn coalescing_deadline_flush_all_consumers() {
         "deadline-Postcard+ArrayBuilder",
         |ev| postcard_fmt::encode_event(ev),
         |rx, conn| postcard_fmt::consume_to_duckdb_compacted(rx, conn, &schema)
+    );
+}
+
+/// Added by the manager (second review pass). The pause test above only reaches the deadline
+/// through the empty-queue `recv_deadline` path. This one keeps the queue non-empty: 1,000
+/// messages are queued before the consumer starts, the sender is dropped, the row cap is out of
+/// reach (4,096) and the window is 0 ms, so the only way a window can close early is the
+/// deadline check `recv_with_deadline` makes every 256 rows. The outcome does not depend on
+/// machine speed: three 256-row deadline flushes, then 232 rows flushed on disconnect.
+#[test]
+fn coalescing_busy_queue_deadline_check_all_consumers() {
+    let _guard = TEST_SERIAL_LOCK.lock().unwrap();
+    let total = 1_000usize;
+    let cap = 4_096usize;
+    let events: Vec<LogicalEvent> = (0..total).map(|i| generate_event(i, (i % 4) as u32)).collect();
+    let event_refs: Vec<&LogicalEvent> = events.iter().collect();
+    let schema = events_arrow_schema();
+
+    macro_rules! run_busy_case {
+        ($label:expr, $encode:expr, $consume:expr) => {{
+            let dir = TempDir::new().unwrap();
+            let mut conn = open_fresh_db(&dir.path().join("busy.duckdb")).unwrap();
+            let (tx, rx) = bounded::<Bytes>(1_024);
+            for ev in &events {
+                tx.send($encode(ev)).unwrap();
+            }
+            drop(tx);
+            let st = $consume(&rx, &mut conn).unwrap();
+            assert_eq!(st.rows_committed, total, "[{}] row count", $label);
+            assert_eq!(st.commits, 4, "[{}] commits", $label);
+            assert_eq!(st.flush_reasons.row_cap, 0, "[{}] row-cap flushes", $label);
+            assert_eq!(st.flush_reasons.deadline, 3, "[{}] deadline flushes", $label);
+            assert_eq!(st.flush_reasons.disconnect, 1, "[{}] disconnect flushes", $label);
+            verify_all_rows_exact(&conn, &event_refs, $label).unwrap();
+        }};
+    }
+
+    run_busy_case!(
+        "busy-ArrowSingleRow",
+        |ev| arrow_ipc::encode_event(ev, &schema),
+        |rx, conn| arrow_ipc::consume_to_duckdb_with_window(rx, conn, &schema, cap, 0)
+    );
+    run_busy_case!(
+        "busy-RkyvZeroCopy",
+        |ev| rkyv_fmt::encode_event(ev),
+        |rx, conn| rkyv_fmt::consume_to_duckdb_with_window(rx, conn, cap, 0)
+    );
+    run_busy_case!(
+        "busy-PostcardPositional",
+        |ev| postcard_fmt::encode_event(ev),
+        |rx, conn| postcard_fmt::consume_to_duckdb_with_window(rx, conn, cap, 0)
+    );
+    run_busy_case!(
+        "busy-MsgPackDynamic",
+        |ev| msgpack_fmt::encode_event(ev),
+        |rx, conn| {
+            msgpack_fmt::consume_to_duckdb_with_window(
+                rx,
+                conn,
+                &schema,
+                ArrowFlushPath::AppenderRecordBatch,
+                cap,
+                0,
+            )
+        }
+    );
+    run_busy_case!(
+        "busy-Rkyv+ArrayBuilder",
+        |ev| rkyv_fmt::encode_event(ev),
+        |rx, conn| rkyv_fmt::consume_to_duckdb_compacted_with_window(rx, conn, &schema, cap, 0)
+    );
+    run_busy_case!(
+        "busy-Postcard+ArrayBuilder",
+        |ev| postcard_fmt::encode_event(ev),
+        |rx, conn| postcard_fmt::consume_to_duckdb_compacted_with_window(rx, conn, &schema, cap, 0)
     );
 }
 
