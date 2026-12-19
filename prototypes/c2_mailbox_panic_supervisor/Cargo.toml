@@ -14,9 +14,10 @@ tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", 
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }
 
-# `panic = "unwind"` is Cargo's default for dev/test/release profiles; declare it
-# explicitly on `dev` (inherited by `test`) and `release` so unwinding is guaranteed
-# for `FutureExt::catch_unwind`.
+# `panic = "unwind"` is Cargo's default for `dev` and `release` profiles, which govern
+# non-test binaries and examples (e.g. `examples/abort_probe.rs`). Per the Cargo profiles
+# reference, Cargo ignores the `panic` profile setting when building tests and always
+# compiles test targets with unwind.
 [profile.dev]
 panic = "unwind"
 
