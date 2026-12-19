@@ -15,7 +15,7 @@ Key behavioral findings observed for `transect`:
 
 ## Environment & Machine
 
-All measured numbers and raw logs committed under `prototypes/c4_ractor_registry/logs/` (captured against code commit `cbfb2d5`) were produced on:
+All measured numbers above `## Local macOS results (manager)` and the raw logs committed directly under `prototypes/c4_ractor_registry/logs/` (captured against code commit `cbfb2d5`) were produced on the machine below. The manager's local macOS logs are separate, under `logs/local-macos/`.
 
 - **Host**: Remote Linux DevBox container (`Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux`)
 - **OS**: Ubuntu 24.04.5 LTS (Noble Numbat)
@@ -278,11 +278,11 @@ Written by the manager (Claude Fable 5.2), not the builder. Everything in this s
 
 - macOS 26.4 (`Darwin 25.4.0 arm64`), Apple M5 Pro, 18 cores (6 "Super" + 12 "Performance" as `sysctl` names them), 64 GiB RAM.
 - `rustc 1.99.1 (58cf8f9c3 2026-10-13)`, `cargo 1.99.1 (5f94df478 2026-08-27)`, the same toolchain as the remote container; Cargo's `dev`/`test` profile (unoptimised).
-- Other prototype spikes were building and testing on this machine at the same time, so the timings below carry that noise. Read the medians, not the maxima.
+- The manager's brief says other prototype spikes share this machine; the manager did not measure the load. The few-millisecond maxima below sit far from the medians and may be that contention, so read the medians, not the maxima.
 
 ### Result on the final code
 
-Run at commit `24978ec`. Its code is the same as `cbfb2d5`, the commit the remote logs were taken at (`24978ec` changed only `FINDINGS.md` and `logs/`); the commit that adds this section changes only `FINDINGS.md` and `logs/local-macos/`.
+Run at commit `24978ec`. No commit after `cbfb2d5` touches code: `git diff --stat cbfb2d5 HEAD -- src examples Cargo.toml Cargo.lock` is empty at the commit that adds this section, so `cbfb2d5` (remote logs), `24978ec` (this run) and the branch head are the same program.
 
 `cargo test --locked -- --nocapture` inside `prototypes/c4_ractor_registry/`, exit status 0 (`logs/local-macos/cargo-test.txt`, panic messages elided here):
 
@@ -319,9 +319,9 @@ test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 
 ### Local numbers beside the remote ones
 
-Local figures are over the 100 repeated runs at `24978ec`. Remote figures are the single run in `logs/cargo-test-nocapture.txt` at `cbfb2d5`, which the manager read in the committed log and did not see produced. All times are from the moment `cast(SimulateCrash)` returns; "observed" stops when a `yield_now` polling loop sees `restart_count` advance and a new `Running` actor under the name, and "first `Get`" stops when a `call(Get)` on the new worker has replied. They include the test's own polling RPCs, so they bound the recovery time from above rather than measure it exactly.
+Local figures are over the 100 repeated runs at `24978ec`. Remote figures are from the builder's committed logs at `cbfb2d5` (one `--nocapture` run in `logs/cargo-test-nocapture.txt`, and 20 quiet runs in `logs/cargo-test-repeat-20.txt`), which the manager read line by line in the logs and did not see produced. All times start just before `cast(SimulateCrash)` is sent; "observed" stops when a `yield_now` polling loop sees `restart_count` advance and a new `Running` actor under the name, and "first `Get`" stops when a `call(Get)` on the new worker has replied. They include the test's own polling RPCs, so they bound the recovery time from above rather than measure it exactly.
 
-| Measurement | measured (local macOS), 100 runs | measured (remote Linux), 1 run |
+| Measurement | measured (local macOS), 100 runs | measured (remote Linux), 1 run, from the builder's log |
 | --- | --- | --- |
 | Single crash, `current_thread`: observed | n=100: min 67 µs, median 122 µs, p95 336 µs, max 3.3 ms | 133 µs |
 | Single crash, `current_thread`: first `Get` | n=100: min 73 µs, median 129 µs, p95 344 µs, max 3.4 ms | 144 µs |
@@ -332,7 +332,7 @@ Local figures are over the 100 repeated runs at `24978ec`. Remote figures are th
 
 Counts over the same 100 local runs:
 
-| Count | measured (local macOS), per run over 100 runs | measured (remote Linux), 1 run |
+| Count | measured (local macOS), per run over 100 runs | measured (remote Linux), from the builder's logs: 1 run unless it says otherwise |
 | --- | --- | --- |
 | Caller loop: `where_is` returned `None` | min 0, median 2, max 27; zero in 27 runs | 2 |
 | Caller loop: `Err(SendErr)` | min 0, median 0, max 21; zero in 86 runs | 0 |
@@ -348,7 +348,7 @@ Counts over the same 100 local runs:
 ### Differences between the platforms
 
 - **None in outcome.** Every test that passes on remote Linux passes here and the reverse, at every commit. The prompt asks for nothing platform-specific and nothing needed porting.
-- **The caller tally is a sample and it moves with the scheduler, not obviously with the platform.** The remote run at `ecc2923` that the builder first quoted had `where_is_none = 1165` and `send_err = 2513`; the remote run at `cbfb2d5` had 2 and 0; local runs range from 0 to 27 and 0 to 21. Local runs at `ecc2923` showed the same spread (one run reached `where_is_none = 5927`). Only `sender_error >= 1`, `timeout = 0` and six generations served were constant across every run the manager saw.
+- **The caller tally is a sample and it moves with the scheduler, not obviously with the platform.** The remote run at `ecc2923` had `where_is_none = 1165` and `send_err = 2513` (as the builder quoted it in this file at that commit; no log of it was committed); the remote run at `cbfb2d5` had 2 and 0; local runs range from 0 to 27 and 0 to 21. Local runs at `ecc2923` showed the same spread (one run reached `where_is_none = 5927`). Only `sender_error >= 1`, `timeout = 0` and six generations served were constant across every run the manager saw.
 - **The un-hooked race probe never lost here or remotely**, but it is still a race with a five-second deadline. Its counts show how easy the window is to hit: a median of 18 spawn attempts and one crash on this machine.
 
 ### The manager's reading
