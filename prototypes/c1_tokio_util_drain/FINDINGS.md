@@ -2,7 +2,7 @@
 
 ## Environment & Versions
 
-All builds, tests, and latency measurements below were collected on the following machine (testing code at commit `4e24ede`):
+All builds, tests, and latency measurements below were collected on the following machine (testing code at commit `4e24ede`), except the section "Local macOS results (manager)", which the manager measured on a second machine named there:
 
 - **Host / container:** Remote Linux container (`devbox`), Ubuntu 24.04.5 LTS (Noble Numbat), kernel `Linux 6.18.65 x86_64`
 - **CPU / cores:** `Intel(R) Xeon(R) Platinum 8581C CPU @ 2.10GHz`, 4 cores
@@ -151,6 +151,119 @@ All numbers below were measured on the **remote Linux container (`devbox`), Ubun
   - Partial drain (`shutdown_subsystem_a()`, 2 workers): **min 77 µs, p50 1,326 µs, p95 2,245 µs, max 2,331 µs**.
   - Full drain (`shutdown_all()`, remaining 2 workers + 1 or 2 Level-1 coordinators, since `SubsystemA`'s coordinator may already have exited): **min 59 µs, p50 1,301 µs, p95 2,272 µs, max 4,265 µs**.
   - *Inference:* the ~1.3 ms median vs ~60–80 µs minimum is consistent with workers either already parked in `select!` (fast path) or inside `tokio::time::sleep(200 µs)` subject to Tokio's 1 ms timer-wheel granularity when cancellation arrives mid-work.
+
+---
+
+## Local macOS results (manager)
+
+Everything in this section is *measured (local macOS)* by the manager, not by the builder:
+macOS (`Darwin 25.4.0 arm64`), Apple M5 Pro, 18 cores, `rustc 1.99.1 (58cf8f9c3 2026-10-13)`,
+same `Cargo.lock`. Other prototype spikes were building on the machine at the same time, so the
+load average is given with each figure. On 18 cores a load average of 81 to 110 is a heavily
+oversubscribed machine, and the suite still passed 20 of 20 there.
+
+**No platform difference was found:** every run that passed on remote Linux passed here, and the
+one defect found (the lost `Notify` permit, R1 in `REVIEW.md`) is a property of the test's
+synchronisation, not of the operating system.
+
+### Final commit
+
+`cargo test --locked` on `32ce264` (load average 31). The code of `32ce264` is identical to
+`4e24ede`: `git diff 4e24ede 32ce264 -- src tests Cargo.toml Cargo.lock` is empty, and the
+commit that adds this section changes `FINDINGS.md` only.
+
+```text
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running unittests src/lib.rs (target/debug/deps/c1_tokio_util_drain-1bb1a2f19a3d23a6)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/hierarchical_drain.rs (target/debug/deps/hierarchical_drain-8fafa5dccfb36ae5)
+
+running 9 tests
+test spawn_after_close_and_drop_guard_behavior ... ok
+test select_arm_cancellation_drops_in_flight_future ... ok
+test mid_operation_shutdown_all_waits_for_all_four_workers ... ok
+test panicking_worker_unblocks_tracker_but_skips_async_teardown ... ok
+test bounded_mpsc_teardown_backpressure_deadlock_probe ... ok
+test mid_operation_cancellation_waits_for_in_flight_completion ... ok
+test root_shutdown_cancels_both_subsystems_directly ... ok
+test hierarchical_partial_and_full_drain ... ok
+test repeated_cycles_stress_and_drain_latency ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.08s
+
+   Doc-tests c1_tokio_util_drain
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+```
+
+### Pass rate
+
+| Commit | What ran | Load average (1 min) | Passed |
+|--------|----------|----------------------|--------|
+| `a319f70` (before review, 8 tests) | full suite, 20 times | 5 to 8 | 20 of 20 |
+| `a319f70` | `mid_operation_cancellation_waits_for_in_flight_completion` alone, 300 times | 5 to 8 | 300 of 300 |
+| `4e24ede` (after review, 9 tests) | full suite, 20 times | 81 to 110 | 20 of 20 |
+| `32ce264` (same code as `4e24ede`) | full suite, 20 times | 21 to 27 | 20 of 20 |
+
+A clean pass rate did not mean a sound test. At `a319f70` the mid-operation test passed 300 of
+300 times and still held a race: with one line added before its first wait
+(`std::thread::sleep(Duration::from_millis(50));`, in a scratch copy) it failed every time with
+`both SubsystemA workers should enter in-flight operation: Elapsed(())`, because two
+`notify_one()` calls on one `Notify` store a single permit. The same injected delay on the code
+of `4e24ede` passes 9 of 9.
+
+### Drain latency
+
+`repeated_cycles_stress_and_drain_latency`, 100 cycles a run, debug build, `worker_threads = 2`,
+`tick_interval = 1 ms`, `work_duration = 200 µs`. Each cell is the median over 20 runs of that
+run's own statistic, with the range across the 20 runs in brackets, in microseconds.
+
+| Commit, load | Drain | min | p50 | p95 | max |
+|--------------|-------|-----|-----|-----|-----|
+| `4e24ede`, load 81 to 110 | partial (`shutdown_subsystem_a()`) | 10 (4 to 17) | 1,527 (1,251 to 1,545) | 2,744 (2,081 to 3,048) | 3,090 (3,045 to 3,815) |
+| `4e24ede`, load 81 to 110 | full (`shutdown_all()`) | 28 (10 to 1,058) | 1,538 (1,439 to 1,555) | 3,042 (2,628 to 3,083) | 3,129 (3,063 to 7,704) |
+| `32ce264`, load 21 to 27 | partial | 11 (5 to 16) | 1,534 (1,512 to 1,546) | 2,818 (2,340 to 3,056) | 3,085 (3,038 to 3,156) |
+| `32ce264`, load 21 to 27 | full | 28 (13 to 42) | 1,540 (1,532 to 1,559) | 3,042 (2,656 to 3,075) | 3,099 (3,050 to 3,184) |
+
+Beside the remote Linux run above (one run: partial p50 1,326, p95 2,245; full p50 1,301,
+p95 2,272), the medians here are about 0.2 ms higher and the p95 about 0.5 to 0.8 ms higher.
+*Inference, not measured:* the test does not record whether a worker was parked or mid-unit when
+cancellation arrived, but figures that sit at about 1.5 ms and 3 ms while the minimum is 4 to
+17 µs are what a 200 µs `sleep` rounded up by a millisecond timer would give. Read these as "a
+drain takes as long as the unit of work in flight", not as the cost of `CancellationToken` or
+`TaskTracker`; the minimum is the nearer guide to that cost.
+
+### Do the tests catch a faulty implementation?
+
+Scratch copies of the code of `4e24ede`, each with one fault put into `src/lib.rs`, run through
+`cargo test --locked --offline --test hierarchical_drain` (never committed). The faults
+include those the Codex review said the first version of the tests would have let through.
+
+| Fault put in | Tests failing (of 9) | Caught by |
+|--------------|----------------------|-----------|
+| none (control) | 0 | |
+| `Subsystem::shutdown()` does not await the tracker | 3 | primary, mid-operation (A), stress |
+| `shutdown_all()` does not await any tracker | 6 | primary, both mid-operation tests, direct-root, backpressure, stress |
+| `shutdown_subsystem_a()` also cancels the root token | 3 | primary, mid-operation (A), stress |
+| the flushed payload is a constant zero | 6 | every test that reads a flush |
+| worker 1 exits without flushing | 6 | every test that reads a flush |
+| worker 1 flushes under worker 0's identity | 6 | every test that reads a flush |
+| the unit of work is moved inside `select!` beside `cancelled()` | 5 | primary, both mid-operation tests, direct-root, stress |
+| no fault; test thread delayed 50 ms before the gate wait | 0 | (the R1 race no longer fires) |
+
+### Not done
+
+- The fixes in `4e24ede` were checked by the manager's reading and by the fault table above, not
+  by a second Codex review.
+- The Codex reviewer could not run `cargo` in its read-only sandbox: its review of `8707863` is
+  from the source alone.
+- No run was made on Linux by the manager: the remote figures above are the builder's.
 
 ---
 
