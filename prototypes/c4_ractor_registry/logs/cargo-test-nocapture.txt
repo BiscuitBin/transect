@@ -1,0 +1,129 @@
+# commit: cbfb2d5b36d4b083f9bbeae395e267397120c881 (cbfb2d5)
+# uname: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+# cpu: INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz
+# cores: 4
+# rustc: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+# cargo: cargo 1.99.1 (5f94df478 2026-08-27)
+
+$ cargo test --locked -- --nocapture
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running unittests src/lib.rs (target/debug/deps/c4_ractor_registry-c452ebd8a9658a42)
+
+running 16 tests
+
+thread 'tests::cast_queued_behind_crash_returns_ok_and_is_silently_dropped' (29120) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'tokio-rt-worker' (29126) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+test tests::cast_queued_behind_crash_returns_ok_and_is_silently_dropped ... ok
+
+thread 'tests::default_supervisor_stops_itself_when_child_crashes' (29122) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+[c4 measurement] competing registration won 'c4_test_name_squatter' after 14 spawn attempts and 1 crashes; PoolSupervisor terminated (status=Stopped)
+
+thread 'tokio-rt-worker' (29127) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+test tests::default_supervisor_stops_itself_when_child_crashes ... ok
+test tests::duplicate_registered_name_is_rejected_globally ... ok
+
+thread 'tokio-rt-worker' (29129) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+
+thread 'tokio-rt-worker' (29129) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+
+thread 'tokio-rt-worker' (29129) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+
+thread 'tokio-rt-worker' (29129) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+[c4 measurement] caller-view tally across 5 crashes (multi_thread, 4 workers): where_is_none=2, send_err=0, sender_error=2, timeout=0, success=12, distinct_workers_served=6
+test tests::competing_name_registration_during_respawn_terminates_supervisor ... ok
+test tests::caller_resumes_rpc_traffic_through_crashes_without_consulting_supervisor ... ok
+test tests::default_supervisor_stops_itself_when_child_stops_cleanly ... ok
+
+thread 'tokio-rt-worker' (29138) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+
+thread 'tests::primary_cache_recovers_after_worker_panic_and_preserves_supervisor' (29139) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+[c4 measurement] primary_cache crash-sent -> recovery-observed: 133.062µs, first-Get-ok: 143.775µs
+
+thread 'tokio-rt-worker' (29137) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+
+thread 'tests::queued_rpc_behind_crash_returns_sender_error' (29140) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+test tests::primary_cache_recovers_after_worker_panic_and_preserves_supervisor ... ok
+
+thread 'tokio-rt-worker' (29137) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+test tests::queued_rpc_behind_crash_returns_sender_error ... ok
+
+thread 'tokio-rt-worker' (29137) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+
+thread 'tests::gated_competing_registration_proves_already_registered_failure_and_skips_post_stop' (29133) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+
+thread 'tokio-rt-worker' (29137) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+
+thread 'tokio-rt-worker' (29138) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+
+thread 'tokio-rt-worker' (29136) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+
+thread 'tokio-rt-worker' (29136) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+
+thread 'tokio-rt-worker' (29138) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+
+thread 'tokio-rt-worker' (29137) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+
+thread 'tests::rpc_to_already_stopped_worker_returns_send_err' (29141) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+[c4 measurement] multi_thread (4 workers) 10x crash-sent -> recovery-observed: [263.301µs, 168.664µs, 163.168µs, 268.025µs, 210.682µs, 167.91µs, 165.216µs, 129.356µs, 134.213µs, 137.345µs], first-Get-ok: [319.566µs, 228.975µs, 197.908µs, 294.761µs, 276.207µs, 190.546µs, 173.252µs, 148.992µs, 152.169µs, 144.915µs]
+
+thread 'tests::supervisor_handles_repeated_consecutive_crashes' (29142) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+
+thread 'tests::supervisor_handles_repeated_consecutive_crashes' (29142) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+
+thread 'tests::supervisor_handles_repeated_consecutive_crashes' (29142) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+
+thread 'tests::supervisor_handles_repeated_consecutive_crashes' (29142) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+
+thread 'tests::supervisor_handles_repeated_consecutive_crashes' (29142) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+[c4 measurement] gated competing registration: observer recorded ActorFailed("Actor 'c4_test_gated_squatter' is already registered in the actor registry"), post_stop_ran=false, owner=Local(55)
+[c4 measurement] 5x consecutive (current_thread) crash-sent -> recovery-observed: [96.92µs, 56.836µs, 44.246µs, 70.501µs, 57.717µs], first-Get-ok: [106.248µs, 64.77µs, 51.847µs, 129.93µs, 66.371µs]
+test tests::gated_competing_registration_proves_already_registered_failure_and_skips_post_stop ... ok
+test tests::supervisor_handles_repeated_consecutive_crashes ... ok
+test tests::multi_thread_runtime_crash_recovery_without_registry_race ... ok
+test tests::rpc_to_already_stopped_worker_returns_send_err ... ok
+test tests::supervisor_traps_actor_terminated_without_crashing ... ok
+test tests::where_is_wrong_message_type_returns_invalid_actor_type_without_crashing_worker ... ok
+test tests::worker_kill_emits_actor_terminated_with_boxed_state_and_killed_reason ... ok
+
+thread 'tests::supervisor_ignores_actor_failed_from_non_current_linked_child' (29143) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+test tests::supervisor_ignores_actor_failed_from_non_current_linked_child ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+   Doc-tests c4_ractor_registry
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+EXIT_STATUS=0

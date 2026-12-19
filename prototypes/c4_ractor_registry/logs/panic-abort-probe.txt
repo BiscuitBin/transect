@@ -1,0 +1,26 @@
+# commit: cbfb2d5b36d4b083f9bbeae395e267397120c881 (cbfb2d5)
+# uname: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+# cpu: INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz
+# cores: 4
+# rustc: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+# cargo: cargo 1.99.1 (5f94df478 2026-08-27)
+
+$ cargo run --locked --example panic_abort_probe
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running `target/debug/examples/panic_abort_probe`
+
+thread 'tokio-rt-worker' (29941) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+RECOVERED restart_count=1
+UNWIND_EXIT=0
+
+$ cargo run --locked --example panic_abort_probe --config 'profile.dev.panic="abort"'
+   Compiling c4_ractor_registry v0.1.0 (/home/antigravity/BiscuitBin/transect/prototypes/c4_ractor_registry)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.99s
+     Running `target/debug/examples/panic_abort_probe`
+
+thread 'tokio-rt-worker' (30122) panicked at src/lib.rs:67:17:
+simulated crash in CacheWorker::handle
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+ABORT_EXIT=134
