@@ -568,7 +568,20 @@ fn wait_thread_with_deadline(
         );
         std::thread::sleep(Duration::from_millis(2));
     }
-    let _ = handle.join();
+    handle
+        .join()
+        .unwrap_or_else(|e| panic!("helper thread {label} panicked: {e:?}"));
+}
+
+/// Count the parent process's currently open file descriptors via `/dev/fd`
+/// (available on both Linux and macOS). `read_dir("/dev/fd")` opens one
+/// directory fd during iteration and closes it before returning, so before and
+/// after counts are symmetric.
+fn count_open_fds() -> usize {
+    std::fs::read_dir("/dev/fd")
+        .expect("read_dir(/dev/fd)")
+        .map(|entry| entry.expect("read_dir(/dev/fd) entry"))
+        .count()
 }
 
 #[test]
@@ -628,6 +641,9 @@ fn run_sigkill_isolation(transport: Transport) {
     const VICTIM_PRE_KILL_BATCHES: u64 = 5;
     const ROWS: usize = 4_096; // >= 64 KiB Arrow array data per batch
     const OVERALL_TIMEOUT: Duration = Duration::from_secs(20);
+
+    // Snapshot parent open fd count before binding consumer or spawning any child.
+    let fds_before = count_open_fds();
 
     // Single deadline bounding spawn, receipt, EOF handling, watcher join, and child reaping.
     let deadline = Instant::now() + OVERALL_TIMEOUT;
@@ -962,11 +978,24 @@ fn run_sigkill_isolation(transport: Transport) {
         transport.as_str()
     );
 
+    // Drop consumer, all child handles, and tempdir (stdout_watcher was already
+    // joined and closed its pipe) before verifying no parent fd leaked.
+    drop(consumer);
+    drop(children);
+    drop(dir);
+    let fds_after = count_open_fds();
+    assert_eq!(
+        fds_after,
+        fds_before,
+        "[{}] parent open fd count changed across paced SIGKILL round: before={fds_before} after={fds_after}",
+        transport.as_str()
+    );
+
     println!(
         "[sigkill_isolation] transport={} PASS | child2_pid={} killed_by=SIGKILL(9) \
          in_flight_before_kill=(frames={}, bytes={}) discarded=(frames={}, bytes={}) \
          surviving_at_kill={{#1:{}, #3:{}, #4:{}}} post_kill_sends={{#1:{}, #3:{}, #4:{}}} \
-         surviving_final={{#1:{}, #3:{}, #4:{}}} victim_pre_kill=#2:{}",
+         surviving_final={{#1:{}, #3:{}, #4:{}}} victim_pre_kill=#2:{} open_fds=({}->{})",
         transport.as_str(),
         child2_pid,
         observed_partial_frames_before_kill,
@@ -983,6 +1012,8 @@ fn run_sigkill_isolation(transport: Transport) {
         received[&3].len(),
         received[&4].len(),
         received[&2].len(),
+        fds_before,
+        fds_after,
     );
 }
 
@@ -997,6 +1028,7 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
     const VICTIM_ROWS: usize = 65_536; // >= 1 MiB Arrow data per batch
     const ROUND_TIMEOUT: Duration = Duration::from_secs(20);
 
+    let fds_before_all = count_open_fds();
     let parent_pid = std::process::id();
     let mut partial_frame_kills = 0usize;
     let mut min_truncated: Option<usize> = None;
@@ -1007,6 +1039,7 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
     let mut macos_shm_unlinks = 0usize;
 
     for round in 0..ROUNDS {
+        let fds_before = count_open_fds();
         // One deadline bounding spawn through receipt, EOF drain, and child reaping.
         let deadline = Instant::now() + ROUND_TIMEOUT;
 
@@ -1370,7 +1403,26 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
                 }
             }
         }
+
+        drop(consumer);
+        drop(children);
+        drop(dir);
+        let fds_after = count_open_fds();
+        assert_eq!(
+            fds_after,
+            fds_before,
+            "[{} unpaced round {round}] parent open fd count changed: before={fds_before} after={fds_after}",
+            transport.as_str()
+        );
     }
+
+    let fds_after_all = count_open_fds();
+    assert_eq!(
+        fds_after_all,
+        fds_before_all,
+        "[{} unpaced] parent open fd count changed across {ROUNDS} rounds: before={fds_before_all} after={fds_after_all}",
+        transport.as_str()
+    );
 
     let trunc_range = match (min_truncated, max_truncated) {
         (Some(lo), Some(hi)) => format!("min={lo} max={hi}"),
@@ -1389,7 +1441,7 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
     println!(
         "[sigkill_unpaced] transport={} PASS | rounds={} kills_with_partial_frame={}/{} \
          truncated_bytes=({}) min_post_kill_sends={{#1:{}, #3:{}, #4:{}}} \
-         total_victim_batches_verified={} shm_names_unlinked={}",
+         total_victim_batches_verified={} shm_names_unlinked={} open_fds=({}->{})",
         transport.as_str(),
         ROUNDS,
         partial_frame_kills,
@@ -1400,6 +1452,8 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
         min_post_kill_sends[2],
         total_victim_batches,
         leak_report,
+        fds_before_all,
+        fds_after_all,
     );
 }
 
