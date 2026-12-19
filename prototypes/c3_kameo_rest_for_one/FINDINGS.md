@@ -175,22 +175,22 @@ The builder's numbers above are from the remote Linux container. Everything in t
 - **Machine**: macOS 26.4 (`Darwin 25.4.0 arm64`), Apple M5 Pro, 18 cores
 - **Toolchain**: `rustc 1.99.1 (58cf8f9c3 2026-10-13)`, `cargo 1.99.1 (5f94df478 2026-08-27)`
 - **Command**: `cargo test --locked` inside `prototypes/c3_kameo_rest_for_one/`, unoptimized test profile
-- **Commit**: `1264239`. The last commit that changes code is `5e869af`; `1264239` and the commit that adds this section change only this file.
+- **Commits**: the quoted output is from `1264239`; the 30-run table is from `ee06c08`. The last commit that changes code is `5e869af`; every later commit changes only this file.
 
 ### Platform differences
 
 None in which tests pass: 15 of 15 pass on both machines, and every verdict in the table above is the same on macOS. Only timings differ.
 
-| Measurement | Remote Linux (builder, one run at `5e869af`) | Local macOS (manager, 30 consecutive runs at `1264239`) |
+| Measurement | Remote Linux (builder, one run at `5e869af`) | Local macOS (manager, 30 consecutive serial runs, `--test-threads=1`, at `ee06c08`) |
 | --- | --- | --- |
 | Tests passing | 15 of 15 | 15 of 15 in each of 30 runs; 0 failures |
-| Recovery with an idle `WorkerActor` (`tell(CrashNow)` to both actors answering at generation 2) | `387.549µs` | `115.541µs` to `390.125µs` |
+| Recovery with an idle `WorkerActor` (`tell(CrashNow)` to both actors answering at generation 2) | `387.549µs` | `86.459µs` to `411.209µs` (30 values) |
 | Upstream ask in flight, no reply timeout | no recovery in about 600 ms; generations `(1, 1, 1)` | no recovery in about 600 ms in all 60 test executions; generations `(1, 1, 1)` |
-| Upstream ask in flight, 250 ms reply timeout: restart signal seen queued with the caller still pending | `2.362572ms`, `2.561368ms` after the ask was enqueued | `1.610667ms` to `2.639875ms` (60 executions) |
-| The same: gate release to both actors answering at generation 2 (includes the reply timeout) | `251.549552ms`, `251.753817ms` | `250.991709ms` to `252.991042ms` (60 executions) |
-| `WorkerActor`'s start hook entered before `SessionActor`'s, of 40 crashes | 19 | 9 to 21 per run |
+| Upstream ask in flight, 250 ms reply timeout: restart signal seen queued with the caller still pending | `2.362572ms`, `2.561368ms` after the ask was enqueued | `2.083583ms` to `3.132958ms` (60 values) |
+| The same: gate release to both actors answering at generation 2 (includes the reply timeout) | `251.549552ms`, `251.753817ms` | `250.880916ms` to `253.147584ms` (60 values) |
+| `WorkerActor`'s start hook entered before `SessionActor`'s, of 40 crashes | 19 | 12 to 24 per run (30 runs) |
 
-At the earlier commits `7bf0abf`, `fb857f9` (after a clean build, see below) and `98acc17`, 30 consecutive local runs also passed 30 of 30.
+The table's runs are serial so that every diagnostic line is whole. Run with the default parallel test threads, 30 consecutive runs also passed 30 of 30 at each of `7bf0abf`, `98acc17`, `fb857f9` (after a clean build, see below) and `1264239`. In those parallel runs the tests' diagnostic lines interleave: at `1264239` only 21 of the 30 idle-recovery lines were whole (`115.541µs` to `390.125µs`), which is why the table uses the serial runs.
 
 ### The no-recovery observation, widened to 60 s
 
