@@ -1,0 +1,13 @@
+[workspace]
+
+[package]
+name = "p_opt_c_rowtape"
+version = "0.1.0"
+edition = "2024"
+description = "Prototype Option C: custom binary RowTape wire format for polyglot FFI and DuckDB ingestion"
+
+[dependencies]
+bytes = "1"
+crossbeam-channel = "0.5"
+duckdb = { version = "1", features = ["bundled"] }
+tempfile = "3"
