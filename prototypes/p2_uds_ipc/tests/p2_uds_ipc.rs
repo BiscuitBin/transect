@@ -697,7 +697,9 @@ fn run_sigkill_isolation(transport: Transport) {
     });
 
     let mut received: BTreeMap<u32, Vec<u64>> = BTreeMap::new();
+    let mut received_send_ns: BTreeMap<u32, Vec<u64>> = BTreeMap::new();
     let mut child2_killed = false;
+    let mut kill_ts_ns = 0u64;
     let mut observed_partial_bytes_before_kill = 0usize;
     let mut observed_partial_frames_before_kill = 0usize;
     let mut surviving_at_kill = [0usize; 3];
@@ -742,6 +744,7 @@ fn run_sigkill_isolation(transport: Transport) {
                 ];
                 let pid = Pid::from_raw(child2_pid as i32).expect("valid child2 pid");
                 kill_process(pid, Signal::KILL).expect("kill -9 child2");
+                kill_ts_ns = monotonic_now_ns();
                 child2_killed = true;
                 if surviving_complete(&received) {
                     break;
@@ -758,7 +761,7 @@ fn run_sigkill_isolation(transport: Transport) {
 
         match consumer.recv_timeout(step_timeout) {
             Ok((meta, batch, mapped_range)) => {
-                let (producer_id, seq, _ts) = decode_meta(&meta);
+                let (producer_id, seq, send_ns) = decode_meta(&meta);
                 assert!(
                     (1..=4).contains(&producer_id),
                     "unexpected producer_id {producer_id}"
@@ -790,6 +793,7 @@ fn run_sigkill_isolation(transport: Transport) {
                     );
                 }
                 received.entry(producer_id).or_default().push(seq);
+                received_send_ns.entry(producer_id).or_default().push(send_ns);
             }
             Err(IpcError::Timeout) if !child2_killed && Instant::now() < deadline => {
                 continue;
@@ -842,11 +846,7 @@ fn run_sigkill_isolation(transport: Transport) {
 
     let final_stats = consumer.stats();
     assert!(child2_killed, "child #2 was never killed");
-    assert!(
-        surviving_at_kill.iter().any(|&c| c < SURVIVING_BATCHES as usize),
-        "[{}] surviving producers had already finished before SIGKILL landed: {surviving_at_kill:?}",
-        transport.as_str()
-    );
+    assert!(kill_ts_ns > 0, "kill_ts_ns was never recorded");
     assert!(
         observed_partial_bytes_before_kill > 0,
         "must observe in-flight partial bytes before sending SIGKILL"
@@ -865,11 +865,13 @@ fn run_sigkill_isolation(transport: Transport) {
     );
     assert_eq!(consumer.live_mappings(), 0);
 
-    // Exact count and strictly monotonic sequence `0..SURVIVING_BATCHES` per surviving producer.
+    // Exact count, strictly monotonic sequence `0..SURVIVING_BATCHES`, and proof
+    // that EVERY survivor (#1, #3, #4) sent batches AFTER `kill_ts_ns`.
     let expected_surviving: Vec<u64> = (0..SURVIVING_BATCHES).collect();
-    for pid in [1u32, 3, 4] {
+    let mut post_kill_sends = [0usize; 3];
+    for (slot, pid) in [1u32, 3, 4].iter().enumerate() {
         let seqs = received
-            .get(&pid)
+            .get(pid)
             .unwrap_or_else(|| panic!("missing batches from surviving producer #{pid}"));
         assert_eq!(
             seqs,
@@ -877,6 +879,16 @@ fn run_sigkill_isolation(transport: Transport) {
             "[{}] surviving producer #{pid} sequence mismatch",
             transport.as_str()
         );
+        let post = received_send_ns
+            .get(pid)
+            .map(|v| v.iter().filter(|&&ts| ts > kill_ts_ns).count())
+            .unwrap_or(0);
+        assert!(
+            post >= 1,
+            "[{}] surviving producer #{pid} delivered 0 batches with send_ns > kill_ts_ns ({kill_ts_ns})",
+            transport.as_str()
+        );
+        post_kill_sends[slot] = post;
     }
     let expected_victim_pre: Vec<u64> = (0..VICTIM_PRE_KILL_BATCHES).collect();
     assert_eq!(
@@ -889,7 +901,8 @@ fn run_sigkill_isolation(transport: Transport) {
     println!(
         "[sigkill_isolation] transport={} PASS | child2_pid={} killed_by=SIGKILL(9) \
          in_flight_before_kill=(frames={}, bytes={}) discarded=(frames={}, bytes={}) \
-         surviving_at_kill={{#1:{}, #3:{}, #4:{}}} surviving_final={{#1:{}, #3:{}, #4:{}}} victim_pre_kill=#2:{}",
+         surviving_at_kill={{#1:{}, #3:{}, #4:{}}} post_kill_sends={{#1:{}, #3:{}, #4:{}}} \
+         surviving_final={{#1:{}, #3:{}, #4:{}}} victim_pre_kill=#2:{}",
         transport.as_str(),
         child2_pid,
         observed_partial_frames_before_kill,
@@ -899,6 +912,9 @@ fn run_sigkill_isolation(transport: Transport) {
         surviving_at_kill[0],
         surviving_at_kill[1],
         surviving_at_kill[2],
+        post_kill_sends[0],
+        post_kill_sends[1],
+        post_kill_sends[2],
         received[&1].len(),
         received[&3].len(),
         received[&4].len(),
@@ -911,7 +927,7 @@ fn run_sigkill_isolation(transport: Transport) {
 /// receiving a few batches, repeated 20 times per transport.
 fn run_sigkill_unpaced_rounds(transport: Transport) {
     const ROUNDS: usize = 20;
-    const SURVIVING_BATCHES: u64 = 12;
+    const SURVIVING_BATCHES: u64 = 16;
     const SURVIVOR_ROWS: usize = 512;
     const VICTIM_ROWS: usize = 65_536; // > 1 MiB Arrow data per batch
     const ROUND_TIMEOUT: Duration = Duration::from_secs(20);
@@ -921,6 +937,7 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
     let mut min_truncated: Option<usize> = None;
     let mut max_truncated: Option<usize> = None;
     let mut total_victim_batches = 0usize;
+    let mut min_post_kill_sends = [usize::MAX; 3];
     #[cfg(not(target_os = "linux"))]
     let mut macos_shm_unlinks = 0usize;
 
@@ -933,6 +950,51 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
         let mut consumer = AnyConsumer::bind(transport, &sock_path);
         let mut children = ChildGuard::new();
 
+        // Spawn victim #2 first and receive its batch 0 so its one-time
+        // pre-build finishes before survivors start their staggered streams;
+        // that way all three survivors are actively sending across the kill.
+        let c2 = children.push(spawn_child(
+            "sigkill_unpaced_victim",
+            transport,
+            &sock_path,
+            &[
+                (ENV_PRODUCER_ID, "2".to_string()),
+                (ENV_ROWS, VICTIM_ROWS.to_string()),
+            ],
+            false,
+        ));
+        let child2_pid = children.id(c2);
+        assert_ne!(child2_pid, parent_pid, "producer must be a separate OS process");
+
+        let mut received: BTreeMap<u32, Vec<u64>> = BTreeMap::new();
+        let mut received_send_ns: BTreeMap<u32, Vec<u64>> = BTreeMap::new();
+
+        {
+            let rem = deadline.saturating_duration_since(Instant::now());
+            let (meta, batch, mapped_range) = consumer
+                .recv_timeout(rem)
+                .expect("initial unpaced victim batch 0");
+            let (producer_id, seq, send_ns) = decode_meta(&meta);
+            assert_eq!(producer_id, 2);
+            assert_eq!(seq, 0);
+            if let Some((start, end)) = mapped_range {
+                assert_eq!(consumer.live_mappings(), 1);
+                let checked = verify_batch_buffers(&batch, Some((start, end)))
+                    .expect("zero-copy + 64-byte alignment");
+                assert!(checked >= 3);
+            } else {
+                let checked = verify_batch_buffers(&batch, None).expect("64-byte alignment");
+                assert!(checked >= 3);
+            }
+            verify_isolation_batch(&batch, producer_id, seq, VICTIM_ROWS);
+            drop(batch);
+            if transport == Transport::ScmRightsShm {
+                assert_eq!(consumer.live_mappings(), 0);
+            }
+            received.entry(producer_id).or_default().push(seq);
+            received_send_ns.entry(producer_id).or_default().push(send_ns);
+        }
+
         let c1 = children.push(spawn_child(
             "sigkill_worker",
             transport,
@@ -941,17 +1003,7 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
                 (ENV_PRODUCER_ID, "1".to_string()),
                 (ENV_BATCH_COUNT, SURVIVING_BATCHES.to_string()),
                 (ENV_ROWS, SURVIVOR_ROWS.to_string()),
-                (ENV_STAGGER_MS, "2".to_string()),
-            ],
-            false,
-        ));
-        let c2 = children.push(spawn_child(
-            "sigkill_unpaced_victim",
-            transport,
-            &sock_path,
-            &[
-                (ENV_PRODUCER_ID, "2".to_string()),
-                (ENV_ROWS, VICTIM_ROWS.to_string()),
+                (ENV_STAGGER_MS, "4".to_string()),
             ],
             false,
         ));
@@ -963,7 +1015,7 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
                 (ENV_PRODUCER_ID, "3".to_string()),
                 (ENV_BATCH_COUNT, SURVIVING_BATCHES.to_string()),
                 (ENV_ROWS, SURVIVOR_ROWS.to_string()),
-                (ENV_STAGGER_MS, "2".to_string()),
+                (ENV_STAGGER_MS, "4".to_string()),
             ],
             false,
         ));
@@ -975,13 +1027,12 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
                 (ENV_PRODUCER_ID, "4".to_string()),
                 (ENV_BATCH_COUNT, SURVIVING_BATCHES.to_string()),
                 (ENV_ROWS, SURVIVOR_ROWS.to_string()),
-                (ENV_STAGGER_MS, "2".to_string()),
+                (ENV_STAGGER_MS, "4".to_string()),
             ],
             false,
         ));
 
-        let child2_pid = children.id(c2);
-        for idx in [c1, c2, c3, c4] {
+        for idx in [c1, c3, c4] {
             assert_ne!(
                 children.id(idx),
                 parent_pid,
@@ -989,10 +1040,10 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
             );
         }
 
-        let kill_after_recv = 3 + (round % 3);
+        let kill_after_recv = 4 + (round % 3);
         let mut kill_at: Option<Instant> = None;
         let mut child2_killed = false;
-        let mut received: BTreeMap<u32, Vec<u64>> = BTreeMap::new();
+        let mut kill_ts_ns = 0u64;
 
         let surviving_complete = |map: &BTreeMap<u32, Vec<u64>>| -> bool {
             [1u32, 3, 4]
@@ -1014,6 +1065,7 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
                     if now >= target {
                         let pid = Pid::from_raw(child2_pid as i32).expect("valid child2 pid");
                         kill_process(pid, Signal::KILL).expect("kill -9 child2");
+                        kill_ts_ns = monotonic_now_ns();
                         child2_killed = true;
                         if surviving_complete(&received) {
                             break;
@@ -1035,7 +1087,7 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
 
             match consumer.recv_timeout(step_timeout) {
                 Ok((meta, batch, mapped_range)) => {
-                    let (producer_id, seq, _ts) = decode_meta(&meta);
+                    let (producer_id, seq, send_ns) = decode_meta(&meta);
                     assert!((1..=4).contains(&producer_id));
 
                     if let Some((start, end)) = mapped_range {
@@ -1059,6 +1111,7 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
                         assert_eq!(consumer.live_mappings(), 0);
                     }
                     received.entry(producer_id).or_default().push(seq);
+                    received_send_ns.entry(producer_id).or_default().push(send_ns);
 
                     // Simulate realistic consumer sink work (~3 ms per 1 MiB
                     // victim batch) so the unpaced victim naturally fills the
@@ -1171,15 +1224,26 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
         );
         total_victim_batches += victim_seqs.len();
 
-        // Verify every survivor delivered exact 0..SURVIVING_BATCHES in order.
+        // Verify every survivor delivered exact 0..SURVIVING_BATCHES in order
+        // AND sent at least one batch AFTER `kill_ts_ns`.
         let expected_surviving: Vec<u64> = (0..SURVIVING_BATCHES).collect();
-        for pid in [1u32, 3, 4] {
+        for (slot, pid) in [1u32, 3, 4].iter().enumerate() {
             assert_eq!(
-                received.get(&pid).map(Vec::as_slice).unwrap_or(&[]),
+                received.get(pid).map(Vec::as_slice).unwrap_or(&[]),
                 expected_surviving.as_slice(),
                 "[{} unpaced round {round}] survivor #{pid} mismatch",
                 transport.as_str()
             );
+            let post = received_send_ns
+                .get(pid)
+                .map(|v| v.iter().filter(|&&ts| ts > kill_ts_ns).count())
+                .unwrap_or(0);
+            assert!(
+                post >= 1,
+                "[{} unpaced round {round}] survivor #{pid} delivered 0 batches after kill_ts_ns ({kill_ts_ns})",
+                transport.as_str()
+            );
+            min_post_kill_sends[slot] = min_post_kill_sends[slot].min(post);
         }
 
         let st = consumer.stats();
@@ -1229,12 +1293,16 @@ fn run_sigkill_unpaced_rounds(transport: Transport) {
 
     println!(
         "[sigkill_unpaced] transport={} PASS | rounds={} kills_with_partial_frame={}/{} \
-         truncated_bytes=({}) total_victim_batches_verified={} shm_names_unlinked={}",
+         truncated_bytes=({}) min_post_kill_sends={{#1:{}, #3:{}, #4:{}}} \
+         total_victim_batches_verified={} shm_names_unlinked={}",
         transport.as_str(),
         ROUNDS,
         partial_frame_kills,
         ROUNDS,
         trunc_range,
+        min_post_kill_sends[0],
+        min_post_kill_sends[1],
+        min_post_kill_sends[2],
         total_victim_batches,
         leak_report,
     );
