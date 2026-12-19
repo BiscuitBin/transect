@@ -1,0 +1,82 @@
+ecdd7338e3d3dcd27a402c3c405b690c0200e5b9
+Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+4
+ 06:53:29 up  1:46,  0 user,  load average: 9.23, 2.24, 1.03
+    Finished `release` profile [optimized] target(s) in 0.06s
+     Running unittests src/lib.rs (target/release/deps/c7_cpu_starvation-76bd20b81fa38aa8)
+
+running 3 tests
+Machine: os="Ubuntu 24.04.5 LTS (Linux 6.18.65)" arch=x86_64 cpu="Intel(R) Xeon(R) CPU @ 2.30GHz" available_parallelism=4 container=false (virt:kvm)
+Config (unyielding finite inline): tokio_workers=2, concurrency=8, bursts_per_task=5, burst_ms=40, ping_interval_ms=5, probe_location=block_on_thread
+
+Mode             | Heartbeat p50 | Heartbeat p95 | Heartbeat p99 | Heartbeat Max | Total Compute Wall Time
+----------------------------------------------------------------------------------------------------------
+InlineTokio      |       0.22 ms |       0.22 ms |       0.22 ms |       0.22 ms |               800.93 ms
+
+Mode             | Pings |  Timer Late p50/p99/max ms | Send->Reply p50/p99/max ms |  Reply->Res p50/p99/max ms
+---------------------------------------------------------------------------------------------------------------
+InlineTokio      |     1 |   794.54 / 794.54 / 794.54 |         0.15 / 0.15 / 0.15 |         0.07 / 0.07 / 0.07
+
+Mode             | Conc |     Warmup |   Probe Wall |  Drain Wall | Bursts | Burn@Send min/avg | Burn>0/Pings | Peak/Thr
+------------------------------------------------------------------------------------------------------------------------
+InlineTokio      |    8 |    1.16 ms |    799.77 ms |     0.00 ms |     40 |          0 / 0.00 |          0/1 |    2 / 2
+
+test tests::benchmark_unyielding_inline_finite_bursts ... ok
+Machine: os="Ubuntu 24.04.5 LTS (Linux 6.18.65)" arch=x86_64 cpu="Intel(R) Xeon(R) CPU @ 2.30GHz" available_parallelism=4 container=false (virt:kvm)
+Config (spawned probe): tokio_workers=2, concurrency=8, burst_ms=40, pings=100, ping_interval_ms=5, rayon_threads=2, probe_location=spawned_on_workers
+
+Mode             | Heartbeat p50 | Heartbeat p95 | Heartbeat p99 | Heartbeat Max | Total Compute Wall Time
+----------------------------------------------------------------------------------------------------------
+Idle             |       0.00 ms |       0.01 ms |       0.04 ms |       0.12 ms |                 0.00 ms
+InlineTokio      |       0.01 ms |       0.01 ms |       0.02 ms |       0.03 ms |             13726.43 ms
+SpawnBlocking    |       0.00 ms |       0.00 ms |       0.01 ms |       0.10 ms |               697.05 ms
+RayonOneshot     |       0.00 ms |       0.00 ms |       0.00 ms |       0.01 ms |               760.77 ms
+
+Mode             | Pings |  Timer Late p50/p99/max ms | Send->Reply p50/p99/max ms |  Reply->Res p50/p99/max ms
+---------------------------------------------------------------------------------------------------------------
+Idle             |   100 |         1.23 / 1.63 / 2.35 |         0.00 / 0.02 / 0.12 |         0.00 / 0.02 / 0.02
+InlineTokio      |   100 |   155.08 / 195.13 / 195.14 |         0.01 / 0.01 / 0.03 |         0.00 / 0.01 / 0.01
+SpawnBlocking    |   100 |         1.10 / 4.85 / 5.40 |         0.00 / 0.00 / 0.00 |         0.00 / 0.00 / 0.09
+RayonOneshot     |   100 |         1.15 / 1.38 / 1.39 |         0.00 / 0.00 / 0.00 |         0.00 / 0.00 / 0.00
+
+Mode             | Conc |     Warmup |   Probe Wall |  Drain Wall | Bursts | Burn@Send min/avg | Burn>0/Pings | Peak/Thr
+------------------------------------------------------------------------------------------------------------------------
+Idle             |    0 |    0.00 ms |    626.61 ms |     0.00 ms |      0 |          0 / 0.00 |        0/100 |    0 / 0
+InlineTokio      |    8 |    1.14 ms |  13526.12 ms |    40.07 ms |    685 |          0 / 0.96 |       96/100 |    2 / 2
+SpawnBlocking    |    8 |   10.88 ms |    645.86 ms |    36.73 ms |    126 |          4 / 7.62 |      100/100 |   8 / 10
+RayonOneshot     |    8 |    1.10 ms |    613.94 ms |   145.59 ms |     38 |          2 / 2.00 |      100/100 |    2 / 2
+
+test tests::benchmark_spawned_probe_all_modes ... ok
+Machine: os="Ubuntu 24.04.5 LTS (Linux 6.18.65)" arch=x86_64 cpu="Intel(R) Xeon(R) CPU @ 2.30GHz" available_parallelism=4 container=false (virt:kvm)
+Config (256-burst oversubscription): tokio_workers=2, concurrency=256, burst_ms=40, pings=100, ping_interval_ms=5, semaphore_permits=2, rayon_threads=2, probe_location=block_on_thread
+
+Mode             | Heartbeat p50 | Heartbeat p95 | Heartbeat p99 | Heartbeat Max | Total Compute Wall Time
+----------------------------------------------------------------------------------------------------------
+SpawnBlocking    |       4.00 ms |       9.76 ms |      95.95 ms |     140.08 ms |              1875.74 ms
+SpawnBlockingS2  |       0.11 ms |       0.24 ms |       0.28 ms |       3.66 ms |               643.90 ms
+RayonOneshot     |       0.13 ms |       0.22 ms |       0.24 ms |       0.37 ms |              5726.46 ms
+
+Mode             | Pings |  Timer Late p50/p99/max ms | Send->Reply p50/p99/max ms |  Reply->Res p50/p99/max ms
+---------------------------------------------------------------------------------------------------------------
+SpawnBlocking    |   100 |      6.98 / 58.94 / 176.81 |      0.01 / 95.85 / 139.07 |         3.98 / 5.79 / 5.80
+SpawnBlockingS2  |   100 |         1.27 / 1.96 / 2.07 |         0.08 / 0.20 / 3.64 |         0.01 / 0.18 / 0.18
+RayonOneshot     |   100 |         1.31 / 1.78 / 1.78 |         0.09 / 0.19 / 0.28 |         0.05 / 0.13 / 0.16
+
+Mode             | Conc |     Warmup |   Probe Wall |  Drain Wall | Bursts | Burn@Send min/avg | Burn>0/Pings | Peak/Thr
+------------------------------------------------------------------------------------------------------------------------
+SpawnBlocking    |  256 |   11.40 ms |   1792.06 ms |    72.26 ms |   1665 |       13 / 144.49 |      100/100 | 226 / 360
+SpawnBlockingS2  |  256 |    1.24 ms |    638.16 ms |     4.48 ms |     32 |          2 / 2.00 |      100/100 |    2 / 2
+RayonOneshot     |  256 |    0.26 ms |    638.42 ms |  5087.76 ms |    286 |          2 / 2.00 |      100/100 |    2 / 2
+
+test tests::benchmark_256_bursts_spawn_blocking_vs_rayon ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 24.97s
+
+   Doc-tests c7_cpu_starvation
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit_code: 0
+ 06:53:54 up  1:46,  0 user,  load average: 20.98, 5.37, 2.08
