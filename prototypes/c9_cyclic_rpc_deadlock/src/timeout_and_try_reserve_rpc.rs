@@ -1,13 +1,13 @@
 //! Fix 1: Bounded permit acquisition (`try_reserve` or timed `reserve`) + bounded reply timeout.
 //!
 //! Includes both:
-//! - The mutual-RPC helper (`spawn_pair` / `call_peer_with_budget`) using a 20 ms reserve
-//!   budget (or `try_reserve`) and 40 ms `oneshot` reply timeout.
+//! - The mutual-RPC helper (`spawn_pair` / `spawn_pair_asymmetric` / `call_peer_with_budget`)
+//!   using a 20 ms reserve budget (or `try_reserve`) and 40 ms `oneshot` reply timeout.
 //! - The `bounded_forward` submodule applying the same `try_reserve` / timed `reserve`
 //!   strategy to the `ForwardBatch` fire-and-forget cycle so `RpcError::PeerOverloaded`
-//!   surfaces cleanly and shed items are accounted for.
+//!   surfaces cleanly and both delivered and shed sequence numbers are accounted for.
 
-use crate::{ActorPair, RpcError, RpcMsg, RpcStats};
+use crate::{ActorPair, RpcError, RpcMsg, RpcStats, format_pong};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc::error::TrySendError;
@@ -61,6 +61,7 @@ async fn acquire_permit<T>(
 /// Inline RPC helper with bounded permit reservation and bounded `oneshot` reply wait.
 pub async fn call_peer_with_budget(
     name: &'static str,
+    req_id: u64,
     peer_tx: &mpsc::Sender<RpcMsg>,
     budget: BudgetConfig,
     stats: &RpcStats,
@@ -68,6 +69,7 @@ pub async fn call_peer_with_budget(
     let permit = acquire_permit(peer_tx, budget.reserve).await?;
     let (peer_reply_tx, peer_reply_rx) = oneshot::channel();
     permit.send(RpcMsg::PeerQuery {
+        req_id,
         reply: peer_reply_tx,
     });
     stats.record_peer_query_sent();
@@ -79,13 +81,26 @@ pub async fn call_peer_with_budget(
     }
 }
 
-/// Spawn `ActorA` <-> `ActorB` using [`call_peer_with_budget`].
+/// Spawn `ActorA` <-> `ActorB` with identical budgets using [`call_peer_with_budget`].
 ///
 /// `sync_barrier` is consumed on the first `ExternalTrigger` (via `Option::take`) so
 /// subsequent recovery requests proceed without waiting for a second peer.
 pub fn spawn_pair(
     capacity: usize,
     budget: BudgetConfig,
+    sync_barrier: Option<Arc<Barrier>>,
+) -> ActorPair<RpcMsg, RpcStats> {
+    spawn_pair_asymmetric(capacity, budget, budget, sync_barrier)
+}
+
+/// Spawn `ActorA` <-> `ActorB` with distinct per-actor budgets (`budget_a`, `budget_b`).
+///
+/// Used to verify deterministic timeout-winner selection (e.g. A = 40 ms, B = 80 ms) and
+/// race-free mailbox saturation tests.
+pub fn spawn_pair_asymmetric(
+    capacity: usize,
+    budget_a: BudgetConfig,
+    budget_b: BudgetConfig,
     sync_barrier: Option<Arc<Barrier>>,
 ) -> ActorPair<RpcMsg, RpcStats> {
     let (tx_a, rx_a) = mpsc::channel(capacity);
@@ -97,7 +112,7 @@ pub fn spawn_pair(
         "ActorA",
         rx_a,
         tx_b.clone(),
-        budget,
+        budget_a,
         Arc::clone(&stats_a),
         sync_barrier.clone(),
     ));
@@ -105,7 +120,7 @@ pub fn spawn_pair(
         "ActorB",
         rx_b,
         tx_a.clone(),
-        budget,
+        budget_b,
         Arc::clone(&stats_b),
         sync_barrier,
     ));
@@ -124,20 +139,20 @@ async fn run_actor(
     while let Some(msg) = rx.recv().await {
         stats.record_loop_iteration();
         match msg {
-            RpcMsg::ExternalTrigger { reply } => {
+            RpcMsg::ExternalTrigger { req_id, reply } => {
                 stats.record_external_trigger_received();
                 if let Some(barrier) = sync_barrier.take() {
                     barrier.wait().await;
                 }
-                let result = call_peer_with_budget(name, &peer_tx, budget, &stats).await;
+                let result = call_peer_with_budget(name, req_id, &peer_tx, budget, &stats).await;
                 stats.record_external_trigger_completed();
                 let _ = reply.send(result);
             }
-            RpcMsg::PeerQuery { reply } => {
+            RpcMsg::PeerQuery { req_id, reply } => {
                 stats.record_peer_query_handled();
                 // If the peer timed out and dropped `peer_reply_rx`, `send` returns `Err`;
                 // ignoring it safely discards the stale reply.
-                let _ = reply.send(format!("pong-from-{name}"));
+                let _ = reply.send(format_pong(name, req_id));
             }
         }
     }
@@ -152,15 +167,21 @@ pub mod bounded_forward {
     use std::sync::Arc;
     use tokio::sync::{Barrier, mpsc, oneshot};
 
-    /// Explicit outcome of a `ForwardBatch` command showing forwarded vs shed items.
+    /// Explicit outcome of a `ForwardBatch` command showing exact forwarded and shed sequences.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct BatchOutcome {
         pub actor: &'static str,
         pub requested: usize,
-        pub forwarded: usize,
+        pub forwarded_seqs: Vec<usize>,
         /// Sequence numbers of items that could not be enqueued, paired with the surfaced error.
         /// Shed items are dropped at the sender and never delivered to the peer.
         pub shed: Vec<(usize, RpcError)>,
+    }
+
+    impl BatchOutcome {
+        pub fn forwarded(&self) -> usize {
+            self.forwarded_seqs.len()
+        }
     }
 
     /// Mailbox messages for the bounded-reserve forwarding actor.
@@ -222,7 +243,7 @@ pub mod bounded_forward {
                     if let Some(barrier) = sync_barrier.take() {
                         barrier.wait().await;
                     }
-                    let mut forwarded = 0usize;
+                    let mut forwarded_seqs = Vec::new();
                     let mut shed = Vec::new();
                     for seq in 0..count {
                         stats.record_item_send_attempted();
@@ -230,7 +251,7 @@ pub mod bounded_forward {
                             Ok(permit) => {
                                 permit.send(BoundedForwardMsg::ForwardedItem { from: name, seq });
                                 stats.record_item_sent();
-                                forwarded += 1;
+                                forwarded_seqs.push(seq);
                             }
                             Err(err) => {
                                 stats.record_item_shed();
@@ -242,12 +263,12 @@ pub mod bounded_forward {
                     let _ = report.send(BatchOutcome {
                         actor: name,
                         requested: count,
-                        forwarded,
+                        forwarded_seqs,
                         shed,
                     });
                 }
-                BoundedForwardMsg::ForwardedItem { from: _, seq: _ } => {
-                    stats.record_item_received();
+                BoundedForwardMsg::ForwardedItem { from: _, seq } => {
+                    stats.record_item_received(seq);
                 }
             }
         }

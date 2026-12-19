@@ -1,17 +1,18 @@
 use c9_cyclic_rpc_deadlock::naive_bounded_send_cycle::{self, ForwardMsg};
 use c9_cyclic_rpc_deadlock::naive_mutual_rpc;
-use c9_cyclic_rpc_deadlock::non_blocking_select_rpc;
+use c9_cyclic_rpc_deadlock::non_blocking_select_rpc::{self, InFlightLimit, SelectOptions};
+use c9_cyclic_rpc_deadlock::split_async_rpc::{self, SendPolicy, SplitMsg, SplitOptions};
 use c9_cyclic_rpc_deadlock::timeout_and_try_reserve_rpc::bounded_forward::{
     self, BoundedForwardMsg,
 };
 use c9_cyclic_rpc_deadlock::timeout_and_try_reserve_rpc::{self, BudgetConfig, ReservePolicy};
-use c9_cyclic_rpc_deadlock::{ForwardSnapshot, ForwardStats, RpcError, RpcMsg};
+use c9_cyclic_rpc_deadlock::{ForwardSnapshot, ForwardStats, ReleaseGate, RpcError, RpcMsg};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::{Barrier, oneshot};
 
-/// Shared completion condition for Case 1 deadlock tests, controls, Fix 1, and Fix 2:
+/// Shared completion condition for Case 1 deadlock tests, controls, Fix 1, Fix 2, and Fix 3:
 /// awaits both external callers' `oneshot::Receiver` replies.
 async fn await_both_rpc_replies(
     rx_a: oneshot::Receiver<Result<String, RpcError>>,
@@ -58,43 +59,53 @@ async fn test_inline_mutual_rpc_deadlocks() {
     let barrier = Arc::new(Barrier::new(2));
     let pair = naive_mutual_rpc::spawn_pair(4, Some(barrier));
 
-    let (reply_a_tx, reply_a_rx) = oneshot::channel();
-    let (reply_b_tx, reply_b_rx) = oneshot::channel();
+    let external_sends_completed = Arc::new(AtomicBool::new(false));
+    let sends_flag = Arc::clone(&external_sends_completed);
+    let send_nanos = Arc::new(AtomicU64::new(0));
+    let send_nanos_clone = Arc::clone(&send_nanos);
 
-    // Send both external triggers first; on capacity-4 empty mailboxes these never block.
-    let send_start = Instant::now();
-    pair.tx_a
-        .send(RpcMsg::ExternalTrigger { reply: reply_a_tx })
-        .await
-        .expect("send ExternalTrigger to ActorA");
-    pair.tx_b
-        .send(RpcMsg::ExternalTrigger { reply: reply_b_tx })
-        .await
-        .expect("send ExternalTrigger to ActorB");
-    let send_elapsed = send_start.elapsed();
+    let tx_a = pair.tx_a.clone();
+    let tx_b = pair.tx_b.clone();
 
-    let awaiting_desc =
-        "both external caller oneshot::Receiver replies (reply_a_rx, reply_b_rx) via tokio::join!";
-    let wait_start = Instant::now();
-    let outcome = tokio::time::timeout(
-        Duration::from_millis(150),
-        await_both_rpc_replies(reply_a_rx, reply_b_rx),
-    )
+    let awaiting_desc = "both external caller oneshot::Receiver replies (reply_a_rx, reply_b_rx) via tokio::join! after sending both ExternalTriggers inside the 150ms guard";
+    let start = Instant::now();
+    let outcome = tokio::time::timeout(Duration::from_millis(150), async move {
+        let (reply_a_tx, reply_a_rx) = oneshot::channel();
+        let (reply_b_tx, reply_b_rx) = oneshot::channel();
+
+        let send_start = Instant::now();
+        let (send_a, send_b) = tokio::join!(
+            tx_a.send(RpcMsg::external_trigger(reply_a_tx)),
+            tx_b.send(RpcMsg::external_trigger(reply_b_tx)),
+        );
+        send_a.expect("send ExternalTrigger to ActorA");
+        send_b.expect("send ExternalTrigger to ActorB");
+        send_nanos_clone.store(send_start.elapsed().as_nanos() as u64, Ordering::Release);
+        sends_flag.store(true, Ordering::Release);
+
+        await_both_rpc_replies(reply_a_rx, reply_b_rx).await
+    })
     .await;
-    let elapsed = wait_start.elapsed();
+    let elapsed = start.elapsed();
 
     let snap_a = pair.stats_a.snapshot();
     let snap_b = pair.stats_b.snapshot();
+    let send_ms = send_nanos.load(Ordering::Acquire) as f64 / 1_000_000.0;
 
     println!(
-        "[test_inline_mutual_rpc_deadlocks] elapsed={:.2}ms (guard=150ms, external_sends={:.3}ms) | awaiting: {awaiting_desc} | ActorA={snap_a:?} | ActorB={snap_b:?}",
+        "[test_inline_mutual_rpc_deadlocks] elapsed={:.2}ms (guard=150ms, external_sends_completed={}, external_sends={:.3}ms) | awaiting: {awaiting_desc} | ActorA={snap_a:?} | ActorB={snap_b:?}",
         elapsed.as_secs_f64() * 1000.0,
-        send_elapsed.as_secs_f64() * 1000.0,
+        external_sends_completed.load(Ordering::Acquire),
+        send_ms,
     );
 
     assert!(
         outcome.is_err(),
         "expected outer 150ms timeout to fire on mutual inline RPC deadlock, got {outcome:?}"
+    );
+    assert!(
+        external_sends_completed.load(Ordering::Acquire),
+        "test's own ExternalTrigger sends must complete before waiting; timeout must not be from test send"
     );
     // Prove simultaneous trigger: both actors received ExternalTrigger AND sent PeerQuery
     // before either could answer the peer's PeerQuery.
@@ -198,17 +209,17 @@ async fn test_timeout_and_try_reserve_recovers_cleanly() {
     let barrier = Arc::new(Barrier::new(2));
     let pair = timeout_and_try_reserve_rpc::spawn_pair(4, budget, Some(barrier));
 
-    // Phase 1: Trigger simultaneous cyclic mutual RPCs; assert resolution < 120ms.
+    // Phase 1: Trigger simultaneous cyclic mutual RPCs; assert resolution in [40ms, 120ms).
     let (reply_a_tx, reply_a_rx) = oneshot::channel();
     let (reply_b_tx, reply_b_rx) = oneshot::channel();
 
     let cycle_start = Instant::now();
     pair.tx_a
-        .send(RpcMsg::ExternalTrigger { reply: reply_a_tx })
+        .send(RpcMsg::external_trigger(reply_a_tx))
         .await
         .expect("send cyclic trigger to ActorA");
     pair.tx_b
-        .send(RpcMsg::ExternalTrigger { reply: reply_b_tx })
+        .send(RpcMsg::external_trigger(reply_b_tx))
         .await
         .expect("send cyclic trigger to ActorB");
 
@@ -220,31 +231,50 @@ async fn test_timeout_and_try_reserve_recovers_cleanly() {
     .expect("cyclic burst must resolve within 120ms");
     let cycle_elapsed = cycle_start.elapsed();
 
+    // Snapshot immediately after the cyclic burst resolves, before the recovery request.
+    let cycle_snap_a = pair.stats_a.snapshot();
+    let cycle_snap_b = pair.stats_b.snapshot();
+
     let res_a = cycle_res.0.expect("ActorA external reply channel open");
     let res_b = cycle_res.1.expect("ActorB external reply channel open");
 
+    let is_ok_or_expected_err = |r: &Result<String, RpcError>| {
+        matches!(r, Ok(_) | Err(RpcError::Timeout | RpcError::PeerOverloaded))
+    };
     let is_expected_err = |r: &Result<String, RpcError>| {
         matches!(r, Err(RpcError::Timeout | RpcError::PeerOverloaded))
     };
+
+    assert!(
+        is_ok_or_expected_err(&res_a) && is_ok_or_expected_err(&res_b),
+        "each caller must get Ok or Timeout/PeerOverloaded, got A={res_a:?}, B={res_b:?}"
+    );
+    assert!(
+        !(res_a.is_ok() && res_b.is_ok()),
+        "both callers must not succeed without a timeout breaking the cycle: A={res_a:?}, B={res_b:?}"
+    );
     assert!(
         is_expected_err(&res_a) || is_expected_err(&res_b),
         "expected at least one caller to surface Timeout or PeerOverloaded, got A={res_a:?}, B={res_b:?}"
     );
     assert!(
-        !matches!(res_a, Err(RpcError::PeerClosed)) && !matches!(res_b, Err(RpcError::PeerClosed)),
-        "neither caller should observe PeerClosed: A={res_a:?}, B={res_b:?}"
+        cycle_elapsed >= Duration::from_millis(40),
+        "cyclic burst resolved in {cycle_elapsed:?} (< 40ms reply timeout), so timeout did not break the cycle"
     );
     assert!(
         cycle_elapsed < Duration::from_millis(120),
         "cyclic burst took {cycle_elapsed:?}, exceeding 120ms bound"
     );
+    // Prove both actors actually sent their PeerQuery before the cycle resolved.
+    assert_eq!(cycle_snap_a.peer_queries_sent, 1);
+    assert_eq!(cycle_snap_b.peer_queries_sent, 1);
 
     // Phase 2: Immediately send a single unidirectional ExternalTrigger to ActorA alone
     // and assert it succeeds in < 30ms.
     let (rec_tx, rec_rx) = oneshot::channel();
     let recovery_start = Instant::now();
     pair.tx_a
-        .send(RpcMsg::ExternalTrigger { reply: rec_tx })
+        .send(RpcMsg::external_trigger(rec_tx))
         .await
         .expect("send unidirectional recovery trigger to ActorA");
     let recovery_res = tokio::time::timeout(Duration::from_millis(30), rec_rx)
@@ -254,10 +284,12 @@ async fn test_timeout_and_try_reserve_recovers_cleanly() {
     let recovery_elapsed = recovery_start.elapsed();
 
     println!(
-        "[test_timeout_and_try_reserve_recovers_cleanly] cycle_elapsed={:.2}ms (bound=120ms) | caller_a={} | caller_b={} | recovery_elapsed={:.2}ms (bound=30ms) | recovery={} | ActorA={:?} | ActorB={:?}",
+        "[test_timeout_and_try_reserve_recovers_cleanly] cycle_elapsed={:.2}ms (bound=40..120ms) | caller_a={} | caller_b={} | cycle_sent=(A:{}, B:{}) | recovery_elapsed={:.2}ms (bound=30ms) | recovery={} | ActorA={:?} | ActorB={:?}",
         cycle_elapsed.as_secs_f64() * 1000.0,
         format_rpc_result(&res_a),
         format_rpc_result(&res_b),
+        cycle_snap_a.peer_queries_sent,
+        cycle_snap_b.peer_queries_sent,
         recovery_elapsed.as_secs_f64() * 1000.0,
         format_rpc_result(&recovery_res),
         pair.stats_a.snapshot(),
@@ -279,26 +311,58 @@ async fn test_timeout_and_try_reserve_recovers_cleanly() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn test_non_blocking_select_resolves_mutual_rpc_without_error() {
-    let barrier = Arc::new(Barrier::new(2));
-    let pair = non_blocking_select_rpc::spawn_pair(4, Some(barrier));
+    // The test-controlled gate sits inside each spawned outbound RPC task *after*
+    // `peer.send(PeerQuery)` and *before* returning to `pending_rpcs.join_next()`.
+    // Crucially, the main `select!` loop (`rx.recv()` and `PeerQuery` handling) NEVER
+    // waits on this gate, so we prove both outbound RPCs overlap in-flight simultaneously
+    // while both main loops remain free to answer each other's queries.
+    let (gate_ctrl, gate) = ReleaseGate::new();
+    let pair = non_blocking_select_rpc::spawn_pair_with_options(
+        4,
+        SelectOptions {
+            sync_barrier: Some(Arc::new(Barrier::new(2))),
+            outbound_completion_gate: Some(gate),
+            ..SelectOptions::default()
+        },
+    );
 
     let (reply_a_tx, reply_a_rx) = oneshot::channel();
     let (reply_b_tx, reply_b_rx) = oneshot::channel();
 
     let start = Instant::now();
-    pair.tx_a
-        .send(RpcMsg::ExternalTrigger { reply: reply_a_tx })
-        .await
-        .expect("send ExternalTrigger to ActorA");
-    pair.tx_b
-        .send(RpcMsg::ExternalTrigger { reply: reply_b_tx })
-        .await
-        .expect("send ExternalTrigger to ActorB");
+    let (mid_a, mid_b, res_a, res_b) = tokio::time::timeout(Duration::from_millis(100), async {
+        pair.tx_a
+            .send(RpcMsg::external_trigger_with_id(1, reply_a_tx))
+            .await
+            .expect("send ExternalTrigger#1 to ActorA");
+        pair.tx_b
+            .send(RpcMsg::external_trigger_with_id(2, reply_b_tx))
+            .await
+            .expect("send ExternalTrigger#2 to ActorB");
 
-    let (res_a, res_b) = tokio::time::timeout(
-        Duration::from_millis(100),
-        await_both_rpc_replies(reply_a_rx, reply_b_rx),
-    )
+        // Wait while gate is HELD until BOTH spawned outbound RPC tasks have sent PeerQuery.
+        let (mid_a, mid_b) = tokio::join!(
+            pair.stats_a.wait_until(|s| s.peer_queries_sent >= 1),
+            pair.stats_b.wait_until(|s| s.peer_queries_sent >= 1),
+        );
+        // Snapshot while gate is STILL held to prove overlap: both PeerQueries sent,
+        // neither external trigger completed yet.
+        let held_a = pair.stats_a.snapshot();
+        let held_b = pair.stats_b.snapshot();
+        assert_eq!(mid_a.peer_queries_sent, 1);
+        assert_eq!(mid_b.peer_queries_sent, 1);
+        assert_eq!(held_a.peer_queries_sent, 1);
+        assert_eq!(held_b.peer_queries_sent, 1);
+        assert_eq!(held_a.external_triggers_completed, 0);
+        assert_eq!(held_b.external_triggers_completed, 0);
+        assert_eq!(held_a.in_flight_current, 1);
+        assert_eq!(held_b.in_flight_current, 1);
+
+        gate_ctrl.release();
+
+        let (res_a, res_b) = await_both_rpc_replies(reply_a_rx, reply_b_rx).await;
+        (held_a, held_b, res_a, res_b)
+    })
     .await
     .expect("non-blocking select! mutual RPC must resolve within 100ms");
     let elapsed = start.elapsed();
@@ -309,14 +373,20 @@ async fn test_non_blocking_select_resolves_mutual_rpc_without_error() {
     let snap_b = pair.stats_b.snapshot();
 
     println!(
-        "[test_non_blocking_select_resolves_mutual_rpc_without_error] elapsed={:.2}ms (bound=100ms) | caller_a={} | caller_b={} | ActorA={snap_a:?} | ActorB={snap_b:?}",
+        "[test_non_blocking_select_resolves_mutual_rpc_without_error] elapsed={:.2}ms (bound=100ms) | while_gated=(A:sent={},done={},inflight={}; B:sent={},done={},inflight={}) | caller_a={} | caller_b={} | ActorA={snap_a:?} | ActorB={snap_b:?}",
         elapsed.as_secs_f64() * 1000.0,
+        mid_a.peer_queries_sent,
+        mid_a.external_triggers_completed,
+        mid_a.in_flight_current,
+        mid_b.peer_queries_sent,
+        mid_b.external_triggers_completed,
+        mid_b.in_flight_current,
         format_rpc_result(&res_a),
         format_rpc_result(&res_b),
     );
 
-    assert_eq!(res_a, Ok("ActorA<-pong-from-ActorB".to_string()));
-    assert_eq!(res_b, Ok("ActorB<-pong-from-ActorA".to_string()));
+    assert_eq!(res_a, Ok("ActorA<-pong-from-ActorB#1".to_string()));
+    assert_eq!(res_b, Ok("ActorB<-pong-from-ActorA#2".to_string()));
     assert!(
         elapsed < Duration::from_millis(100),
         "select! mutual RPC took {elapsed:?}, exceeding 100ms bound"
@@ -329,12 +399,14 @@ async fn test_non_blocking_select_resolves_mutual_rpc_without_error() {
     assert_eq!(snap_b.peer_queries_handled, 1);
     assert_eq!(snap_a.external_triggers_completed, 1);
     assert_eq!(snap_b.external_triggers_completed, 1);
+    assert_eq!(snap_a.in_flight_current, 0);
+    assert_eq!(snap_b.in_flight_current, 0);
 
     pair.shutdown().await;
 }
 
 // ============================================================================
-// Supplementary Tests: Real Deadlock Proofs, Controls, Capacity 2, PeerOverloaded
+// Supplementary Tests: Real Deadlock Proofs, Controls, Interleavings, Capacity 2
 // ============================================================================
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -346,11 +418,11 @@ async fn supp_case1_real_deadlock_multi_second_and_zero_progress() {
     let (reply_b_tx, reply_b_rx) = oneshot::channel();
 
     pair.tx_a
-        .send(RpcMsg::ExternalTrigger { reply: reply_a_tx })
+        .send(RpcMsg::external_trigger(reply_a_tx))
         .await
         .expect("send ExternalTrigger to ActorA");
     pair.tx_b
-        .send(RpcMsg::ExternalTrigger { reply: reply_b_tx })
+        .send(RpcMsg::external_trigger(reply_b_tx))
         .await
         .expect("send ExternalTrigger to ActorB");
 
@@ -399,14 +471,13 @@ async fn supp_case1_real_deadlock_multi_second_and_zero_progress() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn supp_case1_control_without_cycle_completes_promptly() {
-    // Control 1A: Same cyclic ActorA <-> ActorB topology (capacity 4), one-directional trigger
-    // (only ActorA triggered, so no cycle is formed).
+    // Control 1A: Same cyclic ActorA <-> ActorB topology (capacity 4), one-directional trigger.
     let cyclic_pair = naive_mutual_rpc::spawn_pair(4, None);
     let (reply_a_tx, reply_a_rx) = oneshot::channel();
     let start_one_dir = Instant::now();
     cyclic_pair
         .tx_a
-        .send(RpcMsg::ExternalTrigger { reply: reply_a_tx })
+        .send(RpcMsg::external_trigger(reply_a_tx))
         .await
         .expect("send one-directional trigger to ActorA");
     let one_dir_res = tokio::time::timeout(Duration::from_millis(150), reply_a_rx)
@@ -427,12 +498,12 @@ async fn supp_case1_control_without_cycle_completes_promptly() {
     let start_acyclic = Instant::now();
     acyclic_pair
         .tx_a
-        .send(RpcMsg::ExternalTrigger { reply: acyc_a_tx })
+        .send(RpcMsg::external_trigger(acyc_a_tx))
         .await
         .expect("send trigger to ActorA");
     acyclic_pair
         .tx_b
-        .send(RpcMsg::ExternalTrigger { reply: acyc_b_tx })
+        .send(RpcMsg::external_trigger(acyc_b_tx))
         .await
         .expect("send trigger to ActorB");
     let (res_a, res_b) = tokio::time::timeout(
@@ -461,10 +532,48 @@ async fn supp_case1_control_without_cycle_completes_promptly() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn supp_case1_sequential_schedule_succeeds_deterministically() {
+    // Deterministic proof that a non-deadlocking interleaving exists on the naive cyclic pair:
+    // trigger ActorA, await its reply, then trigger ActorB, await its reply.
+    let pair = naive_mutual_rpc::spawn_pair(4, None);
+    let start = Instant::now();
+
+    let (a_tx, a_rx) = oneshot::channel();
+    pair.tx_a
+        .send(RpcMsg::external_trigger_with_id(1, a_tx))
+        .await
+        .unwrap();
+    let res_a = tokio::time::timeout(Duration::from_millis(100), a_rx)
+        .await
+        .expect("sequential A->B must complete promptly")
+        .unwrap();
+
+    let (b_tx, b_rx) = oneshot::channel();
+    pair.tx_b
+        .send(RpcMsg::external_trigger_with_id(2, b_tx))
+        .await
+        .unwrap();
+    let res_b = tokio::time::timeout(Duration::from_millis(100), b_rx)
+        .await
+        .expect("sequential B->A must complete promptly")
+        .unwrap();
+
+    let elapsed = start.elapsed();
+    println!(
+        "[supp_case1_sequential_schedule_succeeds_deterministically] elapsed={:.3}ms | res_a={} | res_b={}",
+        elapsed.as_secs_f64() * 1000.0,
+        format_rpc_result(&res_a),
+        format_rpc_result(&res_b),
+    );
+    assert_eq!(res_a, Ok("ActorA<-pong-from-ActorB#1".to_string()));
+    assert_eq!(res_b, Ok("ActorB<-pong-from-ActorA#2".to_string()));
+    pair.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn supp_case1_timing_interleaving_sensitivity() {
-    // Demonstrates whether Case 1 deadlocks on every interleaving or depends on timing when
-    // no internal Barrier forces simultaneous entry inside ExternalTrigger.
-    // We use only an external pre-dispatch Barrier(2) before sending ExternalTrigger to A and B.
+    // Empirical measurement (not a deadlock-rate pass/fail proof; passes with any split):
+    // runs 20 un-barriered concurrent dispatches using only a pre-dispatch Barrier(2).
     let trials = 20usize;
     let mut deadlocked = 0usize;
     let mut succeeded = 0usize;
@@ -484,13 +593,13 @@ async fn supp_case1_timing_interleaving_sensitivity() {
 
         let send_a = tokio::spawn(async move {
             b1.wait().await;
-            tx_a.send(RpcMsg::ExternalTrigger { reply: reply_a_tx })
+            tx_a.send(RpcMsg::external_trigger(reply_a_tx))
                 .await
                 .expect("dispatch A");
         });
         let send_b = tokio::spawn(async move {
             b2.wait().await;
-            tx_b.send(RpcMsg::ExternalTrigger { reply: reply_b_tx })
+            tx_b.send(RpcMsg::external_trigger(reply_b_tx))
                 .await
                 .expect("dispatch B");
         });
@@ -647,6 +756,194 @@ async fn supp_case2_control_without_cycle_completes_promptly() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn supp_case2_timing_interleaving_sensitivity() {
+    // Case 2 twin of `supp_case1_timing_interleaving_sensitivity`: empirical measurement over
+    // 20 un-barriered concurrent dispatches of ForwardBatch(4) on capacity-1 channels, plus a
+    // deterministic sequential schedule proving a non-deadlocking schedule exists.
+    let seq_pair = naive_bounded_send_cycle::spawn_pair(1, None);
+    let seq_start = Instant::now();
+    seq_pair
+        .tx_a
+        .send(ForwardMsg::ForwardBatch(4))
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_millis(100), async {
+        tokio::join!(
+            seq_pair
+                .stats_a
+                .wait_until(|s| s.batches_completed >= 1 && s.items_sent >= 4),
+            seq_pair.stats_b.wait_until(|s| s.items_received >= 4),
+        )
+    })
+    .await
+    .expect("sequential A ForwardBatch(4) must complete");
+    seq_pair
+        .tx_b
+        .send(ForwardMsg::ForwardBatch(4))
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_millis(100), async {
+        tokio::join!(
+            seq_pair
+                .stats_b
+                .wait_until(|s| s.batches_completed >= 1 && s.items_sent >= 4),
+            seq_pair.stats_a.wait_until(|s| s.items_received >= 4),
+        )
+    })
+    .await
+    .expect("sequential B ForwardBatch(4) must complete");
+    let seq_elapsed = seq_start.elapsed();
+    seq_pair.shutdown().await;
+
+    let trials = 20usize;
+    let mut deadlocked = 0usize;
+    let mut succeeded = 0usize;
+    let total_start = Instant::now();
+
+    for _ in 0..trials {
+        let pair = naive_bounded_send_cycle::spawn_pair(1, None);
+        let dispatch_barrier = Arc::new(Barrier::new(2));
+
+        let tx_a = pair.tx_a.clone();
+        let tx_b = pair.tx_b.clone();
+        let b1 = Arc::clone(&dispatch_barrier);
+        let b2 = Arc::clone(&dispatch_barrier);
+
+        let send_a = tokio::spawn(async move {
+            b1.wait().await;
+            let _ = tx_a.send(ForwardMsg::ForwardBatch(4)).await;
+        });
+        let send_b = tokio::spawn(async move {
+            b2.wait().await;
+            let _ = tx_b.send(ForwardMsg::ForwardBatch(4)).await;
+        });
+
+        match tokio::time::timeout(
+            Duration::from_millis(30),
+            await_forward_cycle_completion(&pair.stats_a, &pair.stats_b, 1, 4),
+        )
+        .await
+        {
+            Ok((sa, sb)) => {
+                let _ = tokio::join!(send_a, send_b);
+                assert_eq!(sa.items_received, 4);
+                assert_eq!(sb.items_received, 4);
+                succeeded += 1;
+            }
+            Err(_elapsed) => {
+                send_a.abort();
+                send_b.abort();
+                let sa = pair.stats_a.snapshot();
+                let sb = pair.stats_b.snapshot();
+                assert_eq!(sa.batches_completed, 0);
+                assert_eq!(sb.batches_completed, 0);
+                deadlocked += 1;
+            }
+        }
+
+        pair.shutdown().await;
+    }
+
+    println!(
+        "[supp_case2_timing_interleaving_sensitivity] sequential_elapsed={:.3}ms | trials={trials} | deadlocked={deadlocked} | succeeded_without_deadlock={succeeded} | total_elapsed={:.2}ms",
+        seq_elapsed.as_secs_f64() * 1000.0,
+        total_start.elapsed().as_secs_f64() * 1000.0,
+    );
+    assert_eq!(deadlocked + succeeded, trials);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn supp_case2_external_traffic_fills_mailboxes_deadlocks() {
+    // Directly models Hypothesis 2's scenario: independent external traffic (`ExternalNoop`)
+    // fills both capacity-2 mailboxes while each actor attempts to forward just 1 item
+    // (`ForwardBatch(1)`), deadlocking both actors on their very first `peer_tx.send().await`.
+    let barrier = Arc::new(Barrier::new(3));
+    let pair = naive_bounded_send_cycle::spawn_pair(2, Some(Arc::clone(&barrier)));
+
+    let (sa, sb) = tokio::join!(
+        pair.tx_a.send(ForwardMsg::ForwardBatch(1)),
+        pair.tx_b.send(ForwardMsg::ForwardBatch(1)),
+    );
+    sa.unwrap();
+    sb.unwrap();
+
+    // Wait until both actors have dequeued `ForwardBatch(1)` and parked at `barrier`.
+    tokio::join!(
+        pair.stats_a.wait_until(|s| s.batches_started >= 1),
+        pair.stats_b.wait_until(|s| s.batches_started >= 1),
+    );
+
+    // Independent external traffic fills both capacity-2 mailboxes completely before forwarding.
+    for _ in 0..2 {
+        pair.tx_a.send(ForwardMsg::ExternalNoop).await.unwrap();
+        pair.tx_b.send(ForwardMsg::ExternalNoop).await.unwrap();
+    }
+    assert_eq!(
+        pair.tx_a.capacity(),
+        0,
+        "ActorA mailbox must be full of external traffic"
+    );
+    assert_eq!(
+        pair.tx_b.capacity(),
+        0,
+        "ActorB mailbox must be full of external traffic"
+    );
+
+    // Release both actors into `peer_tx.send(ForwardedItem { seq: 0 }).await`.
+    barrier.wait().await;
+
+    let start = Instant::now();
+    let outcome = tokio::time::timeout(
+        Duration::from_millis(150),
+        await_forward_cycle_completion(&pair.stats_a, &pair.stats_b, 1, 1),
+    )
+    .await;
+    let deadlock_elapsed = start.elapsed();
+
+    let snap_a = pair.stats_a.snapshot();
+    let snap_b = pair.stats_b.snapshot();
+    assert!(
+        outcome.is_err(),
+        "expected deadlock when external traffic fills both cap-2 mailboxes"
+    );
+    assert_eq!(snap_a.items_sent, 0);
+    assert_eq!(snap_b.items_sent, 0);
+    assert_eq!(snap_a.items_send_attempted, 1);
+    assert_eq!(snap_b.items_send_attempted, 1);
+    assert_eq!(snap_a.external_noops_received, 0);
+    assert_eq!(snap_b.external_noops_received, 0);
+    pair.shutdown().await;
+
+    // Control: identical `ForwardBatch(1)` on capacity-2 mailboxes WITHOUT external traffic flood.
+    let ctrl = naive_bounded_send_cycle::spawn_pair(2, Some(Arc::new(Barrier::new(2))));
+    let ctrl_start = Instant::now();
+    let (ca, cb) = tokio::join!(
+        ctrl.tx_a.send(ForwardMsg::ForwardBatch(1)),
+        ctrl.tx_b.send(ForwardMsg::ForwardBatch(1)),
+    );
+    ca.unwrap();
+    cb.unwrap();
+    let (ctrl_a, ctrl_b) = tokio::time::timeout(
+        Duration::from_millis(150),
+        await_forward_cycle_completion(&ctrl.stats_a, &ctrl.stats_b, 1, 1),
+    )
+    .await
+    .expect("ForwardBatch(1) without external flood must complete promptly");
+    let ctrl_elapsed = ctrl_start.elapsed();
+    assert_eq!(ctrl_a.items_sent, 1);
+    assert_eq!(ctrl_b.items_sent, 1);
+    assert_eq!(ctrl_a.items_received, 1);
+    assert_eq!(ctrl_b.items_received, 1);
+    ctrl.shutdown().await;
+
+    println!(
+        "[supp_case2_external_traffic_fills_mailboxes_deadlocks] deadlock_elapsed={:.2}ms (cap=2, ForwardBatch(1) + 2 ExternalNoop each) | control_elapsed={:.3}ms | ActorA={snap_a:?} | ActorB={snap_b:?}",
+        deadlock_elapsed.as_secs_f64() * 1000.0,
+        ctrl_elapsed.as_secs_f64() * 1000.0,
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn supp_capacity_2_matches_hypothesis() {
     // Hypothesis text cites capacity 2 while requirements specify 4 (Case 1) and 1 (Case 2).
     // Verify both deadlock cases also hold at capacity 2.
@@ -655,12 +952,12 @@ async fn supp_capacity_2_matches_hypothesis() {
     let (rb_tx, rb_rx) = oneshot::channel();
     rpc_pair
         .tx_a
-        .send(RpcMsg::ExternalTrigger { reply: ra_tx })
+        .send(RpcMsg::external_trigger(ra_tx))
         .await
         .unwrap();
     rpc_pair
         .tx_b
-        .send(RpcMsg::ExternalTrigger { reply: rb_tx })
+        .send(RpcMsg::external_trigger(rb_tx))
         .await
         .unwrap();
 
@@ -714,6 +1011,77 @@ async fn supp_capacity_2_matches_hypothesis() {
     fwd_pair.shutdown().await;
 }
 
+// ============================================================================
+// Supplementary Tests: Fix 1 (Unequal Timeouts, Bounded Forward, Saturated RPC)
+// ============================================================================
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn supp_fix1_unequal_reply_timeouts_deterministic_winner() {
+    // ActorA has a 40ms reply timeout while ActorB has an 80ms reply timeout.
+    // Proves deterministically that whichever actor's timer fires first breaks the cycle
+    // with `Err(RpcError::Timeout)` and immediately unblocks the peer (`Ok`).
+    let budget_a = BudgetConfig {
+        reserve: ReservePolicy::TimedReserve(Duration::from_millis(20)),
+        reply_timeout: Duration::from_millis(40),
+    };
+    let budget_b = BudgetConfig {
+        reserve: ReservePolicy::TimedReserve(Duration::from_millis(20)),
+        reply_timeout: Duration::from_millis(80),
+    };
+    let pair = timeout_and_try_reserve_rpc::spawn_pair_asymmetric(
+        4,
+        budget_a,
+        budget_b,
+        Some(Arc::new(Barrier::new(2))),
+    );
+
+    let (a_tx, a_rx) = oneshot::channel();
+    let (b_tx, b_rx) = oneshot::channel();
+
+    let start = Instant::now();
+    pair.tx_a
+        .send(RpcMsg::external_trigger_with_id(1, a_tx))
+        .await
+        .unwrap();
+    pair.tx_b
+        .send(RpcMsg::external_trigger_with_id(2, b_tx))
+        .await
+        .unwrap();
+
+    let (res_a, res_b) = tokio::time::timeout(
+        Duration::from_millis(120),
+        await_both_rpc_replies(a_rx, b_rx),
+    )
+    .await
+    .expect("asymmetric timeout cycle must resolve promptly");
+    let elapsed = start.elapsed();
+
+    let res_a = res_a.unwrap();
+    let res_b = res_b.unwrap();
+
+    println!(
+        "[supp_fix1_unequal_reply_timeouts_deterministic_winner] elapsed={:.2}ms (A=40ms, B=80ms) | caller_a={} | caller_b={}",
+        elapsed.as_secs_f64() * 1000.0,
+        format_rpc_result(&res_a),
+        format_rpc_result(&res_b),
+    );
+
+    assert_eq!(
+        res_a,
+        Err(RpcError::Timeout),
+        "shorter timer (ActorA 40ms) must time out first"
+    );
+    assert_eq!(
+        res_b,
+        Ok("ActorB<-pong-from-ActorA#2".to_string()),
+        "ActorA returning to recv() must answer ActorB before B's 80ms timer fires"
+    );
+    assert!(elapsed >= Duration::from_millis(40));
+    assert!(elapsed < Duration::from_millis(75));
+
+    pair.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn supp_fix1_bounded_forward_cycle_surfaces_peer_overloaded_and_recovers() {
     for (label, policy, bound_ms) in [
@@ -756,19 +1124,53 @@ async fn supp_fix1_bounded_forward_cycle_surfaces_peer_overloaded_and_recovers()
         let (drain_a, drain_b) = tokio::time::timeout(Duration::from_millis(50), async {
             tokio::join!(
                 pair.stats_a
-                    .wait_until(|s| s.items_received >= out_b.forwarded as u64),
+                    .wait_until(|s| s.items_received >= out_b.forwarded() as u64),
                 pair.stats_b
-                    .wait_until(|s| s.items_received >= out_a.forwarded as u64),
+                    .wait_until(|s| s.items_received >= out_a.forwarded() as u64),
             )
         })
         .await
         .expect("accepted items must drain promptly after shedding breaks the cycle");
 
-        assert_eq!(out_a.forwarded + out_a.shed.len(), 4);
-        assert_eq!(out_b.forwarded + out_b.shed.len(), 4);
+        // Assert exact partitioning of 0..4 into forwarded_seqs and shed seqs, and exact delivery.
+        let mut part_a: Vec<usize> = out_a
+            .forwarded_seqs
+            .iter()
+            .copied()
+            .chain(out_a.shed.iter().map(|(seq, _)| *seq))
+            .collect();
+        part_a.sort_unstable();
+        assert_eq!(
+            part_a,
+            vec![0, 1, 2, 3],
+            "{label}: ActorA forwarded+shed must partition 0..4"
+        );
+
+        let mut part_b: Vec<usize> = out_b
+            .forwarded_seqs
+            .iter()
+            .copied()
+            .chain(out_b.shed.iter().map(|(seq, _)| *seq))
+            .collect();
+        part_b.sort_unstable();
+        assert_eq!(
+            part_b,
+            vec![0, 1, 2, 3],
+            "{label}: ActorB forwarded+shed must partition 0..4"
+        );
+
+        let recv_by_a = pair.stats_a.received_seqs();
+        let recv_by_b = pair.stats_b.received_seqs();
+        assert_eq!(
+            recv_by_a, out_b.forwarded_seqs,
+            "{label}: ActorA must receive the exact sequence numbers ActorB forwarded"
+        );
+        assert_eq!(
+            recv_by_b, out_a.forwarded_seqs,
+            "{label}: ActorB must receive the exact sequence numbers ActorA forwarded"
+        );
+
         let total_shed = out_a.shed.len() + out_b.shed.len();
-        // Pigeonhole invariant: whichever actor exits ForwardBatch(4) first ran all 4 items
-        // while the peer had not yet called rx.recv(), so at least 3 items must be shed.
         assert!(
             total_shed >= 3,
             "{label}: expected >= 3 shed items, got A={out_a:?}, B={out_b:?}"
@@ -781,8 +1183,8 @@ async fn supp_fix1_bounded_forward_cycle_surfaces_peer_overloaded_and_recovers()
                 .all(|(_, err)| *err == RpcError::PeerOverloaded),
             "{label}: every shed item must surface RpcError::PeerOverloaded"
         );
-        assert_eq!(drain_a.items_received, out_b.forwarded as u64);
-        assert_eq!(drain_b.items_received, out_a.forwarded as u64);
+        assert_eq!(drain_a.items_received, out_b.forwarded() as u64);
+        assert_eq!(drain_b.items_received, out_a.forwarded() as u64);
 
         // Recovery check: send a unidirectional ForwardBatch(4) to ActorA on the same cap-1 channels.
         let (rec_tx, rec_rx) = oneshot::channel();
@@ -798,7 +1200,7 @@ async fn supp_fix1_bounded_forward_cycle_surfaces_peer_overloaded_and_recovers()
             .await
             .expect("recovery ForwardBatch(4) must resolve promptly")
             .unwrap();
-        let expected_b_received = (out_a.forwarded + rec_out.forwarded) as u64;
+        let expected_b_received = (out_a.forwarded() + rec_out.forwarded()) as u64;
         let rec_drain_b = tokio::time::timeout(
             Duration::from_millis(50),
             pair.stats_b
@@ -808,32 +1210,37 @@ async fn supp_fix1_bounded_forward_cycle_surfaces_peer_overloaded_and_recovers()
         .expect("ActorB must receive all recovered items");
         let rec_elapsed = rec_start.elapsed();
 
+        let all_recv_by_b = pair.stats_b.received_seqs();
+        let mut expected_b_seqs = out_a.forwarded_seqs.clone();
+        expected_b_seqs.extend_from_slice(&rec_out.forwarded_seqs);
+        assert_eq!(
+            all_recv_by_b, expected_b_seqs,
+            "{label}: ActorB total received sequence log must match cycle + recovery forwarded seqs"
+        );
+
         println!(
-            "[supp_fix1_bounded_forward_cycle:{label}] cycle_elapsed={:.2}ms | A(forwarded={}, shed={:?}) | B(forwarded={}, shed={:?}) | drained=(A:{}, B:{}) | recovery_elapsed={:.2}ms | recovery(forwarded={}, shed={:?}, B_total_received={})",
+            "[supp_fix1_bounded_forward_cycle:{label}] cycle_elapsed={:.2}ms | A(forwarded={:?}, shed={:?}) | B(forwarded={:?}, shed={:?}) | delivered=(A:{:?}, B:{:?}) | recovery_elapsed={:.2}ms | recovery(forwarded={:?}, shed={:?}, B_total_received={})",
             cycle_elapsed.as_secs_f64() * 1000.0,
-            out_a.forwarded,
+            out_a.forwarded_seqs,
             out_a.shed,
-            out_b.forwarded,
+            out_b.forwarded_seqs,
             out_b.shed,
-            drain_a.items_received,
-            drain_b.items_received,
+            recv_by_a,
+            recv_by_b,
             rec_elapsed.as_secs_f64() * 1000.0,
-            rec_out.forwarded,
+            rec_out.forwarded_seqs,
             rec_out.shed,
             rec_drain_b.items_received,
         );
 
-        // Note: under `try_reserve`, even unidirectional sending on capacity 1 can shed if
-        // ActorA loops faster than ActorB drains; under `timed_reserve_20ms`, all 4 succeed
-        // with 0 shed because ActorB drains in microseconds. Assert recovery liveness for both,
-        // and zero-shed specifically for `timed_reserve_20ms`.
         assert!(
-            rec_out.forwarded >= 1,
+            rec_out.forwarded() >= 1,
             "{label}: recovery batch must make forward progress"
         );
         if matches!(policy, ReservePolicy::TimedReserve(_)) {
             assert_eq!(
-                rec_out.forwarded, 4,
+                rec_out.forwarded_seqs,
+                vec![0, 1, 2, 3],
                 "timed_reserve_20ms unidirectional recovery should forward all 4 items"
             );
             assert!(rec_out.shed.is_empty());
@@ -845,8 +1252,11 @@ async fn supp_fix1_bounded_forward_cycle_surfaces_peer_overloaded_and_recovers()
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn supp_fix1_rpc_surfaces_peer_overloaded_when_mailbox_saturated() {
-    // Proves `RpcError::PeerOverloaded` is reachable (not dead code) in the RPC helper itself
-    // for both `TryReserve` and `TimedReserve(20ms)` when the peer's capacity-1 mailbox is full.
+    // Proves `RpcError::PeerOverloaded` is reachable (not dead code) in `call_peer_with_budget`
+    // for both `TryReserve` and `TimedReserve(20ms)` without a 20ms-vs-40ms scheduling race:
+    // ActorB uses a 1000ms reply timeout so ActorB stays blocked waiting on ActorA well past
+    // ActorA's 20ms reserve budget, keeping ActorB's 1-slot mailbox deterministically full
+    // until ActorA sheds with `PeerOverloaded` and immediately unblocks ActorB.
     for (label, policy) in [
         ("try_reserve", ReservePolicy::TryReserve),
         (
@@ -854,33 +1264,37 @@ async fn supp_fix1_rpc_surfaces_peer_overloaded_when_mailbox_saturated() {
             ReservePolicy::TimedReserve(Duration::from_millis(20)),
         ),
     ] {
-        let budget = BudgetConfig {
+        let budget_a = BudgetConfig {
             reserve: policy,
             reply_timeout: Duration::from_millis(40),
         };
-        // 3-party barrier: ActorA, ActorB, and this test task.
+        let budget_b = BudgetConfig {
+            reserve: policy,
+            reply_timeout: Duration::from_millis(1000),
+        };
         let barrier = Arc::new(Barrier::new(3));
-        let pair = timeout_and_try_reserve_rpc::spawn_pair(1, budget, Some(Arc::clone(&barrier)));
+        let pair = timeout_and_try_reserve_rpc::spawn_pair_asymmetric(
+            1,
+            budget_a,
+            budget_b,
+            Some(Arc::clone(&barrier)),
+        );
 
         let (reply_a_tx, reply_a_rx) = oneshot::channel();
         let (reply_b_tx, reply_b_rx) = oneshot::channel();
         let (filler_tx, filler_rx) = oneshot::channel();
 
         pair.tx_a
-            .send(RpcMsg::ExternalTrigger { reply: reply_a_tx })
+            .send(RpcMsg::external_trigger(reply_a_tx))
             .await
             .unwrap();
         pair.tx_b
-            .send(RpcMsg::ExternalTrigger { reply: reply_b_tx })
+            .send(RpcMsg::external_trigger(reply_b_tx))
             .await
             .unwrap();
-        // Because tx_b has capacity 1, this second send completes only after ActorB has
-        // dequeued its ExternalTrigger (and is parked at `barrier`), deterministically leaving
-        // ActorB's 1-slot mailbox FULL when `barrier` releases.
-        pair.tx_b
-            .send(RpcMsg::PeerQuery { reply: filler_tx })
-            .await
-            .unwrap();
+        // Completes only after ActorB has dequeued its ExternalTrigger and parked at `barrier`,
+        // deterministically filling ActorB's 1-slot mailbox before `barrier` releases.
+        pair.tx_b.send(RpcMsg::peer_query(filler_tx)).await.unwrap();
 
         let start = Instant::now();
         barrier.wait().await;
@@ -904,7 +1318,7 @@ async fn supp_fix1_rpc_surfaces_peer_overloaded_when_mailbox_saturated() {
         let (rec_tx, rec_rx) = oneshot::channel();
         let rec_start = Instant::now();
         pair.tx_a
-            .send(RpcMsg::ExternalTrigger { reply: rec_tx })
+            .send(RpcMsg::external_trigger(rec_tx))
             .await
             .unwrap();
         let rec_res = tokio::time::timeout(Duration::from_millis(30), rec_rx)
@@ -939,76 +1353,652 @@ async fn supp_fix1_rpc_surfaces_peer_overloaded_when_mailbox_saturated() {
     }
 }
 
+// ============================================================================
+// Supplementary Tests: Fix 2 (Capacity-1 Burst Correlation + Backpressure Cost)
+// ============================================================================
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn supp_fix2_select_under_capacity_1_and_burst() {
-    // Verifies Fix 2 (select! + JoinSet) resolves a simultaneous burst of 4 triggers per actor
-    // even on capacity-1 mailboxes without deadlocking or dropping messages.
+    // Verifies Fix 2 (select! + JoinSet) resolves a simultaneous burst of 4 uniquely-identified
+    // triggers per actor even on capacity-1 mailboxes, proving per-caller correlation & counters.
     let pair = non_blocking_select_rpc::spawn_pair(1, Some(Arc::new(Barrier::new(2))));
 
-    let burst = 4usize;
-    let mut rxs_a = Vec::with_capacity(burst);
-    let mut rxs_b = Vec::with_capacity(burst);
-    let mut txs_a = Vec::with_capacity(burst);
-    let mut txs_b = Vec::with_capacity(burst);
-    for _ in 0..burst {
+    let ids_a = [101u64, 102, 103, 104];
+    let ids_b = [201u64, 202, 203, 204];
+
+    let mut rxs_a = Vec::with_capacity(ids_a.len());
+    let mut rxs_b = Vec::with_capacity(ids_b.len());
+    let mut txs_a = Vec::with_capacity(ids_a.len());
+    let mut txs_b = Vec::with_capacity(ids_b.len());
+    for id in ids_a {
         let (tx, rx) = oneshot::channel();
-        txs_a.push(tx);
-        rxs_a.push(rx);
+        txs_a.push((id, tx));
+        rxs_a.push((id, rx));
+    }
+    for id in ids_b {
         let (tx, rx) = oneshot::channel();
-        txs_b.push(tx);
-        rxs_b.push(rx);
+        txs_b.push((id, tx));
+        rxs_b.push((id, rx));
     }
 
     let sender_a_tx = pair.tx_a.clone();
     let sender_b_tx = pair.tx_b.clone();
 
     let start = Instant::now();
-    let outcome = tokio::time::timeout(Duration::from_millis(100), async move {
+    let (results_a, results_b) = tokio::time::timeout(Duration::from_millis(100), async move {
         let send_a = tokio::spawn(async move {
-            for reply in txs_a {
+            for (req_id, reply) in txs_a {
                 sender_a_tx
-                    .send(RpcMsg::ExternalTrigger { reply })
+                    .send(RpcMsg::external_trigger_with_id(req_id, reply))
                     .await
                     .unwrap();
             }
         });
         let send_b = tokio::spawn(async move {
-            for reply in txs_b {
+            for (req_id, reply) in txs_b {
                 sender_b_tx
-                    .send(RpcMsg::ExternalTrigger { reply })
+                    .send(RpcMsg::external_trigger_with_id(req_id, reply))
                     .await
                     .unwrap();
             }
         });
         let _ = tokio::join!(send_a, send_b);
 
-        let mut results_a = Vec::with_capacity(burst);
-        for rx in rxs_a {
-            results_a.push(rx.await.unwrap());
+        let mut out_a = Vec::with_capacity(rxs_a.len());
+        for (req_id, rx) in rxs_a {
+            out_a.push((req_id, rx.await.unwrap()));
         }
-        let mut results_b = Vec::with_capacity(burst);
-        for rx in rxs_b {
-            results_b.push(rx.await.unwrap());
+        let mut out_b = Vec::with_capacity(rxs_b.len());
+        for (req_id, rx) in rxs_b {
+            out_b.push((req_id, rx.await.unwrap()));
         }
-        (results_a, results_b)
+        (out_a, out_b)
     })
     .await
     .expect("select! + JoinSet must resolve capacity-1 burst within 100ms");
     let elapsed = start.elapsed();
 
+    let snap_a = pair.stats_a.snapshot();
+    let snap_b = pair.stats_b.snapshot();
+
     println!(
-        "[supp_fix2_select_under_capacity_1_and_burst] elapsed={:.2}ms (bound=100ms, cap=1, burst=4x2) | ActorA={:?} | ActorB={:?}",
+        "[supp_fix2_select_under_capacity_1_and_burst] elapsed={:.2}ms (bound=100ms, cap=1, burst=4x2, correlated) | ActorA={snap_a:?} | ActorB={snap_b:?}",
         elapsed.as_secs_f64() * 1000.0,
-        pair.stats_a.snapshot(),
-        pair.stats_b.snapshot(),
     );
 
-    for res in outcome.0 {
-        assert_eq!(res, Ok("ActorA<-pong-from-ActorB".to_string()));
+    for (req_id, res) in results_a {
+        assert_eq!(res, Ok(format!("ActorA<-pong-from-ActorB#{req_id}")));
     }
-    for res in outcome.1 {
-        assert_eq!(res, Ok("ActorB<-pong-from-ActorA".to_string()));
+    for (req_id, res) in results_b {
+        assert_eq!(res, Ok(format!("ActorB<-pong-from-ActorA#{req_id}")));
     }
+    assert_eq!(snap_a.external_triggers_received, 4);
+    assert_eq!(snap_b.external_triggers_received, 4);
+    assert_eq!(snap_a.peer_queries_sent, 4);
+    assert_eq!(snap_b.peer_queries_sent, 4);
+    assert_eq!(snap_a.peer_queries_handled, 4);
+    assert_eq!(snap_b.peer_queries_handled, 4);
+    assert_eq!(snap_a.external_triggers_completed, 4);
+    assert_eq!(snap_b.external_triggers_completed, 4);
+    assert_eq!(snap_a.in_flight_current, 0);
+    assert_eq!(snap_b.in_flight_current, 0);
 
     pair.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn supp_fix2_unbounded_vs_bounded_backpressure() {
+    const N: usize = 1_000;
+    const CAP: usize = 4;
+
+    // --- Part A: Unbounded Fix 2 at mailbox capacity 1 with ActorB stalled ---
+    // Proves unbounded JoinSet defeats bounded-mailbox backpressure completely:
+    // ActorA accepts all 1,000 triggers into heap-allocated tasks while ActorB is stalled.
+    let (stall_ctrl, stall_gate) = ReleaseGate::new();
+    let unb = non_blocking_select_rpc::spawn_pair_with_options(
+        1,
+        SelectOptions {
+            stall_actor_b_start: Some(stall_gate),
+            in_flight_limit: InFlightLimit::Unbounded,
+            ..SelectOptions::default()
+        },
+    );
+    let unb_start = Instant::now();
+    let mut unb_rxs = Vec::with_capacity(N);
+    for id in 1..=(N as u64) {
+        let (tx, rx) = oneshot::channel();
+        unb.tx_a
+            .send(RpcMsg::external_trigger_with_id(id, tx))
+            .await
+            .unwrap();
+        unb_rxs.push((id, rx));
+    }
+    // Wait until ActorA has dequeued all N triggers into `pending_rpcs` while ActorB is STILL stalled.
+    let stalled_snap = tokio::time::timeout(
+        Duration::from_millis(500),
+        unb.stats_a
+            .wait_until(|s| s.external_triggers_received >= N as u64),
+    )
+    .await
+    .expect("unbounded ActorA must accept all 1000 triggers despite stalled cap-1 peer");
+    assert_eq!(stalled_snap.external_triggers_received, N as u64);
+    assert_eq!(stalled_snap.in_flight_high_water, N as u64);
+    assert_eq!(stalled_snap.external_triggers_completed, 0);
+
+    stall_ctrl.release();
+    for (id, rx) in unb_rxs {
+        let res = tokio::time::timeout(Duration::from_secs(2), rx)
+            .await
+            .expect("unstalled unbounded replies must drain")
+            .unwrap();
+        assert_eq!(res, Ok(format!("ActorA<-pong-from-ActorB#{id}")));
+    }
+    let unb_elapsed = unb_start.elapsed();
+    unb.shutdown().await;
+
+    // --- Part B: Bounded RejectAtCap(4) at mailbox capacity 1 with ActorB stalled ---
+    // Caps in-flight tasks at 4 (rejecting 996 with PeerOverloaded) AND keeps rx.recv() live.
+    let (stall_ctrl_b, stall_gate_b) = ReleaseGate::new();
+    let bnd = non_blocking_select_rpc::spawn_pair_with_options(
+        1,
+        SelectOptions {
+            stall_actor_b_start: Some(stall_gate_b),
+            in_flight_limit: InFlightLimit::RejectAtCap(CAP),
+            ..SelectOptions::default()
+        },
+    );
+    let bnd_start = Instant::now();
+    let mut bnd_rxs = Vec::with_capacity(N);
+    for id in 1..=(N as u64) {
+        let (tx, rx) = oneshot::channel();
+        bnd.tx_a
+            .send(RpcMsg::external_trigger_with_id(id, tx))
+            .await
+            .unwrap();
+        bnd_rxs.push((id, rx));
+    }
+    let bnd_stalled = tokio::time::timeout(
+        Duration::from_millis(500),
+        bnd.stats_a
+            .wait_until(|s| s.external_triggers_received >= N as u64),
+    )
+    .await
+    .expect("RejectAtCap ActorA must drain external triggers promptly");
+    assert_eq!(bnd_stalled.in_flight_high_water, CAP as u64);
+    assert_eq!(bnd_stalled.in_flight_current, CAP as u64);
+
+    stall_ctrl_b.release();
+    let mut bnd_ok = 0usize;
+    let mut bnd_overloaded = 0usize;
+    for (id, rx) in bnd_rxs {
+        match tokio::time::timeout(Duration::from_millis(500), rx)
+            .await
+            .expect("bounded reply must arrive")
+            .unwrap()
+        {
+            Ok(val) => {
+                assert_eq!(val, format!("ActorA<-pong-from-ActorB#{id}"));
+                bnd_ok += 1;
+            }
+            Err(RpcError::PeerOverloaded) => bnd_overloaded += 1,
+            other => panic!("unexpected RejectAtCap outcome: {other:?}"),
+        }
+    }
+    let bnd_elapsed = bnd_start.elapsed();
+    assert_eq!(bnd_ok, CAP);
+    assert_eq!(bnd_overloaded, N - CAP);
+    bnd.shutdown().await;
+
+    // Verify RejectAtCap(1) does NOT reintroduce deadlock under simultaneous mutual RPCs.
+    let reject_mutual = non_blocking_select_rpc::spawn_pair_with_options(
+        1,
+        SelectOptions {
+            sync_barrier: Some(Arc::new(Barrier::new(2))),
+            in_flight_limit: InFlightLimit::RejectAtCap(1),
+            ..SelectOptions::default()
+        },
+    );
+    let (rm_a_tx, rm_a_rx) = oneshot::channel();
+    let (rm_b_tx, rm_b_rx) = oneshot::channel();
+    let rm_start = Instant::now();
+    reject_mutual
+        .tx_a
+        .send(RpcMsg::external_trigger_with_id(1, rm_a_tx))
+        .await
+        .unwrap();
+    reject_mutual
+        .tx_b
+        .send(RpcMsg::external_trigger_with_id(2, rm_b_tx))
+        .await
+        .unwrap();
+    let (rm_a, rm_b) = tokio::time::timeout(
+        Duration::from_millis(100),
+        await_both_rpc_replies(rm_a_rx, rm_b_rx),
+    )
+    .await
+    .expect("RejectAtCap(1) must remain deadlock-free on mutual RPCs");
+    let rm_elapsed = rm_start.elapsed();
+    assert_eq!(rm_a.unwrap(), Ok("ActorA<-pong-from-ActorB#1".to_string()));
+    assert_eq!(rm_b.unwrap(), Ok("ActorB<-pong-from-ActorA#2".to_string()));
+    reject_mutual.shutdown().await;
+
+    // --- Part C: PauseRecvAtCap(1) brings Case 1 deadlock RIGHT BACK ---
+    let pause_pair = non_blocking_select_rpc::spawn_pair_with_options(
+        4,
+        SelectOptions {
+            sync_barrier: Some(Arc::new(Barrier::new(2))),
+            in_flight_limit: InFlightLimit::PauseRecvAtCap(1),
+            ..SelectOptions::default()
+        },
+    );
+    let (p_a_tx, p_a_rx) = oneshot::channel();
+    let (p_b_tx, p_b_rx) = oneshot::channel();
+    pause_pair
+        .tx_a
+        .send(RpcMsg::external_trigger(p_a_tx))
+        .await
+        .unwrap();
+    pause_pair
+        .tx_b
+        .send(RpcMsg::external_trigger(p_b_tx))
+        .await
+        .unwrap();
+    let pause_start = Instant::now();
+    let pause_outcome = tokio::time::timeout(
+        Duration::from_millis(150),
+        await_both_rpc_replies(p_a_rx, p_b_rx),
+    )
+    .await;
+    let pause_elapsed = pause_start.elapsed();
+    let pa = pause_pair.stats_a.snapshot();
+    let pb = pause_pair.stats_b.snapshot();
+    assert!(
+        pause_outcome.is_err(),
+        "PauseRecvAtCap(1) must deadlock when both peers pause rx.recv() at cap"
+    );
+    assert_eq!(pa.peer_queries_sent, 1);
+    assert_eq!(pb.peer_queries_sent, 1);
+    assert_eq!(pa.peer_queries_handled, 0);
+    assert_eq!(pb.peer_queries_handled, 0);
+    pause_pair.shutdown().await;
+
+    println!(
+        "[supp_fix2_unbounded_vs_bounded_backpressure] N={N} cap=1 | unbounded(accepted={}, high_water={}, drain_elapsed={:.2}ms) | RejectAtCap({CAP})(high_water={}, ok={bnd_ok}, overloaded={bnd_overloaded}, elapsed={:.2}ms; mutual_cap1_ok={:.2}ms) | PauseRecvAtCap(1)(deadlocked_elapsed={:.2}ms, sent=({},{}), handled=({},{}))",
+        stalled_snap.external_triggers_received,
+        stalled_snap.in_flight_high_water,
+        unb_elapsed.as_secs_f64() * 1000.0,
+        bnd_stalled.in_flight_high_water,
+        bnd_elapsed.as_secs_f64() * 1000.0,
+        rm_elapsed.as_secs_f64() * 1000.0,
+        pause_elapsed.as_secs_f64() * 1000.0,
+        pa.peer_queries_sent,
+        pb.peer_queries_sent,
+        pa.peer_queries_handled,
+        pb.peer_queries_handled,
+    );
+}
+
+// ============================================================================
+// Supplementary Tests: Fix 3 (Split Async Request/Response + Correlation Map)
+// ============================================================================
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn supp_fix3_split_async_resolves_mutual_rpc_at_capacity_4() {
+    // 3-party post-send barrier: ActorA, ActorB, and this test task.
+    // Neither actor touches the barrier on its PeerQuery path; instead both send their
+    // PeerQuery into the peer's mailbox first and pause right after sending so the test
+    // observes `peer_queries_sent == 1 && external_triggers_completed == 0` simultaneously.
+    let post_send = Arc::new(Barrier::new(3));
+    let pair = split_async_rpc::spawn_pair(
+        4,
+        SplitOptions {
+            send_policy: SendPolicy::InlineSend,
+            post_query_send_barrier: Some(Arc::clone(&post_send)),
+            entry_barrier: None,
+        },
+    );
+
+    let (a_tx, a_rx) = oneshot::channel();
+    let (b_tx, b_rx) = oneshot::channel();
+
+    let start = Instant::now();
+    let (held_a, held_b, res_a, res_b) = tokio::time::timeout(Duration::from_millis(100), async {
+        pair.tx_a
+            .send(SplitMsg::ExternalTrigger {
+                req_id: 11,
+                reply: a_tx,
+            })
+            .await
+            .unwrap();
+        pair.tx_b
+            .send(SplitMsg::ExternalTrigger {
+                req_id: 22,
+                reply: b_tx,
+            })
+            .await
+            .unwrap();
+
+        tokio::join!(
+            pair.stats_a.wait_until(|s| s.peer_queries_sent >= 1),
+            pair.stats_b.wait_until(|s| s.peer_queries_sent >= 1),
+        );
+        let held_a = pair.stats_a.snapshot();
+        let held_b = pair.stats_b.snapshot();
+        assert_eq!(held_a.peer_queries_sent, 1);
+        assert_eq!(held_b.peer_queries_sent, 1);
+        assert_eq!(held_a.peer_queries_handled, 0);
+        assert_eq!(held_b.peer_queries_handled, 0);
+        assert_eq!(held_a.external_triggers_completed, 0);
+        assert_eq!(held_b.external_triggers_completed, 0);
+        assert_eq!(held_a.in_flight_current, 1);
+        assert_eq!(held_b.in_flight_current, 1);
+
+        // Release both actors back to `rx.recv().await` (no further gates).
+        post_send.wait().await;
+
+        let (res_a, res_b) = await_both_rpc_replies(a_rx, b_rx).await;
+        (held_a, held_b, res_a, res_b)
+    })
+    .await
+    .expect("split async request/response at capacity 4 must resolve within 100ms");
+    let elapsed = start.elapsed();
+
+    let res_a = res_a.unwrap();
+    let res_b = res_b.unwrap();
+    let snap_a = pair.stats_a.snapshot();
+    let snap_b = pair.stats_b.snapshot();
+
+    println!(
+        "[supp_fix3_split_async_resolves_mutual_rpc_at_capacity_4] elapsed={:.2}ms (bound=100ms, InlineSend, zero JoinSet) | while_gated=(A:sent={},done={}; B:sent={},done={}) | caller_a={} | caller_b={} | ActorA={snap_a:?} | ActorB={snap_b:?}",
+        elapsed.as_secs_f64() * 1000.0,
+        held_a.peer_queries_sent,
+        held_a.external_triggers_completed,
+        held_b.peer_queries_sent,
+        held_b.external_triggers_completed,
+        format_rpc_result(&res_a),
+        format_rpc_result(&res_b),
+    );
+
+    assert_eq!(res_a, Ok("ActorA<-pong-from-ActorB#11".to_string()));
+    assert_eq!(res_b, Ok("ActorB<-pong-from-ActorA#22".to_string()));
+    assert_eq!(snap_a.in_flight_current, 0);
+    assert_eq!(snap_b.in_flight_current, 0);
+    assert_eq!(snap_a.peer_queries_handled, 1);
+    assert_eq!(snap_b.peer_queries_handled, 1);
+
+    pair.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn supp_fix3_split_async_capacity_1_burst_deadlocks_and_mitigations() {
+    // --- Part 1: Naive InlineSend at capacity 1 under simultaneous burst DEADLOCKS ---
+    // Both actors dequeue trigger #1 and park at `entry_barrier(3)`; trigger #2 fills both
+    // 1-slot mailboxes; releasing the barrier causes both actors to block forever in
+    // `peer_tx.send(SplitMsg::PeerQuery).await` (Case 2 backpressure deadlock returns!).
+    let entry_dead = Arc::new(Barrier::new(3));
+    let dead_pair = split_async_rpc::spawn_pair(
+        1,
+        SplitOptions {
+            send_policy: SendPolicy::InlineSend,
+            entry_barrier: Some(Arc::clone(&entry_dead)),
+            post_query_send_barrier: None,
+        },
+    );
+    let (da1_tx, da1_rx) = oneshot::channel();
+    let (da2_tx, _da2_rx) = oneshot::channel();
+    let (db1_tx, db1_rx) = oneshot::channel();
+    let (db2_tx, _db2_rx) = oneshot::channel();
+
+    dead_pair
+        .tx_a
+        .send(SplitMsg::ExternalTrigger {
+            req_id: 1,
+            reply: da1_tx,
+        })
+        .await
+        .unwrap();
+    dead_pair
+        .tx_b
+        .send(SplitMsg::ExternalTrigger {
+            req_id: 2,
+            reply: db1_tx,
+        })
+        .await
+        .unwrap();
+    // Second send completes only once each actor dequeued trigger #1 and parked at `entry_dead`.
+    let (fill_a, fill_b) = tokio::join!(
+        dead_pair.tx_a.send(SplitMsg::ExternalTrigger {
+            req_id: 3,
+            reply: da2_tx,
+        }),
+        dead_pair.tx_b.send(SplitMsg::ExternalTrigger {
+            req_id: 4,
+            reply: db2_tx,
+        }),
+    );
+    fill_a.unwrap();
+    fill_b.unwrap();
+    assert_eq!(dead_pair.tx_a.capacity(), 0);
+    assert_eq!(dead_pair.tx_b.capacity(), 0);
+
+    entry_dead.wait().await;
+    let dead_start = Instant::now();
+    let dead_res = tokio::time::timeout(
+        Duration::from_millis(150),
+        await_both_rpc_replies(da1_rx, db1_rx),
+    )
+    .await;
+    let dead_elapsed = dead_start.elapsed();
+    let dead_a = dead_pair.stats_a.snapshot();
+    let dead_b = dead_pair.stats_b.snapshot();
+    assert!(
+        dead_res.is_err(),
+        "split_async_rpc InlineSend at capacity 1 under burst must deadlock on Case 2 backpressure"
+    );
+    assert_eq!(dead_a.peer_queries_sent, 0);
+    assert_eq!(dead_b.peer_queries_sent, 0);
+    dead_pair.shutdown().await;
+
+    // --- Part 2: TrySend mitigation breaks the deadlock, but exposes two costs ---
+    // (2a) PeerQuery TrySend: sheds trigger #1 immediately with PeerOverloaded, then drains #2.
+    let entry_try = Arc::new(Barrier::new(3));
+    let try_pair = split_async_rpc::spawn_pair(
+        1,
+        SplitOptions {
+            send_policy: SendPolicy::TrySend,
+            entry_barrier: Some(Arc::clone(&entry_try)),
+            post_query_send_barrier: None,
+        },
+    );
+    let (ta1_tx, ta1_rx) = oneshot::channel();
+    let (ta2_tx, ta2_rx) = oneshot::channel();
+    let (tb1_tx, tb1_rx) = oneshot::channel();
+    let (tb2_tx, tb2_rx) = oneshot::channel();
+
+    try_pair
+        .tx_a
+        .send(SplitMsg::ExternalTrigger {
+            req_id: 1,
+            reply: ta1_tx,
+        })
+        .await
+        .unwrap();
+    try_pair
+        .tx_b
+        .send(SplitMsg::ExternalTrigger {
+            req_id: 2,
+            reply: tb1_tx,
+        })
+        .await
+        .unwrap();
+    let (fa, fb) = tokio::join!(
+        try_pair.tx_a.send(SplitMsg::ExternalTrigger {
+            req_id: 3,
+            reply: ta2_tx,
+        }),
+        try_pair.tx_b.send(SplitMsg::ExternalTrigger {
+            req_id: 4,
+            reply: tb2_tx,
+        }),
+    );
+    fa.unwrap();
+    fb.unwrap();
+
+    let try_start = Instant::now();
+    entry_try.wait().await;
+    let (r_ta1, r_tb1) = tokio::time::timeout(
+        Duration::from_millis(100),
+        await_both_rpc_replies(ta1_rx, tb1_rx),
+    )
+    .await
+    .expect("TrySend must break the cap-1 deadlock immediately");
+    let try_elapsed = try_start.elapsed();
+    assert_eq!(r_ta1.unwrap(), Err(RpcError::PeerOverloaded));
+    assert_eq!(r_tb1.unwrap(), Err(RpcError::PeerOverloaded));
+    // Trigger #2 can now proceed without hanging (each may succeed or shed depending on overlap,
+    // so give it a short bounded wait to observe settlement without hanging).
+    let _ = tokio::time::timeout(
+        Duration::from_millis(50),
+        await_both_rpc_replies(ta2_rx, tb2_rx),
+    )
+    .await;
+    try_pair.shutdown().await;
+
+    // (2b) PeerReply TrySend cost: if ActorA's mailbox is full when ActorB sends PeerReply,
+    // ActorB sheds the reply (`replies_shed == 1`), which leaves any pending map entry on
+    // ActorA orphaned unless paired with a reaper/timeout.
+    let a_park = Arc::new(Barrier::new(2));
+    let shed_reply_pair = split_async_rpc::spawn_pair(
+        1,
+        SplitOptions {
+            send_policy: SendPolicy::TrySend,
+            entry_barrier: Some(Arc::clone(&a_park)),
+            post_query_send_barrier: None,
+        },
+    );
+    let (sr_tx, _sr_rx) = oneshot::channel();
+    let (sr2_tx, _sr2_rx) = oneshot::channel();
+    shed_reply_pair
+        .tx_a
+        .send(SplitMsg::ExternalTrigger {
+            req_id: 1,
+            reply: sr_tx,
+        })
+        .await
+        .unwrap();
+    // Completes only once ActorA dequeues trigger #1 and parks at `a_park`, filling `tx_a` to 1/1.
+    shed_reply_pair
+        .tx_a
+        .send(SplitMsg::ExternalTrigger {
+            req_id: 2,
+            reply: sr2_tx,
+        })
+        .await
+        .unwrap();
+    assert_eq!(shed_reply_pair.tx_a.capacity(), 0);
+    // Now send PeerQuery directly to ActorB; ActorB is idle, handles it immediately, and
+    // `try_send(PeerReply)` to ActorA's full 1-slot mailbox fails -> `replies_shed == 1`.
+    shed_reply_pair
+        .tx_b
+        .send(SplitMsg::PeerQuery {
+            corr_id: 777,
+            req_id: 777,
+        })
+        .await
+        .unwrap();
+    let shed_b = tokio::time::timeout(
+        Duration::from_millis(100),
+        shed_reply_pair.stats_b.wait_until(|s| s.replies_shed >= 1),
+    )
+    .await
+    .expect("ActorB must shed PeerReply into ActorA's full capacity-1 mailbox");
+    assert_eq!(shed_b.replies_shed, 1);
+    a_park.wait().await;
+    shed_reply_pair.shutdown().await;
+
+    // --- Part 3: OffloadSend mitigation at capacity 1 under simultaneous 4x2 burst ---
+    // Offloading outbound `peer_tx.send(...).await` to tasks resolves all 8/8 callers `Ok`
+    // with exact correlation in < 100ms!
+    let offload_pair = split_async_rpc::spawn_pair(
+        1,
+        SplitOptions {
+            send_policy: SendPolicy::OffloadSend,
+            entry_barrier: Some(Arc::new(Barrier::new(2))),
+            post_query_send_barrier: None,
+        },
+    );
+    let ids_a = [301u64, 302, 303, 304];
+    let ids_b = [401u64, 402, 403, 404];
+    let mut txs_a = Vec::new();
+    let mut rxs_a = Vec::new();
+    let mut txs_b = Vec::new();
+    let mut rxs_b = Vec::new();
+    for id in ids_a {
+        let (tx, rx) = oneshot::channel();
+        txs_a.push((id, tx));
+        rxs_a.push((id, rx));
+    }
+    for id in ids_b {
+        let (tx, rx) = oneshot::channel();
+        txs_b.push((id, tx));
+        rxs_b.push((id, rx));
+    }
+    let o_tx_a = offload_pair.tx_a.clone();
+    let o_tx_b = offload_pair.tx_b.clone();
+
+    let offload_start = Instant::now();
+    let (off_a, off_b) = tokio::time::timeout(Duration::from_millis(100), async move {
+        let sa = tokio::spawn(async move {
+            for (req_id, reply) in txs_a {
+                o_tx_a
+                    .send(SplitMsg::ExternalTrigger { req_id, reply })
+                    .await
+                    .unwrap();
+            }
+        });
+        let sb = tokio::spawn(async move {
+            for (req_id, reply) in txs_b {
+                o_tx_b
+                    .send(SplitMsg::ExternalTrigger { req_id, reply })
+                    .await
+                    .unwrap();
+            }
+        });
+        let _ = tokio::join!(sa, sb);
+
+        let mut out_a = Vec::new();
+        for (req_id, rx) in rxs_a {
+            out_a.push((req_id, rx.await.unwrap()));
+        }
+        let mut out_b = Vec::new();
+        for (req_id, rx) in rxs_b {
+            out_b.push((req_id, rx.await.unwrap()));
+        }
+        (out_a, out_b)
+    })
+    .await
+    .expect("OffloadSend at capacity 1 must resolve 4x2 burst within 100ms");
+    let offload_elapsed = offload_start.elapsed();
+
+    for (req_id, res) in off_a {
+        assert_eq!(res, Ok(format!("ActorA<-pong-from-ActorB#{req_id}")));
+    }
+    for (req_id, res) in off_b {
+        assert_eq!(res, Ok(format!("ActorB<-pong-from-ActorA#{req_id}")));
+    }
+    let off_snap_a = offload_pair.stats_a.snapshot();
+    let off_snap_b = offload_pair.stats_b.snapshot();
+    assert_eq!(off_snap_a.external_triggers_completed, 4);
+    assert_eq!(off_snap_b.external_triggers_completed, 4);
+    assert_eq!(off_snap_a.in_flight_current, 0);
+    assert_eq!(off_snap_b.in_flight_current, 0);
+    offload_pair.shutdown().await;
+
+    println!(
+        "[supp_fix3_split_async_cap1_burst] InlineSend_deadlocked={:.2}ms | TrySend_shed_query={:.2}ms (replies_shed_proof={}) | OffloadSend_4x2_ok={:.2}ms",
+        dead_elapsed.as_secs_f64() * 1000.0,
+        try_elapsed.as_secs_f64() * 1000.0,
+        shed_b.replies_shed,
+        offload_elapsed.as_secs_f64() * 1000.0,
+    );
 }

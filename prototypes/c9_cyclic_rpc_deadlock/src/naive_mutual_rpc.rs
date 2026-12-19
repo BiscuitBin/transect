@@ -4,7 +4,7 @@
 //! When both enter `ExternalTrigger` concurrently, both send `PeerQuery` (succeeding immediately
 //! even on a non-full mailbox such as capacity 4) and then deadlock awaiting replies neither can send.
 
-use crate::{ActorPair, RpcError, RpcMsg, RpcStats};
+use crate::{ActorPair, RpcError, RpcMsg, RpcStats, format_pong};
 use std::sync::Arc;
 use tokio::sync::{Barrier, mpsc, oneshot};
 
@@ -73,7 +73,7 @@ async fn run_actor(
     while let Some(msg) = rx.recv().await {
         stats.record_loop_iteration();
         match msg {
-            RpcMsg::ExternalTrigger { reply } => {
+            RpcMsg::ExternalTrigger { req_id, reply } => {
                 stats.record_external_trigger_received();
                 if let Some(barrier) = sync_barrier.take() {
                     barrier.wait().await;
@@ -83,6 +83,7 @@ async fn run_actor(
                         let (peer_reply_tx, peer_reply_rx) = oneshot::channel();
                         if peer
                             .send(RpcMsg::PeerQuery {
+                                req_id,
                                 reply: peer_reply_tx,
                             })
                             .await
@@ -104,9 +105,9 @@ async fn run_actor(
                 stats.record_external_trigger_completed();
                 let _ = reply.send(result);
             }
-            RpcMsg::PeerQuery { reply } => {
+            RpcMsg::PeerQuery { req_id, reply } => {
                 stats.record_peer_query_handled();
-                let _ = reply.send(format!("pong-from-{name}"));
+                let _ = reply.send(format_pong(name, req_id));
             }
         }
     }

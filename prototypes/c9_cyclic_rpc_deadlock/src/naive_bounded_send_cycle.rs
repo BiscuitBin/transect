@@ -1,8 +1,9 @@
 //! Reproducer 2: Bounded backpressure send cycle on fire-and-forget messages.
 //!
 //! Neither actor sends or awaits any `oneshot` reply. Both receive a `ForwardBatch(count)`
-//! command simultaneously on bounded channels of capacity `C < count`. Each actor fills its
-//! peer's `C`-slot mailbox and blocks forever inside `peer_tx.send(...).await` on item `C + 1`.
+//! command simultaneously on bounded channels of capacity `C < count` (or with independent
+//! `ExternalNoop` traffic filling the mailboxes). Each actor blocks forever inside
+//! `peer_tx.send(...).await` once the peer's mailbox is full.
 
 use crate::{ActorPair, ForwardStats};
 use std::sync::Arc;
@@ -15,6 +16,8 @@ pub enum ForwardMsg {
     ForwardBatch(usize),
     /// A single fire-and-forget item sent by the peer actor.
     ForwardedItem { from: &'static str, seq: usize },
+    /// Independent external traffic message used to saturate mailboxes from outside.
+    ExternalNoop,
 }
 
 /// Spawn cyclic `ActorA` <-> `ActorB` pair with bounded mailboxes of `capacity`.
@@ -76,8 +79,11 @@ async fn run_actor(
                 }
                 stats.record_batch_completed();
             }
-            ForwardMsg::ForwardedItem { from: _, seq: _ } => {
-                stats.record_item_received();
+            ForwardMsg::ForwardedItem { from: _, seq } => {
+                stats.record_item_received(seq);
+            }
+            ForwardMsg::ExternalNoop => {
+                stats.record_external_noop_received();
             }
         }
     }
