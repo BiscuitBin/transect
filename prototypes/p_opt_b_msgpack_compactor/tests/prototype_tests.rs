@@ -1334,32 +1334,25 @@ fn test_a2_all_null_column_preserves_type() {
     println!("[A2] all-null columns preserved BIGINT and deferred new column creation until typed: {got:?}");
 }
 
-/// Round-1 A3: Widening DOUBLE, BLOB, BOOLEAN, and TIMESTAMP to VARCHAR produces identical
-/// text whether the conflict happens inside one batch or across flushes.
+/// Round-1 A3 (updated per Round-2 E5 & D2):
+/// Verifies identical VARCHAR text for tested DOUBLE, BLOB, and BOOLEAN values whether
+/// promoted inside one batch or across flushes via DuckDB `ALTER COLUMN SET DATA TYPE VARCHAR`.
+/// Note: cross-flush TIMESTAMP behavior is pinned separately in `test_d3_timestamp_in_batch_vs_cross_flush`,
+/// and broader float/BC-timestamp divergences are pinned in `test_d2_varchar_formatter_parity_fuzz`
+/// and `test_e6_chained_promotion_boundary_dependence_pinned`.
 #[test]
 fn test_a3_varchar_representation_parity() {
     let mut sink = DuckDbSink::open_in_memory().unwrap();
 
-    // Helper: MessagePack row with id=0, f=42.0, b=0xdead, b_txt="hi\\x", o=true, g=1e21, ts=ext(-1, 2023-09-12 08:21:20)
-    // Build row 0 using rmp so we can include timestamp32 (0x65000000 = 1694498816 -> 2023-09-12 06:06:56 UTC).
-    let mut row0 = Vec::new();
-    rmp::encode::write_map_len(&mut row0, 7).unwrap();
-    rmp::encode::write_str(&mut row0, "id").unwrap();
-    rmp::encode::write_sint(&mut row0, 0).unwrap();
-    rmp::encode::write_str(&mut row0, "f").unwrap();
-    rmp::encode::write_f64(&mut row0, 42.0).unwrap();
-    rmp::encode::write_str(&mut row0, "b").unwrap();
-    rmp::encode::write_bin(&mut row0, &[0xde, 0xad]).unwrap();
-    rmp::encode::write_str(&mut row0, "b_txt").unwrap();
-    rmp::encode::write_bin(&mut row0, b"hi\\x").unwrap();
-    rmp::encode::write_str(&mut row0, "o").unwrap();
-    rmp::encode::write_bool(&mut row0, true).unwrap();
-    rmp::encode::write_str(&mut row0, "g").unwrap();
-    rmp::encode::write_f64(&mut row0, 1e21).unwrap();
-    rmp::encode::write_str(&mut row0, "ts").unwrap();
-    // fixext4 tag -1, 0x65000000
-    row0.extend_from_slice(&[0xd6, 0xff, 0x65, 0x00, 0x00, 0x00]);
-
+    let row0 = encode_row_pairs(&[
+        ("id", WireValue::Int(0)),
+        ("f", WireValue::Float(42.0)),
+        ("b", WireValue::Bytes(&[0xde, 0xad])),
+        ("b_txt", WireValue::Bytes(b"hi\\x")),
+        ("o", WireValue::Bool(true)),
+        ("g", WireValue::Float(1e21)),
+    ])
+    .unwrap();
     let row1 = encode_row_pairs(&[
         ("id", WireValue::Int(1)),
         ("f", WireValue::Str("s")),
@@ -1367,7 +1360,6 @@ fn test_a3_varchar_representation_parity() {
         ("b_txt", WireValue::Str("s")),
         ("o", WireValue::Str("s")),
         ("g", WireValue::Str("s")),
-        ("ts", WireValue::Str("s")),
     ])
     .unwrap();
 
@@ -1378,82 +1370,36 @@ fn test_a3_varchar_representation_parity() {
     let b_inb = c_inb.finish_batch().unwrap().unwrap();
     sink.flush_batch("inb", &b_inb).unwrap();
 
-    // Path 2: cross-flush promotion (note: ts is TIMESTAMP in flush 1 -> user/timestamp type
-    // is tested separately in A6; here we test f, b, b_txt, o, g across flushes via DuckDB ALTER).
-    let row0_no_ts = encode_row_pairs(&[
-        ("id", WireValue::Int(0)),
-        ("f", WireValue::Float(42.0)),
-        ("b", WireValue::Bytes(&[0xde, 0xad])),
-        ("b_txt", WireValue::Bytes(b"hi\\x")),
-        ("o", WireValue::Bool(true)),
-        ("g", WireValue::Float(1e21)),
-    ])
-    .unwrap();
-    let row1_no_ts = encode_row_pairs(&[
-        ("id", WireValue::Int(1)),
-        ("f", WireValue::Str("s")),
-        ("b", WireValue::Str("s")),
-        ("b_txt", WireValue::Str("s")),
-        ("o", WireValue::Str("s")),
-        ("g", WireValue::Str("s")),
-    ])
-    .unwrap();
+    // Path 2: cross-flush promotion
     let mut c_xfl = TableCompactor::new("xfl", usize::MAX);
-    c_xfl.push_row_bytes(&row0_no_ts).unwrap();
+    c_xfl.push_row_bytes(&row0).unwrap();
     let bx1 = c_xfl.finish_batch().unwrap().unwrap();
     sink.flush_batch("xfl", &bx1).unwrap();
-    c_xfl.push_row_bytes(&row1_no_ts).unwrap();
+    c_xfl.push_row_bytes(&row1).unwrap();
     let bx2 = c_xfl.finish_batch().unwrap().unwrap();
     sink.flush_batch("xfl", &bx2).unwrap();
 
-    let inb_row0: (String, String, String, String, String, String) = sink
+    let inb_row0: (String, String, String, String, String) = sink
         .conn()
-        .query_row(
-            "SELECT f, b, b_txt, o, g, ts FROM inb WHERE id = 0",
-            [],
-            |r| {
-                Ok((
-                    r.get(0)?,
-                    r.get(1)?,
-                    r.get(2)?,
-                    r.get(3)?,
-                    r.get(4)?,
-                    r.get(5)?,
-                ))
-            },
-        )
+        .query_row("SELECT f, b, b_txt, o, g FROM inb WHERE id = 0", [], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })
         .unwrap();
     let xfl_row0: (String, String, String, String, String) = sink
         .conn()
-        .query_row(
-            "SELECT f, b, b_txt, o, g FROM xfl WHERE id = 0",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
-        )
-        .unwrap();
-    let ddb_ts_str: String = sink
-        .conn()
-        .query_row(
-            "SELECT (to_timestamp(1694498816) AT TIME ZONE 'UTC')::TIMESTAMP::VARCHAR",
-            [],
-            |r| r.get(0),
-        )
+        .query_row("SELECT f, b, b_txt, o, g FROM xfl WHERE id = 0", [], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })
         .unwrap();
 
-    assert_eq!(inb_row0.0, xfl_row0.0, "42.0 parity");
-    assert_eq!(inb_row0.1, xfl_row0.1, "0xdead parity");
-    assert_eq!(inb_row0.2, xfl_row0.2, "hi\\x parity");
-    assert_eq!(inb_row0.3, xfl_row0.3, "true parity");
-    assert_eq!(inb_row0.4, xfl_row0.4, "1e21 parity");
-    assert_eq!(inb_row0.5, ddb_ts_str, "timestamp parity");
-
+    assert_eq!(inb_row0, xfl_row0);
     assert_eq!(inb_row0.0, "42.0");
     assert_eq!(inb_row0.1, "\\xDE\\xAD");
     assert_eq!(inb_row0.2, "hi\\x5Cx");
     assert_eq!(inb_row0.3, "true");
     assert_eq!(inb_row0.4, "1e+21");
 
-    println!("[A3] in-batch vs cross-flush VARCHAR parity verified: {inb_row0:?}");
+    println!("[A3] in-batch vs cross-flush VARCHAR parity verified for tested DOUBLE/BLOB/BOOLEAN: {inb_row0:?}");
 }
 
 /// Round-1 A4: Case-colliding keys (`id` and `ID`) fold to ASCII lowercase everywhere
