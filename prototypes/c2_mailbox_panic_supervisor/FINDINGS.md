@@ -5,7 +5,8 @@ This is a findings-only spike on branch `prototype/c2-mailbox-panic-supervisor` 
 
 Epistemic labels used throughout this document:
 
-- **(measured, remote Linux)** — directly executed and observed on the remote Linux VM described below.
+- **(measured, remote Linux)** — directly executed and observed by the builder on the remote Linux VM described below.
+- **(measured, local macOS)** — rerun by the manager on the maintainer's machine; see "Local macOS results" below.
 - **(read)** — read from official documentation, repository files, or compiler/tooling references.
 - **(reasoned)** — deduced from Rust/Tokio semantics or source inspection without a dedicated runtime measurement.
 
@@ -22,19 +23,19 @@ All remote Linux measurements in this document were collected at code commit **`
   - `tokio` `1.54.2` (features: `macros`, `rt`, `rt-multi-thread`, `sync`, `time`; plus `test-util` in `[dev-dependencies]`)
   - `futures` `0.3.34`
 
-*(macOS arm64 verification results are left for the manager to append.)*
+The manager's reruns on macOS on Apple silicon are in "Local macOS results (manager)" below; they agree with the remote results in every case.
 
 ## Hypothesis Verdicts
 
 | # | Hypothesis / Claim | Verdict | Evidence & Attribution |
 |---|---|---|---|
-| H0 | Narrowed overall: Under `panic = "unwind"`, separating `mpsc::Receiver` ownership into a Tokio supervisor and wrapping the worker poll loop in `AssertUnwindSafe(...).catch_unwind()` recovers from worker panics, re-initializes worker-local state, keeps existing `Sender` handles (including cloned and backpressured senders) connected, and drains commands already queued in the mailbox in FIFO order—while the in-flight command that panicked is consumed and **not** replayed, its `oneshot::Sender` reply is dropped (`RecvError`), external/shared effects (an `Arc` pointee, a lock, a file) are **not** rolled back, and the supervisor halts once restart intensity is exceeded. | **held** | 18/18 unit tests pass at `89f7f66`, observed **100/100** consecutive `cargo test --locked` runs **(measured, remote Linux)**; `examples/abort_probe.rs` recovers under default `unwind` (`exit 0`) and aborts under `panic = "abort"` (`exit 134`) **(measured, remote Linux)**. |
+| H0 | Narrowed overall: Under `panic = "unwind"`, separating `mpsc::Receiver` ownership into a Tokio supervisor and wrapping the worker poll loop in `AssertUnwindSafe(...).catch_unwind()` recovers from worker panics, re-initializes worker-local state, keeps existing `Sender` handles (including cloned and backpressured senders) connected, and drains commands already queued in the mailbox in FIFO order—while the in-flight command that panicked is consumed and **not** replayed, its `oneshot::Sender` reply is dropped (`RecvError`), external/shared effects (an `Arc` pointee, a lock, a file) are **not** rolled back, and the supervisor halts once restart intensity is exceeded. | **held** | 18/18 unit tests pass at `89f7f66`, observed **100/100** consecutive `cargo test --locked` runs **(measured, remote Linux)**; `examples/abort_probe.rs` recovers under default `unwind` (`exit 0`) and aborts under `panic = "abort"` (`exit 134`) **(measured, remote Linux)**. The same 18/18, 51/51 consecutive runs and the same two probe results **(measured, local macOS)**. |
 | H1 | Existing `mpsc::Sender` handles remain connected, worker-local state (`counter`) resets to `0`, and pre-queued commands behind a panic are served in FIFO order; an in-flight panicking command drops its reply without replay. | **held** | Pre-queued survival is established on `current_thread` by `test_mailbox_survives_panic_and_resets_state` and on `multi_thread` by `test_mailbox_survives_panic_and_resets_state_multi_thread_pre_buffered` (`live_burst` alone is weak on `multi_thread` because the worker thread can race ahead of `try_send`). Multi-panic FIFO ordering is established by `test_multiple_queued_commands_across_panics_preserve_fifo_order`; cloned and capacity-1 blocked senders by `test_cloned_sender_and_blocked_producer_on_capacity_one_survive_panic`; in-flight non-replay and `RecvError` by `test_in_flight_panic_drops_reply_without_replay_and_serves_next_command` **(measured, remote Linux)**. |
-| H2 | Restart intensity limit allows up to `max_restarts` (3) restarts—continuing to serve after panics 1, 2, and 3—and drops `rx` on the `(max_restarts + 1)`-th (4th) panic, returning `SupervisorExit::RestartLimitExceeded { restarts: 3 }`; a sliding window expires old panics per timestamp rather than as a fixed bucket. | **held** | Exact off-by-one boundary (serving after panics 1–3, halting on 4th) is established by `test_off_by_one_serves_after_first_three_panics_and_stops_on_fourth` (`current_thread`) and its `multi_thread` counterpart (`test_max_restart_intensity_trips_breaker` alone is weak because an uncaught 1st panic would also drop `rx`). True sliding-window expiry is established by `test_sliding_window_staggered_timestamps` (`t = 0, 9, 9, 10, 10` -> 4th restarts, 5th trips with `restarts: 4`; `test_sliding_window_expires_old_panics_deterministically` alone is weak because it also passes for a fixed 10 s bucket). Lifetime cap without expiry is established by `test_max_count_policy_does_not_expire_over_time`; `max_restarts = 0` by `test_zero_max_restarts_trips_on_first_panic` **(measured, remote Linux)**. |
+| H2 | Restart intensity limit allows up to `max_restarts` (3) restarts—continuing to serve after panics 1, 2, and 3—and drops `rx` on the `(max_restarts + 1)`-th (4th) panic, returning `SupervisorExit::RestartLimitExceeded { restarts: 3 }`; a sliding window expires old panics per timestamp rather than as a fixed bucket. | **held** | Exact off-by-one boundary (serving after panics 1–3, halting on 4th) is established by `test_off_by_one_serves_after_first_three_panics_and_stops_on_fourth` (`current_thread`) and its `multi_thread` counterpart (the prompt's wording for test 2, four `TriggerPanic` sends and then a failing send, would pass with no supervision at all, because an uncaught 1st panic also drops `rx`; `test_max_restart_intensity_trips_breaker` as written also asserts the join value `RestartLimitExceeded { restarts: 3 }`, which does fail without supervision **(measured, local macOS, mutant m1)**, but it does not show the worker serving between panics). True sliding-window expiry is established by `test_sliding_window_staggered_timestamps` (`t = 0, 9, 9, 10, 10` -> 4th restarts, 5th trips with `restarts: 4`; `test_sliding_window_expires_old_panics_deterministically` alone is weak because it also passes for a fixed 10 s bucket). Lifetime cap without expiry is established by `test_max_count_policy_does_not_expire_over_time`; `max_restarts = 0` by `test_zero_max_restarts_trips_on_first_panic` **(measured, remote Linux)**. |
 
 ### Edge case: `window = Duration::ZERO`
 
-`test_zero_duration_window_prunes_all_prior_panics` **(measured, remote Linux)** pins down what `RestartPolicy::sliding_window(max_restarts, Duration::ZERO)` does today:
+`test_zero_duration_window_prunes_all_prior_panics` pins down what `RestartPolicy::sliding_window(max_restarts, Duration::ZERO)` does today. The two tested cases (`max_restarts = 3` with ten panics, and `max_restarts = 0`) are **(measured, remote Linux; measured, local macOS)**; the generalisation to any `max_restarts >= 1` and to "never trips" is **(reasoned)** from the source:
 
 - Because `now.saturating_duration_since(oldest) >= Duration::ZERO` is tautologically `true` for every `Duration`, every prior panic timestamp is pruned on each panic, leaving `recent_panics.len() == 1`.
 - With `max_restarts = 3` (or any `max_restarts >= 1`), `1 <= max_restarts` is always `true`, so 10 back-to-back panics at the exact same paused `Instant` all restart (`CleanShutdown { restarts: 10 }`) and the breaker **never trips**.
@@ -46,11 +47,11 @@ All remote Linux measurements in this document were collected at code commit **`
 Even with `AssertUnwindSafe(...).catch_unwind()`, the following failure modes terminate either the supervisor or the entire process:
 
 1. **`panic = "abort"`** — **(measured, remote Linux)** `examples/abort_probe.rs` built with `--config 'profile.dev.panic="abort"'` aborts the entire process (`SIGABRT`, exit status `134`) on the first `TriggerPanic` without running recovery code.
-2. **A panic inside a `Drop` implementation during unwinding (double panic)** — **(reasoned)** Rust immediately aborts the process if a second panic occurs while already unwinding a first panic.
+2. **A panic that escapes a `Drop` implementation during unwinding (double panic)** — **(reasoned)** Rust aborts the process when a second panic escapes a destructor while the first is still unwinding. A nested panic that is caught inside the destructor does not abort.
 3. **A panic payload whose `Drop` implementation panics** — **(reasoned)** `FutureExt::catch_unwind` returns `Err(Box<dyn Any + Send>)` into `Supervisor::run`, where `_panic_payload` is dropped *outside* `catch_unwind` at the two `Err(_panic_payload)` match arms; if dropping that boxed payload panics, it unwinds out of `Supervisor::run` and crashes the supervisor task (or aborts if already unwinding).
-4. **A panicking global panic hook** — **(reasoned)** Rust invokes the global panic hook *before* stack unwinding starts; a panic inside the hook aborts the process before `catch_unwind` is ever reached.
+4. **A panicking global panic hook** — **(reasoned)** Rust invokes the global panic hook *before* stack unwinding starts; a panic inside the hook aborts the process before the unwind can be caught.
 5. **A panic crossing a non-unwinding `extern "C"` boundary** — **(reasoned)** Unwinding across a plain `extern "C"` boundary (without `-unwind`) aborts the process regardless of an enclosing `catch_unwind`.
-6. **Cancellation or abort of the supervisor task itself** — **(reasoned)** Calling `JoinHandle::abort()` or dropping the `Supervisor::run()` future drops `self.rx` directly, closing the mailbox and discarding unread commands without restarting.
+6. **Cancellation or abort of the supervisor task itself** — **(reasoned)** `JoinHandle::abort()` schedules cancellation; it does not drop `rx` synchronously, and a supervisor that is already finishing can still complete normally. Once the task is cancelled, or the `Supervisor::run()` future is dropped, `rx` goes with it: the mailbox closes and unread commands are discarded without a restart. Only awaiting the handle shows which happened.
 
 ## Measured Output at Commit `89f7f66`
 
@@ -177,7 +178,7 @@ Of the **18** unit tests, **14 run on `current_thread`** (10 on real time, 4 on 
 | Test | Tokio Runtime Flavour | Proof Strength & Role |
 |---|---|---|
 | `test_mailbox_survives_panic_and_resets_state` | `current_thread` | Prompt test 1 (strong on `current_thread`: 4 synchronous `try_send`s run before the spawned supervisor is polled). |
-| `test_max_restart_intensity_trips_breaker` | `current_thread` | Prompt test 2 (**weak alone**: would also pass with no supervision at all because an uncaught 1st panic drops `rx`). |
+| `test_max_restart_intensity_trips_breaker` | `current_thread` | Prompt test 2. The prompt's own assertion (later sends fail) would pass with no supervision at all; the added join assertion rejects that. **Weak alone** on the off-by-one: all four panics can be buffered before the worker runs, so it never shows service between panics. |
 | `test_off_by_one_serves_after_first_three_panics_and_stops_on_fourth` | `current_thread` | **Actual off-by-one proof** on `current_thread`: worker serves `1`, `2` after panics 1–3 and trips on panic 4. |
 | `test_mailbox_survives_panic_and_resets_state_multi_thread_live_burst` | `multi_thread` (`worker_threads = 2`) | Live post-spawn `try_send` burst (**weak alone** for pre-queued survival on `multi_thread` because the worker thread can race ahead of `try_send`). |
 | `test_mailbox_survives_panic_and_resets_state_multi_thread_pre_buffered` | `multi_thread` (`worker_threads = 2`) | **Actual pre-queued survival proof** on `multi_thread`: buffers all 4 commands via `Supervisor::new` before `tokio::spawn`. |
@@ -209,7 +210,7 @@ Of the **18** unit tests, **14 run on `current_thread`** (10 on real time, 4 on 
 4. **Manager's additions (initial brief + Review Round 1):**
    - Returned typed `SupervisorExit` (`CleanShutdown { restarts }`, `MailboxClosed { restarts }`, `RestartLimitExceeded { restarts }`) from `Supervisor::run` / `JoinHandle`.
    - Added off-by-one proof (`test_off_by_one_serves_after_first_three_panics_and_stops_on_fourth` + `multi_thread` variant).
-   - Used synchronous `mpsc::Sender::try_send` in Test 1 with zero `.await` points between the 4 commands, synchronized termination on `tx.closed().await` / `handle.await`, and wrapped every potentially blocking test `.await` in `tokio::time::timeout(5 s, ...)` so a broken supervisor fails instead of hanging.
+   - Used synchronous `mpsc::Sender::try_send` in Test 1 with zero `.await` points between the 4 commands, synchronized termination on `tx.closed().await` / `handle.await`, and wrapped every potentially blocking test `.await` in `tokio::time::timeout(5 s, ...)` so a supervisor that stalls asynchronously fails instead of hanging. A worker that spins or blocks its thread without yielding is not covered: a Tokio timeout cannot preempt it, and no external process deadline was added.
    - Added `#[cfg(test)]`-only `Command::PanicInFlight` (leaving the 3 public `Command` variants unchanged) to test in-flight panic behaviour without replay.
    - Added staggered sliding-window (`t = 0, 9, 9, 10, 10`), extended multi-day max-count, `Duration::ZERO` window, multi-panic FIFO, cloned/capacity-1 blocked sender, sender-drop drain, `max_restarts = 0`, trailing-request `try_recv()`, and `examples/abort_probe.rs` probes.
 5. **Prompt API accuracy (read / measured):** All APIs named in the prompt (`tokio::sync::mpsc::Receiver`, `tokio::sync::oneshot::Sender`, `mpsc::error::SendError`, `std::panic::AssertUnwindSafe`, `futures::FutureExt::catch_unwind`) matched `tokio 1.54.2` and `futures 0.3.34` as written.
@@ -227,6 +228,130 @@ Of the **18** unit tests, **14 run on `current_thread`** (10 on real time, 4 on 
 
 ## What Could Not Be Tested Here
 
-- **macOS on Apple silicon:** Not available in this remote Linux container; left to the manager to rerun `cargo test --locked` and both `abort_probe` invocations on macOS arm64.
+- **macOS on Apple silicon:** Not available in the remote Linux container. The manager reran `cargo test --locked` and both `abort_probe` invocations there; see "Local macOS results (manager)".
+- **Restart caps 1 and 2, and an observable destroy-and-recreate of the worker's state:** Not tested. Caps 0 and 3 are tested, and the state reset is shown only through the counter returning to `1`.
+- **A worker that hangs without yielding:** Not tested. The supervisor only sees a panic; a worker stuck in a loop or a blocking call is never restarted, and the tests' timeouts cannot catch it either.
 - **Panics across an `extern "C"` boundary, double panics in `Drop`, panicking panic payloads, or panicking panic hooks:** Reasoned from Rust language semantics rather than probed at runtime.
 - **Async resource teardown on unwind:** `StatefulWorker` holds only a `u64` counter; synchronous `Drop` during unwind cannot `.await` async cleanup for heavier resources, so any async teardown/reconciliation behaviour remains untested.
+
+## Local macOS results (manager)
+
+Everything in this section is **(measured, local macOS)**, by the manager, at code commit **`89f7f66`**. Later commits change `FINDINGS.md` only (`git diff --stat 89f7f66..HEAD` names no other file).
+
+- **Machine:** Apple M5 Pro, 18 cores, `Darwin 25.4.0 arm64` (macOS on Apple silicon), not a container.
+- **Toolchain:** `rustc 1.99.1 (58cf8f9c3 2026-10-13)`, `cargo 1.99.1 (5f94df478 2026-08-27)`, chosen by the repository's `rust-toolchain.toml`; the same versions as the remote VM.
+- **Dependencies:** the committed `Cargo.lock`, through `--locked`: `tokio 1.54.2`, `futures 0.3.34`.
+
+### `cargo test --locked` at `89f7f66`
+
+```text
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.85s
+     Running unittests src/lib.rs (target/debug/deps/c2_mailbox_panic_supervisor-cb1c5ced443a9f22)
+
+running 18 tests
+test tests::test_clean_shutdown_and_sender_drop_exit_reasons ... ok
+test tests::test_multiple_queued_commands_across_panics_preserve_fifo_order ... ok
+test tests::test_max_restart_intensity_trips_breaker ... ok
+test tests::test_sliding_window_staggered_timestamps ... ok
+test tests::test_off_by_one_serves_after_first_three_panics_and_stops_on_fourth ... ok
+test tests::test_in_flight_panic_drops_reply_without_replay_and_serves_next_command ... ok
+test tests::test_zero_max_restarts_trips_on_first_panic ... ok
+test tests::test_sliding_window_expires_old_panics_deterministically ... ok
+test tests::test_mailbox_survives_panic_and_resets_state ... ok
+test tests::test_cloned_sender_and_blocked_producer_on_capacity_one_survive_panic ... ok
+test tests::test_dropping_all_senders_drains_queued_commands_before_mailbox_closed ... ok
+test tests::test_zero_duration_window_prunes_all_prior_panics ... ok
+test tests::test_max_count_policy_does_not_expire_over_time ... ok
+test tests::test_buffered_request_behind_fatal_panic_receives_recv_error ... ok
+test tests::test_mailbox_survives_panic_and_resets_state_multi_thread_pre_buffered ... ok
+test tests::test_max_restart_intensity_trips_breaker_multi_thread ... ok
+test tests::test_mailbox_survives_panic_and_resets_state_multi_thread_live_burst ... ok
+test tests::test_off_by_one_serves_after_first_three_panics_and_stops_on_fourth_multi_thread ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests c2_mailbox_panic_supervisor
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit=0
+```
+
+### Repeated runs
+
+- 50 further consecutive `cargo test --locked` runs at `89f7f66`: **50 passed, 0 failed** (51 of 51 with the run above).
+- One `cargo test --locked --release` run: 18 passed.
+- At the first implementation commit `a12a66d` (11 tests): 51 of 51 runs passed.
+- No difference from remote Linux was observed in any test, on either runtime flavour.
+
+### `abort_probe` at `89f7f66`
+
+Compile lines removed; nothing else changed.
+
+```text
+$ cargo run --locked --example abort_probe
+     Running `target/debug/examples/abort_probe`
+
+thread 'main' (763969012) panicked at src/lib.rs:136:21:
+boom
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+reply after TriggerPanic: 1
+supervisor exit: CleanShutdown { restarts: 1 }
+exit_status=0
+
+$ cargo run --locked --example abort_probe --config 'profile.dev.panic="abort"'
+     Running `target/debug/examples/abort_probe`
+
+thread 'main' (763969914) panicked at src/lib.rs:136:21:
+boom
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+exit_status=134
+```
+
+Exit status 134 is `SIGABRT`: under `panic = "abort"` the first worker panic ends the whole process and no recovery code runs. Same result as on remote Linux.
+
+### Mutation check of the tests
+
+To see whether a test could pass against a wrong supervisor, the manager copied the crate at `89f7f66` outside the worktree, changed one thing in `Supervisor`, and ran `cargo test --locked` on each copy (each with its own build directory). Nothing from these copies is committed.
+
+| Mutant | Change to the supervisor | Result (of 18 tests) |
+|---|---|---|
+| m1 | No `catch_unwind`: the panic escapes the supervisor task | 17 fail, none hangs. Only the zero-restart exit-reason test passes, as it should: it never panics the worker. |
+| m2 | `catch_unwind` kept, worker state not re-created on restart | 12 fail (counter `3` where `1` is expected) |
+| m3 | Limit one too low (`<` for `<=`) | 8 fail |
+| m4 | Limit one too high (`<= max_restarts + 1`) | 10 fail, each by its 5 s timeout, none hangs |
+| m5 | Fixed bucket for a sliding window (forget every panic once the oldest is a window old) | 1 fails: `test_sliding_window_staggered_timestamps`, the only test that tells the two apart |
+| m6 | Restart discards what is still queued in the mailbox | 15 fail |
+| m7 | Window boundary exclusive (`>` for `>=`) | 3 fail |
+
+Every mutant is rejected. Before review round 1 (at `a12a66d`, 11 tests) m4 made seven tests hang for good on `tx.closed()`, which is why the timeouts were added, and nothing rejected m5.
+
+## Review record
+
+The builder was Gemini Neon (`gemini-4-neon-high`, remote Antigravity agent). The manager (Claude Fable 5.2) read every diff and reran the tests. An independent read-only reviewer, Codex `gpt-6-astra`, reviewed twice.
+
+**Round 1, at `0b4df0a`:** nine findings, none high.
+
+| # | Finding | Verdict | Resolution |
+|---|---|---|---|
+| 1 | Recovery claims left out failures outside the catch boundary | Accepted | "What This Design Does NOT Recover From" added; corrected again in round 2 |
+| 2 | The in-flight command is neither replayed nor its effects rolled back, and the verdict did not say so | Accepted | H0 narrowed; `test_in_flight_panic_drops_reply_without_replay_and_serves_next_command` added (`89f7f66`) |
+| 3 | A wrong supervisor made tests hang, not fail | Accepted; the manager measured it with mutant m4 | Every blocking test await bounded by a 5 s timeout (`89f7f66`) |
+| 4 | The window test could not tell a sliding window from a fixed bucket; a zero window was undefined | Accepted | Staggered test, multi-day max-count test and zero-window test added (`89f7f66`) |
+| 5 | Some proofs were credited to tests that are weak alone | Accepted | Attribution table rewritten; one false sentence corrected in round 2 |
+| 6 | Wording overstated the evidence ("deterministic", "every test on both flavours") | Accepted | Labels on every claim; counts corrected (`af20bb9`) |
+| 7 | The manifest comment said the profile's `panic` setting governs tests; Cargo ignores it for tests | Accepted | Comment and deviation 2 corrected; `examples/abort_probe.rs` added (`89f7f66`) |
+| 8 | Compatibility notes prescribed product design | Accepted | Reworded as possibilities; the product-specific examples removed (`af20bb9`) |
+| 9 | Cheap cases missing: FIFO across panics, cloned and blocked senders, sender drop with work queued, small caps, in-flight panic, observable state re-creation | Partly accepted | Five tests added (`89f7f66`); caps 1 and 2 and a lifecycle probe declined as low value, and listed under "What Could Not Be Tested Here" |
+
+**Round 2, at `af20bb9`:** five findings, none high; round-1 findings 2, 4, 7 and 8 confirmed resolved, and no new vacuous pass or paused-clock regression found. All five were wording in this file or the two declined cases, so the manager made the corrections here and the builder was not called again.
+
+| # | Finding | Verdict | Resolution |
+|---|---|---|---|
+| 1 | Exclusions 2, 4 and 6 overstated (a panic caught inside `Drop` does not abort; `abort()` is not synchronous) | Accepted | Items 2, 4 and 6 reworded |
+| 2 | Timeouts cannot stop a worker that never yields, so "fails instead of hanging" was too broad | Accepted | Claim narrowed to asynchronous stalls; the gap listed as untested |
+| 3 | "The breaker test passes with no supervision" is false of the test as written | Accepted; agrees with mutant m1 | Sentence corrected in H2 and in the flavour table |
+| 4 | The zero-window generalisation was labelled measured | Accepted | Tested cases labelled measured, the generalisation reasoned |
+| 5 | Caps 1 and 2 and a lifecycle probe still missing | Declined | Listed as untested |
