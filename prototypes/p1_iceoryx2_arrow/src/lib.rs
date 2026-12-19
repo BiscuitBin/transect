@@ -321,6 +321,35 @@ pub fn publish_envelope(
     })
 }
 
+/// Constructs the production Arrow IPC stream decoder used by [`decode_envelope`].
+pub fn production_stream_decoder() -> StreamDecoder {
+    StreamDecoder::new().with_require_alignment(true)
+}
+
+/// Decodes a single Arrow IPC `RecordBatch` and its 8-byte EOS marker from `arrow_buffer`
+/// using `decoder`, leaving any trailing alignment-headroom slack bytes untouched.
+fn decode_ipc_buffer(
+    mut arrow_buffer: Buffer,
+    decoder: &mut StreamDecoder,
+) -> Result<RecordBatch, PrototypeError> {
+    let batch = decoder
+        .decode(&mut arrow_buffer)?
+        .ok_or(PrototypeError::MissingRecordBatch)?;
+
+    // Consume only the 8-byte Arrow IPC EOS marker so any `0..=63` trailing slack bytes from
+    // worst-case alignment over-loaning do not trigger `StreamDecoder`'s "Unexpected EOS" error.
+    if arrow_buffer.len() < 8 {
+        return Err(PrototypeError::MissingEosMarker);
+    }
+    let mut eos = arrow_buffer.slice_with_length(0, 8);
+    if decoder.decode(&mut eos)?.is_some() {
+        return Err(PrototypeError::UnexpectedExtraBatch);
+    }
+    decoder.finish()?;
+
+    Ok(batch)
+}
+
 /// Decodes a received `iceoryx2` `Sample` zero-copy into a `RecordBatch` backed by
 /// `bytes::Bytes::from_owner`, enforcing alignment on both the 64-byte frame boundary and
 /// Arrow's `StreamDecoder::with_require_alignment(true)`.
@@ -352,25 +381,12 @@ pub fn decode_envelope(sample: EnvelopeSample) -> Result<ReceivedEnvelope, Proto
     let raw_bytes = Bytes::from_owner(SampleOwner::new(sample));
     let metadata = raw_bytes.slice(..meta_len);
     let full_buffer = Buffer::from(raw_bytes);
-    let mut arrow_buffer = full_buffer.slice(arrow_offset);
+    let arrow_buffer = full_buffer.slice(arrow_offset);
 
-    let mut decoder = StreamDecoder::new().with_require_alignment(true);
-    let batch = decoder
-        .decode(&mut arrow_buffer)?
-        .ok_or(PrototypeError::MissingRecordBatch)?;
+    let mut decoder = production_stream_decoder();
+    let batch = decode_ipc_buffer(arrow_buffer, &mut decoder)?;
 
-    // Consume only the 8-byte Arrow IPC EOS marker so any `0..=63` trailing slack bytes from
-    // worst-case alignment over-loaning do not trigger `StreamDecoder`'s "Unexpected EOS" error.
-    if arrow_buffer.len() < 8 {
-        return Err(PrototypeError::MissingEosMarker);
-    }
-    let mut eos = arrow_buffer.slice_with_length(0, 8);
-    if decoder.decode(&mut eos)?.is_some() {
-        return Err(PrototypeError::UnexpectedExtraBatch);
-    }
-    decoder.finish()?;
-
-    // Drop `eos`, `arrow_buffer`, `full_buffer`, and `decoder` here so only `metadata` and `batch`
+    // Drop `full_buffer` and `decoder` here so only `metadata` (if non-empty) and `batch`
     // hold references to `SampleOwner`.
     Ok(ReceivedEnvelope {
         header,
@@ -833,15 +849,15 @@ mod tests {
         let original_batch = sample_batch(77);
         let arrow_ipc_len = measure_arrow_ipc_len(&original_batch).unwrap();
 
-        // Publish TWO identical unaligned envelopes (deliberately misaligned by +1 byte relative
-        // to an 8-byte / 64-byte boundary) to compare require_alignment(true) vs false.
-        for seq in 0..2u32 {
-            let mut sample = publisher.loan_slice(64 + arrow_ipc_len).unwrap();
+        // Publish THREE misaligned samples:
+        // 0: misaligned by -1 byte (not 8-byte aligned) -> rejected by `production_stream_decoder()`
+        // 1: misaligned by -1 byte -> heap-copied by control `with_require_alignment(false)`
+        // 2: misaligned by +8 bytes (8-byte aligned but NOT 64-byte aligned) -> rejected by `decode_envelope`
+        let publish_bad = |delta_from_64: isize, seq: u32| {
+            let mut sample = publisher.loan_slice(128 + arrow_ipc_len).unwrap();
             let shm_base = sample.payload().as_ptr() as usize;
             let aligned = compute_arrow_offset(shm_base, 1);
-            // Force a guaranteed non-8-byte-aligned offset (`(shm_base + bad_offset) % 8 == 1`).
-            let bad_offset = aligned - 1;
-            assert_ne!((shm_base + bad_offset) % 8, 0);
+            let bad_offset = (aligned as isize + delta_from_64) as usize;
             {
                 let mut dst: &mut [u8] =
                     &mut sample.payload_mut()[bad_offset..bad_offset + arrow_ipc_len];
@@ -862,45 +878,67 @@ mod tests {
                 arrow_offset: bad_offset as u32,
             };
             sample.send().unwrap();
-        }
+        };
 
-        // Sample 1: `with_require_alignment(true)` MUST reject the misaligned Int64/Float64 buffer.
+        // Sample 1: `production_stream_decoder()` (the exact helper used by `decode_envelope`)
+        // MUST reject the non-8-byte-aligned Int64/Float64 buffer.
+        publish_bad(-1, 0);
         let sample1 = subscriber.receive().unwrap().unwrap();
         let bad_offset1 = sample1.user_header().arrow_offset as usize;
+        assert_ne!((sample1.payload().as_ptr() as usize + bad_offset1) % 8, 0);
         let buf1 = Buffer::from(Bytes::from_owner(SampleOwner::new(sample1)));
-        let mut arrow_buf1 = buf1.slice(bad_offset1);
-        let err = StreamDecoder::new()
-            .with_require_alignment(true)
-            .decode(&mut arrow_buf1)
-            .expect_err("require_alignment(true) must reject misaligned buffers");
+        let arrow_buf1 = buf1.slice(bad_offset1);
+        let mut prod_decoder = production_stream_decoder();
+        let err = decode_ipc_buffer(arrow_buf1, &mut prod_decoder)
+            .expect_err("production_stream_decoder() must reject misaligned buffers");
         let err_msg = err.to_string();
         assert!(
-            matches!(err, ArrowError::InvalidArgumentError(_)) && err_msg.contains("Misaligned"),
-            "expected Misaligned InvalidArgumentError, got: {err_msg}"
+            matches!(
+                err,
+                PrototypeError::Arrow(ArrowError::InvalidArgumentError(_))
+            ) && err_msg.contains("Misaligned"),
+            "expected Misaligned InvalidArgumentError from production_stream_decoder(), got: {err_msg}"
         );
+        drop(prod_decoder);
+        drop(buf1);
 
-        // Sample 2: `with_require_alignment(false)` silently copies to an aligned heap allocation
-        // OUTSIDE the SHM address range.
+        // Sample 2 (copying control): `with_require_alignment(false)` silently copies to an
+        // aligned heap allocation OUTSIDE the SHM address range.
+        publish_bad(-1, 1);
         let sample2 = subscriber.receive().unwrap().unwrap();
         let shm_start2 = sample2.payload().as_ptr() as usize;
         let shm_end2 = shm_start2 + sample2.payload().len();
         let bad_offset2 = sample2.user_header().arrow_offset as usize;
         let buf2 = Buffer::from(Bytes::from_owner(SampleOwner::new(sample2)));
-        let mut arrow_buf2 = buf2.slice(bad_offset2);
-        let copied_batch = StreamDecoder::new()
-            .with_require_alignment(false)
-            .decode(&mut arrow_buf2)
-            .expect("require_alignment(false) copies misaligned buffers")
-            .expect("batch present");
+        let arrow_buf2 = buf2.slice(bad_offset2);
+        let mut control_decoder = StreamDecoder::new().with_require_alignment(false);
+        let copied_batch = decode_ipc_buffer(arrow_buf2, &mut control_decoder)
+            .expect("require_alignment(false) control copies misaligned buffers");
         assert_eq!(copied_batch, original_batch);
         let copied_col0_ptr = copied_batch.column(0).to_data().buffers()[0].as_ptr() as usize;
         assert!(
             !(shm_start2 <= copied_col0_ptr && copied_col0_ptr < shm_end2),
             "require_alignment(false) should have allocated a heap copy outside SHM [{shm_start2:#x}, {shm_end2:#x}), got {copied_col0_ptr:#x}"
         );
+        drop(copied_batch);
+        drop(control_decoder);
+        drop(buf2);
+
+        // Sample 3: 8-byte aligned (mod 64 == 8) -> `decode_envelope`'s 64-byte guard rejects it.
+        publish_bad(8, 2);
+        let sample3 = subscriber.receive().unwrap().unwrap();
+        let err64 = decode_envelope(sample3)
+            .expect_err("decode_envelope must reject 8-byte-only (non-64B) arrow start");
+        assert!(
+            matches!(
+                err64,
+                PrototypeError::UnalignedArrowStart { remainder: 8, .. }
+            ),
+            "expected UnalignedArrowStart with remainder 8, got: {err64:?}"
+        );
 
         println!(
-            "[test_misaligned_offset_rejected_by_require_alignment] require_alignment(true) rejected with: {err_msg}; require_alignment(false) heap-copied to {copied_col0_ptr:#x} outside SHM [{shm_start2:#x}..{shm_end2:#x})"
+            "[test_misaligned_offset_rejected_by_require_alignment] production_stream_decoder() rejected with: {err_msg}; control require_alignment(false) heap-copied to {copied_col0_ptr:#x} outside SHM [{shm_start2:#x}..{shm_end2:#x}); decode_envelope rejected mod-64==8 with: {err64}"
         );
     }
 
@@ -1081,21 +1119,63 @@ mod tests {
             .expect("spawn child subscriber process");
 
         let child_stdout = child.stdout.take().expect("child stdout");
-        let mut reader = BufReader::new(child_stdout);
+        let (line_tx, line_rx) = mpsc::channel::<std::io::Result<Option<String>>>();
+        let reader_thread = thread::spawn(move || {
+            let mut reader = BufReader::new(child_stdout);
+            loop {
+                let mut line = String::new();
+                match reader.read_line(&mut line) {
+                    Ok(0) => {
+                        let _ = line_tx.send(Ok(None));
+                        break;
+                    }
+                    Ok(_) => {
+                        if line_tx.send(Ok(Some(line))).is_err() {
+                            break;
+                        }
+                    }
+                    Err(e) => {
+                        let _ = line_tx.send(Err(e));
+                        break;
+                    }
+                }
+            }
+        });
 
-        // Wait until child has opened the service and created its subscriber.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let kill_and_reap = |child: &mut std::process::Child, reason: &str| -> ! {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("cross-process test aborted ({reason})");
+        };
+
+        let next_line_bounded = |rx: &mpsc::Receiver<std::io::Result<Option<String>>>,
+                                 child: &mut std::process::Child,
+                                 stage: &str| {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                kill_and_reap(child, &format!("timeout waiting during {stage}"));
+            }
+            match rx.recv_timeout(remaining) {
+                Ok(Ok(line)) => line,
+                Ok(Err(e)) => kill_and_reap(child, &format!("stdout read error in {stage}: {e}")),
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    kill_and_reap(child, &format!("timeout waiting during {stage}"))
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => None,
+            }
+        };
+
+        // Bounded handshake: wait until child has opened the service and created its subscriber.
         let mut ready = false;
-        let mut line = String::new();
-        while reader.read_line(&mut line).expect("read child stdout") > 0 {
+        while let Some(line) = next_line_bounded(&line_rx, &mut child, "CHILD_READY handshake") {
             if line.trim() == "CHILD_READY" {
                 ready = true;
                 break;
             }
-            line.clear();
         }
         if !ready {
-            let _ = child.wait();
-            panic!("child subscriber did not signal CHILD_READY");
+            kill_and_reap(&mut child, "child exited before signaling CHILD_READY");
         }
 
         let batch1 = sample_batch(501);
@@ -1114,16 +1194,28 @@ mod tests {
         writeln!(child_stdin, "PUBLISHED").expect("notify child");
         drop(child_stdin);
 
+        // Bounded completion read until EOF.
         let mut child_summary = String::new();
-        let mut buf = String::new();
-        while reader.read_line(&mut buf).expect("read child output") > 0 {
-            if buf.starts_with("CHILD_OK ") {
-                child_summary = buf.trim().to_string();
+        while let Some(line) = next_line_bounded(&line_rx, &mut child, "CHILD_OK completion read") {
+            if line.starts_with("CHILD_OK ") {
+                child_summary = line.trim().to_string();
             }
-            buf.clear();
         }
 
-        let status = child.wait().expect("wait for child");
+        // Bounded wait for child process exit, killing on timeout.
+        let status = loop {
+            match child.try_wait().expect("try_wait on child") {
+                Some(status) => break status,
+                None => {
+                    if Instant::now() >= deadline {
+                        kill_and_reap(&mut child, "timeout waiting for child process exit");
+                    }
+                    thread::sleep(Duration::from_millis(10));
+                }
+            }
+        };
+        let _ = reader_thread.join();
+
         assert!(
             status.success(),
             "child subscriber process failed: {status}"
@@ -1349,6 +1441,8 @@ mod tests {
         let b2 = sample_batch(2);
         let b3 = sample_batch(3);
         let b4 = sample_batch(4);
+        let b5 = sample_batch(5);
+        let b6 = sample_batch(6);
 
         publish_envelope(&publisher, 1, 1, br#"{"k":1}"#, &b1).unwrap();
         let env1 = decode_envelope(subscriber.receive().unwrap().unwrap()).unwrap();
@@ -1358,8 +1452,9 @@ mod tests {
 
         publish_envelope(&publisher, 1, 2, br#"{"k":2}"#, &b2).unwrap();
         let env2 = decode_envelope(subscriber.receive().unwrap().unwrap()).unwrap();
-        // Drop `batch` from env2, keeping ONLY its zero-copy `metadata: Bytes` slice alive.
+        // Drop `batch` from env2, keeping ONLY its nonempty zero-copy `metadata: Bytes` slice alive.
         let meta2_only = env2.metadata;
+        assert!(!meta2_only.is_empty());
         drop(env2.batch);
 
         // Both loans are still held: slot 1 by `b1_clone`, slot 2 by `meta2_only`.
@@ -1367,7 +1462,7 @@ mod tests {
         assert_eq!(
             subscriber.receive().unwrap_err(),
             ReceiveError::ExceedsMaxBorrows,
-            "cloned RecordBatch and zero-copy metadata Bytes must both keep SHM loans alive"
+            "cloned RecordBatch and nonempty zero-copy metadata Bytes must both keep SHM loans alive"
         );
 
         // Drop the cloned RecordBatch -> frees slot 1.
@@ -1381,16 +1476,294 @@ mod tests {
         assert_eq!(
             subscriber.receive().unwrap_err(),
             ReceiveError::ExceedsMaxBorrows,
-            "zero-copy metadata Bytes alone must still hold its SHM loan"
+            "nonempty zero-copy metadata Bytes alone must still hold its SHM loan"
         );
 
         // Dropping `meta2_only` immediately frees slot 2 so batch 4 can be received.
         drop(meta2_only);
         let env4 = decode_envelope(subscriber.receive().unwrap().unwrap()).unwrap();
         assert_eq!(env4.batch, b4);
+        drop(env3.batch);
+        drop(env4);
+
+        // Zero-length metadata slice (`Bytes::slice(..0)`) holds NO owner (`bytes.rs:376`),
+        // so keeping `empty_meta` alive after dropping its batch must NOT retain an SHM borrow.
+        publish_envelope(&publisher, 1, 5, b"", &b5).unwrap();
+        let env5 = decode_envelope(subscriber.receive().unwrap().unwrap()).unwrap();
+        assert_eq!(env5.batch, b5);
+        let empty_meta = env5.metadata;
+        assert!(empty_meta.is_empty());
+        drop(env5.batch);
+
+        // With `empty_meta` still alive, both borrow slots must be available for 2 new batches.
+        publish_envelope(&publisher, 1, 6, br#"{"k":6}"#, &b6).unwrap();
+        let env6a = decode_envelope(subscriber.receive().unwrap().unwrap()).unwrap();
+        assert_eq!(env6a.batch, b6);
+        publish_envelope(&publisher, 1, 7, br#"{"k":7}"#, &b6).unwrap();
+        let env6b = decode_envelope(subscriber.receive().unwrap().unwrap()).unwrap();
+        assert_eq!(env6b.batch, b6);
+        assert!(empty_meta.is_empty());
+        drop(env6a);
+        drop(env6b);
+        drop(empty_meta);
 
         println!(
-            "[test_record_batch_clone_and_metadata_retain_loan] verified Arc refcount retention across RecordBatch::clone() and zero-copy metadata Bytes slice"
+            "[test_record_batch_clone_and_metadata_retain_loan] verified owner retention across RecordBatch::clone() and nonempty metadata Bytes, and confirmed empty metadata Bytes holds no owner"
+        );
+    }
+
+    #[test]
+    fn test_publisher_pool_reclamation_on_next_loan() {
+        // Proves publisher-side static-pool exhaustion (`LoanError::OutOfMemory`) and reuse of the
+        // dropped sample's exact publisher-side SHM address on the publisher's next loan, when
+        // `Sender::allocate()` drains the return queue via `retrieve_returned_chunks()`.
+        let node = create_node();
+        let service_name = unique_service_name("pub_pool_reclaim");
+
+        let service = node
+            .service_builder(&service_name)
+            .publish_subscribe::<[u8]>()
+            .user_header::<EnvelopeHeader>()
+            .max_publishers(1)
+            .max_subscribers(1)
+            .subscriber_max_borrowed_samples(2)
+            .subscriber_max_buffer_size(2)
+            .enable_safe_overflow(false)
+            .create()
+            .expect("create service");
+
+        let batch1 = sample_batch(101);
+        let batch2 = sample_batch(102);
+        let batch3 = sample_batch(103);
+        let batch4 = sample_batch(104);
+        let meta = br#"{"pool":12345}"#;
+        let ipc_len = measure_arrow_ipc_len(&batch1).unwrap();
+        let max_slice_len = meta.len() + (ARROW_ALIGNMENT - 1) + ipc_len;
+
+        // Worst-case preallocation is `1 * (2 + 2) + 0 + 1 = 5`; clamp to exactly 3 static slots:
+        // 2 borrowed by subscriber + 1 queued in subscriber buffer = 3/3 pool slots exhausted.
+        let publisher = service
+            .publisher_builder()
+            .initial_max_slice_len(max_slice_len)
+            .max_loaned_samples(1)
+            .allocation_strategy(AllocationStrategy::Static)
+            .override_sample_preallocation(|_| 3)
+            .create()
+            .expect("create static 3-slot publisher");
+        let subscriber = service
+            .subscriber_builder()
+            .create()
+            .expect("create subscriber");
+
+        let rep1 = publish_envelope(&publisher, 2, 1, meta, &batch1).expect("publish 1");
+        let env1 = decode_envelope(subscriber.receive().unwrap().unwrap()).unwrap();
+        assert_eq!(env1.batch, batch1);
+        drop(env1.metadata);
+
+        let rep2 = publish_envelope(&publisher, 2, 2, meta, &batch2).expect("publish 2");
+        let env2 = decode_envelope(subscriber.receive().unwrap().unwrap()).unwrap();
+        assert_eq!(env2.batch, batch2);
+        drop(env2.metadata);
+
+        let mut held = vec![env1.batch, env2.batch];
+
+        // Queue batch 3: all 3 static pool slots are now live (2 borrowed + 1 queued).
+        let rep3 = publish_envelope(&publisher, 2, 3, meta, &batch3).expect("publish 3");
+        assert_ne!(rep1.shm_base_addr, rep2.shm_base_addr);
+        assert_ne!(rep1.shm_base_addr, rep3.shm_base_addr);
+        assert_ne!(rep2.shm_base_addr, rep3.shm_base_addr);
+
+        // Subscriber is at its borrow limit (2/2).
+        assert_eq!(
+            subscriber.receive().unwrap_err(),
+            ReceiveError::ExceedsMaxBorrows
+        );
+
+        // Publisher pool is exhausted (3/3): a 4th loan MUST fail with `LoanError::OutOfMemory`.
+        assert_eq!(
+            publisher.loan_slice(max_slice_len).unwrap_err(),
+            LoanError::OutOfMemory,
+            "4th loan must fail with LoanError::OutOfMemory when all 3 static slots are occupied"
+        );
+        let pub_err = publish_envelope(&publisher, 2, 4, meta, &batch4)
+            .expect_err("publish_envelope must surface LoanError::OutOfMemory");
+        assert!(
+            matches!(pub_err, PrototypeError::Loan(LoanError::OutOfMemory)),
+            "expected PrototypeError::Loan(LoanError::OutOfMemory), got {pub_err:?}"
+        );
+
+        // Drop batch 1 (`Sample::drop` pushes its offset to the return queue); the publisher's
+        // next loan drains the return queue via `retrieve_returned_chunks()`, reclaims that exact
+        // slot, and lands at batch 1's publisher-side SHM base address.
+        held.remove(0);
+
+        let rep4 = publish_envelope(&publisher, 2, 4, meta, &batch4)
+            .expect("publish 4 must succeed after dropping batch 1");
+        assert_eq!(
+            rep4.shm_base_addr, rep1.shm_base_addr,
+            "reclaimed 4th loan must reuse dropped batch 1's exact publisher-side address"
+        );
+
+        // Cleanly receive batches 3 and 4 after releasing remaining held batch.
+        let env3 = decode_envelope(subscriber.receive().unwrap().unwrap()).unwrap();
+        assert_eq!(env3.batch, batch3);
+        held.clear();
+        drop(env3);
+        let env4 = decode_envelope(subscriber.receive().unwrap().unwrap()).unwrap();
+        assert_eq!(env4.batch, batch4);
+        assert_all_column_buffers_zero_copy_and_64b_aligned(
+            &env4.batch,
+            env4.shm_start,
+            env4.shm_end,
+            "reused_pub_slot_4",
+        );
+
+        println!(
+            "[test_publisher_pool_reclamation_on_next_loan] 3-slot static pool hit LoanError::OutOfMemory with 2 held + 1 queued; after dropping batch 1 (pub_addr={:#x}), next loan succeeded at identical pub_addr={:#x}",
+            rep1.shm_base_addr, rep4.shm_base_addr
+        );
+    }
+
+    #[test]
+    fn test_payload_alignment_64_aligns_base_and_inflates_segment() {
+        // Verifies empirically that `payload_alignment(Alignment::new(64))` on `[u8]` aligns all
+        // 8 held subscriber payload starts to 64 bytes, while reserving 64 bytes per payload byte
+        // (`align(size_of::<u8>(), 64) * slice_len`, headers excluded) in `chunk_layout`.
+        let node = create_node();
+        let slice_len = 1024usize;
+        let slots = 8usize;
+
+        let default_svc = node
+            .service_builder(&unique_service_name("align_default_cost"))
+            .publish_subscribe::<[u8]>()
+            .user_header::<EnvelopeHeader>()
+            .max_publishers(1)
+            .max_subscribers(1)
+            .subscriber_max_borrowed_samples(slots)
+            .subscriber_max_buffer_size(slots)
+            .enable_safe_overflow(false)
+            .create()
+            .expect("create default-alignment service");
+        let default_pub = default_svc
+            .publisher_builder()
+            .initial_max_slice_len(slice_len)
+            .max_loaned_samples(1)
+            .allocation_strategy(AllocationStrategy::Static)
+            .override_sample_preallocation(move |_| slots)
+            .create()
+            .expect("create default publisher");
+        let default_sub = default_svc
+            .subscriber_builder()
+            .create()
+            .expect("create default subscriber");
+
+        let align64_svc = node
+            .service_builder(&unique_service_name("align_64_cost"))
+            .publish_subscribe::<[u8]>()
+            .user_header::<EnvelopeHeader>()
+            .payload_alignment(Alignment::new(ARROW_ALIGNMENT).expect("64 is power of two"))
+            .max_publishers(1)
+            .max_subscribers(1)
+            .subscriber_max_borrowed_samples(slots)
+            .subscriber_max_buffer_size(slots)
+            .enable_safe_overflow(false)
+            .create()
+            .expect("create 64B-alignment service");
+        let align64_pub = align64_svc
+            .publisher_builder()
+            .initial_max_slice_len(slice_len)
+            .max_loaned_samples(1)
+            .allocation_strategy(AllocationStrategy::Static)
+            .override_sample_preallocation(move |_| slots)
+            .create()
+            .expect("create 64B-aligned publisher");
+        let align64_sub = align64_svc
+            .subscriber_builder()
+            .create()
+            .expect("create 64B-aligned subscriber");
+
+        let mut default_held = Vec::with_capacity(slots);
+        let mut default_addrs = Vec::with_capacity(slots);
+        for i in 0..slots {
+            let mut s = default_pub.loan_slice(slice_len).unwrap();
+            s.payload_mut()[0] = i as u8;
+            s.send().unwrap();
+            let recv = default_sub.receive().unwrap().unwrap();
+            default_addrs.push(recv.payload().as_ptr() as usize);
+            default_held.push(recv);
+        }
+
+        let mut align64_held = Vec::with_capacity(slots);
+        let mut align64_addrs = Vec::with_capacity(slots);
+        for i in 0..slots {
+            let mut s = align64_pub.loan_slice(slice_len).unwrap();
+            s.payload_mut()[0] = i as u8;
+            s.send().unwrap();
+            let recv = align64_sub.receive().unwrap().unwrap();
+            let addr = recv.payload().as_ptr() as usize;
+            assert_eq!(
+                addr % ARROW_ALIGNMENT,
+                0,
+                "payload_alignment(64) subscriber payload start {addr:#x} must be 64-byte aligned"
+            );
+            align64_addrs.push(addr);
+            align64_held.push(recv);
+        }
+
+        default_addrs.sort_unstable();
+        align64_addrs.sort_unstable();
+        let default_stride = default_addrs[1] - default_addrs[0];
+        let align64_stride = align64_addrs[1] - align64_addrs[0];
+
+        assert!(
+            default_stride < 2 * slice_len,
+            "default stride {default_stride} should be close to slice_len ({slice_len}) + headers"
+        );
+        assert!(
+            align64_stride >= ARROW_ALIGNMENT * slice_len,
+            "payload_alignment(64) stride {align64_stride} must be >= 64 * {slice_len}"
+        );
+        assert!(
+            align64_stride > 50 * default_stride,
+            "expected ~60x stride inflation, got default={default_stride}, align64={align64_stride}"
+        );
+
+        #[cfg(target_os = "linux")]
+        let shm_sizes = {
+            let find_data_seg_size = |pub_id: u128| -> Option<u64> {
+                let needle = format!("_{pub_id}.data");
+                std::fs::read_dir("/dev/shm").ok()?.find_map(|entry| {
+                    let entry = entry.ok()?;
+                    let name = entry.file_name();
+                    if name.to_string_lossy().ends_with(&needle) {
+                        entry.metadata().ok().map(|m| m.len())
+                    } else {
+                        None
+                    }
+                })
+            };
+            let def_bytes = find_data_seg_size(default_pub.id().value())
+                .expect("default publisher /dev/shm .data segment must exist");
+            let a64_bytes = find_data_seg_size(align64_pub.id().value())
+                .expect("align64 publisher /dev/shm .data segment must exist");
+            assert!(
+                a64_bytes > 40 * def_bytes,
+                "expected >40x OS segment inflation, got default={def_bytes}B, align64={a64_bytes}B"
+            );
+            format!(
+                ", linux_dev_shm_bytes: default={def_bytes} align64={a64_bytes} ratio={:.1}x",
+                a64_bytes as f64 / def_bytes as f64
+            )
+        };
+        #[cfg(not(target_os = "linux"))]
+        let shm_sizes = String::new();
+
+        drop(default_held);
+        drop(align64_held);
+
+        println!(
+            "[test_payload_alignment_64_aligns_base_and_inflates_segment] slice_len={slice_len} slots={slots}: all 8 align64 subscriber payload starts 64B-aligned; slot_stride: default={default_stride}B align64={align64_stride}B ratio={:.1}x{shm_sizes}",
+            align64_stride as f64 / default_stride as f64
         );
     }
 
@@ -1447,7 +1820,10 @@ mod tests {
         for i in 0..iters {
             publish_envelope(&publisher, 1, i as u32, metadata, &batch).unwrap();
             let env = decode_envelope(subscriber.receive().unwrap().unwrap()).unwrap();
-            assert_eq!(env.batch.num_rows(), rows);
+            assert_eq!(env.header.producer_id, 1);
+            assert_eq!(env.header.schema_id, i as u32);
+            assert_eq!(env.metadata.as_ref(), metadata);
+            assert_eq!(env.batch, batch);
             assert_all_column_buffers_zero_copy_and_64b_aligned(
                 &env.batch,
                 env.shm_start,
