@@ -31,6 +31,12 @@ const HEADER_LEN: usize = 16;
 const MAX_META_LEN: usize = 64 * 1024 * 1024;
 const MAX_PAYLOAD_LEN: usize = 512 * 1024 * 1024;
 
+/// Format the POSIX shared-memory object name used by non-Linux producers
+/// (`<= 31` bytes to fit macOS's `PSHMNAMLEN = 31`).
+pub fn shm_object_name(pid: u32, seq: u64) -> String {
+    format!("/p2_{pid:x}_{seq:x}")
+}
+
 /// Wrapper around `memmap2::Mmap` passed to `bytes::Bytes::from_owner` so that:
 /// 1. `Mmap` is unmapped automatically when the last `arrow_buffer::Buffer`
 ///    referencing the decoded `RecordBatch` is dropped.
@@ -288,7 +294,7 @@ impl Producer {
         let (rw_fd, name) = loop {
             let seq = SHM_SEQ.fetch_add(1, Ordering::Relaxed);
             // Keep name strictly <= 31 bytes (macOS `PSHMNAMLEN = 31`).
-            let candidate = format!("/p2_{pid:x}_{seq:x}");
+            let candidate = shm_object_name(pid, seq);
             match shm::open(
                 candidate.as_str(),
                 shm::OFlags::CREATE | shm::OFlags::EXCL | shm::OFlags::RDWR,

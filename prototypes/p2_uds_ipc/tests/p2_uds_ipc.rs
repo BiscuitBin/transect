@@ -278,9 +278,47 @@ fn producer_child_entrypoint() {
 
     match mode.as_str() {
         "sigkill_worker" => run_sigkill_child(transport, &sock_path),
+        "sigkill_unpaced_victim" => run_sigkill_unpaced_victim(transport, &sock_path),
         "bench_worker" => run_bench_child(transport, &sock_path),
         other => panic!("unknown child mode: {other}"),
     }
+}
+
+fn run_sigkill_unpaced_victim(transport: Transport, sock_path: &Path) {
+    let producer_id: u32 = std::env::var(ENV_PRODUCER_ID)
+        .expect("P2_PRODUCER_ID")
+        .parse()
+        .unwrap();
+    let rows: usize = std::env::var(ENV_ROWS).expect("P2_ROWS").parse().unwrap();
+
+    // Pre-build the first 24 distinct 1 MiB+ batches (~30 MiB) before connecting
+    // so that once streaming begins, child #2 spends virtually 100% of its time
+    // actively writing into the kernel UDS socket (saturating the socket buffer)
+    // rather than spending ~90% of its time constructing synthetic arrays.
+    const PREBUILT: usize = 32;
+    let prebuilt: Vec<RecordBatch> = (0..PREBUILT as u64)
+        .map(|seq| build_isolation_batch(producer_id, seq, rows))
+        .collect();
+
+    let mut producer = AnyProducer::connect(transport, sock_path);
+
+    // Send 1 MiB+ batches in a tight loop with NO sleep and NO marker so the
+    // parent's SIGKILL is completely unsynchronised with producer writes.
+    for seq in 0..10_000u64 {
+        let meta = encode_meta(producer_id, seq, monotonic_now_ns());
+        let res = if (seq as usize) < prebuilt.len() {
+            producer.send(&meta, &prebuilt[seq as usize])
+        } else {
+            let batch = build_isolation_batch(producer_id, seq, rows);
+            producer.send(&meta, &batch)
+        };
+        if res.is_err() {
+            break;
+        }
+    }
+    // If the parent failed to kill us before 10,000 x 1 MiB batches finished,
+    // exit non-zero so `status.signal() == Some(9)` fails loudly.
+    std::process::exit(98);
 }
 
 fn run_sigkill_child(transport: Transport, sock_path: &Path) {
@@ -463,7 +501,9 @@ fn test_sigkill_producer_isolation() {
     let _serial = SERIAL_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 
     run_sigkill_isolation(Transport::FramedStream);
+    run_sigkill_unpaced_rounds(Transport::FramedStream);
     run_sigkill_isolation(Transport::ScmRightsShm);
+    run_sigkill_unpaced_rounds(Transport::ScmRightsShm);
 }
 
 fn run_sigkill_isolation(transport: Transport) {
@@ -746,6 +786,320 @@ fn run_sigkill_isolation(transport: Transport) {
         received[&3].len(),
         received[&4].len(),
         received[&2].len(),
+    );
+}
+
+/// R1 unpaced SIGKILL round: victim #2 streams 1 MiB+ batches in a tight loop
+/// with no sleeps and no markers; the parent kills it unsynchronised after
+/// receiving a few batches, repeated 20 times per transport.
+fn run_sigkill_unpaced_rounds(transport: Transport) {
+    const ROUNDS: usize = 20;
+    const SURVIVING_BATCHES: u64 = 12;
+    const SURVIVOR_ROWS: usize = 512;
+    const VICTIM_ROWS: usize = 65_536; // > 1 MiB Arrow data per batch
+    const ROUND_TIMEOUT: Duration = Duration::from_secs(20);
+
+    let parent_pid = std::process::id();
+    let mut partial_frame_kills = 0usize;
+    let mut min_truncated: Option<usize> = None;
+    let mut max_truncated: Option<usize> = None;
+    let mut total_victim_batches = 0usize;
+    #[cfg(not(target_os = "linux"))]
+    let mut macos_shm_unlinks = 0usize;
+
+    for round in 0..ROUNDS {
+        let dir = tempfile::tempdir().unwrap();
+        let sock_path = dir.path().join("p2.sock");
+        let mut consumer = AnyConsumer::bind(transport, &sock_path);
+
+        let mut child1 = spawn_child(
+            "sigkill_worker",
+            transport,
+            &sock_path,
+            &[
+                (ENV_PRODUCER_ID, "1".to_string()),
+                (ENV_BATCH_COUNT, SURVIVING_BATCHES.to_string()),
+                (ENV_ROWS, SURVIVOR_ROWS.to_string()),
+                (ENV_STAGGER_MS, "2".to_string()),
+            ],
+            false,
+        );
+        let mut child2 = spawn_child(
+            "sigkill_unpaced_victim",
+            transport,
+            &sock_path,
+            &[
+                (ENV_PRODUCER_ID, "2".to_string()),
+                (ENV_ROWS, VICTIM_ROWS.to_string()),
+            ],
+            false,
+        );
+        let mut child3 = spawn_child(
+            "sigkill_worker",
+            transport,
+            &sock_path,
+            &[
+                (ENV_PRODUCER_ID, "3".to_string()),
+                (ENV_BATCH_COUNT, SURVIVING_BATCHES.to_string()),
+                (ENV_ROWS, SURVIVOR_ROWS.to_string()),
+                (ENV_STAGGER_MS, "2".to_string()),
+            ],
+            false,
+        );
+        let mut child4 = spawn_child(
+            "sigkill_worker",
+            transport,
+            &sock_path,
+            &[
+                (ENV_PRODUCER_ID, "4".to_string()),
+                (ENV_BATCH_COUNT, SURVIVING_BATCHES.to_string()),
+                (ENV_ROWS, SURVIVOR_ROWS.to_string()),
+                (ENV_STAGGER_MS, "2".to_string()),
+            ],
+            false,
+        );
+
+        let child2_pid = child2.id();
+        for pid in [child1.id(), child2_pid, child3.id(), child4.id()] {
+            assert_ne!(pid, parent_pid, "producer must be a separate OS process");
+        }
+
+        let deadline = Instant::now() + ROUND_TIMEOUT;
+        let kill_after_recv = 3 + (round % 3);
+        let mut kill_at: Option<Instant> = None;
+        let mut child2_killed = false;
+        let mut received: BTreeMap<u32, Vec<u64>> = BTreeMap::new();
+
+        let surviving_complete = |map: &BTreeMap<u32, Vec<u64>>| -> bool {
+            [1u32, 3, 4]
+                .iter()
+                .all(|pid| map.get(pid).map(Vec::len).unwrap_or(0) == SURVIVING_BATCHES as usize)
+        };
+
+        while !surviving_complete(&received) || !child2_killed {
+            let now = Instant::now();
+            assert!(
+                now < deadline,
+                "[{} unpaced round {round}] timed out (killed={child2_killed}, stats={:?})",
+                transport.as_str(),
+                consumer.stats()
+            );
+
+            if !child2_killed {
+                if let Some(target) = kill_at {
+                    if now >= target {
+                        let pid = Pid::from_raw(child2_pid as i32).expect("valid child2 pid");
+                        kill_process(pid, Signal::KILL).expect("kill -9 child2");
+                        child2_killed = true;
+                        if surviving_complete(&received) {
+                            break;
+                        }
+                    }
+                }
+            }
+
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            let step_timeout = if let (false, Some(target)) = (child2_killed, kill_at) {
+                remaining.min(target.saturating_duration_since(Instant::now()).max(Duration::from_micros(50)))
+            } else {
+                remaining
+            };
+
+            match consumer.recv_timeout(step_timeout) {
+                Ok((meta, batch, mapped_range)) => {
+                    let (producer_id, seq, _ts) = decode_meta(&meta);
+                    assert!((1..=4).contains(&producer_id));
+
+                    if let Some((start, end)) = mapped_range {
+                        assert_eq!(consumer.live_mappings(), 1);
+                        let checked = verify_batch_buffers(&batch, Some((start, end)))
+                            .expect("zero-copy + 64-byte alignment");
+                        assert!(checked >= 3);
+                    } else {
+                        let checked = verify_batch_buffers(&batch, None).expect("64-byte alignment");
+                        assert!(checked >= 3);
+                    }
+
+                    let expected_rows = if producer_id == 2 {
+                        VICTIM_ROWS
+                    } else {
+                        SURVIVOR_ROWS
+                    };
+                    verify_isolation_batch(&batch, producer_id, seq, expected_rows);
+                    drop(batch);
+                    if transport == Transport::ScmRightsShm {
+                        assert_eq!(consumer.live_mappings(), 0);
+                    }
+                    received.entry(producer_id).or_default().push(seq);
+
+                    // Simulate realistic consumer sink work (~3 ms per 1 MiB
+                    // victim batch) so the unpaced victim naturally fills the
+                    // kernel socket buffer and blocks mid-`sendmsg`.
+                    if producer_id == 2 && !child2_killed {
+                        std::thread::sleep(Duration::from_millis(3));
+                    }
+
+                    if !child2_killed
+                        && kill_at.is_none()
+                        && received.get(&2).map(Vec::len).unwrap_or(0) >= kill_after_recv
+                    {
+                        // Schedule kill at a varying wall-clock offset not
+                        // synchronised with the victim's send calls.
+                        let jitter_us = 100 + ((round as u64 * 263) % 1500);
+                        kill_at = Some(Instant::now() + Duration::from_micros(jitter_us));
+                    }
+                }
+                Err(IpcError::Timeout) if !child2_killed && kill_at.is_some() && Instant::now() < deadline => {
+                    continue;
+                }
+                Err(err) => {
+                    panic!(
+                        "[{} unpaced round {round}] recv failed: {err:?} (stats={:?})",
+                        transport.as_str(),
+                        consumer.stats()
+                    )
+                }
+            }
+        }
+
+        // Reap victim and confirm SIGKILL (9).
+        let status2 = child2.wait().expect("wait child2");
+        assert_eq!(
+            status2.signal(),
+            Some(9),
+            "[{} unpaced round {round}] expected SIGKILL(9), got {status2:?}",
+            transport.as_str()
+        );
+
+        // Reap surviving children and confirm clean exit.
+        for (idx, child) in [(1, &mut child1), (3, &mut child3), (4, &mut child4)] {
+            let st = child.wait().expect("wait surviving child");
+            assert!(
+                st.success(),
+                "[{} unpaced round {round}] surviving child #{idx} exited abnormally: {st:?}",
+                transport.as_str()
+            );
+        }
+
+        // Drain any remaining complete victim frames already buffered before
+        // SIGKILL and process EOF on all closed sockets.
+        while consumer.stats().active_connections > 0 {
+            assert!(
+                Instant::now() < deadline,
+                "[{} unpaced round {round}] timed out draining EOFs",
+                transport.as_str()
+            );
+            match consumer.recv_timeout(Duration::from_millis(5)) {
+                Ok((meta, batch, mapped_range)) => {
+                    let (producer_id, seq, _ts) = decode_meta(&meta);
+                    assert_eq!(
+                        producer_id, 2,
+                        "[{} unpaced round {round}] unexpected trailing batch from survivor #{producer_id}",
+                        transport.as_str()
+                    );
+                    if let Some((start, end)) = mapped_range {
+                        verify_batch_buffers(&batch, Some((start, end)))
+                            .expect("trailing zero-copy + alignment");
+                    } else {
+                        verify_batch_buffers(&batch, None).expect("trailing alignment");
+                    }
+                    verify_isolation_batch(&batch, producer_id, seq, VICTIM_ROWS);
+                    drop(batch);
+                    received.entry(producer_id).or_default().push(seq);
+                }
+                Err(IpcError::Timeout) => {
+                    consumer.poll_nonblocking().expect("poll_nonblocking drain");
+                }
+                Err(err) => panic!(
+                    "[{} unpaced round {round}] drain error: {err:?}",
+                    transport.as_str()
+                ),
+            }
+        }
+
+        // Verify victim received sequence is a gap-free prefix 0..k (k >= kill_after_recv).
+        let victim_seqs = received.get(&2).map(Vec::as_slice).unwrap_or(&[]);
+        assert!(
+            victim_seqs.len() >= kill_after_recv,
+            "[{} unpaced round {round}] expected >= {kill_after_recv} victim batches, got {}",
+            transport.as_str(),
+            victim_seqs.len()
+        );
+        let expected_victim: Vec<u64> = (0..victim_seqs.len() as u64).collect();
+        assert_eq!(
+            victim_seqs,
+            expected_victim.as_slice(),
+            "[{} unpaced round {round}] victim prefix has gap or reordering",
+            transport.as_str()
+        );
+        total_victim_batches += victim_seqs.len();
+
+        // Verify every survivor delivered exact 0..SURVIVING_BATCHES in order.
+        let expected_surviving: Vec<u64> = (0..SURVIVING_BATCHES).collect();
+        for pid in [1u32, 3, 4] {
+            assert_eq!(
+                received.get(&pid).map(Vec::as_slice).unwrap_or(&[]),
+                expected_surviving.as_slice(),
+                "[{} unpaced round {round}] survivor #{pid} mismatch",
+                transport.as_str()
+            );
+        }
+
+        let st = consumer.stats();
+        assert!(
+            st.partial_frames_discarded <= 1,
+            "[{} unpaced round {round}] expected 0 or 1 partial frame discarded, got {st:?}",
+            transport.as_str()
+        );
+        assert_eq!(consumer.live_mappings(), 0);
+
+        if st.partial_frames_discarded == 1 {
+            partial_frame_kills += 1;
+            let bytes = st.truncated_bytes_discarded;
+            assert!(bytes > 0);
+            min_truncated = Some(min_truncated.map_or(bytes, |m| m.min(bytes)));
+            max_truncated = Some(max_truncated.map_or(bytes, |m| m.max(bytes)));
+        }
+
+        // On non-Linux (macOS), clean up and count any named shm objects left
+        // behind if SIGKILL landed between `shm_open` and `shm_unlink`.
+        #[cfg(not(target_os = "linux"))]
+        if transport == Transport::ScmRightsShm {
+            let last_seq = victim_seqs.last().copied().unwrap_or(0);
+            let upper = last_seq.saturating_add(64);
+            for seq in 0..=upper {
+                let name = scm_rights_shm::shm_object_name(child2_pid, seq);
+                if rustix::shm::unlink(name.as_str()).is_ok() {
+                    macos_shm_unlinks += 1;
+                }
+            }
+        }
+    }
+
+    let trunc_range = match (min_truncated, max_truncated) {
+        (Some(lo), Some(hi)) => format!("min={lo} max={hi}"),
+        _ => "none".to_string(),
+    };
+
+    #[cfg(target_os = "linux")]
+    let leak_report = "n/a (memfd)".to_string();
+    #[cfg(not(target_os = "linux"))]
+    let leak_report = if transport == Transport::ScmRightsShm {
+        format!("{macos_shm_unlinks}")
+    } else {
+        "n/a".to_string()
+    };
+
+    println!(
+        "[sigkill_unpaced] transport={} PASS | rounds={} kills_with_partial_frame={}/{} \
+         truncated_bytes=({}) total_victim_batches_verified={} shm_names_unlinked={}",
+        transport.as_str(),
+        ROUNDS,
+        partial_frame_kills,
+        ROUNDS,
+        trunc_range,
+        total_victim_batches,
+        leak_report,
     );
 }
 
