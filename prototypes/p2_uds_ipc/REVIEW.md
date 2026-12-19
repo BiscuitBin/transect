@@ -148,7 +148,7 @@ Say that larger batches might spread the per-batch cost, and that removing the p
 - `scm_rights_shm` back-pressure counts messages, not bytes: a 36-byte control message stands for a batch of any size, so the shared memory in flight is bounded only by how many messages the control socket holds. Say so, say that a slow consumer was not tested, and list it under what could not be tested.
 - The benchmark has one producer and re-sends one pre-built batch. Say that a multi-producer throughput run and fresh batches were not tested.
 
-**Resolution:**
+**Resolution:** fixed in 7aef609: put consumer-only zero-copy and producer copy counts (1x Linux `write`, 2x macOS `Vec` + `mmap_mut`) directly in the verdict table, stated plainly that `scm_rights_shm` back-pressure counts 36-byte control messages rather than Arrow bytes, and listed slow-consumer behavior, contended multi-producer throughput, and fresh non-reused benchmark batches under `## What Could Not Be Tested Here`.
 
 ### R14. Qualify the verdicts until the fixes are in, then restate them
 
