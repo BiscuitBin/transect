@@ -208,4 +208,47 @@ mod tests {
         // And our wrapper rejects it as well.
         assert!(decode_single_batch_aligned(shifted).is_err());
     }
+
+    #[test]
+    fn require_alignment_accepts_8_mod_64_while_crate_rejects_it() {
+        let batch = sample_batch();
+        let mut raw = Vec::new();
+        encode_batch_into_vec(&mut raw, &batch).unwrap();
+
+        // Copy into a 64-byte aligned MutableBuffer with an 8-byte leading shift.
+        let mut aligned = MutableBuffer::with_capacity(raw.len() + 8);
+        aligned.extend_from_slice(&[0u8; 8]);
+        aligned.extend_from_slice(&raw);
+        let shifted = Buffer::from(aligned).slice(8);
+        assert_eq!(shifted.as_ptr() as usize % ARROW_ALIGNMENT, 8);
+
+        // Passing the 8-mod-64 buffer straight to Arrow's StreamDecoder with
+        // `.with_require_alignment(true)` decodes `Int64`/`Float64` without
+        // error (enforcing native element alignment rather than 64 bytes).
+        let mut decoder = StreamDecoder::new().with_require_alignment(true);
+        let mut cursor = shifted.clone();
+        let mut decoded = None;
+        while !cursor.is_empty() {
+            if let Some(b) = decoder
+                .decode(&mut cursor)
+                .expect("StreamDecoder::with_require_alignment(true) accepts 8-mod-64 Int64/Float64")
+            {
+                decoded = Some(b);
+            }
+        }
+        decoder.finish().unwrap();
+        let decoded = decoded.expect("expected decoded batch from 8-mod-64 buffer");
+        assert_eq!(decoded, batch);
+
+        // Our crate's own 64-byte pointer checks reject both the decoded column
+        // buffers and the 8-mod-64 input buffer.
+        assert!(
+            verify_batch_buffers(&decoded, None).is_err(),
+            "verify_batch_buffers must reject 8-mod-64 column pointers"
+        );
+        assert!(
+            decode_single_batch_aligned(shifted).is_err(),
+            "decode_single_batch_aligned must reject 8-mod-64 input buffer"
+        );
+    }
 }
