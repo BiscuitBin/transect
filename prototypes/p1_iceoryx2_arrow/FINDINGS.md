@@ -1,8 +1,183 @@
 # Prototype 1 Findings: Zero-Copy Arrow + Metadata over `iceoryx2`
 
+## Manager's summary and local macOS verification
+
+Written by the spike's manager after the builder finished. The builder (a remote agent on
+Linux) wrote every other section. Where the two differ on a verdict, this section is the
+manager's reading of the same evidence. Code under test: commit `bd1231f`. Nothing but this file
+changed after that commit.
+
+Each figure is labelled **measured (local macOS)** when the manager saw it produced on the
+machine below, **measured (remote Linux)** when the builder reported it from its container
+(the manager did not see those runs), or **read** when it comes from a crate's source.
+
+- **Local machine:** macOS 26.4 (25E246), Darwin 25.4.0, Apple M5 Pro, arm64, 18 cores
+  (6 + 12), 64 GiB, 16 KiB pages, `rustc 1.99.1`.
+- **Remote machine:** as in "Measurement Environment" below (Ubuntu 24.04.5, x86_64,
+  Xeon Platinum 8581C, 4 vCPUs, KVM).
+
+### Verdict, clause by clause
+
+| Clause of the hypothesis | Verdict | Basis |
+|---|---|---|
+| A consumer decodes a `RecordBatch` straight out of the loaned sample with no read-side payload copy or allocation | **Held** on both platforms | Every decoded buffer lies inside the subscriber's own mapping of the sample. Decoding a 1,311,304-byte payload allocated 1,572 heap bytes in 22 allocations, measured (local macOS) and measured (remote Linux), identical. |
+| ...enforced via `require_alignment(true)` | **Partly** | The flag is what turns a silent heap copy into an error, and the tests show both sides of that. It enforces each buffer's own type alignment (8 bytes for `Int64`), not 64 bytes (read: `arrow-data` `data.rs:1027`). The 64-byte guarantee needs the explicit check `(shm_start + arrow_offset) % 64 == 0` on the receiver and a writer alignment of 64; the prototype does both. |
+| 64-byte padding computed against the loaned slice's address | **Held** on both platforms | Needed, not optional: the payload starts at `addr % 64 == 8` and the remainder differs per slot (`[8, 56, 40, 24, ...]`), measured on both. The publisher and subscriber map the segment at different addresses even in one process; the remainder mod 64 is the same in every mapping seen. |
+| The `RecordBatch` is kept alive through `bytes::Bytes::from_owner` and can cross threads | **Held** on both platforms | Compiles with no hand-written `unsafe`; a batch dropped on another thread releases its borrow. "Asynchronously" was tested as `Send + 'static` across threads and processes. No async runtime was used (the prompt allows no such dependency). |
+| The slot returns to the pool the moment the `RecordBatch` is dropped | **Partly** | The subscriber's borrow is released at once, when the *last* owner drops: a clone of the batch or a non-empty metadata slice keeps it. The publisher's pool gets the slot back later, on the publisher's next loan or send (read: `iceoryx2` `sender.rs`; measured on both: a 3-slot pool refuses a 4th loan with `OutOfMemory`, then reuses the dropped sample's address). |
+
+The two tests the prompt names assert what the prompt says. `test_zero_copy_pointer_and_alignment`
+takes the address range from the subscriber's received sample before wrapping it, and
+`test_sample_lifetime_reclamation` asserts `ReceiveError::ExceedsMaxBorrows` with the third
+sample already published. Neither bound was loosened.
+
+### Results on both platforms at `bd1231f`
+
+| What | Remote Linux x86_64 | Local macOS arm64 |
+|---|---|---|
+| `cargo test --locked -- --nocapture` (debug) | 12 passed, 1 ignored; integration 1 passed (builder's run) | 12 passed, 1 ignored; integration 1 passed |
+| `cargo test --locked --release -- --nocapture` | same counts (builder's run) | same counts |
+| Repeat runs, default parallel threads | 5 of 5 passed (builder's run) | 10 of 10 passed |
+| Heap allocated by `decode_envelope` for a 1,311,304-byte payload | 1,572 bytes, 22 allocations | 1,572 bytes, 22 allocations |
+| Payload start `% 64`, slot 0 | 8 | 8 |
+| Slot stride for `slice_len = 1024`, default vs `payload_alignment(64)` | 1,088 B vs 65,600 B (60.3×) | 1,088 B vs 65,600 B (60.3×) |
+| Data segment size, default vs `payload_alignment(64)` | 8,886 B vs 525,038 B (59.1×) | not measured (the test reads `/dev/shm`, which macOS lacks) |
+| Round trip, 1,000 rows / 36,552 B, debug | 589.0 µs | 355.7 µs |
+| Round trip, 1,000 rows / 36,552 B, release | 17.8 µs (1,957 MiB/s) | 19.5 µs (1,791 MiB/s); 17.2 µs at `39e9603` |
+| Files left under `/tmp/iceoryx2` after the runs | none (builder's listing) | none |
+
+The round-trip figure is a smoke test, not a benchmark: 200 iterations in one thread, about
+4 ms in total in release, and it includes the test's own equality and pointer assertions and
+the writer's two passes over the batch.
+
+No test passed on one platform and failed on the other.
+
+### Checks that the tests can fail
+
+The manager broke the code in a scratch copy of `bd1231f` (never committed) and reran the
+suite on macOS:
+
+- `production_stream_decoder()` changed to `with_require_alignment(false)`: exactly one test
+  failed, `test_misaligned_offset_rejected_by_require_alignment`.
+- `decode_envelope` changed to copy the payload to the heap (`Bytes::copy_from_slice`) and
+  drop the sample: 9 of 12 unit tests failed, including both tests the prompt names, and the
+  allocation test failed with 1,312,896 bytes allocated against its 65,536-byte limit.
+
+An independent read-only reviewer (Codex, `gpt-6-astra`) reviewed `39e9603` for tests that
+could pass vacuously. Its findings and the manager's are R1 to R10 under "Review round 1";
+all ten were accepted and fixed in `bd1231f`. The manager read the whole diff.
+
+### What the prototype needed that the product forbids
+
+- **`unsafe`:** none hand-written in `src/lib.rs`, which carries `#![forbid(unsafe_code)]`.
+  `#[derive(ZeroCopySend)]` expands to an `unsafe impl`, which `forbid` lets through because
+  it comes from a derive macro. The allocation test (`tests/zero_copy_alloc.rs`) has a
+  hand-written `unsafe impl GlobalAlloc`; counting allocations cannot be done without one.
+  `iceoryx2` itself is built on `unsafe`.
+- **Panic family and indexing:** the library code uses `expect`, slice indexing and `as`
+  casts, which the product's lint tables reject. Nothing was done to conform.
+- **Dependencies:** six direct, none with a decision note, and 133 in the lock, including
+  `bindgen` as a build dependency of `iceoryx2-pal-posix` that is compiled but only run for
+  QNX (read: its `build.rs`). The macOS build needed nothing beyond the Rust toolchain.
+
+### Differences from the prompt
+
+Listed in full under "Deviations from Prompt". The ones that bear on a design:
+
+1. **No reader in `arrow_ipc::reader` takes a buffer except the decoders.** `StreamReader` and
+   `FileReader` copy through `std::io::Read`; the prototype uses `StreamDecoder`.
+2. **The loan is sized before its address is known,** so each sample over-reserves 63 bytes
+   and carries up to 63 bytes of slack after the Arrow stream. `iceoryx2` 0.10.1 has no
+   call to shrink a loan. The decoder is fed the batch and then exactly the 8-byte
+   end-of-stream marker, because draining the slack fails with `Unexpected EOS`. A length
+   field in the header would remove the special case; the prompt's four-field header was kept.
+3. **The writer serialises each batch twice,** once into a counting sink to learn the length
+   and once into the loan, to avoid an intermediate buffer without `unsafe`.
+4. **`max_borrowed_samples` is a service setting** (`subscriber_max_borrowed_samples` on the
+   service builder), not a subscriber one.
+5. **The command adds `--locked`** to the prompt's `cargo test -- --nocapture`.
+
+### Seen on macOS only
+
+A one-line `iceoryx2` warning, `No config file was loaded, a config with default values will
+be used`, appeared in 3 of the 5 saved local runs although every node is built with an
+explicit `Config`. The dead-node cleanup path falls back to the global configuration when it
+has no node details (read: `iceoryx2` `node/mod.rs:622`); that this is the path taken here is
+the manager's inference, not something measured. The tests pass either way.
+
+### Not tested, still unknown
+
+- **A killed process.** No test kills a publisher or subscriber while a batch is borrowed, so
+  stale-service cleanup and whether a dead subscriber's slots return to the pool are unknown
+  on both platforms.
+- **A slow consumer against a small pool.** The 3-slot test shows the publisher gets
+  `OutOfMemory` when consumers hold every slot. What a producer should do then was not explored.
+- **Cost on the write side.** The double serialisation and `loan_slice`'s zero fill were not
+  measured, and no payload above about 1.25 MiB was sent.
+- **More than one subscriber or publisher,** dictionary-encoded or compressed batches, and a
+  stream split across samples (the decoder copies a partial body: read, `stream.rs:203`).
+- **Consumers in other languages** holding the batch.
+- **Segment size under `payload_alignment(64)` on macOS** (the stride was measured; the file
+  size was not).
+
+### Local macOS output at `bd1231f` (debug, `cargo test --locked -- --nocapture`)
+
+```text
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.90s
+     Running unittests src/lib.rs (target/debug/deps/p1_iceoryx2_arrow-0574fab45df20bde)
+
+running 13 tests
+test tests::cross_process_subscriber_helper ... ignored, invoked as a child process by test_cross_process_zero_copy_alignment_and_reclamation
+[test_stream_decoder_trailing_slack_quirk] confirmed: with padding=56 and trailing_slack=7 bytes after EOS, draining unsliced [arrow_offset..] returns ArrowError::IpcError("Unexpected EOS")
+[test_pool_slots_with_non_64b_stride_alignment] 8 concurrent slots with initial_max_slice_len=1001 produced shm_start % 64=[8, 56, 40, 24, 8, 56, 40, 24], paddings=[43, 59, 11, 27, 43, 59, 11, 27]; all decoded zero-copy on 64B boundaries
+[test_record_batch_clone_and_metadata_retain_loan] verified owner retention across RecordBatch::clone() and nonempty metadata Bytes, and confirmed empty metadata Bytes holds no owner
+[test_publisher_pool_reclamation_on_next_loan] 3-slot static pool hit LoanError::OutOfMemory with 2 held + 1 queued; after dropping batch 1 (pub_addr=0x10ade80c8), next loan succeeded at identical pub_addr=0x10ade80c8
+[test_cross_thread_send_and_async_reclamation] RecordBatch sent across threads and reclaimed cleanly upon remote-thread drop
+[test_payload_alignment_64_aligns_base_and_inflates_segment] slice_len=1024 slots=8: all 8 align64 subscriber payload starts 64B-aligned; slot_stride: default=1088B align64=65600B ratio=60.3x
+[test_zero_copy_pointer_and_alignment] pub_shm_base=0x1067740c8 (mod 64=8), sub_shm=[0x1064100c8..0x10641041c) (len=852, mod 64=8), meta_len=13, padding=43, arrow_offset=56, arrow_ipc_len=776, col0_ptr=0x106410300 (offset=568, mod 64=0)
+[test_misaligned_offset_rejected_by_require_alignment] production_stream_decoder() rejected with: arrow error: Invalid argument error: Misaligned buffers[0] in array of type Int64, offset from expected alignment of 8 by 1; control require_alignment(false) heap-copied to 0xa6d8948c0 outside SHM [0x10646c0c8..0x10646c450); decode_envelope rejected mod-64==8 with: unaligned Arrow IPC start: shm_start=0x10646c0c8 + arrow_offset=64 has mod 64 == 8
+[test_sample_lifetime_reclamation] verified ExceedsMaxBorrows at 2/2 live RecordBatches, immediate reclamation on drop, and clean decode of batches 3 & 4
+test tests::test_pool_slots_with_non_64b_stride_alignment ... ok
+test tests::test_stream_decoder_trailing_slack_quirk ... ok
+test tests::test_cross_thread_send_and_async_reclamation ... ok
+test tests::test_record_batch_clone_and_metadata_retain_loan ... ok
+test tests::test_publisher_pool_reclamation_on_next_loan ... ok
+test tests::test_zero_copy_pointer_and_alignment ... ok
+test tests::test_payload_alignment_64_aligns_base_and_inflates_segment ... 0 [W] "Config::global_config()" 
+| No config file was loaded, a config with default values will be used. 
+ok
+[test_varying_metadata_lengths_0_to_127] all 128 meta lengths (all paddings 0..=63) decoded zero-copy with 64-byte aligned buffers (including null bitmaps); observed shm_start % 64 values: [8]
+test tests::test_misaligned_offset_rejected_by_require_alignment ... ok
+test tests::test_sample_lifetime_reclamation ... ok
+test tests::test_varying_metadata_lengths_0_to_127 ... ok
+[test_cross_process_zero_copy_alignment_and_reclamation] parent_pub_shm_base=0x10641c0c8 (mod 64=8), CHILD_OK child_pid=52495 child_sub_shm_base=0x1020440c8 (mod 64=8) child_col0=0x102044300 (mod 64=0)
+test tests::test_cross_process_zero_copy_alignment_and_reclamation ... ok
+[test_roundtrip_smoke_metrics] profile=debug iters=200 rows_per_batch=1000 arrow_ipc_bytes=36552 total_ms=71.14 avg_us_per_roundtrip=355.7 ipc_throughput_mib_s=98.0
+test tests::test_roundtrip_smoke_metrics ... ok
+
+test result: ok. 12 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/zero_copy_alloc.rs (target/debug/deps/zero_copy_alloc-214f4476b0920efe)
+
+running 1 test
+[test_decode_one_mib_batch_allocates_no_payload_copy] profile=debug rows=32768 arrow_ipc_bytes=1311304 decode_alloc_calls=22 decode_alloc_bytes=1572 decode_realloc_calls=0 decode_realloc_bytes=0 decode_total_bytes=1572 (control_128k_bytes=131072)
+test test_decode_one_mib_batch_allocates_no_payload_copy ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+   Doc-tests p1_iceoryx2_arrow
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+```
+
+---
+
 ## Measurement Environment
 
-Every measurement and test output below was recorded on:
+Every measurement and test output in the builder's sections, from here down, was recorded on:
 
 - **Host / virtualization:** Remote Linux container/VM (KVM full virtualization)
 - **OS:** Ubuntu 24.04.5 LTS (`Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC x86_64`)
@@ -255,7 +430,7 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 ## What Could Not Be Tested
 
 1. **macOS on Apple silicon (ARM64, 16 KiB pages, Darwin `shm_open` / `ShmFdTranslator` emulation):**
-   This builder ran exclusively on x86_64 Linux; macOS arm64 verification is left to the manager's rerun (`cargo test --locked -- --nocapture`).
+   This builder ran exclusively on x86_64 Linux. The manager reran the suite on macOS arm64: see "Manager's summary and local macOS verification" at the top.
 2. **Multi-MiB write-side `loan_slice` zero-fill overhead vs `loan_slice_uninit`:**
    Tested payloads reached ~1.25 MiB for read-side allocation testing and 36.5 KiB for round-trip metrics. Comparing `loan_slice` pre-zeroing against `loan_slice_uninit` + `unsafe { assume_init() }` on multi-MiB payloads remains to be benchmarked if write-side zero-fill becomes a hotspot.
 3. **Crash recovery and stale SHM cleanup:**
