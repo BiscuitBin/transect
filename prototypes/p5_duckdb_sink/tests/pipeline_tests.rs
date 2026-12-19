@@ -1,6 +1,6 @@
 use std::{
     sync::{
-        Arc, Barrier,
+        Arc, Barrier, Mutex, MutexGuard,
         atomic::{AtomicUsize, Ordering},
     },
     thread,
@@ -10,14 +10,23 @@ use std::{
 use crossbeam_channel::bounded;
 use duckdb::Connection;
 use p5_duckdb_sink::{
-    CheckpointPolicy, CoalesceConfig, EnvelopeBatch, WriterBackend, WriterConfig, WriterStats,
-    attach_envelope_columns, percentile_duration, read_dead_letter_batches, spawn_writer,
+    CheckpointPolicy, CoalesceConfig, EnvelopeBatch, FailureStage, WriterBackend, WriterConfig,
+    WriterStats, attach_envelope_columns, percentile_duration, read_dead_letter_batches,
+    spawn_writer,
     synth::{
         CONSTRAINED_EVENTS_TABLE_DDL, ColumnOrder, EVENTS_TABLE_DDL, make_event_batch,
         make_heavy_payload_batch,
     },
 };
 use tempfile::tempdir;
+
+/// Shared lock so timing-sensitive benchmark and checkpoint tests never overlap another test
+/// during the default parallel `cargo test --release -- --nocapture` run.
+static TIMING_LOCK: Mutex<()> = Mutex::new(());
+
+fn acquire_test_lock() -> MutexGuard<'static, ()> {
+    TIMING_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 fn run_benchmark_mode(
     label: &str,
@@ -189,6 +198,8 @@ fn run_benchmark_mode(
 
 #[test]
 fn test_coalescing_and_backend_benchmark() {
+    let _guard = acquire_test_lock();
+
     const NUM_BATCHES: usize = 500;
     const ROWS_PER_BATCH: usize = 1_000;
 
@@ -272,8 +283,17 @@ fn test_coalescing_and_backend_benchmark() {
     );
 }
 
+#[derive(Debug, Clone, Copy)]
+struct SendSample {
+    started_at: Instant,
+    duration: Duration,
+    depth_after_send: usize,
+}
+
 #[test]
 fn test_checkpoint_pause_isolation() {
+    let _guard = acquire_test_lock();
+
     // First 32 batches carry high-entropy 1,024-byte ASCII strings (32,000 rows ~= 32 MB) so
     // flush #1 + explicit `FORCE CHECKPOINT;` reliably takes > 20 ms even on fast Apple Silicon
     // NVMe. Subsequent paced batches (every 1 ms) are normal 1,000-row batches so hundreds of
@@ -337,7 +357,7 @@ fn test_checkpoint_pause_isolation() {
     let producer_handle = thread::Builder::new()
         .name("paced-producer".to_string())
         .spawn(move || {
-            let mut send_records: Vec<(Instant, Duration)> = Vec::with_capacity(MIN_BATCHES);
+            let mut send_samples: Vec<SendSample> = Vec::with_capacity(MIN_BATCHES);
             let start = Instant::now();
             let mut trailing_after_cp = 0usize;
 
@@ -352,30 +372,35 @@ fn test_checkpoint_pause_isolation() {
                 } else {
                     light_template.clone()
                 };
-                let send_start = Instant::now();
+                let started_at = Instant::now();
                 tx.send(batch).expect("enqueue batch");
-                let send_dur = send_start.elapsed();
-                send_records.push((send_start, send_dur));
+                let duration = started_at.elapsed();
+                let depth_after_send = tx.len();
+                send_samples.push(SendSample {
+                    started_at,
+                    duration,
+                    depth_after_send,
+                });
 
                 if producer_cp_done.load(Ordering::Acquire) >= 1 {
                     trailing_after_cp += 1;
-                    if send_records.len() >= MIN_BATCHES && trailing_after_cp >= 25 {
+                    if send_samples.len() >= MIN_BATCHES && trailing_after_cp >= 25 {
                         break;
                     }
                 }
             }
             drop(tx);
-            send_records
+            send_samples
         })
         .expect("spawn paced producer");
 
-    let send_records = producer_handle.join().expect("join producer");
+    let send_samples = producer_handle.join().expect("join producer");
     let stats = writer_handle
         .join()
         .expect("join writer")
         .expect("writer succeeded");
 
-    let send_durations: Vec<Duration> = send_records.iter().map(|(_, d)| *d).collect();
+    let send_durations: Vec<Duration> = send_samples.iter().map(|s| s.duration).collect();
     let p50_send = percentile_duration(&send_durations, 0.50);
     let p99_send = percentile_duration(&send_durations, 0.99);
     let max_send = send_durations
@@ -383,6 +408,11 @@ fn test_checkpoint_pause_isolation() {
         .copied()
         .max()
         .unwrap_or(Duration::ZERO);
+    let peak_depth_overall = send_samples
+        .iter()
+        .map(|s| s.depth_after_send)
+        .max()
+        .unwrap_or(0);
 
     let max_flush = stats
         .flush_durations
@@ -398,15 +428,17 @@ fn test_checkpoint_pause_isolation() {
         .unwrap_or(Duration::ZERO);
     let max_duckdb_pause = max_flush.max(max_checkpoint);
 
-    // Measure sends that occurred strictly inside the `FORCE CHECKPOINT;` wall-clock interval.
+    // Measure sends and peak channel depth strictly inside the `FORCE CHECKPOINT;` interval.
     let mut during_cp_durations = Vec::new();
-    for (sent_at, dur) in &send_records {
+    let mut peak_depth_during_cp = 0usize;
+    for sample in &send_samples {
         if stats
             .checkpoints
             .iter()
-            .any(|w| *sent_at >= w.started_at && *sent_at <= w.finished_at)
+            .any(|w| sample.started_at >= w.started_at && sample.started_at <= w.finished_at)
         {
-            during_cp_durations.push(*dur);
+            during_cp_durations.push(sample.duration);
+            peak_depth_during_cp = peak_depth_during_cp.max(sample.depth_after_send);
         }
     }
     let during_cp_p99 = percentile_duration(&during_cp_durations, 0.99);
@@ -417,18 +449,21 @@ fn test_checkpoint_pause_isolation() {
         .unwrap_or(Duration::ZERO);
 
     println!(
-        "\n=== Checkpoint Pause Isolation ===\n  \
+        "\n=== Checkpoint Pause Isolation (capacity={CHANNEL_CAPACITY}) ===\n  \
          batches sent / committed            = {} / {}\n  \
          upstream send p50/p99/max           = {:.4} ms / {:.4} ms / {:.4} ms\n  \
+         peak channel depth (overall / cp)   = {} / {} (of {CHANNEL_CAPACITY})\n  \
          duckdb flushes / checkpoints        = {} / {}\n  \
          max flush duration                  = {:.2} ms\n  \
          max FORCE CHECKPOINT                = {:.2} ms\n  \
          sends during FORCE CHECKPOINT       = {} (p99 = {:.4} ms, max = {:.4} ms)",
-        send_records.len(),
+        send_samples.len(),
         stats.batches_committed,
         p50_send.as_secs_f64() * 1_000.0,
         p99_send.as_secs_f64() * 1_000.0,
         max_send.as_secs_f64() * 1_000.0,
+        peak_depth_overall,
+        peak_depth_during_cp,
         stats.flushes,
         stats.checkpoints.len(),
         max_flush.as_secs_f64() * 1_000.0,
@@ -438,8 +473,8 @@ fn test_checkpoint_pause_isolation() {
         during_cp_max.as_secs_f64() * 1_000.0,
     );
 
-    assert_eq!(stats.batches_committed, send_records.len());
-    assert_eq!(stats.rows_committed, send_records.len() * ROWS_PER_BATCH);
+    assert_eq!(stats.batches_committed, send_samples.len());
+    assert_eq!(stats.rows_committed, send_samples.len() * ROWS_PER_BATCH);
     assert!(
         !stats.checkpoints.is_empty(),
         "expected at least one explicit FORCE CHECKPOINT"
@@ -454,6 +489,10 @@ fn test_checkpoint_pause_isolation() {
         "expected upstream sends to overlap concurrently with FORCE CHECKPOINT"
     );
     assert!(
+        peak_depth_during_cp > 0,
+        "expected channel queue depth to grow during FORCE CHECKPOINT"
+    );
+    assert!(
         p99_send < Duration::from_millis(1),
         "expected upstream p99 enqueue latency < 1 ms, measured {:.4} ms",
         p99_send.as_secs_f64() * 1_000.0
@@ -465,12 +504,200 @@ fn test_checkpoint_pause_isolation() {
     );
 }
 
+#[test]
+fn test_checkpoint_backpressure_when_channel_undersized() {
+    let _guard = acquire_test_lock();
+
+    // Companion test proving the real operating limit of Hypothesis 1 (`capacity >= rate * pause`):
+    // with `CHANNEL_CAPACITY = 16` at 1 batch/ms (~16 ms buffer), the channel fills during
+    // flush #1 + `FORCE CHECKPOINT;` and `channel.send()` blocks for roughly the remaining pause.
+    const HEAVY_BATCHES: usize = 32;
+    const ROWS_PER_BATCH: usize = 1_000;
+    const PAYLOAD_BYTES: usize = 1_024;
+    const CHANNEL_CAPACITY: usize = 16;
+    const MIN_BATCHES: usize = 100;
+    const MAX_BATCHES: usize = 2_000;
+
+    let heavy_pool: Vec<EnvelopeBatch> = (0..HEAVY_BATCHES)
+        .map(|i| {
+            make_heavy_payload_batch(
+                i,
+                (i * ROWS_PER_BATCH) as i64,
+                ROWS_PER_BATCH,
+                PAYLOAD_BYTES,
+            )
+        })
+        .collect();
+    let light_template = make_event_batch(
+        HEAVY_BATCHES,
+        (HEAVY_BATCHES * ROWS_PER_BATCH) as i64,
+        ROWS_PER_BATCH,
+        ColumnOrder::Canonical,
+        None,
+        None,
+    );
+
+    let dir = tempdir().expect("tempdir");
+    let db_path = dir.path().join("checkpoint_backpressure.duckdb");
+    let dead_letter_dir = dir.path().join("dead_letter");
+    let cp_done = Arc::new(AtomicUsize::new(0));
+
+    let config = WriterConfig {
+        db_path: db_path.clone(),
+        table_name: "events".to_string(),
+        ddl: EVENTS_TABLE_DDL.to_string(),
+        backend: WriterBackend::PositionalAppender,
+        coalesce: CoalesceConfig {
+            max_rows: HEAVY_BATCHES * ROWS_PER_BATCH,
+            max_wait: Duration::from_millis(250),
+        },
+        dead_letter_dir,
+        checkpoint_policy: Some(CheckpointPolicy {
+            every_n_flushes: 1,
+            max_checkpoints: Some(1),
+            completed_counter: Some(Arc::clone(&cp_done)),
+        }),
+        checkpoint_threshold: Some("1GB".to_string()),
+    };
+
+    let (tx, rx) = bounded::<EnvelopeBatch>(CHANNEL_CAPACITY);
+    let writer_handle = spawn_writer(config, rx);
+    let producer_cp_done = Arc::clone(&cp_done);
+
+    let producer_handle = thread::Builder::new()
+        .name("backpressure-producer".to_string())
+        .spawn(move || {
+            let mut send_samples: Vec<SendSample> = Vec::with_capacity(MIN_BATCHES);
+            let start = Instant::now();
+            let mut trailing_after_cp = 0usize;
+
+            for i in 0..MAX_BATCHES {
+                let target = start + Duration::from_millis(i as u64);
+                if let Some(remaining) = target.checked_duration_since(Instant::now()) {
+                    thread::sleep(remaining);
+                }
+
+                let batch = if i < HEAVY_BATCHES {
+                    heavy_pool[i].clone()
+                } else {
+                    light_template.clone()
+                };
+                let started_at = Instant::now();
+                tx.send(batch).expect("enqueue batch");
+                let duration = started_at.elapsed();
+                let depth_after_send = tx.len();
+                send_samples.push(SendSample {
+                    started_at,
+                    duration,
+                    depth_after_send,
+                });
+
+                if producer_cp_done.load(Ordering::Acquire) >= 1 {
+                    trailing_after_cp += 1;
+                    if send_samples.len() >= MIN_BATCHES && trailing_after_cp >= 25 {
+                        break;
+                    }
+                }
+            }
+            drop(tx);
+            send_samples
+        })
+        .expect("spawn backpressure producer");
+
+    let send_samples = producer_handle.join().expect("join producer");
+    let stats = writer_handle
+        .join()
+        .expect("join writer")
+        .expect("writer succeeded");
+
+    let send_durations: Vec<Duration> = send_samples.iter().map(|s| s.duration).collect();
+    let p50_send = percentile_duration(&send_durations, 0.50);
+    let p99_send = percentile_duration(&send_durations, 0.99);
+    let max_sample = send_samples
+        .iter()
+        .copied()
+        .max_by_key(|s| s.duration)
+        .expect("at least one send");
+    let peak_depth = send_samples
+        .iter()
+        .map(|s| s.depth_after_send)
+        .max()
+        .unwrap_or(0);
+    let blocked_over_1ms = send_durations
+        .iter()
+        .filter(|d| **d > Duration::from_millis(1))
+        .count();
+
+    let flush1 = stats.flush_windows[0];
+    let cp = stats.checkpoints[0];
+    let total_writer_pause = cp.finished_at.saturating_duration_since(flush1.started_at);
+    let expected_remaining_pause = cp
+        .finished_at
+        .saturating_duration_since(max_sample.started_at);
+
+    println!(
+        "\n=== Checkpoint Backpressure (undersized capacity={CHANNEL_CAPACITY}) ===\n  \
+         batches sent / committed            = {} / {}\n  \
+         peak channel depth                  = {} / {CHANNEL_CAPACITY}\n  \
+         flush #1 / FORCE CHECKPOINT / total = {:.2} ms / {:.2} ms / {:.2} ms\n  \
+         upstream send p50/p99/max           = {:.4} ms / {:.2} ms / {:.2} ms\n  \
+         sends blocked > 1 ms                = {}\n  \
+         expected remaining pause at block   = {:.2} ms (observed max send = {:.2} ms)",
+        send_samples.len(),
+        stats.batches_committed,
+        peak_depth,
+        flush1.duration().as_secs_f64() * 1_000.0,
+        cp.duration().as_secs_f64() * 1_000.0,
+        total_writer_pause.as_secs_f64() * 1_000.0,
+        p50_send.as_secs_f64() * 1_000.0,
+        p99_send.as_secs_f64() * 1_000.0,
+        max_sample.duration.as_secs_f64() * 1_000.0,
+        blocked_over_1ms,
+        expected_remaining_pause.as_secs_f64() * 1_000.0,
+        max_sample.duration.as_secs_f64() * 1_000.0,
+    );
+
+    assert_eq!(stats.batches_committed, send_samples.len());
+    assert_eq!(
+        peak_depth, CHANNEL_CAPACITY,
+        "expected undersized channel to fill to capacity {CHANNEL_CAPACITY}"
+    );
+    assert!(
+        total_writer_pause > Duration::from_millis(20),
+        "expected flush #1 + FORCE CHECKPOINT pause > 20 ms, measured {:.2} ms",
+        total_writer_pause.as_secs_f64() * 1_000.0
+    );
+    // Once the 16-slot channel fills, send() must block for roughly the pause (at least half of
+    // FORCE CHECKPOINT, and at least the remaining time until FORCE CHECKPOINT finishes minus
+    // tiny thread-wakeup slack).
+    assert!(
+        max_sample.duration >= cp.duration().mul_f64(0.5),
+        "expected max send() block ({:.2} ms) >= 50% of FORCE CHECKPOINT ({:.2} ms)",
+        max_sample.duration.as_secs_f64() * 1_000.0,
+        cp.duration().as_secs_f64() * 1_000.0,
+    );
+    assert!(
+        max_sample.duration >= expected_remaining_pause.saturating_sub(Duration::from_millis(5)),
+        "expected blocked send() ({:.2} ms) to wait until FORCE CHECKPOINT finished ({:.2} ms remaining)",
+        max_sample.duration.as_secs_f64() * 1_000.0,
+        expected_remaining_pause.as_secs_f64() * 1_000.0,
+    );
+    assert!(
+        max_sample.duration <= total_writer_pause + Duration::from_millis(100),
+        "expected blocked send() ({:.2} ms) not to vastly exceed total writer pause ({:.2} ms)",
+        max_sample.duration.as_secs_f64() * 1_000.0,
+        total_writer_pause.as_secs_f64() * 1_000.0,
+    );
+}
+
 fn verify_dead_letter_scenario(
     label: &str,
     backend: WriterBackend,
     poison_check_row: Option<usize>,
     poison_null_row: Option<usize>,
     shuffle_columns: bool,
+    expected_coalesced_stage: FailureStage,
+    expected_replay_stage: FailureStage,
 ) {
     const VALID_BEFORE: usize = 25;
     const VALID_AFTER: usize = 25;
@@ -527,18 +754,20 @@ fn verify_dead_letter_scenario(
 
     println!(
         "\n=== Dead-Letter Isolation ({label}) ===\n  \
-         flushes={} fallback_replays={} batches_committed={} rows_committed={} dead_letters={}",
+         flushes={} fallback_replays={} coalesced_failure_stages={:?} batches_committed={} rows_committed={} dead_letters={}",
         stats.flushes,
         stats.fallback_replays,
+        stats.coalesced_failure_stages,
         stats.batches_committed,
         stats.rows_committed,
         stats.dead_letters.len(),
     );
     for dl in &stats.dead_letters {
         println!(
-            "  dead_letter: path={} rows={} error={}",
+            "  dead_letter: path={} rows={} failure_stage={} error={}",
             dl.path.display(),
             dl.num_rows,
+            dl.failure_stage,
             dl.error
         );
     }
@@ -550,6 +779,11 @@ fn verify_dead_letter_scenario(
     assert_eq!(
         stats.fallback_replays, 1,
         "{label}: expected 1 fallback replay after coalesced failure"
+    );
+    assert_eq!(
+        stats.coalesced_failure_stages,
+        vec![expected_coalesced_stage],
+        "{label}: unexpected coalesced failure stage"
     );
     assert_eq!(
         stats.batches_committed,
@@ -568,6 +802,10 @@ fn verify_dead_letter_scenario(
     );
 
     let dl = &stats.dead_letters[0];
+    assert_eq!(
+        dl.failure_stage, expected_replay_stage,
+        "{label}: unexpected individual replay failure stage"
+    );
     assert!(
         dl.path.exists(),
         "{label}: dead-letter .arrow file does not exist at {}",
@@ -584,15 +822,34 @@ fn verify_dead_letter_scenario(
         "{label}: decoded dead-letter RecordBatch did not match the exact poisoned batch"
     );
 
-    // Verify DuckDB contains all 50 valid batches and none of the poisoned batch's event_ids.
+    // Verify DuckDB contains all 50 valid batches (exact count, distinct event_ids, and sum)
+    // and none of the poisoned batch's event_ids.
     let verify_conn = Connection::open(&db_path).expect("reopen duckdb");
-    let total_rows: i64 = verify_conn
-        .query_row("SELECT COUNT(*) FROM events", [], |r| r.get(0))
-        .expect("count");
-    assert_eq!(total_rows, 50_000, "{label}: DuckDB row count mismatch");
+    let (total_rows, distinct_ids, sum_ids): (i64, i64, i64) = verify_conn
+        .query_row(
+            "SELECT COUNT(*), COUNT(DISTINCT event_id), CAST(SUM(event_id) AS BIGINT) FROM events",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .expect("aggregate verification");
 
+    let total_all_rows = (TOTAL_BATCHES * ROWS_PER_BATCH) as i64;
     let poison_start_id = (VALID_BEFORE * ROWS_PER_BATCH) as i64;
     let poison_end_id = poison_start_id + ROWS_PER_BATCH as i64;
+    let expected_sum_all = (total_all_rows - 1) * total_all_rows / 2;
+    let expected_sum_poison = (poison_start_id + poison_end_id - 1) * (ROWS_PER_BATCH as i64) / 2;
+    let expected_sum_valid = expected_sum_all - expected_sum_poison;
+
+    assert_eq!(total_rows, 50_000, "{label}: DuckDB row count mismatch");
+    assert_eq!(
+        distinct_ids, 50_000,
+        "{label}: COUNT(DISTINCT event_id) mismatch"
+    );
+    assert_eq!(
+        sum_ids, expected_sum_valid,
+        "{label}: SUM(event_id) mismatch"
+    );
+
     let poisoned_present: i64 = verify_conn
         .query_row(
             "SELECT COUNT(*) FROM events WHERE event_id >= ? AND event_id < ?",
@@ -608,43 +865,56 @@ fn verify_dead_letter_scenario(
 
 #[test]
 fn test_explicit_flush_dead_letter_isolation() {
+    let _guard = acquire_test_lock();
+
     // Primary prompt test: PositionalAppender with explicit `appender.flush()` on CHECK (val >= 0).
+    // Asserts that `FailureStage::Flush` (not `append_record_batch` or `commit`) caught the error.
     verify_dead_letter_scenario(
         "PositionalAppender + CHECK (val >= 0)",
         WriterBackend::PositionalAppender,
         Some(500),
         None,
         false,
+        FailureStage::Flush,
+        FailureStage::Flush,
     );
 }
 
 #[test]
 fn test_dead_letter_not_null_and_arrow_sql_and_continuation() {
-    // 1. PositionalAppender + NOT NULL constraint
+    let _guard = acquire_test_lock();
+
+    // 1. PositionalAppender + NOT NULL constraint -> caught by explicit `appender.flush()`
     verify_dead_letter_scenario(
         "PositionalAppender + NOT NULL",
         WriterBackend::PositionalAppender,
         None,
         Some(500),
         false,
+        FailureStage::Flush,
+        FailureStage::Flush,
     );
 
-    // 2. ArrowSqlByName + CHECK (val >= 0) with shuffled columns
+    // 2. ArrowSqlByName + CHECK (val >= 0) with shuffled columns -> caught by `stmt.execute()`
     verify_dead_letter_scenario(
         "ArrowSqlByName + CHECK (val >= 0) + shuffled columns",
         WriterBackend::ArrowSqlByName,
         Some(500),
         None,
         true,
+        FailureStage::Execute,
+        FailureStage::Execute,
     );
 
-    // 3. ArrowSqlByName + NOT NULL with shuffled columns
+    // 3. ArrowSqlByName + NOT NULL with shuffled columns -> caught by `stmt.execute()`
     verify_dead_letter_scenario(
         "ArrowSqlByName + NOT NULL + shuffled columns",
         WriterBackend::ArrowSqlByName,
         None,
         Some(500),
         true,
+        FailureStage::Execute,
+        FailureStage::Execute,
     );
 
     // 4. Verify the writer loop continues accepting and committing subsequent windows cleanly
@@ -725,9 +995,11 @@ fn test_dead_letter_not_null_and_arrow_sql_and_continuation() {
     let stats = writer_handle.join().unwrap().unwrap();
     assert_eq!(stats.flushes, 2);
     assert_eq!(stats.fallback_replays, 1);
+    assert_eq!(stats.coalesced_failure_stages, vec![FailureStage::Flush]);
     assert_eq!(stats.batches_committed, 4);
     assert_eq!(stats.rows_committed, 4_000);
     assert_eq!(stats.dead_letters.len(), 1);
+    assert_eq!(stats.dead_letters[0].failure_stage, FailureStage::Flush);
 
     let verify_conn = Connection::open(&db_path).unwrap();
     let count: i64 = verify_conn
@@ -736,16 +1008,14 @@ fn test_dead_letter_not_null_and_arrow_sql_and_continuation() {
     assert_eq!(count, 4_000);
 }
 
-#[test]
-fn test_appender_rollback_atomicity_past_internal_flush_and_drop_gotcha() {
-    // 1. Verify that even when a coalesced Appender transaction exceeds DuckDB's internal
-    //    204,800-row appender auto-flush boundary before hitting a poisoned batch, rolling
-    //    back `conn.transaction()` reverts the internally-flushed rows cleanly (zero duplicates
-    //    after per-batch replay!).
-    const VALID_BEFORE: usize = 210; // 210,000 rows > 204,800 internal flush threshold
-    const VALID_AFTER: usize = 5;
+fn verify_above_internal_flush_window(
+    label: &str,
+    poison_batch_idx: usize,
+    total_batches: usize,
+    expected_coalesced_stage: FailureStage,
+    expected_replay_stage: FailureStage,
+) {
     const ROWS_PER_BATCH: usize = 1_000;
-    const TOTAL: usize = VALID_BEFORE + 1 + VALID_AFTER;
 
     let dir = tempdir().expect("tempdir");
     let db_path = dir.path().join("internal_flush.duckdb");
@@ -766,8 +1036,12 @@ fn test_appender_rollback_atomicity_past_internal_flush_and_drop_gotcha() {
 
     let (tx, rx) = bounded::<EnvelopeBatch>(256);
     let writer_handle = spawn_writer(config, rx);
-    for i in 0..TOTAL {
-        let poison = if i == VALID_BEFORE { Some(500) } else { None };
+    for i in 0..total_batches {
+        let poison = if i == poison_batch_idx {
+            Some(500)
+        } else {
+            None
+        };
         tx.send(make_event_batch(
             i,
             (i * ROWS_PER_BATCH) as i64,
@@ -782,20 +1056,28 @@ fn test_appender_rollback_atomicity_past_internal_flush_and_drop_gotcha() {
 
     let stats = writer_handle.join().unwrap().unwrap();
     let verify_conn = Connection::open(&db_path).unwrap();
-    let count: i64 = verify_conn
-        .query_row("SELECT COUNT(*) FROM events", [], |r| r.get(0))
-        .unwrap();
-    let distinct_ids: i64 = verify_conn
-        .query_row("SELECT COUNT(DISTINCT event_id) FROM events", [], |r| {
-            r.get(0)
-        })
+    let (count, distinct_ids, sum_ids): (i64, i64, i64) = verify_conn
+        .query_row(
+            "SELECT COUNT(*), COUNT(DISTINCT event_id), CAST(SUM(event_id) AS BIGINT) FROM events",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
         .unwrap();
 
+    let total_all_rows = (total_batches * ROWS_PER_BATCH) as i64;
+    let poison_start_id = (poison_batch_idx * ROWS_PER_BATCH) as i64;
+    let poison_end_id = poison_start_id + ROWS_PER_BATCH as i64;
+    let expected_sum_valid = ((total_all_rows - 1) * total_all_rows / 2)
+        - ((poison_start_id + poison_end_id - 1) * (ROWS_PER_BATCH as i64) / 2);
+
     println!(
-        "\n=== Internal Flush Boundary Rollback Atomicity (>204,800 rows) ===\n  \
-         flushes={} fallback_replays={} committed_rows={} db_count={} distinct_ids={} dead_letters={}",
+        "\n=== Internal Flush Boundary (>204,800 rows: {label}) ===\n  \
+         flushes={} fallback_replays={} coalesced_failure_stages={:?} replay_stage={} \
+         committed_rows={} db_count={} distinct_ids={} dead_letters={}",
         stats.flushes,
         stats.fallback_replays,
+        stats.coalesced_failure_stages,
+        stats.dead_letters[0].failure_stage,
         stats.rows_committed,
         count,
         distinct_ids,
@@ -804,18 +1086,55 @@ fn test_appender_rollback_atomicity_past_internal_flush_and_drop_gotcha() {
 
     assert_eq!(stats.flushes, 1);
     assert_eq!(stats.fallback_replays, 1);
-    assert_eq!(stats.dead_letters.len(), 1);
     assert_eq!(
-        count,
-        ((VALID_BEFORE + VALID_AFTER) * ROWS_PER_BATCH) as i64
+        stats.coalesced_failure_stages,
+        vec![expected_coalesced_stage]
     );
+    assert_eq!(stats.dead_letters.len(), 1);
+    assert_eq!(stats.dead_letters[0].failure_stage, expected_replay_stage);
+    assert_eq!(count, ((total_batches - 1) * ROWS_PER_BATCH) as i64);
     assert_eq!(
         distinct_ids, count,
-        "rollback must not leave duplicate rows"
+        "{label}: rollback must not leave duplicate rows"
+    );
+    assert_eq!(
+        sum_ids, expected_sum_valid,
+        "{label}: SUM(event_id) mismatch"
+    );
+}
+
+#[test]
+fn test_appender_rollback_atomicity_past_internal_flush_and_drop_gotcha() {
+    let _guard = acquire_test_lock();
+
+    // 1a. Poisoned batch AFTER DuckDB's internal 204,800-row appender auto-flush boundary
+    //     (210 valid batches -> internal auto-flush -> 1 poisoned batch -> 5 valid batches):
+    //     explicit `appender.flush()` raises the error (`FailureStage::Flush`), and `tx.rollback()`
+    //     cleanly reverts the 204,800+ internally-flushed rows (zero duplicates on replay).
+    verify_above_internal_flush_window(
+        "poison AFTER 204,800-row auto-flush (batch 210/216)",
+        210,
+        216,
+        FailureStage::Flush,
+        FailureStage::Flush,
+    );
+
+    // 1b. Poisoned batch BEFORE DuckDB's internal 204,800-row appender auto-flush boundary
+    //     (100 valid batches -> 1 poisoned batch -> 115 valid batches):
+    //     DuckDB's internal auto-flush fires inside `append_record_batch()` around row 204,800
+    //     (`FailureStage::AppendRecordBatch`), whereas individual 1,000-row replay catches it at
+    //     explicit `appender.flush()` (`FailureStage::Flush`).
+    verify_above_internal_flush_window(
+        "poison BEFORE 204,800-row auto-flush (batch 100/216)",
+        100,
+        216,
+        FailureStage::AppendRecordBatch,
+        FailureStage::Flush,
     );
 
     // 2. Demonstrate why explicit `appender.flush()` before `tx.commit()` is mandatory:
     //    dropping an `Appender` without calling `flush()` silently discards the constraint error!
+    let dir = tempdir().expect("tempdir");
     let drop_db = dir.path().join("drop_gotcha.duckdb");
     let mut conn = Connection::open(&drop_db).unwrap();
     conn.execute_batch(CONSTRAINED_EVENTS_TABLE_DDL).unwrap();
@@ -841,16 +1160,16 @@ fn test_appender_rollback_atomicity_past_internal_flush_and_drop_gotcha() {
          tx.commit() returned: {commit_res:?}\n  \
          rows persisted in DB: {rows_after_silent_drop}"
     );
-    // The poisoned batch was silently dropped (0 rows) and `tx.commit()` returned Ok(()) or Err
-    // — record exact observed behavior and assert zero poisoned rows entered the table.
     assert_eq!(rows_after_silent_drop, 0);
 }
 
 #[test]
 fn test_appender_with_columns_shuffled_diagnostic() {
+    let _guard = acquire_test_lock();
+
     // Diagnostic experiment for FINDINGS.md: test whether DuckDB 2.x's
-    // `Connection::appender_with_columns` works with `append_record_batch` on shuffled schemas
-    // and benchmark its speed vs `ArrowSqlByName` on 500 x 1,000 shuffled batches.
+    // `Appender::add_column` / `clear_columns` works with `append_record_batch` on shuffled schemas
+    // and benchmark it against zero-copy Rust `RecordBatch::project()` + `PositionalAppender`.
     const NUM_BATCHES: usize = 500;
     const ROWS_PER_BATCH: usize = 1_000;
 

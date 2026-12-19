@@ -8,10 +8,12 @@ use std::time::Duration;
 
 use duckdb::arrow::record_batch::RecordBatch;
 
-pub use dead_letter::{DeadLetterRecord, read_dead_letter_batches, write_dead_letter_batch};
+pub use dead_letter::{
+    DeadLetterRecord, FailureStage, read_dead_letter_batches, write_dead_letter_batch,
+};
 pub use writer::{
-    CheckpointPolicy, CheckpointWindow, CoalesceConfig, WriterBackend, WriterConfig, WriterStats,
-    attach_envelope_columns, db_and_wal_sizes, run_writer, spawn_writer,
+    CheckpointPolicy, CheckpointWindow, CoalesceConfig, FlushWindow, WriterBackend, WriterConfig,
+    WriterStats, attach_envelope_columns, db_and_wal_sizes, run_writer, spawn_writer,
 };
 
 /// An in-memory Arrow `RecordBatch` paired with upstream envelope metadata.

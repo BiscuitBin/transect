@@ -22,7 +22,7 @@ use duckdb::{
 
 use crate::{
     EnvelopeBatch,
-    dead_letter::{DeadLetterRecord, write_dead_letter_batch},
+    dead_letter::{DeadLetterRecord, FailureStage, write_dead_letter_batch},
 };
 
 /// Selectable DuckDB ingestion backend.
@@ -105,6 +105,19 @@ impl CheckpointWindow {
     }
 }
 
+/// Wall-clock interval of a flush executed on the writer thread.
+#[derive(Debug, Clone, Copy)]
+pub struct FlushWindow {
+    pub started_at: Instant,
+    pub finished_at: Instant,
+}
+
+impl FlushWindow {
+    pub fn duration(&self) -> Duration {
+        self.finished_at.saturating_duration_since(self.started_at)
+    }
+}
+
 /// Telemetry returned when the DuckDB writer thread exits cleanly.
 #[derive(Debug, Clone)]
 pub struct WriterStats {
@@ -114,9 +127,12 @@ pub struct WriterStats {
     pub rows_committed: usize,
     pub flushes: usize,
     pub flush_durations: Vec<Duration>,
+    pub flush_windows: Vec<FlushWindow>,
     pub checkpoints: Vec<CheckpointWindow>,
     pub dead_letters: Vec<DeadLetterRecord>,
     pub fallback_replays: usize,
+    /// Which DuckDB call raised the error on each failed coalesced transaction before rollback.
+    pub coalesced_failure_stages: Vec<FailureStage>,
     /// Live `.duckdb` file size captured while the connection is still open (before close checkpoint).
     pub live_db_bytes: u64,
     /// Live `.duckdb.wal` file size captured while the connection is still open.
@@ -168,9 +184,11 @@ pub fn run_writer(
         rows_committed: 0,
         flushes: 0,
         flush_durations: Vec::new(),
+        flush_windows: Vec::new(),
         checkpoints: Vec::new(),
         dead_letters: Vec::new(),
         fallback_replays: 0,
+        coalesced_failure_stages: Vec::new(),
         live_db_bytes: 0,
         live_wal_bytes: 0,
         final_db_bytes: 0,
@@ -216,7 +234,14 @@ pub fn run_writer(
 
         let flush_start = Instant::now();
         flush_buffer(&mut conn, &config, &buffer, &mut stats)?;
-        stats.flush_durations.push(flush_start.elapsed());
+        let flush_end = Instant::now();
+        stats
+            .flush_durations
+            .push(flush_end.saturating_duration_since(flush_start));
+        stats.flush_windows.push(FlushWindow {
+            started_at: flush_start,
+            finished_at: flush_end,
+        });
         stats.flushes += 1;
 
         if let Some(policy) = &config.checkpoint_policy {
@@ -272,11 +297,13 @@ fn flush_buffer(
             stats.rows_committed += buffer.iter().map(|b| b.batch.num_rows()).sum::<usize>();
             Ok(())
         }
-        Err(_coalesced_err) => {
+        Err((coalesced_stage, _coalesced_err)) => {
             // Coalesced transaction failed and was rolled back. Replay every buffered
             // batch individually to isolate offending batch(es) into dead-letter IPC files
-            // while committing all valid sibling batches.
+            // while committing all valid sibling batches. Note: any error from DuckDB
+            // (not only constraint violations) triggers rollback and dead-lettering.
             stats.fallback_replays += 1;
+            stats.coalesced_failure_stages.push(coalesced_stage);
             for env in buffer {
                 match write_batches_in_tx(
                     conn,
@@ -288,7 +315,7 @@ fn flush_buffer(
                         stats.batches_committed += 1;
                         stats.rows_committed += env.batch.num_rows();
                     }
-                    Err(single_err) => {
+                    Err((single_stage, single_err)) => {
                         let seq = stats.dead_letters.len() + 1;
                         let path =
                             write_dead_letter_batch(&config.dead_letter_dir, seq, &env.batch)
@@ -300,6 +327,7 @@ fn flush_buffer(
                             producer_id: env.producer_id.clone(),
                             ingested_at_us: env.ingested_at_us,
                             num_rows: env.batch.num_rows(),
+                            failure_stage: single_stage,
                             error: single_err.to_string(),
                         });
                     }
@@ -315,62 +343,72 @@ fn write_batches_in_tx(
     table: &str,
     backend: WriterBackend,
     batches: &[EnvelopeBatch],
-) -> Result<(), duckdb::Error> {
-    let tx = conn.transaction()?;
-    let write_res = match backend {
+) -> Result<(), (FailureStage, duckdb::Error)> {
+    let tx = conn.transaction().map_err(|e| (FailureStage::Setup, e))?;
+    let write_res: Result<(), (FailureStage, duckdb::Error)> = match backend {
         WriterBackend::PositionalAppender => {
-            let mut appender = tx.appender(table)?;
-            let mut res = Ok(());
-            for env in batches {
-                match attach_envelope_columns(env) {
-                    Ok(full_batch) => {
-                        if let Err(err) = appender.append_record_batch(full_batch) {
-                            res = Err(err);
-                            break;
+            match tx.appender(table) {
+                Ok(mut appender) => {
+                    let mut res = Ok(());
+                    for env in batches {
+                        match attach_envelope_columns(env) {
+                            Ok(full_batch) => {
+                                if let Err(err) = appender.append_record_batch(full_batch) {
+                                    res = Err((FailureStage::AppendRecordBatch, err));
+                                    break;
+                                }
+                            }
+                            Err(err) => {
+                                res = Err((FailureStage::Setup, err));
+                                break;
+                            }
                         }
                     }
-                    Err(err) => {
-                        res = Err(err);
-                        break;
+                    if res.is_ok() {
+                        if let Err(err) = appender.flush() {
+                            res = Err((FailureStage::Flush, err));
+                        }
                     }
+                    // Drop `appender` explicitly before committing or rolling back `tx`.
+                    drop(appender);
+                    res
                 }
+                Err(err) => Err((FailureStage::Setup, err)),
             }
-            if res.is_ok() {
-                res = appender.flush();
-            }
-            // Drop `appender` explicitly before committing or rolling back `tx`.
-            drop(appender);
-            res
         }
         WriterBackend::ArrowSqlByName => {
             let sql = format!(
                 "INSERT INTO {table} BY NAME SELECT *, ? AS producer_id, ? AS ingested_at_us FROM arrow(?)"
             );
-            let mut stmt = tx.prepare(&sql)?;
-            let mut res = Ok(());
-            for env in batches {
-                let reg = ArrowBatchRegistration::new(env.batch.clone());
-                if let Err(err) = stmt.execute(duckdb::params![
-                    env.producer_id.as_str(),
-                    env.ingested_at_us,
-                    &reg
-                ]) {
-                    res = Err(err);
-                    break;
+            match tx.prepare(&sql) {
+                Ok(mut stmt) => {
+                    let mut res = Ok(());
+                    for env in batches {
+                        let reg = ArrowBatchRegistration::new(env.batch.clone());
+                        if let Err(err) = stmt.execute(duckdb::params![
+                            env.producer_id.as_str(),
+                            env.ingested_at_us,
+                            &reg
+                        ]) {
+                            res = Err((FailureStage::Execute, err));
+                            break;
+                        }
+                    }
+                    drop(stmt);
+                    res
                 }
+                Err(err) => Err((FailureStage::Setup, err)),
             }
-            drop(stmt);
-            res
         }
     };
 
     match write_res {
-        Ok(()) => tx.commit(),
-        Err(err) => {
+        Ok(()) => tx.commit().map_err(|e| (FailureStage::Commit, e)),
+        Err(stage_err) => {
             // Explicitly roll back so the connection leaves any aborted transaction state
             // before subsequent individual replay transactions begin.
             let _ = tx.rollback();
-            Err(err)
+            Err(stage_err)
         }
     }
 }
