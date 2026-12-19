@@ -61,6 +61,14 @@ fn configure_stream_with_sizes(stream: &UnixStream, sizes: &[usize]) -> Result<(
     Ok(())
 }
 
+/// Read back the effective `(SO_SNDBUF, SO_RCVBUF)` sizes in bytes configured
+/// by the kernel on `stream`.
+pub fn effective_socket_buffers(stream: &UnixStream) -> Result<(usize, usize)> {
+    let sndbuf = sockopt::socket_send_buffer_size(stream)?;
+    let rcvbuf = sockopt::socket_recv_buffer_size(stream)?;
+    Ok((sndbuf, rcvbuf))
+}
+
 /// Platform-appropriate `SendFlags` that avoids `SIGPIPE` on Linux.
 #[inline]
 pub fn send_flags_nosignal() -> SendFlags {

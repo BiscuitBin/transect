@@ -90,6 +90,13 @@ impl AnyProducer {
             Self::Shm(p) => p.send_paced(meta, batch, chunk_size, chunk_delay, on_first_chunk),
         }
     }
+
+    fn effective_socket_buffers(&self) -> p2_uds_ipc::Result<(usize, usize)> {
+        match self {
+            Self::Framed(p) => p.effective_socket_buffers(),
+            Self::Shm(p) => p.effective_socket_buffers(),
+        }
+    }
 }
 
 enum AnyConsumer {
@@ -136,6 +143,13 @@ impl AnyConsumer {
         match self {
             Self::Framed(c) => c.has_ready_frames(),
             Self::Shm(c) => c.has_ready_frames(),
+        }
+    }
+
+    fn first_connection_socket_buffers(&self) -> Option<p2_uds_ipc::Result<(usize, usize)>> {
+        match self {
+            Self::Framed(c) => c.first_connection_socket_buffers(),
+            Self::Shm(c) => c.first_connection_socket_buffers(),
         }
     }
 
@@ -433,23 +447,38 @@ fn run_bench_child(transport: Transport, sock_path: &Path) {
 
     let batch = build_benchmark_batch(rows);
     let mut producer = AnyProducer::connect(transport, sock_path);
+    let (prod_sndbuf, prod_rcvbuf) = producer
+        .effective_socket_buffers()
+        .expect("producer effective_socket_buffers");
 
     // 1 warmup batch (seq = u64::MAX) to synchronize start after child execve.
     let warmup_meta = encode_meta(1, u64::MAX, monotonic_now_ns());
     producer.send(&warmup_meta, &batch).expect("warmup send");
 
+    // Gate the measured send loop on a 1-byte go signal from the parent so the
+    // producer cannot get an unmeasured head start before the parent's clock starts.
+    let mut go = [0u8; 1];
+    std::io::Read::read_exact(&mut std::io::stdin().lock(), &mut go)
+        .expect("read benchmark go signal from stdin");
+    assert_eq!(go[0], b'G', "unexpected benchmark go byte");
+
     let mut send_latencies_ns = Vec::with_capacity(batch_count as usize);
+    let producer_start = Instant::now();
     for seq in 0..batch_count {
         let t0 = Instant::now();
         let meta = encode_meta(1, seq, monotonic_now_ns());
         producer.send(&meta, &batch).expect("bench send");
         send_latencies_ns.push(t0.elapsed().as_nanos() as u64);
     }
+    let producer_elapsed = producer_start.elapsed();
 
     send_latencies_ns.sort_unstable();
     let p50_us = percentile(&send_latencies_ns, 50.0) as f64 / 1000.0;
     let p99_us = percentile(&send_latencies_ns, 99.0) as f64 / 1000.0;
-    println!("PRODUCER_SEND_LATENCY p50_us={p50_us:.2} p99_us={p99_us:.2}");
+    println!(
+        "PRODUCER_STATS elapsed_s={:.6} send_p50_us={p50_us:.2} send_p99_us={p99_us:.2} sndbuf={prod_sndbuf} rcvbuf={prod_rcvbuf}",
+        producer_elapsed.as_secs_f64()
+    );
 }
 
 fn spawn_child(
@@ -457,6 +486,17 @@ fn spawn_child(
     transport: Transport,
     sock_path: &Path,
     extra_envs: &[(&str, String)],
+    pipe_stdout: bool,
+) -> Child {
+    spawn_child_with_stdio(mode, transport, sock_path, extra_envs, false, pipe_stdout)
+}
+
+fn spawn_child_with_stdio(
+    mode: &str,
+    transport: Transport,
+    sock_path: &Path,
+    extra_envs: &[(&str, String)],
+    pipe_stdin: bool,
     pipe_stdout: bool,
 ) -> Child {
     let exe = std::env::current_exe().expect("current_exe");
@@ -467,6 +507,11 @@ fn spawn_child(
         .env(ENV_SOCKET, sock_path);
     for (k, v) in extra_envs {
         cmd.env(k, v);
+    }
+    if pipe_stdin {
+        cmd.stdin(Stdio::piped());
+    } else {
+        cmd.stdin(Stdio::null());
     }
     if pipe_stdout {
         cmd.stdout(Stdio::piped());
@@ -500,6 +545,14 @@ impl ChildGuard {
             .as_ref()
             .expect("child already reaped")
             .id()
+    }
+
+    fn take_stdin(&mut self, idx: usize) -> Option<std::process::ChildStdin> {
+        self.children[idx]
+            .as_mut()
+            .expect("child already reaped")
+            .stdin
+            .take()
     }
 
     fn take_stdout(&mut self, idx: usize) -> Option<std::process::ChildStdout> {
@@ -1464,13 +1517,29 @@ struct BenchResult {
     batch_count: u64,
     total_arrow_bytes: u64,
     elapsed: Duration,
+    producer_elapsed_s: f64,
     throughput_mb_s: f64,
     throughput_mib_s: f64,
     recv_p50_us: f64,
     recv_p99_us: f64,
     transit_p50_us: f64,
     transit_p99_us: f64,
-    send_latency_line: String,
+    send_p50_us: f64,
+    send_p99_us: f64,
+    prod_sockbuf: (usize, usize),
+    cons_sockbuf: (usize, usize),
+}
+
+fn parse_kv<T: std::str::FromStr>(line: &str, key: &str) -> T
+where
+    T::Err: std::fmt::Debug,
+{
+    let prefix = format!("{key}=");
+    line.split_whitespace()
+        .find_map(|tok| tok.strip_prefix(&prefix))
+        .unwrap_or_else(|| panic!("missing key `{key}` in `{line}`"))
+        .parse::<T>()
+        .unwrap_or_else(|e| panic!("failed to parse `{key}` in `{line}`: {e:?}"))
 }
 
 fn run_single_benchmark(transport: Transport, batch_bytes: usize, rows: usize) -> BenchResult {
@@ -1484,7 +1553,7 @@ fn run_single_benchmark(transport: Transport, batch_bytes: usize, rows: usize) -
     let mut consumer = AnyConsumer::bind(transport, &sock_path);
     let mut children = ChildGuard::new();
 
-    let c_idx = children.push(spawn_child(
+    let c_idx = children.push(spawn_child_with_stdio(
         "bench_worker",
         transport,
         &sock_path,
@@ -1493,8 +1562,10 @@ fn run_single_benchmark(transport: Transport, batch_bytes: usize, rows: usize) -
             (ENV_ROWS, rows.to_string()),
         ],
         true,
+        true,
     ));
     assert_ne!(children.id(c_idx), std::process::id());
+    let mut bench_stdin = children.take_stdin(c_idx).expect("bench child stdin");
     let bench_stdout = children.take_stdout(c_idx).expect("bench child stdout");
 
     // Receive warmup batch so measurement starts after child `execve` completes.
@@ -1510,11 +1581,23 @@ fn run_single_benchmark(transport: Transport, batch_bytes: usize, rows: usize) -
     drop(warm_batch);
     assert_eq!(consumer.live_mappings(), 0);
 
+    // Read back effective consumer socket buffer sizes while the data socket is live.
+    let cons_sockbuf = consumer
+        .first_connection_socket_buffers()
+        .expect("benchmark consumer must have accepted connection")
+        .expect("consumer effective_socket_buffers");
+
     let mut recv_latencies_ns = Vec::with_capacity(batch_count as usize);
     let mut transit_latencies_ns = Vec::with_capacity(batch_count as usize);
     let mut total_rows = 0u64;
 
+    // Start the parent timer BEFORE releasing the child's measured loop via the
+    // 1-byte go signal on piped stdin.
     let bench_start = Instant::now();
+    bench_stdin.write_all(b"G").expect("write go signal");
+    bench_stdin.flush().expect("flush go signal");
+    drop(bench_stdin);
+
     for expected_seq in 0..batch_count {
         let rem = deadline.saturating_duration_since(Instant::now());
         let r0 = Instant::now();
@@ -1567,11 +1650,16 @@ fn run_single_benchmark(transport: Transport, batch_bytes: usize, rows: usize) -
     let mut stdout_str = String::new();
     std::io::Read::read_to_string(&mut BufReader::new(bench_stdout), &mut stdout_str)
         .expect("read bench child stdout");
-    let send_latency_line = stdout_str
+    let stats_line = stdout_str
         .lines()
-        .find(|l| l.starts_with("PRODUCER_SEND_LATENCY"))
-        .unwrap_or("PRODUCER_SEND_LATENCY unavailable")
-        .to_string();
+        .find(|l| l.starts_with("PRODUCER_STATS"))
+        .unwrap_or_else(|| panic!("missing PRODUCER_STATS in child stdout: {stdout_str:?}"));
+
+    let producer_elapsed_s: f64 = parse_kv(stats_line, "elapsed_s");
+    let send_p50_us: f64 = parse_kv(stats_line, "send_p50_us");
+    let send_p99_us: f64 = parse_kv(stats_line, "send_p99_us");
+    let prod_sndbuf: usize = parse_kv(stats_line, "sndbuf");
+    let prod_rcvbuf: usize = parse_kv(stats_line, "rcvbuf");
 
     recv_latencies_ns.sort_unstable();
     transit_latencies_ns.sort_unstable();
@@ -1586,13 +1674,17 @@ fn run_single_benchmark(transport: Transport, batch_bytes: usize, rows: usize) -
         batch_count,
         total_arrow_bytes: TOTAL_TARGET_BYTES,
         elapsed,
+        producer_elapsed_s,
         throughput_mb_s,
         throughput_mib_s,
         recv_p50_us: percentile(&recv_latencies_ns, 50.0) as f64 / 1000.0,
         recv_p99_us: percentile(&recv_latencies_ns, 99.0) as f64 / 1000.0,
         transit_p50_us: percentile(&transit_latencies_ns, 50.0) as f64 / 1000.0,
         transit_p99_us: percentile(&transit_latencies_ns, 99.0) as f64 / 1000.0,
-        send_latency_line,
+        send_p50_us,
+        send_p99_us,
+        prod_sockbuf: (prod_sndbuf, prod_rcvbuf),
+        cons_sockbuf,
     }
 }
 
@@ -1613,25 +1705,42 @@ fn test_throughput_benchmark() {
     ];
 
     let mut results = Vec::new();
+    let mut printed_sockbuf = [false; 2];
     for &(batch_bytes, rows) in cases {
-        for transport in [Transport::FramedStream, Transport::ScmRightsShm] {
+        for (t_idx, transport) in [Transport::FramedStream, Transport::ScmRightsShm]
+            .into_iter()
+            .enumerate()
+        {
             let res = run_single_benchmark(transport, batch_bytes, rows);
+            if !printed_sockbuf[t_idx] {
+                println!(
+                    "effective_sockbuf transport={:<14} producer(SO_SNDBUF={}, SO_RCVBUF={}) consumer(SO_SNDBUF={}, SO_RCVBUF={})",
+                    res.transport.as_str(),
+                    res.prod_sockbuf.0,
+                    res.prod_sockbuf.1,
+                    res.cons_sockbuf.0,
+                    res.cons_sockbuf.1,
+                );
+                printed_sockbuf[t_idx] = true;
+            }
             println!(
-                "transport={:<14} batch={:>4} KiB batches={:>5} bytes={} elapsed={:.3}s \
+                "transport={:<14} batch={:>4} KiB batches={:>5} bytes={} parent_elapsed={:.3}s producer_elapsed={:.3}s \
                  throughput={:>8.1} MB/s ({:>8.1} MiB/s) | recv p50={:>7.2}us p99={:>8.2}us | \
-                 transit p50={:>8.2}us p99={:>9.2}us | {}",
+                 transit p50={:>8.2}us p99={:>9.2}us | send p50={:>7.2}us p99={:>8.2}us",
                 res.transport.as_str(),
                 res.batch_bytes / 1024,
                 res.batch_count,
                 res.total_arrow_bytes,
                 res.elapsed.as_secs_f64(),
+                res.producer_elapsed_s,
                 res.throughput_mb_s,
                 res.throughput_mib_s,
                 res.recv_p50_us,
                 res.recv_p99_us,
                 res.transit_p50_us,
                 res.transit_p99_us,
-                res.send_latency_line,
+                res.send_p50_us,
+                res.send_p99_us,
             );
             results.push(res);
         }

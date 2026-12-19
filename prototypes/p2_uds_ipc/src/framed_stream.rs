@@ -16,8 +16,8 @@ use crate::ipc::{
     decode_single_batch_aligned, encode_batch_into_vec, verify_batch_buffers, ARROW_ALIGNMENT,
 };
 use crate::socket_util::{
-    configure_bulk_stream_socket, is_peer_disconnect, poll_until_deadline, send_all_nosignal,
-    send_flags_nosignal,
+    configure_bulk_stream_socket, effective_socket_buffers, is_peer_disconnect,
+    poll_until_deadline, send_all_nosignal, send_flags_nosignal,
 };
 
 const MAGIC: u32 = u32::from_le_bytes(*b"P2FS");
@@ -114,6 +114,11 @@ impl Producer {
             stream,
             ipc_scratch: Vec::with_capacity(128 * 1024),
         })
+    }
+
+    /// Read back the kernel's effective `(SO_SNDBUF, SO_RCVBUF)` on the producer socket.
+    pub fn effective_socket_buffers(&self) -> Result<(usize, usize)> {
+        effective_socket_buffers(&self.stream)
     }
 
     /// Encode `batch` with 64-byte alignment and stream
@@ -348,6 +353,14 @@ impl Consumer {
     /// to be returned by `recv`.
     pub fn has_ready_frames(&self) -> bool {
         !self.ready.is_empty()
+    }
+
+    /// Read back the kernel's effective `(SO_SNDBUF, SO_RCVBUF)` on the first
+    /// active accepted connection socket, if any.
+    pub fn first_connection_socket_buffers(&self) -> Option<Result<(usize, usize)>> {
+        self.connections
+            .first()
+            .map(|c| effective_socket_buffers(&c.stream))
     }
 
     /// Return current diagnostic counters.

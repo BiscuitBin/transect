@@ -22,8 +22,9 @@ use rustix::net::{
 use crate::error::{ConsumerStats, IpcError, Result};
 use crate::ipc::{decode_single_batch_aligned, verify_batch_buffers};
 use crate::socket_util::{
-    configure_control_stream_socket, ensure_fd_cloexec, is_peer_disconnect, poll_until_deadline,
-    recvmsg_flags_cmsg_cloexec, send_all_nosignal, send_flags_nosignal,
+    configure_control_stream_socket, effective_socket_buffers, ensure_fd_cloexec,
+    is_peer_disconnect, poll_until_deadline, recvmsg_flags_cmsg_cloexec, send_all_nosignal,
+    send_flags_nosignal,
 };
 
 const MAGIC: u32 = u32::from_le_bytes(*b"P2SH");
@@ -136,6 +137,11 @@ impl Producer {
             #[cfg(not(target_os = "linux"))]
             ipc_scratch: Vec::with_capacity(128 * 1024),
         })
+    }
+
+    /// Read back the kernel's effective `(SO_SNDBUF, SO_RCVBUF)` on the producer socket.
+    pub fn effective_socket_buffers(&self) -> Result<(usize, usize)> {
+        effective_socket_buffers(&self.stream)
     }
 
     /// Encode `batch` into anonymous shared memory, seal/read-only protect it,
@@ -591,6 +597,14 @@ impl Consumer {
     /// to be mapped and returned by `recv`.
     pub fn has_ready_frames(&self) -> bool {
         !self.ready.is_empty()
+    }
+
+    /// Read back the kernel's effective `(SO_SNDBUF, SO_RCVBUF)` on the first
+    /// active accepted connection socket, if any.
+    pub fn first_connection_socket_buffers(&self) -> Option<Result<(usize, usize)>> {
+        self.connections
+            .first()
+            .map(|c| effective_socket_buffers(&c.stream))
     }
 
     /// Return current diagnostic counters.
