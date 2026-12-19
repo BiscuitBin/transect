@@ -1,8 +1,33 @@
 # Prototype c7 Findings: Tokio Cooperative Starvation vs. `spawn_blocking` vs. `rayon`
 
+## Summary (manager)
+
+This is a findings-only spike. It adopts no design and the branch is never merged. Figures are milliseconds, labelled *remote* (the builder's 4-vCPU Linux KVM machine) or *local* (the manager's 18-core macOS machine, under heavy outside load); the full tables and the machines are below. The code measured is `19c2dda`.
+
+**Hypothesis 1, inline CPU work starves the actor: held as asserted, and the assertion understates it.**
+
+- With a caller outside the runtime and a yield between bursts (the default test), heartbeat round-trip p99 went from 0.27 to 0.43 idle to 80 to 160 loaded (remote), and from 0.04 to 0.47 to 60 to 160 (local). The prompt's `>= 30 ms` assertion passed 5 of 5 remotely and 10 of 10 locally.
+- The round-trip figure only sees the starvation in that arrangement. With the caller spawned onto the same two workers, round-trip p99 stayed at 0.04 or less (remote) and 4.82 or less (local), and the damage moved to the caller's own timer, 195 to 254 late at p99. The prompt's assertion would have failed there while the runtime was just as starved.
+- In the prompt's literal shape (bursts back to back with no yield), one to three pings were sent in the 800 to 960 ms the load ran, where 160 or more were due, and the round trip never rose above 2.81. A latency probe that cannot send does not record the stall.
+
+**Hypothesis 2, `spawn_blocking`: the latency claim held at 8 tasks and failed at 256; the thread-growth and semaphore clauses held.**
+
+- At 8 tasks, round-trip p99 was 2.92 to 4.09 (remote) and 0.04 to 0.06 (local), under the 15 ms ceiling in every run.
+- At 256 tasks with no gate, p99 was 13.82 to 95.94 (remote, over 15 in 2 of 3 runs) and 15.38 to 116.60 (local, over 15 in 3 of 3), with up to 256 bursts burning at once and up to 512 threads, which is Tokio's default cap on the blocking pool (*read*).
+- Behind a 2-permit semaphore at 256 tasks, p99 was 0.12 to 0.27 (remote) and 0.05 to 0.12 (local), with never more than 2 bursts burning.
+
+**Hypothesis 3, bounded rayon pool with a oneshot reply: held at 8 and at 256 tasks, on both machines.**
+
+- Round-trip p99 was 0.18 to 0.44 (remote) and 0.05 to 0.14 (local). The pool ran exactly 2 compute threads in every run.
+- One cost showed up that the hypothesis does not mention: at 256 tasks the pool took 5.1 to 6.1 seconds to finish after the load was told to stop, because every closure was already queued and nothing cancels them. The semaphore-gated `spawn_blocking` stopped in 4 to 38 ms.
+
+**Not tested:** a fixed-work throughput comparison (the burn is wall-clock bounded, so burst counts are not throughput); a victim doing real socket I/O; any runtime other than two workers on `tokio 1.54.2`; the scheduler knobs (`global_queue_interval`, `event_interval`, `disable_lifo_slot`); the debug profile; bare-metal Linux. The scheduler explanations are read from Tokio's documentation and source, not instrumented. The prototype needed no `unsafe`.
+
+---
+
 ## Test Machine
 
-All measurements below (except the empty manager section at the end and the explicitly cited local macOS figure from `reviews/review-1.md`) were recorded on:
+All measurements in the sections from here to `## Local macOS results (manager)` (except the explicitly cited local macOS figure from `reviews/review-1.md`) were recorded by the builder on:
 
 - **Machine label:** `remote-linux-kvm-4vcpu`
 - **OS:** Ubuntu 24.04.5 LTS (`Linux 6.18.65`, `x86_64`)
@@ -325,3 +350,119 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; fini
 
 ## Local macOS results (manager)
 
+Machine label `local-macos-m5pro-18core`: macOS 26.4 (Darwin 25.4.0), Apple M5 Pro, `aarch64`, 18 cores (`sysctl` reports 6 at performance level 0 and 12 at level 1), not a container, `rustc 1.99.1`, the versions pinned in `Cargo.lock` (`tokio 1.54.2`, `rayon 1.12.0`). Every figure in this section is *measured (local macOS)* by the manager unless it is marked *read*.
+
+The machine was shared with twelve other prototype spikes while these ran. The one-minute load average from `uptime` at the start of each run is given beside it; it ranged from 4 to 122 on 18 cores. Treat the spread, not any single row, as the result.
+
+### Which commit
+
+The code measured is `19c2dda`. The runs below were made with `5db30b6` checked out, whose `src/`, `Cargo.toml` and `Cargo.lock` are identical to `19c2dda` (`git diff 19c2dda 5db30b6 -- src Cargo.toml Cargo.lock` is empty). The commit that adds this section changes only `FINDINGS.md`, so it could not be measured before it existed; the code it carries is still `19c2dda`.
+
+### Default test: `cargo test --release -- --nocapture`
+
+All five runs exited 0 with the prompt's five assertions passing. Milliseconds throughout.
+
+| Run | Load (1 min) | `Idle` RTT p99 | `InlineTokio` RTT p50 / p99 / max | Inline timer late p99 | Inline send→reply p99 | `SpawnBlocking` RTT p99 / max | SB peak / threads | `RayonOneshot` RTT p99 / max | Rayon peak / threads |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 111.20 | 0.47 | 18.36 / 60.36 / 66.99 | 199.41 | 60.36 | 0.06 / 0.53 | 8 / 11 | 0.10 / 0.10 | 2 / 2 |
+| 2 | 22.28 | 0.08 | 40.01 / 80.02 / 160.05 | 154.94 | 80.01 | 0.04 / 0.23 | 8 / 13 | 0.05 / 0.05 | 2 / 2 |
+| 3 | 18.98 | 0.13 | 40.01 / 160.02 / 160.03 | 115.09 | 160.01 | 0.05 / 0.94 | 8 / 13 | 0.07 / 0.07 | 2 / 2 |
+| 4 | 16.41 | 0.04 | 40.01 / 160.02 / 160.03 | 155.03 | 160.01 | 0.06 / 0.06 | 8 / 10 | 0.05 / 0.06 | 2 / 2 |
+| 5 | 14.06 | 0.04 | 40.01 / 160.03 / 160.03 | 115.03 | 160.02 | 0.06 / 0.07 | 8 / 13 | 0.06 / 0.07 | 2 / 2 |
+
+- Spread: `InlineTokio` RTT p99 60.36 to 160.03; `SpawnBlocking` RTT p99 0.04 to 0.06; `RayonOneshot` RTT p99 0.05 to 0.10; `Idle` RTT p99 0.04 to 0.47.
+- In every run all 100 pings were sent while at least one burst was burning, in every loaded mode (`Burn@Send` minimum 1 or more).
+- Run 1 is the outlier: at a load average of 111 the inline p99 fell to 60.36 and its samples stopped landing on multiples of 40. The assertion (30 or more) still passed with a factor of two to spare. Why heavy outside load lowers this figure was not investigated.
+- The earlier code at `eea9c6f` (same assertions, fewer printed columns) also passed five runs out of five here, at load averages of 4 to 9: inline RTT p99 160.02 to 160.03, `SpawnBlocking` 0.05 to 0.28, `RayonOneshot` 0.05 to 0.08. That makes ten local passes out of ten.
+
+### Ignored measurement A: 256 concurrent tasks
+
+Each ignored test was run by name, one at a time (`cargo test --release -- --ignored --nocapture --exact tests::<name>`), three times.
+
+| Run | Load (1 min) | `SpawnBlocking` RTT p99 / max | SB timer late p99 | SB send→reply p99 | SB reply→resumed p99 | SB peak / threads | `SpawnBlockingS2` RTT p99 / max | S2 peak / threads | S2 drain | `RayonOneshot` RTT p99 / max | Rayon peak / threads | Rayon drain |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 117.92 | 71.29 / 77.45 | 85.97 | 59.12 | 45.14 | 256 / 512 | 0.12 / 0.25 | 2 / 3 | 30.48 | 0.14 / 0.16 | 2 / 2 | 6099.33 |
+| 2 | 11.29 | 15.38 / 19.79 | 22.65 | 4.08 | 5.93 | 256 / 342 | 0.09 / 0.13 | 2 / 3 | 37.53 | 0.05 / 0.12 | 2 / 2 | 5120.97 |
+| 3 | 8.69 | 116.60 / 122.64 | 38.39 | 30.93 | 24.68 | 256 / 374 | 0.05 / 0.06 | 2 / 2 | 17.44 | 0.05 / 0.08 | 2 / 2 | 5097.39 |
+
+- Ungated `spawn_blocking` broke the 15 ms ceiling in three runs out of three on an 18-core machine (15.38 to 116.60), with 256 bursts burning at once and 342 to 512 threads used over the run. One further run at `eea9c6f` gave 69.20 with 380 threads.
+- The same call behind a 2-permit semaphore, and the 2-thread rayon pool, both stayed at or under 0.14.
+- They differ in what happens after the load is told to stop: the semaphore version drained in 17 to 38 ms, the rayon version took 5.1 to 6.1 seconds, because all 256 closures were already queued in the pool and nothing cancels them.
+
+### Ignored measurement B: probe spawned onto the two workers
+
+| Run | Load (1 min) | `InlineTokio` RTT p50 / p99 / max | Inline timer late p50 / p99 / max | `Idle` RTT p99 | `SpawnBlocking` RTT p99 | `RayonOneshot` RTT p99 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 122.29 | 0.00 / 4.82 / 14.58 | 114.97 / 254.34 / 266.31 | 0.00 | 0.01 | 0.00 |
+| 2 | 10.01 | 0.00 / 0.00 / 0.01 | 155.02 / 195.03 / 235.03 | 0.01 | 0.00 | 0.00 |
+| 3 | 8.47 | 0.00 / 0.00 / 0.01 | 155.01 / 195.03 / 195.04 | 0.01 | 0.00 | 0.00 |
+
+A printed 0.00 is a duration under 0.005 ms. With the caller inside the starved runtime the inline round trip stayed under 5 ms at p99 in all three runs, so the prompt's `inline p99 >= 30 ms` assertion would have failed three times out of three in this placement, while the caller's 5 ms timer fired 115 to 155 ms late at p50 and up to 266 ms late. This matches the remote result.
+
+### Ignored measurement C: the prompt's literal inline shape (8 tasks, 5 bursts back to back, no yield)
+
+| Run | Load (1 min) | Pings completed | RTT max | Timer late max | Probe wall |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 115.60 | 3 | 2.81 | 879.68 | 961.89 |
+| 2 | 9.09 | 1 | 0.02 | 793.87 | 798.89 |
+| 3 | 7.56 | 1 | 0.01 | 793.84 | 798.85 |
+
+About 160 pings were due in 800 ms; one to three were sent. The round-trip figure never rose above 2.81 ms, so here too the prompt's 30 ms assertion would not have fired. This matches the remote result.
+
+### Local against remote
+
+- No test passed on one machine and failed on the other. The default test passed 5 of 5 remotely and 5 of 5 here on `19c2dda`.
+- The largest difference is `SpawnBlocking` at 8 tasks: RTT p99 2.92 to 4.09 on the 4-vCPU remote machine against 0.04 to 0.06 here on 18 cores. Eight burning threads exceed four cores and do not exceed eighteen, which fits, but the two machines also differ in operating system, processor and virtualisation, so the cause is not isolated.
+- Timer lateness with nothing running (`Idle`) was 1.9 to 2.5 at p50 here against 1.3 remotely.
+
+### What the Tokio source says (*read*, `tokio 1.54.2` as vendored in the local cargo registry)
+
+These are the passages the explanations above lean on. They were read, not instrumented: which queue a given wake-up actually took in these runs was not observed.
+
+- `src/task/yield_now.rs`: a yielding task's waker is handed to the scheduler, "which wakes deferred tasks only after it has run out of ready tasks and polled the driver". That is why the default test's `yield_now` between bursts lets timers fire at each burst boundary, and why the unyielding shape does not.
+- `src/runtime/scheduler/multi_thread/worker.rs`, `schedule_task`: a wake-up from a thread that holds no worker core goes to the inject queue; a wake-up from a worker goes to that worker's LIFO slot unless it is a yield. The `block_on` probe is the first case, the spawned probe the second.
+- `src/runtime/builder.rs`: `max_blocking_threads` defaults to 512, and a busy worker polls the driver once every `event_interval` tasks.
+
+### Did the prototype need anything the product forbids?
+
+No `unsafe`: `rg unsafe prototypes/c7_cpu_starvation/src` finds nothing. Outside its tests the prototype does use `expect`, `assert!`, slice indexing and `as` casts, which invariant 3 rejects for the product crates. All are conveniences of a throwaway benchmark; none is needed by `spawn_blocking`, the semaphore gate or the rayon and oneshot bridge. It adds two dependencies, `tokio` and `rayon`, in its own manifest only.
+
+### Final local run, quoted
+
+Run 5 of the default test, with `5db30b6` checked out (code `19c2dda`), load average 14.06 at the start:
+
+```text
+running 6 tests
+test tests::benchmark_256_bursts_spawn_blocking_vs_rayon ... ignored, non-default 256-burst oversubscription & semaphore measurement (run with --ignored --nocapture)
+test tests::benchmark_spawned_probe_all_modes ... ignored, non-default spawned-probe measurement (run with --ignored --nocapture)
+test tests::benchmark_unyielding_inline_finite_bursts ... ignored, non-default unyielding 8x5 finite inline bursts measurement (run with --ignored --nocapture)
+test tests::burning_sample_stats_are_exact ... ok
+test tests::latency_stats_percentiles_are_exact ... ok
+Machine: os="macOS 26.4" arch=aarch64 cpu="Apple M5 Pro" available_parallelism=18 container=false
+Config: tokio_workers=2, concurrency=8, burst_ms=40, pings=100, ping_interval_ms=5, rayon_threads=2, probe_location=block_on_thread
+
+Mode             | Heartbeat p50 | Heartbeat p95 | Heartbeat p99 | Heartbeat Max | Total Compute Wall Time
+----------------------------------------------------------------------------------------------------------
+Idle             |       0.02 ms |       0.03 ms |       0.04 ms |       0.09 ms |                 0.00 ms
+InlineTokio      |      40.01 ms |      80.02 ms |     160.03 ms |     160.03 ms |             15162.52 ms
+SpawnBlocking    |       0.02 ms |       0.06 ms |       0.06 ms |       0.07 ms |               720.82 ms
+RayonOneshot     |       0.02 ms |       0.04 ms |       0.06 ms |       0.07 ms |               840.24 ms
+
+Mode             | Pings |  Timer Late p50/p99/max ms | Send->Reply p50/p99/max ms |  Reply->Res p50/p99/max ms
+---------------------------------------------------------------------------------------------------------------
+Idle             |   100 |         2.02 / 2.55 / 2.56 |         0.01 / 0.03 / 0.07 |         0.01 / 0.02 / 0.02
+InlineTokio      |   100 |   115.01 / 115.03 / 153.78 |    40.00 / 160.02 / 160.02 |         0.01 / 0.02 / 0.02
+SpawnBlocking    |   100 |         1.70 / 2.81 / 2.86 |         0.01 / 0.05 / 0.06 |         0.01 / 0.04 / 0.04
+RayonOneshot     |   100 |         1.87 / 2.54 / 2.55 |         0.01 / 0.03 / 0.03 |         0.01 / 0.04 / 0.04
+
+Mode             | Conc |     Warmup |   Probe Wall |  Drain Wall | Bursts | Burn@Send min/avg | Burn>0/Pings | Peak/Thr
+------------------------------------------------------------------------------------------------------------------------
+Idle             |    0 |    0.00 ms |    696.64 ms |     0.00 ms |      0 |          0 / 0.00 |        0/100 |    0 / 0
+InlineTokio      |    8 |    1.27 ms |  15121.25 ms |    40.00 ms |    758 |          2 / 2.00 |      100/100 |    2 / 2
+SpawnBlocking    |    8 |    1.26 ms |    689.40 ms |    30.15 ms |    144 |          4 / 7.96 |      100/100 |   8 / 13
+RayonOneshot     |    8 |    1.26 ms |    686.60 ms |   152.37 ms |     42 |          2 / 2.00 |      100/100 |    2 / 2
+
+test tests::benchmark_starvation_vs_spawn_blocking_vs_rayon ... ok
+
+test result: ok. 3 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 17.43s
+```
