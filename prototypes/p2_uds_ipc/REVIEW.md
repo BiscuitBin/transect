@@ -154,7 +154,7 @@ Say that larger batches might spread the per-batch cost, and that removing the p
 
 `FINDINGS.md:22-27`. After R1 to R9, restate each verdict from the new evidence. Give the `>1 GB/s` verdict per transport, per batch size and per platform row, and say "builder-measured, remote Linux VM" on every remote number. Where one run in five falls under 1 GB/s, the honest word is "partly", with the count.
 
-**Resolution:**
+**Resolution:** fixed in fe55211: restated all verdicts in `FINDINGS.md` per platform (remote Linux VM vs. macOS Apple Silicon compile-checked only, leaving `## Local macOS results` out), per read mode (`page_probe` and `full_read`), per transport, and per batch size, quoting `transit` p50 and p99, labelling every remote figure "builder-measured, remote Linux VM", and marking every cell with `< 5/5` runs `>= 1 GB/s` as **Partly (k/5 runs >= 1 GB/s)** (will refresh counts after the final R15 commit's 5 runs).
 
 ### R15. The 64-byte guarantee comes from the prototype's check, not from `.with_require_alignment(true)`
 
