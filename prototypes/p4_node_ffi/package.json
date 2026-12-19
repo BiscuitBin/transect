@@ -1,0 +1,29 @@
+{
+  "name": "p4-node-ffi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "napi": {
+    "binaryName": "p4-node-ffi",
+    "targets": [
+      "x86_64-unknown-linux-gnu",
+      "aarch64-unknown-linux-gnu",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ]
+  },
+  "scripts": {
+    "build": "napi build --platform --release --esm",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && npm run typecheck && vitest run"
+  },
+  "dependencies": {
+    "apache-arrow": "^21.2.0"
+  },
+  "devDependencies": {
+    "@napi-rs/cli": "^3.12.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
