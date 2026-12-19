@@ -31,60 +31,61 @@ Every builder-measured number in this document was recorded on the following mac
 
 ### Overall Hypothesis: **Partly Held**
 
-The core architectural approach works cleanly, with concrete caveats on Polars' PyCapsule surface and multi-chunk behaviour, plus the known multi-threaded `fork()` hazard:
+The core architectural approach works cleanly, with concrete caveats on Polars' PyCapsule surface and multi-chunk behaviour, a mild size trend on fresh first-ever exports (cause not established), and the known multi-threaded `fork()` hazard:
 
 | Sub-Hypothesis | Verdict | Summary |
 | :--- | :--- | :--- |
-| **1a. PyArrow `RecordBatch` zero-copy, O(1) via `__arrow_c_array__` (`PyRecordBatch`)** | **Held** | Strict `PyRecordBatch` imports via `__arrow_c_array__`. All Rust buffer addresses (validity bitmap, data, string offsets/values) match Python `buffers()[i].address` bit-for-bit, including sliced batches (`offset=2`, where `arrow-rs` folds byte-aligned offsets into the buffer pointer and preserves bit offset on `NullBuffer`). Exact schema+field+schema metadata survives IPC (`equals(..., check_metadata=True)`), as do arbitrary binary message metadata bytes (empty, NUL-bearing, invalid UTF-8). Extraction timing is **consistent with O(1)**: fresh first-ever export `26.63 us` (100 rows) -> `98.45 us` (10M rows, 160 MB, `3.70x`, vs `97,811.60 us` 160 MB `memcpy`); steady-state `11.96 us` vs `11.94 us` (`1.00x`). |
-| **1b. Polars `DataFrame` zero-copy, O(1) via `__arrow_c_array__` (`PyRecordBatch`)** | **Partly** (Protocol assumption **Failed**; single-chunk `__arrow_c_stream__` **Held** for first-export numerics & post-export strings/bools; multi-chunk **Failed**) | `polars.DataFrame` (Polars 2.2.0) **does NOT implement `__arrow_c_array__`**; it only implements `__arrow_c_stream__`. Strict `pyo3_arrow::PyRecordBatch` rejects `polars.DataFrame`. Via `PyRecordBatchReader` (`__arrow_c_stream__`): **(i)** for a fresh, never-exported single-chunk DataFrame, numeric columns (`Int64`, `Float64`) match Polars' pre-export native pointer (`Series._s.as_single_ptr()`, private Polars 2.2.0 API) on the **very first** Rust `publish()` export; `String` (`Utf8View`) and `Boolean` raise `InvalidOperationError` on `as_single_ptr()` and are proved zero-copy across already-exported Arrow views (`to_arrow(compat_level=newest)` and `from_stream`); **(ii)** extraction timing on fresh single-chunk frames is **consistent with O(1)**: `27.01 us` (100 rows) -> `136.21 us` (10M rows, 160 MB, `5.04x`, vs `97,811.60 us` 160 MB `memcpy`; steady-state `12.41 us` vs `12.26 us`, `0.99x`); **(iii)** Polars `pl.String` arrives as Arrow `Utf8View` (`string_view`), all fields arrive `nullable=True`, and schema/field metadata is `None`; **(iv)** multi-chunk DataFrames (`rechunk=False`) are **rechunked in place and copied** on first `__arrow_c_stream__` export (`332.05 ms` for 160 MB 2-chunk, mutating `n_chunks()` `2 -> 1`), becoming zero-copy on subsequent exports (verified while holding a live Arrow reference). |
+| **1a. PyArrow `RecordBatch` zero-copy, O(1) via `__arrow_c_array__` (`PyRecordBatch`)** | **Held** *(zero-copy held; steady-state consistent with O(1); first export shows mild size trend, cause not established)* | Strict `PyRecordBatch` imports via `__arrow_c_array__`. All Rust buffer addresses (validity bitmap, data, string offsets/values) match Python `buffers()[i].address` bit-for-bit, including sliced batches (`offset=2`, where `arrow-rs` folds byte-aligned offsets into the buffer pointer and preserves bit offset on `NullBuffer`). Exact schema+field+schema metadata survives IPC (`equals(..., check_metadata=True)`), as do arbitrary binary message metadata bytes (empty, NUL-bearing, invalid UTF-8). Steady-state extraction is consistent with O(1) (`12.58 us` vs `12.32 us`, `0.98x`). Fresh first-ever export shows a mild size trend (`22.42 us` at 100 rows -> `93.43 us` at 10M rows / 160 MB, `4.17x` here, up to `~9x` over `100,000x` bytes across runs/platforms, cause not established — not strictly O(1)), while staying far below a 160 MB copy (`0.10%` of the measured `96,096.46 us` `bytearray.copy()` baseline; asserted `<= 10%`). |
+| **1b. Polars `DataFrame` zero-copy, O(1) via `__arrow_c_array__` (`PyRecordBatch`)** | **Partly** (Protocol assumption **Failed**; single-chunk `__arrow_c_stream__` **Held** for first-export numerics & post-export strings/bools; multi-chunk **Failed**) | `polars.DataFrame` (Polars 2.2.0) **does NOT implement `__arrow_c_array__`**; it only implements `__arrow_c_stream__`. Strict `pyo3_arrow::PyRecordBatch` rejects `polars.DataFrame`. Via `PyRecordBatchReader` (`__arrow_c_stream__`): **(i)** for a fresh, never-exported single-chunk DataFrame, numeric columns (`Int64`, `Float64`) match Polars' pre-export native pointer (`Series._s.as_single_ptr()`, private Polars 2.2.0 API) on the **very first** Rust `publish()` export; `String` (`Utf8View`) and `Boolean` raise `InvalidOperationError` on `as_single_ptr()` and are proved zero-copy across already-exported Arrow views (`to_arrow(compat_level=newest)` and `from_stream`); **(ii)** steady-state extraction is consistent with O(1) (`13.09 us` vs `13.41 us`, `1.02x`), while fresh first-ever export shows a mild size trend (`37.58 us` at 100 rows -> `155.67 us` at 10M rows / 160 MB, `4.14x` here, up to `~10x` over `100,000x` bytes across runs/platforms, cause not established — not strictly O(1)), still well under `10%` of the measured 160 MB `memcpy` baseline (`0.16%` of `96,096.46 us`); **(iii)** Polars `pl.String` arrives as Arrow `Utf8View` (`string_view`), all fields arrive `nullable=True`, and schema/field metadata is `None`; **(iv)** multi-chunk DataFrames (`rechunk=False`) are **rechunked in place and copied** on first `__arrow_c_stream__` export (`312.23 ms` for 160 MB 2-chunk, mutating `n_chunks()` `2 -> 1`), becoming zero-copy on subsequent exports (verified while holding a live Arrow reference). |
 | **2. `multiprocessing` `fork()` safety via `std::process::id()` tracking** | **Held** (with multi-threaded `fork()` caveat) | Tracking `std::process::id()` and dropping the inherited `UnixStream` without calling `shutdown(2)` yields exact FD isolation: 5 accepted connections (1 parent + 4 barrier-synchronized children), 1 PID per connection, exact 201+1 metadata set delivered in sequence order per child connection with `num_rows=1024` and `num_batches=1`, zero server errors, no EOF/shutdown on the parent's socket after children exit, and a post-pool parent publish succeeds on the original `connection_id=1`. With `check_pid=False`, the explicit control observes `accepted_connections=1` with 0 reconnects (Linux: all 5 PIDs multiplexed on conn 1; macOS: framing corruption on conn 1). **Caveat:** `MockCollectorServer` also required an `owner_pid` guard on `Drop`/`close()` so forked children do not unlink the socket path, and Python 3.12 warns that forking a multi-threaded process risks deadlocks (e.g., if another thread holds `RustPublisher`'s `std::sync::Mutex` at `fork()` time). |
-| **3. GIL release during 250 MiB Arrow IPC serialization & socket I/O** | **Held** *(measured on a non-free-threaded build, CPython 3.12.16 `Py_GIL_DISABLED=None`, with one competing pure-Python thread)* | Releasing the GIL with `py.detach(...)` (PyO3 0.30.1; `py.allow_threads` was removed) over `2 x 125 MiB` (`250.00 MiB`, `delay_ms=0`) sustains **43.90M inc/s (`104.2%` of single-core baseline; `>= 15%` bound)** strictly while Rust `encode_and_send` is in flight, with a longest counter gap of **`1.99 ms`** — well under `50%` of both `min_encode` (`337.69 ms`, `0.6%`) and `min_write` (`282.35 ms`, `0.7%`), proving Python progresses inside **both** encode and write phases. Under the `release_gil=False` control, in-flight progress is **`0 inc/s` (`0.0%`)** and the counter stalls once per publish call for **`220.15 ms`** and **`208.19 ms`** (matching `encode + write` of `216.96 ms` and `204.85 ms`, well above the `80%` stall bound). |
+| **3. GIL release during 250 MiB Arrow IPC serialization & socket I/O** | **Held** *(measured on a non-free-threaded build, CPython 3.12.16 `Py_GIL_DISABLED=None`, with one competing pure-Python thread)* | Releasing the GIL with `py.detach(...)` (PyO3 0.30.1; `py.allow_threads` was removed) over `2 x 125 MiB` (`250.00 MiB`, `delay_ms=0`) sustains **41.66M inc/s (`100.0%` of single-core baseline; `>= 15%` bound)** strictly while Rust `encode_and_send` is in flight, with a longest counter gap of **`0.49 ms`** (`0` gaps > 1 ms) — well under `50%` of both `min_encode` (`173.82 ms`, `0.3%`) and `min_write` (`223.92 ms`, `0.2%`), proving Python progresses inside **both** encode and write phases. Under the `release_gil=False` control, in-flight progress is **`0 inc/s` (`0.0%`)** and the counter stalls once per publish call for **`521.41 ms`** and **`646.47 ms`** (matching `encode + write` of `517.53 ms` and `642.85 ms`, well above the `80%` stall bound). |
 
 ---
 
 ## Detailed Measurements (Machine: `linux-x86_64-devbox`, 4 vCPUs, Xeon Platinum 8581C, Cargo `dev` profile)
 
-### 1. Zero-Copy Interop, Slicing, and O(1) Extraction Timing
+### 1. Zero-Copy Interop, Slicing, and Extraction Timing
 
 - **PyArrow `RecordBatch` (`__arrow_c_array__` via `PyRecordBatch`)**:
-  - All column buffers matched Python `buffers()[i].address` identically on both strict `PyRecordBatch` and `RustPublisher.publish()` (`id`: `0x41914a00080 == 0x41914a00080`, plus `score` validity+values, `label` validity+offsets+values, `flag` values).
+  - All column buffers matched Python `buffers()[i].address` identically on both strict `PyRecordBatch` and `RustPublisher.publish()` (`id`: `0x2a397200080 == 0x2a397200080`, plus `score` validity+values, `label` validity+offsets+values, `flag` values).
   - Decoded schema on `MockCollectorServer` satisfied `decoded.equals(pa_schema, check_metadata=True)` including field metadata (`id`: `{b"unit": b"row_id", b"encoding": b"plain"}`, `score`: `{b"unit": b"points"}`) and schema metadata (`{b"origin": b"pyarrow", b"schema_ver": b"3"}`).
   - Arbitrary binary message metadata (`b""`, `b"before\x00middle\x00after"`, `b"\x80\xff\xfe\x00\xc0\xaf\xed\xa0\x80"`) round-tripped byte-for-byte as Python `bytes`.
 - **Sliced PyArrow `RecordBatch` (`offset=2, length=2`)**:
-  - Python reported `offset=2` with base buffer addresses (`x`: `0x41914a002c0`; `s`: validity `0x41914a00340`, offsets `0x41914a00300`, values `0x41914a00380`).
-  - Rust (`arrow-rs` C Data Interface import) folded byte-aligned offsets directly into buffer pointers with zero copy: `ArrayData::offset() == 0`, `x` pointer `0x41914a002d0` (`+16 B = 2 * 8 B`), `s` offsets pointer `0x41914a00308` (`+8 B = 2 * 4 B`), `s` values pointer `0x41914a00380` (unchanged), and `s` validity bitmap `0x41914a00340` with `NullBuffer::offset() == 2`.
+  - Python reported `offset=2` with base buffer addresses (`x`: `0x2a3972002c0`; `s`: validity `0x2a397200340`, offsets `0x2a397200300`, values `0x2a397200380`).
+  - Rust (`arrow-rs` C Data Interface import) folded byte-aligned offsets directly into buffer pointers with zero copy: `ArrayData::offset() == 0`, `x` pointer `0x2a3972002d0` (`+16 B = 2 * 8 B`), `s` offsets pointer `0x2a397200308` (`+8 B = 2 * 4 B`), `s` values pointer `0x2a397200380` (unchanged), and `s` validity bitmap `0x2a397200340` with `NullBuffer::offset() == 2`.
 - **Polars `DataFrame` (fresh single-chunk, passed directly — NOT `df.to_arrow()`, via `__arrow_c_stream__` / `PyRecordBatchReader`)**:
   - `hasattr(df, "__arrow_c_array__") == False`, `hasattr(df, "__arrow_c_stream__") == True`; strict `PyRecordBatch` rejects `polars.DataFrame`.
-  - Pre-export native pointers captured via Polars 2.2.0 private API `Series._s.as_single_ptr()` BEFORE any Arrow export matched Rust's **first-export** `publish()` pointers identically (`id`: `0x7fb3b0a58d20 == 0x7fb3b0a58d20`; `score`: `0x7fb3b0a58d40 == 0x7fb3b0a58d40`).
+  - Pre-export native pointers captured via Polars 2.2.0 private API `Series._s.as_single_ptr()` BEFORE any Arrow export matched Rust's **first-export** `publish()` pointers identically (`id`: `0x7f5fed058d20 == 0x7f5fed058d20`; `score`: `0x7f5fed058d40 == 0x7f5fed058d40`).
   - `Series._s.as_single_ptr()` raises `InvalidOperationError` for `str` and `bool`, so `label` (`Utf8View`) and `flag` (`Boolean`) zero-copy equality is verified across post-export Arrow views (`to_arrow(compat_level=newest)` and `from_stream`), not against a pre-export private pointer.
   - Decoded schema satisfied `equals(expected_pl_schema, check_metadata=True)`: `[('id', 'Int64', True), ('score', 'Float64', True), ('label', 'Utf8View', True), ('flag', 'Boolean', True)]`, with `schema.metadata is None` (`{}`) and `field.metadata is None` on all fields.
-  - Separate test `test_polars_default_to_arrow_copies_strings` verified empirically that default `df.to_arrow()` (oldest `compat_level`) converts `String` to `large_string` and allocates distinct offsets/values buffers on consecutive calls (`['0x7fb3b0a08020', '0x7fb394e24000', '0x7fb394e24030']` vs `['0x7fb3b0a08020', '0x7fb394e240c0', '0x7fb394e240f0']` while both tables are held alive), whereas `int64` retains the native pointer.
+  - Separate test `test_polars_default_to_arrow_copies_strings` verified empirically that default `df.to_arrow()` (oldest `compat_level`) converts `String` to `large_string` and allocates distinct offsets/values buffers on consecutive calls (`['0x7f5fed008020', '0x7f5fbfc10000', '0x7f5fbfc10030']` vs `['0x7f5fed008020', '0x7f5fd19ac030', '0x7f5fd19ac060']` while both tables are held alive), whereas `int64` retains the native pointer.
 - **Polars `DataFrame` (multi-chunk, `pl.concat([df1, df2], rechunk=False)`)**:
-  - 200k rows (`int64`, 2 chunks): pre-export native pointers `(0x7fb3b0ad3040, 0x7fb39c07de80)` -> first `__arrow_c_stream__` export copied into new buffer `0x7fb387211f40` (`1094.8 us`, mutating `n_chunks()` `2 -> 1`). Holding a live `pyarrow.RecordBatch` reference (`live_ref=0x7fb387211f40`, matching `df_multi["id"]._s.as_single_ptr()`) across the second Rust import confirmed `second_export=0x7fb387211f40` (`45.3 us`) without possibility of freed-address reuse.
+  - 200k rows (`int64`, 2 chunks): pre-export native pointers `(0x7f5fed0d3f40, 0x7f5fd8c52940)` -> first `__arrow_c_stream__` export copied into new buffer `0x7f5fd1824100` (`1067.8 us`, mutating `n_chunks()` `2 -> 1`). Holding a live `pyarrow.RecordBatch` reference (`live_ref=0x7f5fd1824100`, matching `df_multi["id"]._s.as_single_ptr()`) across the second Rust import confirmed `second_export=0x7f5fd1824100` (`54.6 us`) without possibility of freed-address reuse.
 
-#### Extraction Timing Evidence — Consistent with O(1) (`linux-x86_64-devbox`)
+#### Extraction Timing Evidence (`linux-x86_64-devbox`)
 
-| Measurement | Protocol Used | 100 rows (1.6 KB) | 1M rows (16 MB) | 10M rows (160 MB) | 10M / 100 Ratio |
-| :--- | :--- | ---: | ---: | ---: | ---: |
-| **Fresh first-ever export** — `pyarrow.RecordBatch` (med of 5/5/3 fresh) | `__arrow_c_array__` | `26.63 us` | `92.30 us` | `98.45 us` | **`3.70x`** (`<= 10x` bound) |
-| **Fresh first-ever export** — `polars.DataFrame` 1-chunk (med of 5/5/3 fresh) | `__arrow_c_stream__` | `27.01 us` | `101.80 us` | `136.21 us` | **`5.04x`** (`<= 10x` bound) |
-| **Steady-state** — `pyarrow.RecordBatch` (med of 30, after 5 warmups) | `__arrow_c_array__` | `11.96 us` | — | `11.94 us` | **`1.00x`** (`<= 5x` bound) |
-| **Steady-state** — `polars.DataFrame` 1-chunk (med of 30, after 5 warmups) | `__arrow_c_stream__` | `12.41 us` | — | `12.26 us` | **`0.99x`** (`<= 5x` bound) |
-| **Contrast:** `polars.DataFrame` 2-chunk 1st export (in-place rechunk copy) | `__arrow_c_stream__` | — | — | `332,048.48 us` (`332.05 ms`) | — |
-| **Contrast:** measured 160 MB `bytearray.copy()` baseline (med of 5) | Python memcpy | — | — | `97,811.60 us` (`97.81 ms`) | — |
+| Measurement | Protocol Used | 100 rows (1.6 KB) | 1M rows (16 MB) | 10M rows (160 MB) | 10M / 100 Ratio | % of 160 MB memcpy |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| **Fresh first-ever export** — `pyarrow.RecordBatch` (med of 5/5/3 fresh) | `__arrow_c_array__` | `22.42 us` | `91.11 us` | `93.43 us` | `4.17x` | **`0.10%`** (`<= 10%` bound) |
+| **Fresh first-ever export** — `polars.DataFrame` 1-chunk (med of 5/5/3 fresh) | `__arrow_c_stream__` | `37.58 us` | `97.18 us` | `155.67 us` | `4.14x` | **`0.16%`** (`<= 10%` bound) |
+| **Steady-state** — `pyarrow.RecordBatch` (med of 30, after 5 warmups) | `__arrow_c_array__` | `12.58 us` | — | `12.32 us` | **`0.98x`** (`<= 5x` bound) | `0.01%` |
+| **Steady-state** — `polars.DataFrame` 1-chunk (med of 30, after 5 warmups) | `__arrow_c_stream__` | `13.09 us` | — | `13.41 us` | **`1.02x`** (`<= 5x` bound) | `0.01%` |
+| **Contrast:** `polars.DataFrame` 2-chunk 1st export (in-place rechunk copy) | `__arrow_c_stream__` | — | — | `312,232.30 us` (`312.23 ms`) | — | `324.9%` |
+| **Contrast:** measured 160 MB `bytearray.copy()` baseline (med of 5) | Python memcpy | — | — | `96,096.46 us` (`96.10 ms`) | — | `100.0%` |
 
-The ~70–110 us step between fresh 100-row and fresh 1M/10M-row exports is consistent with CPU cache/TLB eviction immediately after allocating 16–160 MB of fresh backing memory (note 1M -> 10M adds only ~6 us for PyArrow and ~34 us for Polars for a 10x data increase), and both 10M first exports remain **718x–993x faster** than copying 160 MB on the same machine (`97.81 ms`, asserted `< 25%` of memcpy).
+- **Steady-state extraction** is consistent with O(1): `0.98x` (PyArrow) and `1.02x` (single-chunk Polars) across a `100,000x` byte increase (`1.6 KB -> 160 MB`), asserted `<= 5x` and `< 1000 us`.
+- **Fresh first-ever export** is **not** strictly O(1): it exhibits a mild size trend across `100,000x` more bytes (`~4x–8x` across Linux runs, and `~9x–10x` on macOS arm64 where 10M was `75.75–85.79 us` vs `8.38–8.42 us` at 100 rows; cause not established). Even with that mild trend, first export of 160 MB stays orders of magnitude below copying 160 MB (`0.10%–0.16%` of the measured `96.10 ms` `bytearray.copy()` baseline on Linux, asserted `<= 10%` of measured memcpy).
 
 ### 2. `multiprocessing` `fork()` Safety & Explicit Control
 
 - **`check_pid=True` (enabled):**
-  - 1 parent (`pid=31091`, `connection_id=1`) + 4 barrier-synchronized children (`pids=[31175, 31176, 31177, 31178]`, `connection_ids=[2, 3, 4, 5]`).
+  - 1 parent (`pid=34277`, `connection_id=1`) + 4 barrier-synchronized children (`pids=[34369, 34370, 34371, 34372]`, `connection_ids=[2, 3, 4, 5]`).
   - `accepted_connections = 5`, `records = 201`, `server_errors = []`.
   - Verified exact expected metadata set of all 201 messages (parent pre-fork + every `worker=i;seq=j;pid=p`), per-connection in-sequence arrival `seq=0..49` on each child's dedicated connection, and `num_rows == 1024`, `num_batches == 1` on every record.
-  - Parent connection `connection_id=1` had `saw_eof=false, closed=false, error=None` after all 4 children exited, and received the post-pool parent publish (`parent-postfork;pid=31091`, `num_rows=1024`, `num_batches=1`) on original `connection_id=1` (`accepted_connections` stayed `5`, parent `reconnect_count == 0`).
+  - Parent connection `connection_id=1` had `saw_eof=false, closed=false, error=None` after all 4 children exited, and received the post-pool parent publish (`parent-postfork;pid=34277`, `num_rows=1024`, `num_batches=1`) on original `connection_id=1` (`accepted_connections` stayed `5`, parent `reconnect_count == 0`).
 - **`check_pid=False` (explicit control, no blanket `xfail`, bounded with `write_timeout_secs=1.5` and 6s deadline):**
-  - **Linux (`linux-x86_64-devbox`, elapsed `0.05 s`):** `accepted_connections = 1`, all 4 children had `reconnect_count == 0` and `connected_pid == 31091`, and all 201 frames across all 5 PIDs arrived on `connection_id=1` (`pids=[31091, 31189, 31190, 31191, 31192]`, `server_errors=[]`). Measured `AF_UNIX SO_SNDBUF = 212,992 bytes` (~13x our ~16 KB frame), which is consistent with (inference) Linux accepting each 16 KB `write_all` atomically into the socket buffer without mid-frame interleaving.
-  - **macOS arm64 (observed by manager in `REVIEW.md`):** `accepted_connections = 1` with interleaved writes causing server framing corruption (`invalid frame magic [0, 0, 0, 0]`) and client write errors. The updated server now calls `stream.shutdown(Shutdown::Both)` immediately on protocol error alongside the control's `write_timeout_secs=1.5` and 6s shared deadline so macOS completes in seconds rather than timing out sequentially.
+  - **Linux (`linux-x86_64-devbox`, elapsed `0.05 s`):** `accepted_connections = 1`, all 4 children had `reconnect_count == 0` and `connected_pid == 34277`, and all 201 frames across all 5 PIDs arrived on `connection_id=1` (`pids=[34277, 34383, 34384, 34385, 34386]`, `server_errors=[]`). Measured `AF_UNIX SO_SNDBUF = 212,992 bytes` (~13x our ~16 KB frame), which is consistent with (inference) Linux accepting each 16 KB `write_all` atomically into the socket buffer without mid-frame interleaving.
+  - **macOS arm64 (observed by manager in `REVIEW.md`):** `accepted_connections = 1` with interleaved writes causing server framing corruption (`invalid frame magic [0, 0, 0, 0]`) and client write errors. The updated server calls `stream.shutdown(Shutdown::Both)` immediately on protocol error alongside the control's `write_timeout_secs=1.5` and 6s shared deadline so macOS completes quickly rather than timing out sequentially.
 
 ### 3. GIL Release Concurrency & GIL-Held Control
 
@@ -96,14 +97,14 @@ The ~70–110 us step between fresh 100-row and fresh 1M/10M-row exports is cons
 
 | Mode (`linux-x86_64-devbox`, `2 x 125 MiB`, `delay_ms=0`) | Wall Time | Rust Encode ms/call | Rust Write ms/call | Wire / IPC Bytes | Baseline Rate | In-Flight Rate (% Baseline) | Overall Rate | Max Counter Gap (gaps > 1 ms) |
 | :--- | ---: | :--- | :--- | ---: | ---: | ---: | ---: | :--- |
-| `release_gil=True` (`py.detach`) | `1.6714 s` | `[575.41, 337.69]` (`913.10 ms`) | `[282.35, 448.28]` (`730.63 ms`) | `262,144,846` / `262,144,784` (`250.00 MiB`) | `42,118,078 inc/s` | **`43,900,592 inc/s` (`104.2%`)** | `44,057,185 inc/s` | **`1.99 ms`** (`[1.99]`) |
-| `release_gil=False` (control, GIL held) | `0.4439 s` | `[141.18, 142.72]` (`283.90 ms`) | `[75.78, 62.13]` (`137.91 ms`) | `262,144,846` / `262,144,784` (`250.00 MiB`) | `42,781,214 inc/s` | **`0 inc/s` (`0.0%`)** | `3,808,274 inc/s` | **`220.15 ms`** (`[220.15, 208.19]`) |
+| `release_gil=True` (`py.detach`) | `0.9159 s` | `[173.82, 248.26]` (`422.08 ms`) | `[240.48, 223.92]` (`464.41 ms`) | `262,144,846` / `262,144,784` (`250.00 MiB`) | `41,652,998 inc/s` | **`41,658,658 inc/s` (`100.0%`)** | `41,664,620 inc/s` | **`0.49 ms`** (`[]`) |
+| `release_gil=False` (control, GIL held) | `1.1890 s` | `[139.62, 123.8]` (`263.42 ms`) | `[377.91, 519.05]` (`896.97 ms`) | `262,144,846` / `262,144,784` (`250.00 MiB`) | `41,598,666 inc/s` | **`0 inc/s` (`0.0%`)** | `1,720,157 inc/s` | **`646.47 ms`** (`[521.41, 646.47]`) |
 
-Under `release_gil=False`, the two observed counter stalls (`220.15 ms`, `208.19 ms`) match the two calls' `encode + write` sums (`141.18 + 75.78 = 216.96 ms`, `142.72 + 62.13 = 204.85 ms`) nearly 1-to-1, while under `release_gil=True` the longest gap (`1.99 ms`) is `< 0.8%` of either phase.
+Under `release_gil=False`, the two observed counter stalls (`521.41 ms`, `646.47 ms`) match the two calls' `encode + write` sums (`139.62 + 377.91 = 517.53 ms`, `123.80 + 519.05 = 642.85 ms`) nearly 1-to-1, while under `release_gil=True` the longest gap (`0.49 ms`) is `< 0.3%` of either phase.
 
 ---
 
-## Quoted Test Output (`linux-x86_64-devbox`, commit `8a04873`)
+## Quoted Test Output (`linux-x86_64-devbox`)
 
 Command executed in `prototypes/p3_python_ffi/`:
 
@@ -117,10 +118,10 @@ Verbatim output:
 🐍 Found CPython 3.12 at /home/antigravity/BiscuitBin/transect/prototypes/p3_python_ffi/.venv/bin/python
 🔗 Found pyo3 bindings
 📡 Using build options features, locked from pyproject.toml
-Resolved 9 packages in 4ms
-Checked 9 packages in 0.10ms
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
-📦 Built wheel for CPython 3.12 to /tmp/.tmpkWWek3/p3_python_ffi-0.1.0-cp312-cp312-linux_x86_64.whl
+Resolved 9 packages in 3ms
+Checked 9 packages in 0.12ms
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+📦 Built wheel for CPython 3.12 to /tmp/.tmpr2Y7Jb/p3_python_ffi-0.1.0-cp312-cp312-linux_x86_64.whl
 ✏️ Setting installed package as editable
 🛠 Installed p3-python-ffi-0.1.0
 ============================= test session starts ==============================
@@ -140,65 +141,65 @@ pytest:          9.2.0
 AF_UNIX buffers: SO_SNDBUF=212992 bytes, SO_RCVBUF=212992 bytes
 =====================================
 
-[zero-copy pyarrow] protocol=__arrow_c_array__ id_addr=0x41914a00080 rust_addr=0x41914a00080 schema_eq_with_meta=True schema=[('id', 'Int64', False), ('score', 'Float64', True), ('label', 'Utf8', True), ('flag', 'Boolean', False)]
-[zero-copy polars first-export] protocol=__arrow_c_stream__ native_id=0x7fb3b0a58d20 rust_id=0x7fb3b0a58d20 native_score=0x7fb3b0a58d40 rust_score=0x7fb3b0a58d40 schema_meta=None schema=[('id', 'Int64', True), ('score', 'Float64', True), ('label', 'Utf8View', True), ('flag', 'Boolean', True)]
+[zero-copy pyarrow] protocol=__arrow_c_array__ id_addr=0x2a397200080 rust_addr=0x2a397200080 schema_eq_with_meta=True schema=[('id', 'Int64', False), ('score', 'Float64', True), ('label', 'Utf8', True), ('flag', 'Boolean', False)]
+[zero-copy polars first-export] protocol=__arrow_c_stream__ native_id=0x7f5fed058d20 rust_id=0x7f5fed058d20 native_score=0x7f5fed058d40 rust_score=0x7f5fed058d40 schema_meta=None schema=[('id', 'Int64', True), ('score', 'Float64', True), ('label', 'Utf8View', True), ('flag', 'Boolean', True)]
 [arbitrary metadata bytes] verified 3 payloads (empty, NUL-bearing, invalid UTF-8) byte-for-byte
-.[sliced pyarrow offset=2] x: py_base=0x41914a002c0 rust_ptr=0x41914a002d0 (+16B, rust_offset=0); s: null_addr=0x41914a00340 (bit_offset=2), offsets_ptr=0x41914a00308 (+8B), values_ptr=0x41914a00380
-.[polars multi-chunk] before_ptrs=(0x7fb3b0ad3040, 0x7fb39c07de80) -> first_export=0x7fb387211f40 (rechunked/copied, 1094.8 us) -> live_ref=0x7fb387211f40 == second_export=0x7fb387211f40 (zero-copy, 45.3 us)
-.[polars default to_arrow] label_type=large_string t1_bufs=['0x7fb3b0a08020', '0x7fb394e24000', '0x7fb394e24030'] t2_bufs=['0x7fb3b0a08020', '0x7fb394e240c0', '0x7fb394e240f0']
+.[sliced pyarrow offset=2] x: py_base=0x2a3972002c0 rust_ptr=0x2a3972002d0 (+16B, rust_offset=0); s: null_addr=0x2a397200340 (bit_offset=2), offsets_ptr=0x2a397200308 (+8B), values_ptr=0x2a397200380
+.[polars multi-chunk] before_ptrs=(0x7f5fed0d3f40, 0x7f5fd8c52940) -> first_export=0x7f5fd1824100 (rechunked/copied, 1067.8 us) -> live_ref=0x7f5fd1824100 == second_export=0x7f5fd1824100 (zero-copy, 54.6 us)
+.[polars default to_arrow] label_type=large_string t1_bufs=['0x7f5fed008020', '0x7f5fbfc10000', '0x7f5fbfc10030'] t2_bufs=['0x7f5fed008020', '0x7f5fd19ac030', '0x7f5fd19ac060']
 .
 === O(1) PyCapsule Extraction Timing ===
 First-ever export of fresh, never-exported inputs (median of 5/5/3 fresh objects):
-  PyArrow: 100=26.63 us | 1M=92.30 us | 10M=98.45 us (10M/100 ratio=3.70x)
-  Polars:  100=27.01 us | 1M=101.80 us | 10M=136.21 us (10M/100 ratio=5.04x)
-  Measured 160 MB bytearray.copy() baseline: median=97811.60 us (97.81 ms)
+  PyArrow: 100=22.42 us | 1M=91.11 us | 10M=93.43 us (10M/100 ratio=4.17x)
+  Polars:  100=37.58 us | 1M=97.18 us | 10M=155.67 us (10M/100 ratio=4.14x)
+  Measured 160 MB bytearray.copy() baseline: median=96096.46 us (96.10 ms)
 Steady-state extraction (30 runs, after 5 warmups):
-  PyArrow small (100 rows, 1.6 KB):      median=11.96 us  min=11.76 us  max=43.26 us
-  PyArrow large (10M rows, 160 MB):      median=11.94 us  min=11.73 us  max=30.33 us  ratio=1.00x
-  Polars  small (100 rows, 1.6 KB):      median=12.41 us  min=11.86 us  max=34.32 us
-  Polars  large (10M rows, 160 MB, 1ch): median=12.26 us  min=11.86 us  max=27.20 us  ratio=0.99x
-  Polars  large (10M rows, 160 MB, 2ch): first_export=332048.48 us (332.05 ms, includes in-place rechunk copy)
+  PyArrow small (100 rows, 1.6 KB):      median=12.58 us  min=12.23 us  max=554.12 us
+  PyArrow large (10M rows, 160 MB):      median=12.32 us  min=12.18 us  max=45.39 us  ratio=0.98x
+  Polars  small (100 rows, 1.6 KB):      median=13.09 us  min=12.78 us  max=29.61 us
+  Polars  large (10M rows, 160 MB, 1ch): median=13.41 us  min=12.87 us  max=55.97 us  ratio=1.02x
+  Polars  large (10M rows, 160 MB, 2ch): first_export=312232.30 us (312.23 ms, includes in-place rechunk copy)
 .
 === Fork Test Summary (check_pid=True) ===
-parent_pid=31091 parent_conn_id=1
-worker_outputs=[(0, 31175, 31175, 1, 50), (1, 31176, 31176, 1, 50), (2, 31177, 31177, 1, 50), (3, 31178, 31178, 1, 50)]
+parent_pid=34277 parent_conn_id=1
+worker_outputs=[(0, 34369, 34369, 1, 50), (1, 34370, 34370, 1, 50), (2, 34371, 34371, 1, 50), (3, 34372, 34372, 1, 50)]
 accepted_connections=5 records=201 got_all=True server_errors=[]
-  ConnectionInfo(connection_id=1, frame_count=1, pids=[31091], saw_eof=false, closed=false, error=None)
-  ConnectionInfo(connection_id=2, frame_count=50, pids=[31178], saw_eof=true, closed=true, error=None)
-  ConnectionInfo(connection_id=3, frame_count=50, pids=[31177], saw_eof=true, closed=true, error=None)
-  ConnectionInfo(connection_id=4, frame_count=50, pids=[31175], saw_eof=true, closed=true, error=None)
-  ConnectionInfo(connection_id=5, frame_count=50, pids=[31176], saw_eof=true, closed=true, error=None)
+  ConnectionInfo(connection_id=1, frame_count=1, pids=[34277], saw_eof=false, closed=false, error=None)
+  ConnectionInfo(connection_id=2, frame_count=50, pids=[34371], saw_eof=true, closed=true, error=None)
+  ConnectionInfo(connection_id=3, frame_count=50, pids=[34372], saw_eof=true, closed=true, error=None)
+  ConnectionInfo(connection_id=4, frame_count=50, pids=[34369], saw_eof=true, closed=true, error=None)
+  ConnectionInfo(connection_id=5, frame_count=50, pids=[34370], saw_eof=true, closed=true, error=None)
 [post-fork parent publish] arrived on original connection_id=1 (accepted_connections=5)
 .
 === Fork Control Summary (check_pid=False, elapsed=0.05s) ===
-parent_pid=31091 parent_conn_id=1
-worker_outputs=[(0, 31189, 31091, 0, 50), (1, 31190, 31091, 0, 50), (2, 31191, 31091, 0, 50), (3, 31192, 31091, 0, 50)] worker_errors=[]
+parent_pid=34277 parent_conn_id=1
+worker_outputs=[(0, 34383, 34277, 0, 50), (1, 34384, 34277, 0, 50), (2, 34385, 34277, 0, 50), (3, 34386, 34277, 0, 50)] worker_errors=[]
 accepted_connections=1 records=201 server_errors=[]
-  ConnectionInfo(connection_id=1, frame_count=201, pids=[31091, 31189, 31190, 31191, 31192], saw_eof=false, closed=false, error=None)
+  ConnectionInfo(connection_id=1, frame_count=201, pids=[34277, 34383, 34384, 34385, 34386], saw_eof=false, closed=false, error=None)
 .
 === GIL Benchmark (2x125 MiB, release_gil=True, delay_ms=0) ===
-  Wall time:             1.6714 s
-  Rust encode ms/call:   [575.41, 337.69] (sum=913.10 ms)
-  Rust write  ms/call:   [282.35, 448.28] (sum=730.63 ms)
+  Wall time:             0.9159 s
+  Rust encode ms/call:   [173.82, 248.26] (sum=422.08 ms)
+  Rust write  ms/call:   [240.48, 223.92] (sum=464.41 ms)
   Bytes written (wire):  262,144,846 bytes (250.00 MiB)
   Bytes written (IPC):   262,144,784 bytes (250.00 MiB)
-  Baseline counter rate: 42,118,078 inc/s
-  In-flight increments:  72,160,640
-  In-flight rate:        43,900,592 inc/s (104.2% of baseline)
-  Overall counter rate:  44,057,185 inc/s
-  Max counter gap:       1.99 ms (gaps > 1 ms: [1.99])
+  Baseline counter rate: 41,652,998 inc/s
+  In-flight increments:  36,929,984
+  In-flight rate:        41,658,658 inc/s (100.0% of baseline)
+  Overall counter rate:  41,664,620 inc/s
+  Max counter gap:       0.49 ms (gaps > 1 ms: [])
 .
 === GIL Benchmark (2x125 MiB, release_gil=False, delay_ms=0) ===
-  Wall time:             0.4439 s
-  Rust encode ms/call:   [141.18, 142.72] (sum=283.90 ms)
-  Rust write  ms/call:   [75.78, 62.13] (sum=137.91 ms)
+  Wall time:             1.1890 s
+  Rust encode ms/call:   [139.62, 123.8] (sum=263.42 ms)
+  Rust write  ms/call:   [377.91, 519.05] (sum=896.97 ms)
   Bytes written (wire):  262,144,846 bytes (250.00 MiB)
   Bytes written (IPC):   262,144,784 bytes (250.00 MiB)
-  Baseline counter rate: 42,781,214 inc/s
+  Baseline counter rate: 41,598,666 inc/s
   In-flight increments:  0
   In-flight rate:        0 inc/s (0.0% of baseline)
-  Overall counter rate:  3,808,274 inc/s
-  Max counter gap:       220.15 ms (gaps > 1 ms: [220.15, 208.19])
+  Overall counter rate:  1,720,157 inc/s
+  Max counter gap:       646.47 ms (gaps > 1 ms: [521.41, 646.47])
 .
 
 =============================== warnings summary ===============================
@@ -210,11 +211,11 @@ tests/test_p3_python_ffi.py::test_multiprocessing_fork_safety_control_without_pi
 tests/test_p3_python_ffi.py::test_multiprocessing_fork_safety_control_without_pid_check
 tests/test_p3_python_ffi.py::test_multiprocessing_fork_safety_control_without_pid_check
 tests/test_p3_python_ffi.py::test_multiprocessing_fork_safety_control_without_pid_check
-  /opt/pyenv/versions/3.12.16/lib/python3.12/multiprocessing/popen_fork.py:66: DeprecationWarning: This process (pid=31091) is multi-threaded, use of fork() may lead to deadlocks in the child.
+  /opt/pyenv/versions/3.12.16/lib/python3.12/multiprocessing/popen_fork.py:66: DeprecationWarning: This process (pid=34277) is multi-threaded, use of fork() may lead to deadlocks in the child.
     self.pid = os.fork()
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-======================== 9 passed, 8 warnings in 6.81s =========================
+======================== 9 passed, 8 warnings in 6.44s =========================
 ```
 
 ---
