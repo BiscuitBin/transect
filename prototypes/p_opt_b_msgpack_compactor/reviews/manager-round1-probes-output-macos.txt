@@ -1,0 +1,71 @@
+
+running 6 tests
+test probe_1_partial_row_after_error ... 
+[probe 1] a row that fails half-way, then a good row without that column
+  bad row (duplicate key) -> Err("duplicate key 'a' in row 1")
+  row_count after bad row = 1
+  good row {id:3} -> Ok(())
+  truncated row -> Err("decode error: IO error while reading data: unexpected end of file")
+  good row {id:4} -> Ok(())
+  row_count = 3
+  SQL> SELECT id, a FROM t
+    BigInt(0) | BigInt(10)
+    BigInt(3) | BigInt(666)
+    BigInt(4) | BigInt(777)
+ok
+test probe_2_all_null_batch_demotes_bigint ... 
+[probe 2] flush 1: n is BIGINT; flush 2: n is explicit nil in every row
+  flush1 -> Ok(FlushReport { created_table: true, added_columns: [], altered_columns: [], rows_inserted: 3 })
+  flush2 -> Ok(FlushReport { created_table: false, added_columns: [], altered_columns: [("n", "BIGINT", "VARCHAR")], rows_inserted: 2 })
+  SQL> SELECT column_name, data_type FROM information_schema.columns WHERE table_name='t'
+    Text("id") | Text("BIGINT")
+    Text("n") | Text("VARCHAR")
+  SQL> SELECT id, n, typeof(n) FROM t ORDER BY id
+    BigInt(0) | Text("0") | Text("VARCHAR")
+    BigInt(1) | Text("100") | Text("VARCHAR")
+    BigInt(2) | Text("200") | Text("VARCHAR")
+    BigInt(3) | Null | Text("VARCHAR")
+    BigInt(4) | Null | Text("VARCHAR")
+ok
+test probe_3_varchar_representation_in_batch_vs_cross_flush ... 
+[probe 3] DOUBLE/BLOB/BOOL -> VARCHAR: inside one batch vs across flushes
+  in-batch flush -> Ok(FlushReport { created_table: true, added_columns: [], altered_columns: [], rows_inserted: 2 })
+  SQL> SELECT id, f, b, o, g FROM inb ORDER BY id
+    BigInt(0) | Text("42") | Text("0xdead") | Text("true") | Text("1000000000000000000000")
+    BigInt(1) | Text("s") | Text("s") | Text("s") | Text("s")
+  cross flush1 -> Ok(FlushReport { created_table: true, added_columns: [], altered_columns: [], rows_inserted: 1 })
+  cross flush2 -> Ok(FlushReport { created_table: false, added_columns: [], altered_columns: [("f", "DOUBLE", "VARCHAR"), ("b", "BLOB", "VARCHAR"), ("o", "BOOLEAN", "VARCHAR"), ("g", "DOUBLE", "VARCHAR")], rows_inserted: 1 })
+  SQL> SELECT id, f, b, o, g FROM xfl ORDER BY id
+    BigInt(0) | Text("42.0") | Text("\\xDE\\xAD") | Text("true") | Text("1e+21")
+    BigInt(1) | Text("s") | Text("s") | Text("s") | Text("s")
+ok
+test probe_4_case_colliding_keys ... 
+[probe 4] keys `ID` and `id` in one batch, and across flushes
+  one batch -> Err("duckdb error: Catalog Error: Column with name \"ID\" already exists!")
+  flush1 -> Ok(FlushReport { created_table: true, added_columns: [], altered_columns: [], rows_inserted: 1 })
+  flush2 -> Ok(FlushReport { created_table: false, added_columns: [("ID", "BIGINT")], altered_columns: [], rows_inserted: 1 })
+  SQL> SELECT * FROM cc2
+    BigInt(0)
+    BigInt(1)
+  SQL> SELECT column_name FROM information_schema.columns WHERE table_name='cc2'
+    Text("id")
+ok
+test probe_5_ext_timestamp_and_bin_vs_str ... 
+[probe 5] MessagePack ext type (timestamp, ext -1) as a value
+  BorrowedRow::from_slice -> Err("invalid type: newtype struct, expected a MessagePack value")
+  push_row_bytes -> Err("decode error: invalid type: newtype struct, expected a MessagePack value")
+ok
+test probe_6_user_made_table_with_timestamp ... 
+[probe 6] table made by the user with a TIMESTAMP and an INTEGER column; a row arrives with ints
+  flush -> Ok(FlushReport { created_table: false, added_columns: [], altered_columns: [("id", "INTEGER", "VARCHAR"), ("seen_at", "TIMESTAMP", "VARCHAR"), ("small", "SMALLINT", "VARCHAR")], rows_inserted: 1 })
+  SQL> SELECT column_name, data_type FROM information_schema.columns WHERE table_name='u'
+    Text("id") | Text("VARCHAR")
+    Text("seen_at") | Text("VARCHAR")
+    Text("small") | Text("VARCHAR")
+  SQL> SELECT * FROM u ORDER BY id
+    Text("1") | Text("2026-01-01 00:00:00") | Text("7")
+    Text("2") | Text("1700000000000000") | Text("8")
+ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
