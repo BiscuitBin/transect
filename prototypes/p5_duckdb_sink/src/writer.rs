@@ -90,6 +90,9 @@ pub struct WriterConfig {
     /// Optional DuckDB `checkpoint_threshold` override (e.g., `"1GB"` to prevent
     /// automatic checkpoints before an explicit `FORCE CHECKPOINT;` in tests).
     pub checkpoint_threshold: Option<String>,
+    /// Optional DuckDB `fsync_mode` override (`"STANDARD"`, `"FULL"`, or `"NONE"`),
+    /// applied via `SET fsync_mode` before the DDL.
+    pub fsync_mode: Option<String>,
 }
 
 /// Wall-clock interval of an explicit `FORCE CHECKPOINT;` executed on the writer thread.
@@ -167,6 +170,11 @@ pub fn run_writer(
     if let Some(threshold) = &config.checkpoint_threshold {
         conn.execute_batch(&format!("SET checkpoint_threshold = '{threshold}';"))
             .map_err(|err| format!("set checkpoint_threshold: {err}"))?;
+    }
+
+    if let Some(mode) = &config.fsync_mode {
+        conn.execute_batch(&format!("SET fsync_mode = '{mode}';"))
+            .map_err(|err| format!("set fsync_mode: {err}"))?;
     }
 
     if config.backend == WriterBackend::ArrowSqlByName {

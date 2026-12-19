@@ -33,6 +33,7 @@ fn run_benchmark_mode(
     backend: WriterBackend,
     coalesce: CoalesceConfig,
     batches: Vec<EnvelopeBatch>,
+    fsync_mode: Option<&str>,
 ) -> (WriterStats, Duration) {
     let dir = tempdir().expect("tempdir");
     let db_path = dir.path().join("bench.duckdb");
@@ -47,6 +48,7 @@ fn run_benchmark_mode(
         dead_letter_dir,
         checkpoint_policy: None,
         checkpoint_threshold: None,
+        fsync_mode: fsync_mode.map(str::to_string),
     };
 
     let (tx, rx) = bounded::<EnvelopeBatch>(64);
@@ -242,6 +244,7 @@ fn test_coalescing_and_backend_benchmark() {
         WriterBackend::PositionalAppender,
         CoalesceConfig::uncoalesced(),
         canonical_batches.clone(),
+        None,
     );
 
     let (_stats_appender, elapsed_appender) = run_benchmark_mode(
@@ -249,6 +252,7 @@ fn test_coalescing_and_backend_benchmark() {
         WriterBackend::PositionalAppender,
         CoalesceConfig::default(),
         canonical_batches,
+        None,
     );
 
     let (_stats_arrow_sql, elapsed_arrow_sql) = run_benchmark_mode(
@@ -256,6 +260,7 @@ fn test_coalescing_and_backend_benchmark() {
         WriterBackend::ArrowSqlByName,
         CoalesceConfig::default(),
         shuffled_batches.clone(),
+        None,
     );
 
     // Supplemental baseline: uncoalesced ArrowSqlByName so we also measure pure coalescing
@@ -265,6 +270,7 @@ fn test_coalescing_and_backend_benchmark() {
         WriterBackend::ArrowSqlByName,
         CoalesceConfig::uncoalesced(),
         shuffled_batches,
+        None,
     );
 
     let speedup_appender = elapsed_uncoalesced.as_secs_f64() / elapsed_appender.as_secs_f64();
@@ -280,6 +286,55 @@ fn test_coalescing_and_backend_benchmark() {
          coalesced ArrowSqlByName     vs uncoalesced ArrowSQL : {:.2}x\n  \
          coalesced PositionalAppender vs coalesced ArrowSQL   : {:.2}x",
         speedup_appender, speedup_arrow_sql, speedup_arrow_sql_self, appender_vs_sql
+    );
+}
+
+#[test]
+fn test_coalescing_benchmark_fsync_full() {
+    let _guard = acquire_test_lock();
+
+    const NUM_BATCHES: usize = 500;
+    const ROWS_PER_BATCH: usize = 1_000;
+
+    let canonical_batches: Vec<EnvelopeBatch> = (0..NUM_BATCHES)
+        .map(|i| {
+            make_event_batch(
+                i,
+                (i * ROWS_PER_BATCH) as i64,
+                ROWS_PER_BATCH,
+                ColumnOrder::Canonical,
+                None,
+                None,
+            )
+        })
+        .collect();
+
+    println!(
+        "\n=== Benchmark (fsync_mode = FULL): 500 batches x 1,000 rows (500,000 rows total) ==="
+    );
+
+    let (_stats_uncoalesced, elapsed_uncoalesced) = run_benchmark_mode(
+        "mode (a) [fsync_mode=FULL]: uncoalesced per-batch commit (PositionalAppender)",
+        WriterBackend::PositionalAppender,
+        CoalesceConfig::uncoalesced(),
+        canonical_batches.clone(),
+        Some("FULL"),
+    );
+
+    let (_stats_appender, elapsed_appender) = run_benchmark_mode(
+        "mode (b) [fsync_mode=FULL]: coalesced PositionalAppender (122,880 rows / 250ms)",
+        WriterBackend::PositionalAppender,
+        CoalesceConfig::default(),
+        canonical_batches,
+        Some("FULL"),
+    );
+
+    let speedup_appender = elapsed_uncoalesced.as_secs_f64() / elapsed_appender.as_secs_f64();
+
+    println!(
+        "=== Speedup Summary (fsync_mode = FULL) ===\n  \
+         coalesced PositionalAppender vs uncoalesced Appender : {:.2}x",
+        speedup_appender
     );
 }
 
@@ -348,6 +403,7 @@ fn test_checkpoint_pause_isolation() {
         }),
         // Prevent DuckDB from auto-checkpointing before our explicit `FORCE CHECKPOINT;`.
         checkpoint_threshold: Some("1GB".to_string()),
+        fsync_mode: None,
     };
 
     let (tx, rx) = bounded::<EnvelopeBatch>(CHANNEL_CAPACITY);
@@ -558,6 +614,7 @@ fn test_checkpoint_backpressure_when_channel_undersized() {
             completed_counter: Some(Arc::clone(&cp_done)),
         }),
         checkpoint_threshold: Some("1GB".to_string()),
+        fsync_mode: None,
     };
 
     let (tx, rx) = bounded::<EnvelopeBatch>(CHANNEL_CAPACITY);
@@ -717,6 +774,7 @@ fn verify_dead_letter_scenario(
         dead_letter_dir: dead_letter_dir.clone(),
         checkpoint_policy: None,
         checkpoint_threshold: None,
+        fsync_mode: None,
     };
 
     let mut all_batches = Vec::with_capacity(TOTAL_BATCHES);
@@ -934,6 +992,7 @@ fn test_dead_letter_not_null_and_arrow_sql_and_continuation() {
         dead_letter_dir,
         checkpoint_policy: None,
         checkpoint_threshold: None,
+        fsync_mode: None,
     };
 
     let (tx, rx) = bounded::<EnvelopeBatch>(64);
@@ -1032,6 +1091,7 @@ fn verify_above_internal_flush_window(
         dead_letter_dir,
         checkpoint_policy: None,
         checkpoint_threshold: None,
+        fsync_mode: None,
     };
 
     let (tx, rx) = bounded::<EnvelopeBatch>(256);
