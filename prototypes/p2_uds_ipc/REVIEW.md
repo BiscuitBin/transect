@@ -63,7 +63,7 @@ Record the kill instant with `monotonic_now_ns()` and assert that each of childr
 
 Use 4,096 rows (64 KiB) for the survivors in the paced round and 65,536 rows (1 MiB) for at least one survivor in the unpaced round of R1.
 
-**Resolution:**
+**Resolution:** fixed in e9e9b30: updated paced-round survivors to 4,096 rows (>= 64 KiB Arrow array data) and unpaced-round survivors to 65,536 rows (>= 1 MiB Arrow array data) for survivor #1 and 4,096 rows (>= 64 KiB) for survivors #3 and #4.
 
 ### R5. Extra or duplicate survivor frames after the 60th would go unseen
 
