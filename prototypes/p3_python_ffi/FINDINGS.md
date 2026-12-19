@@ -2,6 +2,8 @@
 
 ## Measurement Environment & Resolved Versions
 
+Labels: a number is **measured (remote Linux)** by the builder on the machine below unless it says otherwise; the manager's rerun on a second machine is in "Local macOS arm64 Results (manager)", where numbers are **measured (local macOS)**; a fact taken from source or documentation is marked **read**.
+
 Every builder-measured number in this document was recorded on the following machine unless noted otherwise:
 
 - **Host label:** `linux-x86_64-devbox` (remote KVM Linux container)
@@ -31,7 +33,7 @@ Every builder-measured number in this document was recorded on the following mac
 
 ### Overall Hypothesis: **Partly Held**
 
-The core architectural approach works cleanly, with concrete caveats on Polars' PyCapsule surface and multi-chunk behaviour, a mild size trend on fresh first-ever exports (cause not established), and the known multi-threaded `fork()` hazard:
+The manager's rerun on macOS arm64 reproduces every result below; its own table, under "Local macOS arm64 Results (manager)", splits the verdicts more finely (zero copy apart from O(1), and the Polars protocol apart from the Polars copy). The core architectural approach works cleanly, with concrete caveats on Polars' PyCapsule surface and multi-chunk behaviour, a mild size trend on fresh first-ever exports (cause not established), and the known multi-threaded `fork()` hazard:
 
 | Sub-Hypothesis | Verdict | Summary |
 | :--- | :--- | :--- |
@@ -85,7 +87,7 @@ The core architectural approach works cleanly, with concrete caveats on Polars' 
   - Parent connection `connection_id=1` had `saw_eof=false, closed=false, error=None` after all 4 children exited, and received the post-pool parent publish (`parent-postfork;pid=34277`, `num_rows=1024`, `num_batches=1`) on original `connection_id=1` (`accepted_connections` stayed `5`, parent `reconnect_count == 0`).
 - **`check_pid=False` (explicit control, no blanket `xfail`, bounded with `write_timeout_secs=1.5` and 6s deadline):**
   - **Linux (`linux-x86_64-devbox`, elapsed `0.05 s`):** `accepted_connections = 1`, all 4 children had `reconnect_count == 0` and `connected_pid == 34277`, and all 201 frames across all 5 PIDs arrived on `connection_id=1` (`pids=[34277, 34383, 34384, 34385, 34386]`, `server_errors=[]`). Measured `AF_UNIX SO_SNDBUF = 212,992 bytes` (~13x our ~16 KB frame), which is consistent with (inference) Linux accepting each 16 KB `write_all` atomically into the socket buffer without mid-frame interleaving.
-  - **macOS arm64 (observed by manager in `REVIEW.md`):** `accepted_connections = 1` with interleaved writes causing server framing corruption (`invalid frame magic [0, 0, 0, 0]`) and client write errors. The updated server calls `stream.shutdown(Shutdown::Both)` immediately on protocol error alongside the control's `write_timeout_secs=1.5` and 6s shared deadline so macOS completes quickly rather than timing out sequentially.
+  - **macOS arm64 (measured by the manager, see "Local macOS arm64 Results"):** `accepted_connections = 1` with interleaved writes causing server framing corruption (`invalid frame magic [1, 0, 0, 0]` at `7128e05`) and client write errors, in 3.0 s. The updated server calls `stream.shutdown(Shutdown::Both)` immediately on protocol error alongside the control's `write_timeout_secs=1.5` and 6s shared deadline so macOS completes quickly rather than timing out sequentially.
 
 ### 3. GIL Release Concurrency & GIL-Held Control
 
@@ -101,6 +103,170 @@ The core architectural approach works cleanly, with concrete caveats on Polars' 
 | `release_gil=False` (control, GIL held) | `1.1890 s` | `[139.62, 123.8]` (`263.42 ms`) | `[377.91, 519.05]` (`896.97 ms`) | `262,144,846` / `262,144,784` (`250.00 MiB`) | `41,598,666 inc/s` | **`0 inc/s` (`0.0%`)** | `1,720,157 inc/s` | **`646.47 ms`** (`[521.41, 646.47]`) |
 
 Under `release_gil=False`, the two observed counter stalls (`521.41 ms`, `646.47 ms`) match the two calls' `encode + write` sums (`139.62 + 377.91 = 517.53 ms`, `123.80 + 519.05 = 642.85 ms`) nearly 1-to-1, while under `release_gil=True` the longest gap (`0.49 ms`) is `< 0.3%` of either phase.
+
+---
+
+## Local macOS arm64 Results (manager)
+
+Written by the manager (Claude Fable 5.2), who reran the builder's tests on a second machine and read the test code. Every number in this section is **measured (local macOS)** unless it says **read**. Numbers elsewhere in this document are **measured (remote Linux)** by the builder unless they say otherwise.
+
+- **Machine:** Apple M5 Pro, 18 cores, macOS 26.4 (arm64). Four other prototype builds shared the machine during these runs, so timings are noisy.
+- **Interpreter:** CPython 3.13.13, standard GIL build (`Py_GIL_DISABLED=0`); the remote runs used CPython 3.12.16.
+- **Versions:** the committed `uv.lock` and `Cargo.lock` (`uv sync --locked`, `maturin develop` with `locked = true`): the same `pyo3 0.30.1`, `pyo3-arrow 0.21.0`, `arrow-* 60.2.0`, `pyarrow 26.0.1`, `polars 2.2.0` as the remote runs. `dev` profile.
+- **AF_UNIX socket buffers:** `SO_SNDBUF = SO_RCVBUF = 8,192` bytes (remote Linux: 212,992).
+- **Result at `7128e05`** (the last commit that changes code; later commits change only `FINDINGS.md` and `REVIEW.md`): **9 passed**, in the quoted run below and in five further runs of the same commit.
+
+### Verdicts, both machines
+
+| Hypothesis | Verdict | Remote Linux (builder) | Local macOS (manager) |
+| :--- | :--- | :--- | :--- |
+| 1a. pyarrow `RecordBatch` crosses without a copy through `__arrow_c_array__` | **Held** | every buffer address equal | every buffer address equal, sliced batch included |
+| 1a. ... in O(1) time | **Partly**: flat once warm; the first export of a fresh batch grows mildly with size, far below a copy | warm 12.58 -> 12.32 us (100 rows -> 160 MB); first export 22.42 -> 93.43 us (4.17x) | warm 6.92 -> 6.58 us; first export 12.50 -> 71.92 us (5.75x; 5.4x to 7.2x over six runs) |
+| 1b. Polars `DataFrame` crosses through `__arrow_c_array__` | **Failed**: Polars 2.2.0 has no `__arrow_c_array__` on a DataFrame, and `PyRecordBatch` rejects it | asserted | asserted |
+| 1b. ... crosses without a copy through `__arrow_c_stream__` | **Partly**: held for a single-chunk frame (numeric columns proved on the first export; string and boolean only against already-exported views); **failed** for a multi-chunk frame, which Polars rechunks and copies in place on first export | addresses equal; 2-chunk 160 MB first export 312.23 ms | addresses equal; 2-chunk 160 MB first export 38.54 ms |
+| 2. An inherited publisher survives `fork()` by tracking the pid | **Held** for an idle parent publishing pyarrow batches | 5 connections, 201 + 1 frames, parent connection untouched | the same |
+| 3. Encoding and writing release the GIL | **Held**, on a GIL build with one competing Python thread | counter at 100.0% of baseline in flight; longest gap 0.49 ms | counter at 90.9% to 101.2% of baseline in flight over six runs; longest gap 0.00 to 0.49 ms |
+
+### What differed on macOS
+
+Two test bounds failed here while passing remotely. Both were faults in a bound, not in a hypothesis, and both were replaced with stricter-in-kind checks (see `REVIEW.md`, R1 and R6).
+
+1. **At `5d99269`: 5 passed, 1 xfailed, 1 failed.** The GIL-held control asserted that the counter's overall rate fell below 65% of its baseline; here it was 71% (70,374,588 against 98,881,157 inc/s). A probe outside the repository measured the stall directly over ten 25 MiB publishes: with the GIL held, ten gaps over 1 ms, one per call, median about 10 ms, 99 to 112 ms of 224 to 244 ms of publish wall time; with the GIL released, none or one. So the counter did stall, but for under half of the publish wall time. Why the rest of each call did not stall it was not established. The bound was replaced by the per-call stall and phase-duration assertions now in the tests.
+2. **At `8a04873`: 8 passed, 1 failed.** The first-export timing test asserted that 10M rows took at most 10x as long as 100 rows; the manager had suggested that bound. Polars took 85.79 us against 8.38 us (10.24x). It was replaced by a bound against a measured copy of the same bytes.
+3. **The fork control behaves differently, as the builder predicted.** With the pid check off, remote Linux delivers all 201 frames intact down the one inherited connection. Here, with an 8 KB socket buffer, the children's writes interleave: the server reports `invalid frame magic [1, 0, 0, 0]` after 2 records and shuts the connection, and all four workers fail with `Resource temporarily unavailable (os error 35)`. Both outcomes satisfy the control's assertions (one accepted connection, no child reconnected, and either several pids or a framing error on it). Before the fix this control took about a minute here; it now takes 3.0 s.
+
+### Measurements
+
+**Extraction time** (`extract_ns`, timed inside Rust around the capsule import only):
+
+| Input | 100 rows (1.6 KB) | 1M rows (16 MB) | 10M rows (160 MB) |
+| :--- | ---: | ---: | ---: |
+| pyarrow, warm (median of 30) | 6.92 us | not measured | 6.58 us |
+| Polars single chunk, warm (median of 30) | 6.52 us | not measured | 6.58 us |
+| pyarrow, first export of a fresh batch (median of 5/5/3) | 12.50 us | 44.83 us | 71.92 us |
+| Polars single chunk, first export of a fresh frame (median of 5/5/3) | 11.08 us | 83.29 us | 87.00 us |
+| Polars two chunks, first export (rechunk and copy) | not measured | not measured | 38,543 us |
+| `bytearray.copy()` of 160 MB (the test's copy baseline) | | | 3,186 us |
+
+Over the six runs the first export of 160 MB took 41 to 72 us (pyarrow) and 56 to 87 us (Polars), which is 1.4% to 2.8% of that run's copy baseline (the test asserts at most 10%). The first export does grow with size (5x to 11x over 100,000x the bytes), so it is not strictly constant; the cause was not established. The copy baseline itself (2.5 to 3.2 ms for 160 MB) looks fast for a true copy of that size and was not checked independently, so read the percentages as rough.
+
+A separate probe confirmed the Polars first-export result outside the test suite: for never-exported single-chunk frames of 100, 1M and 10M rows, the address Rust saw on the first export equalled `Series._s.as_single_ptr()` taken beforehand, in 33 to 101 us with no clear size trend. The very first capsule import in a process took 7.9 ms (Polars) and 0.8 ms (pyarrow): a one-off cost.
+
+**GIL**, two publishes of 125 MiB each (250.00 MiB, 262,144,846 wire bytes), no simulated delay:
+
+| Mode | Wall time | Rust encode per call | Rust write per call | Counter in flight | Counter gaps over 1 ms |
+| :--- | ---: | :--- | :--- | ---: | :--- |
+| GIL released (`py.detach`) | 0.2682 s | 21.88, 56.47 ms | 106.83, 56.66 ms | 86,849,333 inc/s (101.2% of 85,805,899) | none; longest gap 0.00 ms |
+| GIL held (control) | 0.2091 s | 31.24, 33.94 ms | 64.90, 51.84 ms | 0 inc/s | 96.29, 85.95 ms (encode + write: 96.14, 85.78 ms) |
+
+In five of the six local runs the publish took longer in wall time with the GIL released than with it held (0.27 to 0.35 s against 0.20 to 0.21 s), while the competing Python thread ran flat out; the remote run shows the opposite (0.92 s against 1.19 s). Two calls per run is too few to draw a conclusion, and the cause was not established.
+
+### What the manager read in the code and did not test
+
+- **Zero copy holds on the way in only.** `encode_framed_message` (`src/lib.rs:257`) writes the Arrow IPC stream into one `Vec` (`:271`) and then copies it into a second `Vec` for the frame (`:294`, `:300`), so each publish holds two further full copies of the batch in Rust memory before the write. That is a property of this mock sink, outside the hypothesis, but a design that wants zero copy end to end would have to write differently.
+- **A lock taken before the GIL is released brings the stall back.** `publish` locks the publisher's `Mutex` with the GIL held (`src/lib.rs:1075`, to store test-only bookkeeping) before it detaches (`:1086`). If two Python threads share one publisher, the second would wait for that lock while holding the GIL for as long as the first is writing. The tests publish from one thread at a time, so this never happens in them.
+- **The same `Mutex` is the fork hazard** already listed below: a fork while another thread is inside `publish()` leaves the child's copy locked for ever.
+- **`unsafe`:** the prototype's own `src/lib.rs` contains none (searched). The builder's lint counts further down are the builder's measurement and were not rerun here.
+- **`pyo3 0.30.1`** has `Python::detach` and no `Python::allow_threads` (read in the vendored source and its changelog, #5221), and **`pyo3-arrow 0.21.0`** lists `numpy` as a non-optional dependency (read in its `Cargo.toml`).
+
+### Quoted test output (local macOS, commit `7128e05`)
+
+Run in `prototypes/p3_python_ffi/` with `uv sync --locked --python 3.13 && source .venv/bin/activate && maturin develop && python -m pytest -s`. The long `worker_errors` line repeats the same `OSError` four times and is quoted in full.
+
+```text
+============================= test session starts ==============================
+platform darwin -- Python 3.13.13, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/scutting/.supacode/repos/transect/prototype/p3-python-ffi/prototypes/p3_python_ffi
+configfile: pyproject.toml
+collected 9 items
+
+tests/test_p3_python_ffi.py 
+=== Prototype 3 Runtime Environment ===
+Platform:        macOS-26.4-arm64-arm-64bit-Mach-O (arm64)
+Python:          3.13.13 (main, May 10 2026, 19:20:37) [Clang 22.1.3 ]
+Py_GIL_DISABLED: 0 (_is_gil_enabled=True)
+pyarrow:         26.0.1
+polars:          2.2.0
+pytest:          9.2.0
+AF_UNIX buffers: SO_SNDBUF=8192 bytes, SO_RCVBUF=8192 bytes
+=====================================
+
+[zero-copy pyarrow] protocol=__arrow_c_array__ id_addr=0x49da1a00080 rust_addr=0x49da1a00080 schema_eq_with_meta=True schema=[('id', 'Int64', False), ('score', 'Float64', True), ('label', 'Utf8', True), ('flag', 'Boolean', False)]
+[zero-copy polars first-export] protocol=__arrow_c_stream__ native_id=0x10bab0d40 rust_id=0x10bab0d40 native_score=0x10bab0d60 rust_score=0x10bab0d60 schema_meta=None schema=[('id', 'Int64', True), ('score', 'Float64', True), ('label', 'Utf8View', True), ('flag', 'Boolean', True)]
+[arbitrary metadata bytes] verified 3 payloads (empty, NUL-bearing, invalid UTF-8) byte-for-byte
+.[sliced pyarrow offset=2] x: py_base=0x49da1a002c0 rust_ptr=0x49da1a002d0 (+16B, rust_offset=0); s: null_addr=0x49da1a00340 (bit_offset=2), offsets_ptr=0x49da1a00308 (+8B), values_ptr=0x49da1a00380
+.[polars multi-chunk] before_ptrs=(0x10dc7ca00, 0x10dd5db00) -> first_export=0x110a37900 (rechunked/copied, 766.4 us) -> live_ref=0x110a37900 == second_export=0x110a37900 (zero-copy, 17.8 us)
+.[polars default to_arrow] label_type=large_string t1_bufs=['0x10ba20020', '0x110008060', '0x110008090'] t2_bufs=['0x10ba20020', '0x110a10090', '0x110a100c0']
+.
+=== O(1) PyCapsule Extraction Timing ===
+First-ever export of fresh, never-exported inputs (median of 5/5/3 fresh objects):
+  PyArrow: 100=12.50 us | 1M=44.83 us | 10M=71.92 us (10M/100 ratio=5.75x)
+  Polars:  100=11.08 us | 1M=83.29 us | 10M=87.00 us (10M/100 ratio=7.85x)
+  Measured 160 MB bytearray.copy() baseline: median=3186.33 us (3.19 ms)
+Steady-state extraction (30 runs, after 5 warmups):
+  PyArrow small (100 rows, 1.6 KB):      median=6.92 us  min=6.62 us  max=20.62 us
+  PyArrow large (10M rows, 160 MB):      median=6.58 us  min=6.29 us  max=6.96 us  ratio=0.95x
+  Polars  small (100 rows, 1.6 KB):      median=6.52 us  min=6.25 us  max=61.17 us
+  Polars  large (10M rows, 160 MB, 1ch): median=6.58 us  min=6.29 us  max=37.29 us  ratio=1.01x
+  Polars  large (10M rows, 160 MB, 2ch): first_export=38543.33 us (38.54 ms, includes in-place rechunk copy)
+.
+=== Fork Test Summary (check_pid=True) ===
+parent_pid=37936 parent_conn_id=1
+worker_outputs=[(0, 38506, 38506, 1, 50), (1, 38508, 38508, 1, 50), (2, 38511, 38511, 1, 50), (3, 38512, 38512, 1, 50)]
+accepted_connections=5 records=201 got_all=True server_errors=[]
+  ConnectionInfo(connection_id=1, frame_count=1, pids=[37936], saw_eof=false, closed=false, error=None)
+  ConnectionInfo(connection_id=2, frame_count=50, pids=[38506], saw_eof=true, closed=true, error=None)
+  ConnectionInfo(connection_id=3, frame_count=50, pids=[38512], saw_eof=true, closed=true, error=None)
+  ConnectionInfo(connection_id=4, frame_count=50, pids=[38508], saw_eof=true, closed=true, error=None)
+  ConnectionInfo(connection_id=5, frame_count=50, pids=[38511], saw_eof=true, closed=true, error=None)
+[post-fork parent publish] arrived on original connection_id=1 (accepted_connections=5)
+.
+=== Fork Control Summary (check_pid=False, elapsed=3.02s) ===
+parent_pid=37936 parent_conn_id=1
+worker_outputs=[] worker_errors=[OSError('Failed to write frame (16884 bytes): Resource temporarily unavailable (os error 35)'), OSError('Failed to write frame (16884 bytes): Resource temporarily unavailable (os error 35)'), OSError('Failed to write frame (16884 bytes): Resource temporarily unavailable (os error 35)'), OSError('Failed to write frame (16884 bytes): Resource temporarily unavailable (os error 35)')]
+accepted_connections=1 records=2 server_errors=['conn 1: invalid frame magic [1, 0, 0, 0] (possible concurrent socket corruption)']
+  ConnectionInfo(connection_id=1, frame_count=2, pids=[37936, 38516], saw_eof=false, closed=true, error=Some("conn 1: invalid frame magic [1, 0, 0, 0] (possible concurrent socket corruption)"))
+.
+=== GIL Benchmark (2x125 MiB, release_gil=True, delay_ms=0) ===
+  Wall time:             0.2682 s
+  Rust encode ms/call:   [21.88, 56.47] (sum=78.35 ms)
+  Rust write  ms/call:   [106.83, 56.66] (sum=163.49 ms)
+  Bytes written (wire):  262,144,846 bytes (250.00 MiB)
+  Bytes written (IPC):   262,144,784 bytes (250.00 MiB)
+  Baseline counter rate: 85,805,899 inc/s
+  In-flight increments:  21,004,352
+  In-flight rate:        86,849,333 inc/s (101.2% of baseline)
+  Overall counter rate:  91,829,689 inc/s
+  Max counter gap:       0.00 ms (gaps > 1 ms: [])
+.
+=== GIL Benchmark (2x125 MiB, release_gil=False, delay_ms=0) ===
+  Wall time:             0.2091 s
+  Rust encode ms/call:   [31.24, 33.94] (sum=65.19 ms)
+  Rust write  ms/call:   [64.9, 51.84] (sum=116.74 ms)
+  Bytes written (wire):  262,144,846 bytes (250.00 MiB)
+  Bytes written (IPC):   262,144,784 bytes (250.00 MiB)
+  Baseline counter rate: 91,502,325 inc/s
+  In-flight increments:  0
+  In-flight rate:        0 inc/s (0.0% of baseline)
+  Overall counter rate:  28,182,464 inc/s
+  Max counter gap:       96.29 ms (gaps > 1 ms: [96.29, 85.95])
+.
+
+=============================== warnings summary ===============================
+tests/test_p3_python_ffi.py::test_multiprocessing_fork_safety
+tests/test_p3_python_ffi.py::test_multiprocessing_fork_safety
+tests/test_p3_python_ffi.py::test_multiprocessing_fork_safety
+tests/test_p3_python_ffi.py::test_multiprocessing_fork_safety
+tests/test_p3_python_ffi.py::test_multiprocessing_fork_safety_control_without_pid_check
+tests/test_p3_python_ffi.py::test_multiprocessing_fork_safety_control_without_pid_check
+tests/test_p3_python_ffi.py::test_multiprocessing_fork_safety_control_without_pid_check
+tests/test_p3_python_ffi.py::test_multiprocessing_fork_safety_control_without_pid_check
+  /Users/scutting/.local/share/uv/python/cpython-3.13.13-macos-aarch64-none/lib/python3.13/multiprocessing/popen_fork.py:67: DeprecationWarning: This process (pid=37936) is multi-threaded, use of fork() may lead to deadlocks in the child.
+    self.pid = os.fork()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 9 passed, 8 warnings in 7.04s =========================
+```
 
 ---
 

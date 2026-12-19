@@ -101,3 +101,10 @@ Resolution: Fixed in `8a04873` (`tests/test_p3_python_ffi.py`) and updated in `F
 - Fork test: the connection-level assertions (5 accepted, one pid per connection, parent connection without EOF, post-pool parent publish on the original connection) discriminate; the barrier forces four distinct workers.
 - `src/lib.rs:941`: the pid mismatch drops the inherited stream with no `shutdown(2)`; `src/lib.rs:1032`: encode and write both run inside `py.detach`.
 - Read by the manager in the vendored sources: `pyo3 0.30.1` has `Python::detach` and no `allow_threads` (renamed, CHANGELOG #5221); `pyo3-arrow 0.21.0` depends on `numpy` unconditionally.
+
+## Outcome (manager, after the builder's fixes)
+
+- The builder fixed R1 to R9 in `8a04873`, `f5452cc` and `7128e05`; none was rebutted. The manager read the changed tests and the Rust diff and found each resolution above to match the code.
+- R6 needed a second round: the `10x` relative bound the manager had suggested failed on macOS at `8a04873` (Polars first export 85.79 us against 8.38 us, 10.24x). It was replaced by a bound against a measured copy of the same bytes, and the size trend is reported in `FINDINGS.md`, not hidden.
+- At `7128e05` the suite passes on both machines: 9 passed on remote Linux (builder) and 9 passed on local macOS arm64 in six runs out of six (manager). No test is skipped or marked `xfail`.
+- Not re-reviewed: the Codex reviewer saw `2f8b355` only. The fixes were checked by the manager alone.
