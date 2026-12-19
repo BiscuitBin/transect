@@ -11,7 +11,7 @@ use c3_kameo_rest_for_one::{
     SetToken, Stage, StartupOverlapProbe, SupervisedPipeline,
 };
 use kameo::actor::{Actor, ActorRef};
-use kameo::error::SendError;
+use kameo::error::{ActorStopReason, SendError};
 use kameo::mailbox::MailboxSender;
 use kameo::message::Message;
 use kameo::supervision::RestartPolicy;
@@ -27,11 +27,12 @@ async fn with_outer_timeout<F: Future<Output = ()>>(label: &str, fut: F) {
         .unwrap_or_else(|_| panic!("test `{label}` exceeded outer timeout ({OUTER_TEST_TIMEOUT:?})"));
 }
 
-/// Polls `actor.ask(GetGeneration)` until `generation >= target_gen`, with the ENTIRE polling
-/// loop (including every in-flight `ask(...).await`) wrapped inside `tokio::time::timeout`.
+/// Polls `actor.ask(GetGeneration)` until `generation >= target_gen`, wrapping the entire polling
+/// loop (including every in-flight `ask(...).await`) inside `tokio::time::timeout`.
 ///
-/// If an actor stops answering or never reaches `target_gen` before `timeout`, returns `Err`
-/// rather than hanging or accepting a late response after the deadline.
+/// Using Tokio's timeout bounds unresponsive asks so absent recovery fails instead of hanging.
+/// (Tokio polls the inner future before checking its timer, so a reply that becomes ready right
+/// at the boundary can still complete.)
 async fn poll_until_generation<A>(
     actor: &ActorRef<A>,
     target_gen: u32,
@@ -392,6 +393,7 @@ async fn run_in_flight_upstream_ask_without_timeout(policy: RestartPolicy, label
         .enqueue()
         .await
         .unwrap();
+    tokio::pin!(worker_ask);
     worker_queued.notified().await;
 
     pipeline.log.clear();
@@ -401,7 +403,7 @@ async fn run_in_flight_upstream_ask_without_timeout(policy: RestartPolicy, label
 
     // Wait boundedly (500ms) for recovery. Because Worker is blocked awaiting Session's GetToken
     // reply while Session's mailbox_rx is retained by the supervisor waiting for Worker to stop,
-    // coordinated RestForOne deadlocks.
+    // coordinated RestForOne does not recover within the observation window.
     let probe_window = Duration::from_millis(500);
     let sess_recovery = poll_until_generation(&pipeline.session, 2, probe_window).await;
     let work_recovery = poll_until_generation(&pipeline.worker, 2, Duration::from_millis(50)).await;
@@ -416,10 +418,11 @@ async fn run_in_flight_upstream_ask_without_timeout(policy: RestartPolicy, label
     );
 
     // Check what Worker's caller observes under a short timeout (still pending / stuck).
-    let worker_caller_res = tokio::time::timeout(Duration::from_millis(50), worker_ask).await;
+    let worker_caller_during_wedge =
+        tokio::time::timeout(Duration::from_millis(50), &mut worker_ask).await;
     assert!(
-        worker_caller_res.is_err(),
-        "expected Worker caller ask to remain pending during deadlock, got {worker_caller_res:?}"
+        worker_caller_during_wedge.is_err(),
+        "expected Worker caller ask to remain pending during deadlock, got {worker_caller_during_wedge:?}"
     );
 
     // Upstream ConnectionActor and PipelineSupervisor's own mailbox still answer.
@@ -460,13 +463,28 @@ async fn run_in_flight_upstream_ask_without_timeout(policy: RestartPolicy, label
         "neither SessionActor nor WorkerActor restarted while deadlocked"
     );
 
-    eprintln!(
-        "[{label}] policy={policy:?} recovered=false worker_caller=pending(timed_out_50ms) conn_alive=true(gen=1,token={conn_token:?}) supervisor_pong={sup_pong:?} final_gens={final_gens:?}"
+    // External intervention (not spontaneous recovery): stopping the responsive supervisor drops
+    // its coordination state and retained SessionActor mailbox_rx, dropping GetToken's reply
+    // sender and releasing WorkerActor so Worker's caller resolves with an error.
+    pipeline.supervisor.stop_gracefully().await.unwrap();
+    let worker_caller_after_stop =
+        tokio::time::timeout(Duration::from_secs(2), &mut worker_ask)
+            .await
+            .expect("Worker caller did not resolve after stopping supervisor");
+    assert!(
+        worker_caller_after_stop.is_err(),
+        "expected Worker caller to resolve with an error after stopping supervisor, got {worker_caller_after_stop:?}"
     );
+    tokio::time::timeout(
+        Duration::from_secs(2),
+        pipeline.supervisor.wait_for_shutdown(),
+    )
+    .await
+    .expect("supervisor did not finish shutting down after stop_gracefully");
 
-    // Clean up wedged tasks explicitly (graceful shutdown would also wait on blocked Worker).
-    pipeline.worker.kill();
-    pipeline.supervisor.kill();
+    eprintln!(
+        "[{label}] policy={policy:?} recovered=false worker_caller=pending(timed_out_50ms) worker_caller_after_sup_stop={worker_caller_after_stop:?} conn_alive=true(gen=1,token={conn_token:?}) supervisor_pong={sup_pong:?} final_gens={final_gens:?}"
+    );
 }
 
 #[tokio::test]
@@ -521,8 +539,9 @@ async fn run_in_flight_upstream_ask_with_reply_timeout(policy: RestartPolicy, la
 
     pipeline.session.tell(CrashNow).await.unwrap();
 
-    let reply_timeout = Duration::from_millis(50);
+    let reply_timeout = Duration::from_millis(250);
     let worker_queued = Arc::new(Notify::new());
+    let enqueue_started = Instant::now();
     let worker_ask = pipeline
         .worker
         .ask(ReadUpstreamTokenGated {
@@ -532,6 +551,7 @@ async fn run_in_flight_upstream_ask_with_reply_timeout(policy: RestartPolicy, la
         .enqueue()
         .await
         .unwrap();
+    tokio::pin!(worker_ask);
     worker_queued.notified().await;
 
     pipeline.log.clear();
@@ -539,9 +559,28 @@ async fn run_in_flight_upstream_ask_with_reply_timeout(policy: RestartPolicy, la
     let release_start = Instant::now();
     session_release.notify_one();
 
-    // Worker's upstream ask times out via kameo's AskRequest::reply_timeout(50ms), returning a
+    // Prove the wedge is actually established before reply_timeout expires:
+    // 1. Signal::SupervisorRestart is queued in WorkerActor's mailbox (Session crashed and
+    //    supervisor entered CoordinationState::Coordinating).
+    // 2. Worker's caller is still pending (Worker has not exited its handler yet).
+    // 3. Less than reply_timeout has elapsed since Worker enqueued its upstream ask.
+    wait_for_queued_signals(&pipeline.worker_mailbox_tx, 1, Duration::from_millis(200)).await;
+    tokio::select! {
+        biased;
+        res = &mut worker_ask => {
+            panic!("expected Worker caller to still be pending when SupervisorRestart was queued, resolved early with {res:?}");
+        }
+        _ = std::future::ready(()) => {}
+    }
+    let elapsed_at_wedge = enqueue_started.elapsed();
+    assert!(
+        elapsed_at_wedge < reply_timeout,
+        "wedge observation took {elapsed_at_wedge:?}, not less than reply_timeout {reply_timeout:?}"
+    );
+
+    // Worker's upstream ask then times out via kameo's AskRequest::reply_timeout(250ms), returning
     // HandlerError to Worker's caller and unblocking Worker's mailbox loop so SupervisorRestart runs.
-    let worker_caller_res = tokio::time::timeout(Duration::from_secs(2), worker_ask)
+    let worker_caller_res = tokio::time::timeout(Duration::from_secs(2), &mut worker_ask)
         .await
         .expect("worker caller ask timed out despite reply_timeout");
     assert!(
@@ -557,7 +596,7 @@ async fn run_in_flight_upstream_ask_with_reply_timeout(policy: RestartPolicy, la
         poll_until_generation(&pipeline.worker, 2, Duration::from_secs(2))
             .await
             .unwrap();
-    let recovery_elapsed = release_start.elapsed();
+    let release_to_gen2_elapsed = release_start.elapsed();
 
     let conn_after = pipeline.connection.ask(GetGeneration).await.unwrap();
     let sup_pong = pipeline.supervisor.ask(PingSupervisor).await.unwrap();
@@ -569,7 +608,7 @@ async fn run_in_flight_upstream_ask_with_reply_timeout(policy: RestartPolicy, la
     assert_eq!(end_to_end_after, Some("conn-alpha".to_owned()));
 
     eprintln!(
-        "[{label}] policy={policy:?} reply_timeout={reply_timeout:?} recovered=true recovery_elapsed={recovery_elapsed:?} worker_caller={worker_caller_res:?} final_gens=({}, {}, {}) supervisor_pong={sup_pong:?}",
+        "[{label}] policy={policy:?} reply_timeout={reply_timeout:?} elapsed_at_wedge={elapsed_at_wedge:?} recovered=true release_to_gen2_elapsed={release_to_gen2_elapsed:?} worker_caller={worker_caller_res:?} final_gens=({}, {}, {}) supervisor_pong={sup_pong:?}",
         conn_after.generation, sess_after.generation, work_after.generation
     );
 
@@ -1119,10 +1158,27 @@ async fn rest_for_one_restart_limit_exhaustion() {
         .await
         .expect("supervisor did not shut down after child exhausted restart limit");
 
-        let sup_reason = pipeline
+        let sup_shutdown = pipeline
             .supervisor
             .get_shutdown_result()
-            .map(|r| format!("{r:?}"));
+            .expect("supervisor shutdown result should be populated");
+        let sup_stop_reason = sup_shutdown
+            .expect("supervisor should stop with ActorStopReason, not a lifecycle HookError");
+        match &sup_stop_reason {
+            ActorStopReason::LinkDied { id, reason } => {
+                assert_eq!(
+                    *id,
+                    pipeline.session.id(),
+                    "supervisor LinkDied must name SessionActor's ActorId"
+                );
+                assert!(
+                    matches!(reason.as_ref(), ActorStopReason::Panicked(_)),
+                    "expected nested ActorStopReason::Panicked, got {reason:?}"
+                );
+            }
+            other => panic!("expected ActorStopReason::LinkDied, got {other:?}"),
+        }
+        let sup_reason = format!("{sup_stop_reason:?}");
 
         // Wait briefly (bounded) for ConnectionActor and WorkerActor mailboxes to close.
         let sess_after = tokio::time::timeout(
