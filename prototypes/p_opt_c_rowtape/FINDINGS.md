@@ -72,11 +72,24 @@ Strictly the four crates specified by the prompt, pinned in `Cargo.lock` (zero s
 | Payload-size scaling `col(7/9)`, cols 0..6 = 8 B (184 B frame) | `b9ef07a` | 3.09 | 3.20 | 3.53 | Indexed O(1) |
 | Payload-size scaling `col(7/9)`, cols 0..6 = 64 KiB (458,880 B frame) | `b9ef07a` | 3.47 | 3.55 | 3.61 | Indexed O(1) — flat over 2,494× frame growth |
 | Contrast: compact mode `col(7/9)`, cols 0..6 = 64 KiB | `b9ef07a` | 8.34 | 8.67 | 8.95 | Skips 7 length prefixes (O(col index)) |
-| Consumer `append_row_tape` (8 cols, `duckdb 1.20001.0`, M16) | `b9ef07a` | — | **408.7** | — | 4.00 Rust allocs/row, 1,152 B/row |
+| Consumer `append_row_tape` (8 cols, `duckdb 1.20001.0`, M16, pre-R8) | `b9ef07a` | — | **408.7** | — | 4.00 Rust allocs/row, 1,152 B/row |
+| Streaming encode (10 varied cols, with `black_box(&scratch[..len])`, R5) | post-`95ed2eb` | `TODO-MACOS` | `TODO-MACOS` | `TODO-MACOS` | Awaits 6-run macOS fill |
+| Owned `Vec<OwnedValue>` build + encode (with slice `black_box`, R5) | post-`95ed2eb` | `TODO-MACOS` | `TODO-MACOS` | `TODO-MACOS` | Awaits 6-run macOS fill |
+| R1 Work amplification: 4,096 cols × 64 KiB (`validate_all` vs `validate_strict`) | post-`95ed2eb` | `TODO-MACOS` | `TODO-MACOS` | `TODO-MACOS` | Frame B, scanned B, ms vs µs |
+| R1 Work amplification: 65,535 cols × 64 KiB (`validate_all` vs `validate_strict`) | post-`95ed2eb` | `TODO-MACOS` | `TODO-MACOS` | `TODO-MACOS` | Frame B, scanned B, ms vs µs |
+| R1 Canonical 10-col `parse_validated` vs `parse_strict` (5×100k) | post-`95ed2eb` | `TODO-MACOS` | `TODO-MACOS` | `TODO-MACOS` | Strict overhead ns/row |
+| R4 Wide column scaling: 10 / 1,000 / 65,535 cols (indexed vs compact) | post-`95ed2eb` | `TODO-MACOS` | `TODO-MACOS` | `TODO-MACOS` | Verified sentinel every iter |
+| R9 Cold 256 MiB arena random access (`I64` & `Utf8 34 B`, data-dependent) | post-`95ed2eb` | `TODO-MACOS` | `TODO-MACOS` | `TODO-MACOS` | LLC-busting latency |
+| R11 Path A (`append_row_tape`, `size_hint=(0,Some(8))`) | post-`4415325` | `TODO-MACOS` | `TODO-MACOS` | `TODO-MACOS` | Allocs, reallocs, B/row, ns/row |
+| R11 Path B (raw `append_row(&[&dyn ToSql])`, no RowTape) | post-`4415325` | `TODO-MACOS` | `TODO-MACOS` | `TODO-MACOS` | Irreducible DuckDB floor |
+| R11 Path C (`appender_params_from_iter([TapeValue; 8])`, `size_hint=(8,Some(8))`) | post-`4415325` | `TODO-MACOS` | `TODO-MACOS` | `TODO-MACOS` | Exact-hint baseline |
+| R8/M16 Path D (`ZeroLowerHintIter([TapeValue; 8])`, `size_hint=(0,Some(8))`) | (this commit) | `TODO-MACOS` | `TODO-MACOS` | `TODO-MACOS` | Controlled A/B proof of R8 +1 realloc/row |
 
-**R5 Explanation (18 ns vs 35 ns encode drop):** At `15bd0e5`, the encode benchmark ran inline with `b.put_i64(black_box(i as i64))` and measured `32.48–37.19 ns/row` (median `33.8–35.5 ns/row` across 6 macOS runs). When refactored into `encode_varied_row_streaming(&mut scratch, black_box(i))` at `706cfc3`, only the returned `usize` frame length was passed to `black_box`, never `&scratch[..len]`, allowing LLVM to dead-store-eliminate payload writes into `scratch` and artificially dropping the median to `18.13–18.36 ns/row`. Therefore the `18 ns/row` figure at `706cfc3`/`b9ef07a` was an optimizer artifact; `95ed2eb` fixes this by passing `black_box(&scratch[..len])` on every iteration for both streaming and `OwnedValue` loops.
+**R5 Explanation (18 ns vs 35 ns encode drop):** At `15bd0e5`, the encode benchmark ran inline with `b.put_i64(black_box(i as i64))` and measured `32.48–37.19 ns/row` (median `33.8–35.5 ns/row` across 6 macOS runs). When refactored into `encode_varied_row_streaming(&mut scratch, black_box(i))` at `706cfc3`, only the returned `usize` frame length was passed to `black_box`, never `&scratch[..len]`, allowing LLVM to dead-store-eliminate payload writes into `scratch` and artificially dropping the median to `18.13–18.36 ns/row`. Therefore the `18 ns/row` figure at `706cfc3`/`b9ef07a` was an optimizer artifact; `95ed2eb` fixes this by passing `black_box(&scratch[..len])` on every iteration for both streaming and `OwnedValue` loops (`TODO-MACOS` for the re-measured spread).
 
-**R11 Cost Ratio:** On local macOS (`b9ef07a`), DuckDB's `append_row_tape` takes **408.7 ns/row** vs **~34–35 ns/row** (honest pre-R5 streaming encode; `18.4 ns` artifact at `b9ef07a`) and **63.2 ns/row** (full 10-column decode). Even before subtracting raw DuckDB overhead, `Appender::append_row` is **~6.5×** slower than full 10-column `RowTape` decode and **~12×** slower than encoding, bounding how much *any* single-row wire format can speed up ingestion while using `duckdb`'s row-wise `Appender::append_row`. Commit `4415325` adds Path B (raw `append_row(&[&dyn ToSql])`, no RowTape) and Path C (`appender_params_from_iter([TapeValue; 8])`, no RowTape) to measure the exact subtraction on the next macOS run.
+**R8 / M16 Interaction (4.00 → 5.00 Rust alloc ops/row):** Manager observed M16 moving from `allocs=30000, reallocs=10000` (4.00/row, 1,152 B/row) at `b9ef07a` to `allocs=30000, reallocs=20000` (5.00/row, 1,280 B/row) after R8 changed `RowTapeIter::size_hint` lower bound from `rem` to `0`. `tests/alloc_profiles.rs` now includes Path D (`ZeroLowerHintIter` over the exact same `[TapeValue; 8]` array as Path C) to confirm or refute by direct A/B measurement whether `size_hint` lower bound `0` accounts for the exact `+10,000` reallocs / `+128 B/row` delta without reverting R8 (`TODO-MACOS`).
+
+**R11 Cost Ratio:** On local macOS (`b9ef07a`), DuckDB's `append_row_tape` took **408.7 ns/row** vs **~34–35 ns/row** (honest pre-R5 streaming encode) and **63.2 ns/row** (full 10-column decode). Path A / B / C / D subtraction figures from the 6-run macOS benchmark (`TODO-MACOS`) will isolate the exact RowTape decode share vs DuckDB's raw `Appender::append_row` floor.
 
 ### 3.3 Wire Size & Framing Overhead (*measured (local macOS)*, `b9ef07a`, M11)
 
@@ -100,7 +113,7 @@ Strictly the four crates specified by the prompt, pinned in `Cargo.lock` (zero s
 - **At `15bd0e5` (100,000 rows, 2 × 50k tx, BEFORE M2 slab fix — 2.001 allocs/frame):** 6 runs spanned **389,399 to 782,407 rows/sec** (`0.257 s` to `0.128 s`; median ~`757k rows/sec`; startup-dominated at 0.13–0.26 s).
 - **At `b9ef07a` (100,000 rows, 2 × 50k tx, AFTER M2 slab fix — 0.0041 allocs/frame):** **1,036,781 rows/sec** (`0.096 s`, `131.50 MiB/sec` wire, on-disk `.duckdb` `1,585,152 bytes`, all 11 producer-vs-SQL aggregates exact).
 - **At `b9ef07a` (M6 malformed row 4 mid-batch recovery):** `append_row_tape` returned `invalid UTF-8 in column 4 at byte 0`; subsequent rows 5..7 appended, flushed, and committed cleanly; DuckDB persisted exact `row_ids = [1, 2, 3, 5, 6, 7]` with 0 shifted/partial rows.
-- **At `4415325` (R10 steady-state 2,000,000 rows, 40 × 50k tx):** implemented in `test_duckdb_coalesced_ingestion_2m_steady_state`; awaits macOS rerun.
+- **Post-`4415325` (R10 steady-state 2,000,000 rows, 40 × 50k tx):** `TODO-MACOS` (6-run min/median/max rows/sec, MiB/sec, wall time, and on-disk `.duckdb` size).
 
 ---
 

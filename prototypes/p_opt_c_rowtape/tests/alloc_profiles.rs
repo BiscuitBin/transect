@@ -340,15 +340,74 @@ fn test_producer_and_consumer_alloc_profiles() {
         tx.commit().unwrap();
     }
 
+    // Path D (R8/M16 controlled A/B): identical `[TapeValue; 8]` array as Path C, wrapped ONLY
+    // in an iterator adapter that overrides `size_hint()` lower bound to `0` (`(0, Some(rem))`).
+    // Comparing Path D against Path C experimentally isolates whether `RowTapeIter`'s R8
+    // `size_hint = (0, Some(rem))` causes `duckdb`'s `collect::<Vec<_>>()` to perform +1 realloc/row.
+    struct ZeroLowerHintIter<I>(I);
+    impl<I: Iterator> Iterator for ZeroLowerHintIter<I> {
+        type Item = I::Item;
+        #[inline]
+        fn next(&mut self) -> Option<Self::Item> {
+            self.0.next()
+        }
+        #[inline]
+        fn size_hint(&self) -> (usize, Option<usize>) {
+            (0, self.0.size_hint().1)
+        }
+    }
+
+    let mut path_d_ns = Vec::with_capacity(TIMING_RUNS);
+    let mut path_d_alloc = AllocSnapshot {
+        allocs: 0,
+        reallocs: 0,
+        deallocs: 0,
+        bytes: 0,
+    };
+    for run in 0..TIMING_RUNS {
+        let mut conn = Connection::open_in_memory().unwrap();
+        create_events_table(&conn);
+        let tx = conn.transaction().unwrap();
+        let mut app = tx.appender("events").unwrap();
+
+        for _ in 0..WARMUP_ROWS {
+            app.append_row(appender_params_from_iter(ZeroLowerHintIter(
+                const_tape_vals.into_iter(),
+            )))
+            .unwrap();
+        }
+
+        let before = AllocSnapshot::now();
+        let t0 = Instant::now();
+        for _ in 0..MEASURED_ROWS {
+            app.append_row(appender_params_from_iter(ZeroLowerHintIter(
+                black_box(const_tape_vals).into_iter(),
+            )))
+            .unwrap();
+        }
+        let elapsed = t0.elapsed();
+        let delta = before.delta(AllocSnapshot::now());
+        if run == 0 {
+            path_d_alloc = delta;
+        }
+        path_d_ns.push(elapsed.as_nanos() as f64 / MEASURED_ROWS as f64);
+
+        app.flush().unwrap();
+        drop(app);
+        tx.commit().unwrap();
+    }
+
     path_a_ns.sort_by(f64::total_cmp);
     path_b_ns.sort_by(f64::total_cmp);
     path_c_ns.sort_by(f64::total_cmp);
+    path_d_ns.sort_by(f64::total_cmp);
 
     let a_med = path_a_ns[TIMING_RUNS / 2];
     let b_med = path_b_ns[TIMING_RUNS / 2];
     let c_med = path_c_ns[TIMING_RUNS / 2];
+    let d_med = path_d_ns[TIMING_RUNS / 2];
 
-    println!("\n=== test_producer_and_consumer_alloc_profiles (M2, M16 & R11) ===");
+    println!("\n=== test_producer_and_consumer_alloc_profiles (M2, M16, R8 & R11) ===");
     println!(
         "M2 Producer BytesMut slab (64 KiB, write-then-split, {M2_FRAMES} frames, {:.2} B/frame): allocs={}, reallocs={}, total={:.4} allocs/frame, {:.2} B/frame",
         wire_bytes as f64 / M2_FRAMES as f64,
@@ -362,7 +421,7 @@ fn test_producer_and_consumer_alloc_profiles() {
         m2_bad.allocs, m2_bad.reallocs, m2_bad_per_frame
     );
     println!(
-        "M16/R11 Path A — append_row_tape (RowTape + iter, {MEASURED_ROWS} rows x {TIMING_RUNS} runs): allocs={}, reallocs={}, total={:.2} Rust allocs/row ({:.1} B/row) | min={:.1}, median={:.1}, max={:.1} ns/row",
+        "M16/R11 Path A — append_row_tape (RowTape + iter, size_hint=(0,Some(8)), {MEASURED_ROWS} rows x {TIMING_RUNS} runs): allocs={}, reallocs={}, total={:.2} Rust allocs/row ({:.1} B/row) | min={:.1}, median={:.1}, max={:.1} ns/row",
         path_a_alloc.allocs,
         path_a_alloc.reallocs,
         (path_a_alloc.allocs + path_a_alloc.reallocs) as f64 / MEASURED_ROWS as f64,
@@ -382,7 +441,7 @@ fn test_producer_and_consumer_alloc_profiles() {
         path_b_ns[TIMING_RUNS - 1]
     );
     println!(
-        "R11 Path C — appender_params_from_iter([TapeValue; 8], NO RowTape): allocs={}, reallocs={}, total={:.2} Rust allocs/row ({:.1} B/row) | min={:.1}, median={:.1}, max={:.1} ns/row",
+        "R11 Path C — appender_params_from_iter([TapeValue; 8], size_hint=(8,Some(8))): allocs={}, reallocs={}, total={:.2} Rust allocs/row ({:.1} B/row) | min={:.1}, median={:.1}, max={:.1} ns/row",
         path_c_alloc.allocs,
         path_c_alloc.reallocs,
         (path_c_alloc.allocs + path_c_alloc.reallocs) as f64 / MEASURED_ROWS as f64,
@@ -392,11 +451,31 @@ fn test_producer_and_consumer_alloc_profiles() {
         path_c_ns[TIMING_RUNS - 1]
     );
     println!(
-        "R11 Attribution at median: DuckDB raw append_row floor = {:.1} ns ({:.1}%), RowTape parse+decode delta (A - C) = {:.1} ns ({:.1}%), total RowTape+iter over raw slice (A - B) = {:.1} ns ({:.1}%)",
+        "R8/M16 Path D — ZeroLowerHintIter([TapeValue; 8], size_hint=(0,Some(8))):      allocs={}, reallocs={}, total={:.2} Rust allocs/row ({:.1} B/row) | min={:.1}, median={:.1}, max={:.1} ns/row",
+        path_d_alloc.allocs,
+        path_d_alloc.reallocs,
+        (path_d_alloc.allocs + path_d_alloc.reallocs) as f64 / MEASURED_ROWS as f64,
+        path_d_alloc.bytes as f64 / MEASURED_ROWS as f64,
+        path_d_ns[0],
+        d_med,
+        path_d_ns[TIMING_RUNS - 1]
+    );
+    println!(
+        "R8 A/B delta (Path D - Path C): {:+} allocs, {:+} reallocs ({:+.2} ops/row, {:+.1} B/row, {:+.1} ns/row)",
+        path_d_alloc.allocs as isize - path_c_alloc.allocs as isize,
+        path_d_alloc.reallocs as isize - path_c_alloc.reallocs as isize,
+        ((path_d_alloc.allocs + path_d_alloc.reallocs) as f64
+            - (path_c_alloc.allocs + path_c_alloc.reallocs) as f64)
+            / MEASURED_ROWS as f64,
+        (path_d_alloc.bytes as f64 - path_c_alloc.bytes as f64) / MEASURED_ROWS as f64,
+        d_med - c_med
+    );
+    println!(
+        "R11 Attribution at median: DuckDB raw append_row floor (B) = {:.1} ns ({:.1}%), RowTape parse+decode over D (A - D) = {:.1} ns ({:.1}%), total RowTape+iter over raw slice (A - B) = {:.1} ns ({:.1}%)",
         b_med,
         100.0 * b_med / a_med,
-        a_med - c_med,
-        100.0 * (a_med - c_med) / a_med,
+        a_med - d_med,
+        100.0 * (a_med - d_med) / a_med,
         a_med - b_med,
         100.0 * (a_med - b_med) / a_med
     );
