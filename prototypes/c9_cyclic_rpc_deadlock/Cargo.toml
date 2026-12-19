@@ -1,0 +1,10 @@
+[workspace]
+
+[package]
+name = "c9_cyclic_rpc_deadlock"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
