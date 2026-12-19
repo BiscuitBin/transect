@@ -1,0 +1,12 @@
+target/
+node_modules/
+.venv/
+*.node
+*.so
+*.dylib
+*.pyd
+__pycache__/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
