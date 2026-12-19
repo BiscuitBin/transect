@@ -9,7 +9,7 @@ This is a findings-only spike. It adopts no design and is not merged. Final code
 - **Held:** the consumer borrows `&str`, `&[u8]` and primitives straight out of the received `AlignedVec`, and receiving, validating, mapping and converting a row to `ValueRef` costs 0 Rust heap allocations per row. *Measured (local macOS and remote Linux).*
 - **Failed:** `duckdb::Appender::append_row` (duckdb-rs 1.20001.0) makes 3 allocations (424 B) and 1 reallocation (to 512 B) on the Rust heap for every 7-column row, whatever form the parameters take. *Measured (local macOS and remote Linux)*, and *read* in `append_parameter_row`, which collects three `Vec`s per row.
 - **The allocation is the wrapper's, not inherent:** the same borrowed values appended through the raw `duckdb::ffi` C appender cost 0 Rust allocations per row. *Measured (local macOS and remote Linux).* That route is entirely `unsafe`, and duckdb-rs does not expose its raw connection, so the test opens the database through `ffi` itself.
-- **Limits of the claim:** the counter sees Rust allocations only; DuckDB's own C++ allocations, including its copy of every string and blob, were not measured. Alignment was shown only for an `AlignedVec` moved through an in-process channel; no shared-memory or socket boundary was built.
+- **Limits of the claim:** the counter sees Rust allocations only; DuckDB's own C++ allocations, including its copy of every string and blob, were not measured. Alignment was shown only for an `AlignedVec` moved through an in-process channel; no shared-memory or socket boundary was built. Every allocation window ran on a channel filled in advance, so `rx.recv()` never had to wait: "0 allocations" for the receive is measured for a receive that does not block. A blocking receive in `crossbeam-channel 0.5.17` sets up per-thread state on first use (*read*: `src/context.rs:72` creates an `Arc`), and that path was not measured.
 
 **Hypothesis 2: held.**
 
@@ -31,7 +31,7 @@ Validation costs about 23–25 ns per small row here and 47–51 ns on the remot
 
 **Validation is not an integrity check.** `rkyv::access` rejected every truncation tried, including all 232 prefixes, but accepted 1,366 of 1,856 single-bit flips, and 782 of those changed a field value. *Measured (local macOS and remote Linux), identical counts.*
 
-**Where the prototype needed what the product forbids.** `unsafe` is needed for `rkyv::access_unchecked` (the prompt's trusted path), for the raw-FFI appender (the only allocation-free append found) and for the test's counting allocator. The validated read path through `append_row` needs none. `src/schema.rs` also indexes slices directly (lines 102, 241, 277, 310, 323) and casts `u32` to `usize`, which the product's lint tables reject outside tests.
+**Where the prototype needed what the product forbids.** `unsafe` is needed for `rkyv::access_unchecked` (the prompt's trusted path), for the raw-FFI appender (the only allocation-free append found) and for the test's counting allocator. The validated read path through `append_row` needs none in principle. As built it has one: `drain_validated` reaches the shared loop through `unsafe { self.drain_with_mode(..) }` at `src/consumer.rs:139`, because one `unsafe fn` serves both access modes. `src/schema.rs` also indexes slices directly (lines 102, 241, 277, 310, 323) and casts `u32` to `usize`, which the product's lint tables reject outside tests.
 
 ## Measurement Environments
 
@@ -174,6 +174,7 @@ In every run, and identical to the remote Linux runs:
 - Whether an allocation-free append is reachable without raw FFI: a batch route (Arrow or data-chunk append) was not tried, and no change to duckdb-rs was proposed upstream.
 - Which `simdutf8` backend ran on either machine, and why the large-corpus unchecked read differs threefold between them.
 - The cost of traversing whole payloads: the benchmark reads the first and last byte of each string and blob.
+- What a receive that has to wait allocates: every allocation window drained a channel filled in advance.
 - Behaviour beyond additive evolution: dropped, renamed or retyped columns were not attempted, and a schema must be registered before its first message arrives.
 
 ### Quoted full output (run 1 of 5, final code commit `5547b41`, local macOS)
