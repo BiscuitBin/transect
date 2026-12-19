@@ -164,6 +164,33 @@ Verdict 2 in `FINDINGS.md` reads as if the flag gives the 64-byte property. Say 
 
 **Resolution:** fixed in 33621cc and 3f86b5e: added `ipc::tests::require_alignment_accepts_8_mod_64_while_crate_rejects_it` in `src/ipc.rs` pinning that `StreamDecoder::new().with_require_alignment(true)` decodes an `8 mod 64` `Int64`/`Float64` buffer without error while both `verify_batch_buffers` and `decode_single_batch_aligned` reject it; updated Verdict 2 and API notes in `FINDINGS.md` to attribute 1-byte rejection to Arrow's flag and the 64-byte guarantee to this crate's own pointer checks; re-ran `cargo check --tests --target aarch64-apple-darwin` and 5 full consecutive runs of `cargo test --release -- --nocapture` at final code commit `33621cc` and refreshed all 5 verbatim outputs, summary ranges, and verdict counts in `FINDINGS.md`.
 
+### R16. Follow-up after `8489c48`: on Linux the unpaced kill is not yet shown to land during a write
+
+Added by the manager after reading `8489c48` and running the gate five times on macOS at code commit `33621cc`.
+
+`tests/p2_uds_ipc.rs` `run_sigkill_unpaced_rounds`, `FINDINGS.md:64`. The point of R1 was evidence that the kill interrupts an active write. The two platforms disagree:
+
+- Remote Linux VM (builder-measured, five runs): `framed_stream` kills left a partial frame in 1 of 100 (`365,440` bytes, run 3).
+- Local macOS (manager-measured, five runs at `33621cc`): `framed_stream` kills left a partial frame in 97 of 100, every one `235,432` bytes.
+
+So on Linux the victim's state at the kill is unknown, and the Linux verdict for "killed while actively writing" still rests on the paced round, where the victim sleeps between chunks.
+
+On Linux only (`cfg(target_os = "linux")`), measure it:
+
+- Immediately before `kill_process` in the unpaced round, read `/proc/<victim pid>/syscall` and the state field of `/proc/<victim pid>/stat`.
+- Tally over the 20 rounds how many kills found the victim inside `sendmsg`, `sendto` or `write`, how many running in user space, and how many anywhere else, and print the tally in the `[sigkill_unpaced]` line. If `/proc/<pid>/syscall` cannot be read in this VM, print that and the error instead: do not guess.
+- Also print how many complete victim frames arrived after the kill.
+- Change no assertion and nothing in the benchmark.
+
+Then, in `FINDINGS.md`:
+
+- Explain from that evidence why Linux shows almost no partial frames, with each statement labelled measured or inferred. If the evidence does not explain it, say it is unexplained.
+- Restate the Linux crash-isolation evidence accordingly: how many of the 100 unpaced kills were measured inside a send system call.
+- Say that in the unpaced round the consumer sleeps 3 ms after each victim batch (`tests/p2_uds_ipc.rs:1278-1280`) and why. It is not disclosed today.
+- Keep the five quoted benchmark runs at `33621cc` exactly as they are. Add a short section that quotes only the `[sigkill_isolation]` and `[sigkill_unpaced]` lines from five runs at the new commit, and state that the new commit changes only this Linux-only diagnostic.
+
+**Resolution:**
+
 ## Appendix: the independent reviewer's report, verbatim
 
 Codex `gpt-6-astra`, read-only, at `5c9bfc2`. Paths are relative to `prototypes/p2_uds_ipc/`.
