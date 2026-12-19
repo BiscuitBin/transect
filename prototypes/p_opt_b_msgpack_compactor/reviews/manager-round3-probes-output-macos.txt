@@ -1,0 +1,16 @@
+
+running 2 tests
+test p4_1_omitted_field_default_depends_on_batchmates ... 
+[p4.1] t(id BIGINT, n BIGINT DEFAULT 99): row {id} alone in a batch, and row {id} batched with {id, n:7}
+  stored: [(1, Some(99)), (2, None), (3, Some(7))]
+ok
+test p4_2_narrow_batch_into_wide_table ... 
+[p4.2] a 5,000-row batch with 4 columns flushed into an on-disk table that already has N BIGINT columns (flush + CHECKPOINT, 3 reps)
+  table columns     10: encode+ingest+finish ns/row ["204", "180", "174"] | flush+checkpoint ms ["5.2", "3.6", "2.7"] | batch bytes 262528 | rows 15000 | db file 780 KiB
+  table columns    100: encode+ingest+finish ns/row ["151", "146", "139"] | flush+checkpoint ms ["14.1", "18.8", "11.7"] | batch bytes 262528 | rows 15000 | db file 780 KiB
+  table columns   1000: encode+ingest+finish ns/row ["137", "138", "162"] | flush+checkpoint ms ["116.4", "174.2", "87.1"] | batch bytes 262528 | rows 15000 | db file 1548 KiB
+  table columns  10000: encode+ingest+finish ns/row ["143", "144", "143"] | flush+checkpoint ms ["1191.0", "1771.1", "984.2"] | batch bytes 262528 | rows 15000 | db file 6924 KiB
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.51s
+

@@ -1,0 +1,50 @@
+// Manager's round-3 scratch probes (never committed as tests).
+use p_opt_b_msgpack_compactor::{encode_row_pairs, DuckDbSink, TableCompactor, WireValue};
+use std::time::Instant;
+
+#[test]
+fn p4_1_omitted_field_default_depends_on_batchmates() {
+    println!("\n[p4.1] t(id BIGINT, n BIGINT DEFAULT 99): row {{id}} alone in a batch, and row {{id}} batched with {{id, n:7}}");
+    let mut sink = DuckDbSink::open_in_memory().unwrap();
+    sink.conn().execute_batch("CREATE TABLE t (id BIGINT, n BIGINT DEFAULT 99)").unwrap();
+    let mut c = TableCompactor::new("t", usize::MAX);
+    c.push_row_bytes(&encode_row_pairs(&[("id", WireValue::Int(1))]).unwrap()).unwrap();
+    sink.flush_batch("t", &c.finish_batch().unwrap().unwrap()).unwrap();
+    c.push_row_bytes(&encode_row_pairs(&[("id", WireValue::Int(2))]).unwrap()).unwrap();
+    c.push_row_bytes(&encode_row_pairs(&[("id", WireValue::Int(3)), ("n", WireValue::Int(7))]).unwrap()).unwrap();
+    sink.flush_batch("t", &c.finish_batch().unwrap().unwrap()).unwrap();
+    let rows: Vec<(i64, Option<i64>)> = sink.conn().prepare("SELECT id, n FROM t ORDER BY id").unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect();
+    println!("  stored: {rows:?}");
+}
+
+#[test]
+fn p4_2_narrow_batch_into_wide_table() {
+    println!("\n[p4.2] a 5,000-row batch with 4 columns flushed into an on-disk table that already has N BIGINT columns (flush + CHECKPOINT, 3 reps)");
+    for n_cols in [10usize, 100, 1_000, 10_000] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sink = DuckDbSink::open(dir.path().join("wide.duckdb")).unwrap();
+        let defs: Vec<String> = (0..n_cols).map(|i| format!("c_{i} BIGINT")).collect();
+        sink.conn().execute_batch(&format!("CREATE TABLE w ({}); CHECKPOINT;", defs.join(", "))).unwrap();
+        let mut times = Vec::new();
+        let mut ingest = Vec::new();
+        for rep in 0..3 {
+            let mut c = TableCompactor::new("w", usize::MAX);
+            let t0 = Instant::now();
+            for i in 0..5_000i64 {
+                c.push_row_bytes(&encode_row_pairs(&[("c_0", WireValue::Int(i)), ("c_1", WireValue::Int(i)), ("c_2", WireValue::Int(i)), ("c_3", WireValue::Int(rep))]).unwrap()).unwrap();
+            }
+            let batch = c.finish_batch().unwrap().unwrap();
+            ingest.push(t0.elapsed().as_nanos() as f64 / 5_000.0);
+            let mem = batch.get_array_memory_size();
+            let t1 = Instant::now();
+            sink.flush_batch("w", &batch).unwrap();
+            sink.conn().execute_batch("CHECKPOINT").unwrap();
+            times.push((t1.elapsed().as_secs_f64() * 1000.0, mem));
+        }
+        let cnt: i64 = sink.conn().query_row("SELECT count(*) FROM w WHERE c_0 IS NOT NULL", [], |r| r.get(0)).unwrap();
+        let size = std::fs::metadata(dir.path().join("wide.duckdb")).unwrap().len();
+        println!("  table columns {n_cols:>6}: encode+ingest+finish ns/row {:?} | flush+checkpoint ms {:?} | batch bytes {} | rows {cnt} | db file {} KiB",
+            ingest.iter().map(|v| format!("{v:.0}")).collect::<Vec<_>>(), times.iter().map(|(t, _)| format!("{t:.1}")).collect::<Vec<_>>(), times[0].1, size / 1024);
+    }
+}

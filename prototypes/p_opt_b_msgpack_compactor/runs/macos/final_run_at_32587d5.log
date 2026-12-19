@@ -1,0 +1,146 @@
+# commit 32587d5 | cargo test --release --locked -- --nocapture | rustc 1.99.1 (58cf8f9c3 2026-10-13) | Sat Dec 19 01:15:10 PST 2026 |  1:15  up 259 days,  2:47, 142 users, load averages: 3.00 3.84 4.94
+    Finished `release` profile [optimized] target(s) in 0.10s
+     Running unittests src/lib.rs (target/release/deps/p_opt_b_msgpack_compactor-8a0dae98d1ae4c56)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/prototype_tests.rs (target/release/deps/prototype_tests-6422d9ca84d30b38)
+
+running 16 tests
+[zero-copy] verified pointer bounds for BorrowedFrame, BorrowedRow (rmp-serde), scan_row_rmp (rmp), invalid-UTF-8 str fallback -> Bytes, invalid-UTF-8 key -> Utf8Error, and nested container -> allocating JSON String
+test test_zero_copy_borrowing_and_edge_cases ... ok
+[i64>2^53] 9007199254740993 -> 9007199254740992 (lossy), 9007199254740994 -> 9007199254740994 (exact), 9007199254740995 -> 9007199254740996 (lossy); occurrences=2
+[B1] timeout flush verified: 17 rows committed after 80ms timeout with sender still open (ConsumerStats { rows_ingested: 17, rows_rejected: 0, threshold_flushes: 0, timeout_flushes: 1, final_flushes: 0 })
+[A1] atomic row rejection verified: 4 malformed rows leaked 0 values -> [(0, Some(10)), (3, None), (5, None)]
+[A5] MessagePack ext -1 (ts32/ts64/ts96) -> DuckDB TIMESTAMP & unknown ext zero-copy OK: [(Some("2023-09-12 06:06:56"), None), (Some("2023-11-14 22:13:20.123456"), None), (Some("1969-12-31 00:00:00.5"), None), (None, Some("ext(42,\\xCA\\xFE\\xBA\\xBE)"))]
+[B8 part 1] cross-flush BIGINT->DOUBLE flagged lossy_widened_rows=[("val", 1)]; stored 9007199254740993 -> 9007199254740992, 9007199254740994 -> 9007199254740994 (exact)
+[type-promotion] verified all 502 rows in DuckDB: metric=DOUBLE, another_col=VARCHAR
+[A3] in-batch vs cross-flush VARCHAR parity verified for tested DOUBLE/BLOB/BOOLEAN: ("42.0", "\\xDE\\xAD", "hi\\x5Cx", "true", "1e+21")
+test test_int64_above_2_pow_53_widening_precision_loss ... ok
+[A6] SMALLINT overflow error (expected): duckdb error: Conversion Error: Type INT64 with value 40000 can't be cast because the value is out of range for the destination type INT16 when casting from source column small
+
+LINE 1: ... INTEGER) AS "id", CAST("seen_at" AS TIMESTAMP) AS "seen_at", CAST("small" AS SMALLINT) AS "small" FROM arrow(?)
+                                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^
+[A2] all-null columns preserved BIGINT and deferred new column creation until typed: [(Some(0), Some(0), None), (Some(1), Some(100), None), (Some(2), Some(200), None), (Some(3), None, None), (Some(4), None, None), (Some(5), Some(500), Some(42)), (None, None, None)]
+[A4] case-folding policy verified across in-batch, cross-flush, pre-existing quoted "ID", and >16-field HashSet rejection
+[A6] invalid TIMESTAMP cast error (expected): duckdb error: Conversion Error: invalid timestamp field format: "not-a-timestamp", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column seen_at
+
+LINE 1: ... INTO "u" BY NAME SELECT CAST("id" AS INTEGER) AS "id", CAST("seen_at" AS TIMESTAMP) AS "seen_at", CAST("small"...
+                                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test test_a5_msgpack_ext_timestamp_and_unknown_ext ... ok
+test test_a1_atomic_row_rejection_no_leak ... ok
+[sparse-union threshold=50000] 30,000 interleaved rows (17315 producer switches, 1 flush(es)) -> DuckDB OK: col_a=20000, col_b=10000 (sum=144985000), col_c=10000 (sum=24997500), col_d=200 (sum=20100)
+test test_a3_varchar_representation_parity ... ok
+[A6] user-provided table schema preserved and failed batches rolled back cleanly: [(1, "2026-01-01 00:00:00", 7), (2, "2026-01-02 03:04:05", 8), (3, "2023-09-12 06:06:56", 9)]
+test test_b1_timeout_flush_without_threshold ... ok
+[multi-flush] 4 flushes (3,500 rows) verified on disk: ADD COLUMN, omitted column -> NULL, cross-flush ALTER COLUMN, post-widening narrower inserts.
+[B7] transactional DDL+DML rollback & batch retention verified (err: duckdb error: Conversion Error: Type INT64 with value 99999 can't be cast because the value is out of range for the destination type INT16 when casting from source column small
+
+LINE 1: ... INTO "tx_tbl" BY NAME SELECT CAST("id" AS INTEGER) AS "id", CAST("small" AS SMALLINT) AS "small", "extra_col" FROM arrow...
+                                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^); ALTER TABLE was rolled back, caller retained 2-row batch, subsequent flush succeeded.
+test test_type_conflict_promotion ... ok
+test test_a4_case_colliding_keys_fold_and_merge ... ok
+test test_a2_all_null_column_preserves_type ... ok
+test test_a6_user_provided_table_preserved_and_cast_errors ... ok
+test test_b7_flush_failure_transaction_and_batch_retention ... ok
+test test_multi_flush_schema_evolution ... ok
+[sparse-union threshold=7000] 30,000 interleaved rows (18077 producer switches, 5 flush(es)) -> DuckDB OK: col_a=20000, col_b=10000 (sum=144985000), col_c=10000 (sum=24997500), col_d=200 (sum=20100)
+test test_heterogeneous_sparse_schema_union ... ok
+[B8 part 2 (macos/aarch64, CPU: Apple M5 Pro, logical cores: 18)] 1,000,000-row on-disk ALTER COLUMN + CHECKPOINT: BIGINT->DOUBLE = 8.2 ms | BIGINT->VARCHAR = 38.4 ms
+test test_b8_cross_flush_bigint_to_double_and_alter_cost ... ok
+
+=== Throughput & Wire-Size Benchmark (macos/aarch64, CPU: Apple M5 Pro, logical cores: 18) ===
+10-field row schema: event_id(i64), ts_us(i64), user_id(i64), event_type(str), region(str), path(str), status(i64), latency_ms(f64), ok(bool), bytes_out(i64)
+Wire size (row-only named msgpack map):  min=135 B, mean=140.72 B, max=143 B
+  row split (B6): map_hdr=1 B + key_names=77 B (55.4%) + values=62.72 B (44.6%)
+Wire size (positional msgpack array):    min=58 B, mean=63.72 B, max=66 B (self-describing cost = +77.00 B/row, 2.21x)
+Wire size (whole 16B-framed message):    min=175 B, mean=183.41 B, max=187 B
+  compaction-only run 1/5: atomic=35.6 ms (2806315 rows/s, 356.3 ns/row) | unchecked-streaming=25.8 ms (3868915 rows/s, 258.5 ns/row)
+  compaction-only run 2/5: atomic=33.0 ms (3031095 rows/s, 329.9 ns/row) | unchecked-streaming=26.3 ms (3803330 rows/s, 262.9 ns/row)
+  compaction-only run 3/5: atomic=34.3 ms (2917319 rows/s, 342.8 ns/row) | unchecked-streaming=25.2 ms (3966575 rows/s, 252.1 ns/row)
+  compaction-only run 4/5: atomic=32.5 ms (3076888 rows/s, 325.0 ns/row) | unchecked-streaming=25.8 ms (3881749 rows/s, 257.6 ns/row)
+  compaction-only run 5/5: atomic=32.4 ms (3087925 rows/s, 323.8 ns/row) | unchecked-streaming=26.6 ms (3764039 rows/s, 265.7 ns/row)
+Compaction-only summary (5 runs, single timer, includes frame parse + decode + Arrow build + finish_batch):
+  atomic (default): min=2806315, median=3031095, max=3087925 rows/s (median 329.9 ns/row)
+  unchecked-streaming (A1 baseline): median 3868915 rows/s (258.5 ns/row) -> atomic overhead = +71.4 ns/row (+27.6%)
+Memory vs wire for 100,000 rows (B2, F6): sum of two 50k RecordBatches = 11.54 MiB (12101632 B), peak single 50k batch = 5.77 MiB (6050816 B) | wire row-only = 13.42 MiB (14072233 B) | wire whole-frame = 17.49 MiB (18340777 B)
+  end-to-end run 1/5 (ArrowVTab BY NAME + CHECKPOINT): 65.6 ms (1524436 rows/s)
+  end-to-end run 2/5 (ArrowVTab BY NAME + CHECKPOINT): 65.4 ms (1528621 rows/s)
+  end-to-end run 3/5 (ArrowVTab BY NAME + CHECKPOINT): 65.1 ms (1535170 rows/s)
+  end-to-end run 4/5 (ArrowVTab BY NAME + CHECKPOINT): 65.5 ms (1525849 rows/s)
+  end-to-end run 5/5 (ArrowVTab BY NAME + CHECKPOINT): 64.8 ms (1543017 rows/s)
+End-to-end summary (5 runs, ArrowVTab BY NAME + CHECKPOINT): min=1524436, median=1528621, max=1543017 rows/s
+  appender run 1/5 (fixed-schema Appender + CHECKPOINT): 67.5 ms (1481934 rows/s)
+  appender run 2/5 (fixed-schema Appender + CHECKPOINT): 65.7 ms (1522100 rows/s)
+  appender run 3/5 (fixed-schema Appender + CHECKPOINT): 66.0 ms (1514123 rows/s)
+  appender run 4/5 (fixed-schema Appender + CHECKPOINT): 66.2 ms (1509896 rows/s)
+  appender run 5/5 (fixed-schema Appender + CHECKPOINT): 66.2 ms (1509532 rows/s)
+Appender summary (5 runs, fixed-schema Appender + CHECKPOINT): min=1481934, median=1509896, max=1522100 rows/s
+test test_compactor_throughput ... ok
+
+=== O(present_fields) Sparse Column Scaling Benchmark (macos/aarch64, CPU: Apple M5 Pro, logical cores: 18) ===
+present_fields=4, measured_rows=5000, batch_rows=5001 (1 seed + 5000 sparse), reps=3 (median of per-rep metrics)
+  cols | wm-hot ns/r | wm-hot fin | wm-hot tot* | wm-sprd ns/r |  sprd fin | wm-sprd tot* | nv-hot ns/r |  nv-sprd ns |  batch MiB |  ddb flush
+    10 |       123.7 |   0.01 ms |       126.1 |        202.7 |   0.00 ms |        203.1 |       148.9 |       197.7 |   0.52 MiB |     5.3 ms
+   100 |       119.0 |   0.14 ms |       142.5 |        279.0 |   0.02 ms |        282.3 |       532.4 |       567.6 |   4.01 MiB |    17.0 ms
+  1000 |       114.8 |   2.09 ms |       531.9 |       2081.8 |   0.60 ms |       2210.1 |      5449.4 |      5144.6 |  38.98 MiB |   110.8 ms
+ 10000 |       116.2 |  19.07 ms |      3929.7 |      10829.6 |  52.24 ms |      21273.6 |     56574.0 |     55171.8 | 388.69 MiB |   skipped*
+Scaling ratios (10,000 cols / 10 cols, D1): wm-hot ingest=0.94x (<5x) | wm-hot total*=31.17x (>10x) | wm-sprd ingest=53.43x | wm-sprd total*=104.77x (>10x) | naive-hot ingest=379.90x (>20x) | naive-sprd ingest=279.06x | like-for-like spread ingest speedup at 10k cols = 5.1x
+(*tot = per-rep median of (5,000-row ingest + finish_batch) / 5,001 batch rows; seed row push excluded from ingest.)
+test test_sparse_watermark_o_present_fields_scaling ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.32s
+
+     Running tests/round2_tests.rs (target/release/deps/round2_tests-568b2948f0e11bdc)
+
+running 16 tests
+[E8] trailing bytes after MessagePack map rejected across all decoders
+[E4] pinned nested JSON limits: non-finite floats -> [null,null,null], duplicate nested key -> last-wins
+test test_e8_trailing_bytes_rejected ... ok
+test test_e4_nested_json_lossy_edges_pinned ... ok
+[D7] promotion log stayed at 1 aggregated entry per batch and cleared to 0 on finish_batch across 3 x 10,001-row batches
+test test_d7_promotion_log_bounded_and_cleared_per_batch ... ok
+[E9] failed BEGIN preserved caller's open transaction and COMMITted [123]
+[E12] pinned timestamp96 boundaries: i64::MAX us -> DuckDB 'infinity', underflow -> Ext(-1)
+[E7] empty-map batch verified: 0-col 2-row batch preserved and flushed -> [(None, Some("dflt")), (None, Some("dflt"))]
+[D5] pinned consumer batch-granularity failure: 0 rows committed, 3 frames unread, err=duckdb error: Conversion Error: Type INT64 with value 99999 can't be cast because the value is out of range for the destination type INT16 when casting from source column small
+
+LINE 1: ... INTO "u" BY NAME SELECT CAST("id" AS INTEGER) AS "id", CAST("small" AS SMALLINT) AS "small" FROM arrow(?)
+                                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+[D6] empty key rejected at ingest; column names verified: ["userid", "É", "we\"ird", "é"]
+[D4] pinned: user-created BIGINT column `qty` evolved to VARCHAR on string input
+test test_e9_failed_begin_preserves_callers_transaction ... ok
+[E6] pinned chained promotion boundary dependence: one-batch=("42.0", "9007199254740992.0") vs two-flush=("42", "9007199254740993")
+test test_e12_timestamp96_boundary_values_pinned ... ok
+[E10] out-of-band ALTER TABLE detected on cache miss; user SMALLINT preserved
+[E3/E15] exact loss detection verified in both arrival orders (count=1, excluding exact 9007199254740994)
+test test_d5_consumer_flush_failure_drops_batch_and_stops ... ok
+[D3] pinned TIMESTAMP divergence: in-batch -> VARCHAR ([(0, "2023-09-12 06:06:56"), (1, "yesterday")]); cross-flush -> preserved TIMESTAMP, rejected 'duckdb error: Conversion Error: invalid timestamp field format: "yesterday", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column at
+
+LINE 1: INSERT INTO "xfl_ts" BY NAME SELECT "id", CAST("at" AS TIMESTAMP) AS "at" FROM arrow(?)
+                                                  ^^^^^^^^^^^^^^^^^^^^^^^'
+test test_e7_empty_map_batch ... ok
+test test_e6_chained_promotion_boundary_dependence_pinned ... ok
+test test_e3_and_e15_exact_precision_loss_both_orders ... ok
+test test_d4_user_table_managed_bigint_is_evolved ... ok
+[E1] explicit nil preserves NULL over DEFAULT 99 ([(Some(1), None), (Some(2), Some(99)), (Some(3), None), (Some(4), Some(7)), (None, None)]); nil-only new table pinned as VARCHAR ([None, Some("7")])
+test test_e10_schema_cache_refreshes_on_miss ... ok
+test test_d6_key_names_empty_rejected_and_case_rules ... ok
+test test_d3_timestamp_in_batch_vs_cross_flush ... ok
+test test_e1_nil_with_default_and_all_nil_new_table ... ok
+[E2/E11] valid row flushed in 137.318583ms (80ms target) despite 23 rejected frames/rows (ConsumerStats { rows_ingested: 1, rows_rejected: 23, threshold_flushes: 0, timeout_flushes: 1, final_flushes: 0 })
+test test_e2_and_e11_malformed_frames_and_busy_timeout_flush ... ok
+[D2 fuzz] blobs: 0/20002 mismatches | timestamps (year>=1): 0/102012, BC (<year 1): 2000/2000 | doubles: 39/200033 (0.019%)
+test test_d2_varchar_formatter_parity_fuzz ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+   Doc-tests p_opt_b_msgpack_compactor
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+# exit 0 | Sat Dec 19 01:15:15 PST 2026 |  1:15  up 259 days,  2:47, 142 users, load averages: 3.24 3.87 4.95
