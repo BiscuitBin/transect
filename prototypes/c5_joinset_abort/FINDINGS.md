@@ -2,7 +2,7 @@
 
 ## Measurement Environment
 
-All measurements in this file were collected on the remote Linux container described below and are labelled `measured (remote Linux)`:
+All measurements in this file down to the section "Local macOS results (manager rerun)" were collected by the builder on the remote Linux container described below and are labelled `measured (remote Linux)`. The manager's reruns on macOS are in that last section and are labelled `measured (local macOS)`:
 
 - **Host / container:** Remote Linux container (`Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC x86_64`, KVM full virtualization)
 - **OS:** Ubuntu 24.04.5 LTS (Noble Numbat)
@@ -192,3 +192,152 @@ Checked whether the prototype required `unsafe` or anything forbidden by the rep
 - **R10 — fixed:** Cited exact `tokio 1.54.2` source files and line ranges labelled `read (tokio 1.54.2 source)` (`JoinSet::drop` drains with `join_handle.abort()`, `JoinSet::shutdown` calls `abort_all()` + `join_next()` loop), labelled the LIFO-slot note as a diagnosis from one observation (`71.688 ms`), and labelled `panic = "abort"` as `read/expected, not measured`.
 - **R11 — fixed:** Renamed takeaways to "What the measurements suggest" and removed all product-specific references in favor of generic resource wording.
 - **R12 — fixed:** Added non-yielding task, `spawn_blocking`, coordinator cancellation during `shutdown().await`, and wall-clock load sensitivity to "What Could Not Be Tested / Not Tested", and labelled every measured number `measured (remote Linux)`.
+
+---
+
+## Local macOS results (manager rerun)
+
+Written by the manager, not the builder. Every number in this section is `measured (local macOS)` unless it says otherwise.
+
+- **Machine:** Apple M5 Pro, 18 cores (`sysctl`: 6 in performance level 0, 12 in performance level 1), arm64, macOS 26.4 (25E246). Not a container.
+- **Toolchain:** `rustc 1.99.1 (58cf8f9c3 2026-10-13)`, `cargo 1.99.1`, `tokio 1.54.2` from the committed `Cargo.lock`.
+- **Command:** `cargo test --locked -- --nocapture`, run inside `prototypes/c5_joinset_abort/`.
+- **Code commit:** `e9444a1`, the last commit that changes code. Every later commit on the branch changes only this file.
+
+### Pass rate
+
+| Code | Tests | Condition | Runs passed |
+|---|---|---|---|
+| `e9444a1` (final code) | 9 | idle machine | **30 of 30** |
+| `5952254` (first code, before review) | 6 | idle machine | 31 of 31 |
+| `f8f59b7` (same code as `5952254`) | 6 | 36 busy `yes` processes on the 18 cores | 15 of 15 |
+
+### Time for the coordinator to return (`ELAPSED_MS`), 30 runs at `e9444a1`
+
+| Test | min ms | median ms | max ms | Remote Linux range (builder, 4 runs) |
+|---|---|---|---|---|
+| `required_error_aborts_siblings_and_releases_leases` | 31.339 | 38.080 | 40.994 | 31.585 – 32.021 |
+| `required_panic_aborts_siblings_and_releases_leases` | 32.651 | 38.459 | 41.183 | 31.689 – 32.154 |
+| `extra_drop_without_shutdown_idle_siblings` (first trial) | 31.329 | 38.758 | 41.183 | 31.360 – 32.715 |
+| `extra_drop_without_shutdown_on_panic` (first trial) | 33.337 | 38.319 | 41.212 | 31.717 – 32.334 |
+| `extra_drop_vs_shutdown_when_sibling_is_mid_poll` (shutdown half) | 60.603 | 67.654 | 69.602 | 60.506 – 60.841 |
+| `extra_nested_detached_spawn_survives_joinset_shutdown` | 31.328 | 38.228 | 41.294 | 31.722 – 32.205 |
+| `extra_non_cancel_safe_commit_loses_items_and_leaves_torn_state` | 31.316 | 38.407 | 41.162 | 31.286 – 32.363 |
+| `extra_cancel_safe_commit_preserves_invariants_on_abort` | 32.592 | 37.658 | 41.114 | 31.603 – 31.970 |
+| `extra_cancel_safe_mixed_commit_and_abort_preserves_exact_identities` | 28.313 | 36.160 | 40.047 | 28.166 – 28.859 |
+
+The two required tests never came within 200 ms of the 250 ms bound on either machine. Under the 36-process load (code `f8f59b7`, 15 runs) the required tests took 32.167 – 42.137 ms, so the load did not move them.
+
+### What the other lines printed, 30 runs at `e9444a1`
+
+- **Required tests:** `finished_immediately=5/5` and `num_alive_tasks=0` in 30 of 30 runs for each of the two tests (60 of 60).
+- **Drop without `shutdown().await`, idle siblings, task 0 returns `Err`:** leases were still held when the drop returned in 600 of 600 trials (20 trials in each of 30 runs). The lowest count seen was 3, in 1 run; otherwise 4. Time to reach 0 leases and 5 of 5 finished: per-run minimum 4 – 10 µs, per-run median 12 – 20 µs, per-run maximum 20 – 1442 µs.
+- **Drop without `shutdown().await`, idle siblings, task 0 panics:** leases were still held when the drop returned in 300 of 300 trials (10 trials in each of 30 runs). The lowest count seen was 3, in 1 run; otherwise 4. Per-run minimum 5 – 11 µs, per-run median 11 – 17 µs, per-run maximum 14 – 124 µs. The builder's one remote run with 9 of 10 (a trial where all leases were already released) was not reproduced here.
+- **Mid-poll sibling:** identical in 30 of 30 runs: on the drop path task 1's lease was still held and 1 of 5 tasks was finished when the drop returned; on the `shutdown().await` path 0 leases were held and 5 of 5 were finished. `drop_elapsed_ms` 11.125 – 19.636 (median 16.369); `drop_cleanup_after_return_ms` 44.458 – 55.391 (median 50.349); `shutdown_elapsed_ms` 60.603 – 69.602 (median 67.654).
+- **Nested detached task:** identical in 30 of 30 runs: the grandchild still held its lease and was not finished when `shutdown().await` returned, and ran all 10 sleep steps. It outlived the shutdown by 518.106 – 543.021 ms (median 531.385).
+- **State commit:** identical in 30 of 30 runs: consume-then-await lost 4 of 4 items and left `held_begin=1 held_end=0` with the mutex unlocked; the all-aborted cancel-safe case kept `pending=4 committed=0` and restored 4 of 4 permits; the mixed case gave `pending={3, 4} committed={1, 2} received={1, 2}`.
+
+### Differences between the two machines
+
+- **No test passed on one machine and failed on the other.**
+- **Timers fire later on macOS.** A 30 ms sleep led to a return after 31.3 – 41.3 ms here (median about 38) against 31.3 – 32.7 ms on the remote container, and ten 50 ms sleeps kept the grandchild alive 518 – 543 ms after shutdown here against 479 – 482 ms there. The cause was not investigated; that it is the platform's timer granularity is the manager's inference, not a measurement.
+- **Deferred cleanup after a bare drop is faster here** when the siblings are idle (per-run median 11 – 20 µs against 89 – 210 µs remote). It is still never zero in these runs.
+- The 250 ms bound is a wall-clock bound in every test. It held in 76 of 76 local runs, including 15 under load, with at least 200 ms to spare; that is a measurement on this machine, not a guarantee.
+
+### Manager's check of the prompt's hypothesis, clause by clause
+
+| Clause of the prompt's hypothesis | Verdict | Basis |
+|---|---|---|
+| A child returns an error or panics, the parent calls `shutdown().await`, and the coordinator returns well under 500 ms | **Held** | Both required tests, strict `< 250ms` around `run_all_or_cancel()` only: 4 of 4 remote runs, 30 of 30 local runs |
+| The same when the parent only drops the `JoinSet` | **Partly** | Siblings are aborted and every guard runs, but after the drop has returned: 600 of 600 and 300 of 300 local trials still held leases at that moment; with a sibling mid-poll the leases stayed held for 44 – 55 ms |
+| Siblings are aborted "at their next `.await` point" | **Partly** | Shown for a sibling parked on a pending await (0 sleep steps completed after the abort). A sibling inside synchronous work is not stopped until its poll returns (the 60 ms step ran to its end). An await that is immediately ready was not tested |
+| "Without leaking background tasks" | **Held for tasks spawned directly on the `JoinSet`; failed for a nested `tokio::spawn`** | 5 of 5 `AbortHandle::is_finished()` immediately after `shutdown().await` in every run; the detached grandchild ran to completion in every run |
+| RAII `Drop` guards on cancelled tasks still run | **Held** | `total_dropped == 5` in every run on both paths; `active_leases == 0` immediately after return on the `shutdown().await` path only |
+| Cancel-safe versus non-cancel-safe code under cancellation (named in the prompt's title, not in its requirements) | **Shown by example only** | One consume-then-await example loses its items; one prepare-then-commit example with reserved permits keeps them, including a mixed commit and abort run. Two examples, not a general result |
+
+Two statements earlier in this file are read, not tested, and are not labelled as such where they appear: that an await which is immediately ready is not a cancellation point, and that a `spawn_blocking` task cannot be stopped once it has started.
+
+### Review
+
+An independent read-only reviewer (Codex, `gpt-6-astra`) read `f8f59b7` and judged both required tests to prove their claims, with no assertion loosened, moved or skipped; its nine findings on the extra tests and on the wording, with the manager's own, are the items R1 to R12 in "Review round 1" above. The manager read the whole of `src/lib.rs` at `e9444a1` and confirmed each fix is in the code. The fixes were not sent back to the reviewer a second time.
+
+### Verbatim output at `e9444a1` (first of the 30 local runs)
+
+The worktree's absolute path is shortened to `<worktree>`; nothing else is changed.
+
+```text
+   Compiling c5_joinset_abort v0.1.0 (<worktree>/prototypes/c5_joinset_abort)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.11s
+     Running unittests src/lib.rs (target/debug/deps/c5_joinset_abort-1e74c0a5ce720639)
+
+running 9 tests
+ELAPSED_MS extra_cancel_safe_commit_preserves_invariants_on_abort 32.602
+CANCEL_SAFE pending=4 committed=0 capacity_at_failure=0 restored_channel_capacity=4/4 active_leases=0
+test tests::extra_cancel_safe_commit_preserves_invariants_on_abort ... ok
+
+thread 'tokio-rt-worker' (764001158) panicked at src/lib.rs:341:13:
+simulated panic in task 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+ELAPSED_MS required_panic_aborts_siblings_and_releases_leases 34.819
+ALIVE_TASKS required_panic_aborts_siblings_and_releases_leases finished_immediately=5/5 num_alive_tasks=0
+test tests::required_panic_aborts_siblings_and_releases_leases ... ok
+ELAPSED_MS extra_cancel_safe_mixed_commit_and_abort_preserves_exact_identities 35.862
+CANCEL_SAFE_MIXED pending={3, 4} committed={1, 2} received={1, 2} restored_channel_capacity=4/4 active_leases=0
+test tests::extra_cancel_safe_mixed_commit_and_abort_preserves_exact_identities ... ok
+ELAPSED_MS required_error_aborts_siblings_and_releases_leases 39.263
+ALIVE_TASKS required_error_aborts_siblings_and_releases_leases finished_immediately=5/5 num_alive_tasks=0
+test tests::required_error_aborts_siblings_and_releases_leases ... ok
+
+thread 'tokio-rt-worker' (764001154) panicked at src/lib.rs:341:13:
+simulated panic in task 0
+ELAPSED_MS extra_non_cancel_safe_commit_loses_items_and_leaves_torn_state 41.162
+NON_CANCEL_SAFE remaining_in_channel=0 committed=0 started=4 finished=0 held_mutex_unlocked=true held_begin=1 held_end=0
+test tests::extra_non_cancel_safe_commit_loses_items_and_leaves_torn_state ... ok
+
+thread 'tokio-rt-worker' (764001154) panicked at src/lib.rs:341:13:
+simulated panic in task 0
+
+thread 'tokio-rt-worker' (764001157) panicked at src/lib.rs:341:13:
+simulated panic in task 0
+ELAPSED_MS extra_drop_vs_shutdown_when_sibling_is_mid_poll 66.850
+MID_POLL_COMPARISON drop_elapsed_ms=14.774 drop_t1_dropped_immediate=false drop_immediate_leases=4 drop_immediate_finished=1/5 drop_cleanup_after_return_ms=55.391 drop_alive_tasks=4 shutdown_elapsed_ms=66.850 shutdown_t1_dropped_immediate=true shutdown_immediate_leases=0 shutdown_immediate_finished=5/5 shutdown_alive_tasks=0
+test tests::extra_drop_vs_shutdown_when_sibling_is_mid_poll ... ok
+
+thread 'tokio-rt-worker' (764001154) panicked at src/lib.rs:341:13:
+simulated panic in task 0
+
+thread 'tokio-rt-worker' (764001157) panicked at src/lib.rs:341:13:
+simulated panic in task 0
+
+thread 'tokio-rt-worker' (764001157) panicked at src/lib.rs:341:13:
+simulated panic in task 0
+
+thread 'tokio-rt-worker' (764001154) panicked at src/lib.rs:341:13:
+simulated panic in task 0
+
+thread 'tokio-rt-worker' (764001154) panicked at src/lib.rs:341:13:
+simulated panic in task 0
+
+thread 'tokio-rt-worker' (764001154) panicked at src/lib.rs:341:13:
+simulated panic in task 0
+
+thread 'tokio-rt-worker' (764001154) panicked at src/lib.rs:341:13:
+simulated panic in task 0
+ELAPSED_MS extra_drop_without_shutdown_on_panic 41.212
+DROP_WITHOUT_SHUTDOWN_PANIC trials=10 nonzero_immediate=10/10 min_immediate_leases=4 max_immediate_leases=4 immediate_finished_min=1/5 immediate_finished_max=1/5 last_num_alive_tasks=4 cleanup_us_min=8 cleanup_us_median=17 cleanup_us_max=59 total_yields=1198 max_yields=510
+test tests::extra_drop_without_shutdown_on_panic ... ok
+ELAPSED_MS extra_nested_detached_spawn_survives_joinset_shutdown 41.294
+NESTED_DETACHED direct_leases_immediate=0 direct_finished_immediate=5/5 grandchild_leases_immediate=1 grandchild_finished_immediate=false grandchild_survived_ms=539.658 grandchild_completed=1 grandchild_sleep_steps=10 num_alive_tasks_after_shutdown=1
+test tests::extra_nested_detached_spawn_survives_joinset_shutdown ... ok
+ELAPSED_MS extra_drop_without_shutdown_idle_siblings 41.183
+DROP_WITHOUT_SHUTDOWN_IDLE trials=20 nonzero_immediate=20/20 min_immediate_leases=4 max_immediate_leases=4 immediate_finished_min=1/5 immediate_finished_max=1/5 last_num_alive_tasks=4 cleanup_us_min=9 cleanup_us_median=20 cleanup_us_max=51 total_yields=1471 max_yields=170
+test tests::extra_drop_without_shutdown_idle_siblings ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
+
+   Doc-tests c5_joinset_abort
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+```
