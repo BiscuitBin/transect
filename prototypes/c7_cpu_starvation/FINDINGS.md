@@ -13,13 +13,15 @@ This is a findings-only spike. It adopts no design and the branch is never merge
 **Hypothesis 2, `spawn_blocking`: held. The latency claim held at 8 tasks, where the prompt states it; at 256 tasks with no gate it did not, which is the oversubscription the hypothesis and the prompt's closing note predict; the semaphore clause held.**
 
 - At 8 tasks, round-trip p99 was 2.92 to 4.09 (remote) and 0.04 to 0.06 (local), under the 15 ms ceiling in every run.
-- At 256 tasks with no gate, p99 was 13.82 to 95.94 (remote, over 15 in 2 of 3 runs) and 15.38 to 116.60 (local, over 15 in 3 of 3), with up to 256 bursts burning at once and up to 512 threads, which is Tokio's default cap on the blocking pool (*read*).
+- At 256 tasks with no gate, p99 was 13.82 to 95.94 (remote, over 15 in 2 of 3 runs) and 15.38 to 116.60 (local, over 15 in 3 of 3), with up to 256 bursts burning at once and up to 512 threads, which is Tokio's default cap on the blocking pool (*read*). Later runs, in the addendum at the end, bring this to over 15 in 5 of 6 remote runs and 12 of 13 local runs.
 - Behind a 2-permit semaphore at 256 tasks, p99 was 0.12 to 0.27 (remote) and 0.05 to 0.12 (local), with never more than 2 bursts burning.
 
 **Hypothesis 3, bounded rayon pool with a oneshot reply: held at 8 and at 256 tasks, on both machines.**
 
 - Round-trip p99 was 0.18 to 0.44 (remote) and 0.05 to 0.14 (local). The pool ran exactly 2 compute threads in every run.
 - One cost showed up that the hypothesis does not mention: at 256 tasks the pool took 5.1 to 6.1 seconds to finish after the load was told to stop, because every closure was already queued and nothing cancels them. The semaphore-gated `spawn_blocking` stopped in 4 to 38 ms.
+
+**Raw remote output:** the remote figures in this summary are the builder's tables. Unedited output from a later remote rerun is committed under `runs/linux/` and agrees with them; see the addendum at the end.
 
 **Not tested:** a fixed-work throughput comparison (the burn is wall-clock bounded, so burst counts are not throughput); a victim doing real socket I/O; any runtime other than two workers on `tokio 1.54.2`; the scheduler knobs (`global_queue_interval`, `event_interval`, `disable_lifo_slot`); the debug profile; bare-metal Linux. The scheduler explanations are read from Tokio's documentation and source, not instrumented. The prototype needed no `unsafe`.
 
@@ -466,3 +468,54 @@ test tests::benchmark_starvation_vs_spawn_blocking_vs_rayon ... ok
 
 test result: ok. 3 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 17.43s
 ```
+
+---
+
+## Addendum: raw remote runs and ten more local 256-task runs (manager, collector request 01)
+
+Added after the summary above was written. Nothing in `src/`, `Cargo.toml` or `Cargo.lock` has changed since `19c2dda`.
+
+### Raw remote output is now committed
+
+Until now every remote figure in this file existed only as the builder's tables and two quoted blocks. The builder has since rerun the suite on the same remote machine at `ecdd733` and committed the unedited output as `5f902ad`: `runs/linux/default-run1.txt` to `default-run5.txt` (`cargo test --release --locked -- --nocapture`) and `runs/linux/ignored-run1.txt` to `ignored-run3.txt` (`cargo test --release --locked -- --ignored --nocapture`). Each file starts with the commit, `uname -a`, `nproc` (4) and `uptime`. These are new runs, not the runs behind the tables above, so the earlier tables remain builder-reported; the manager read all eight files and took the figures below from them. *Measured (remote Linux), raw output committed.* Milliseconds.
+
+| Remote, raw, `ecdd733` | Runs | Result |
+|---|---:|---|
+| Default test | 5 | Exit 0 in 5 of 5; load average 0.07 to 1.05 at the start |
+| `Idle` RTT p99 | 5 | 0.34 to 0.47 |
+| `InlineTokio` RTT p99 | 5 | 120.05 to 160.09 |
+| `SpawnBlocking` at 8 tasks, RTT p99 / max | 5 | 3.99 to 5.87 / 5.81 to 9.77; peak 8 burning, 10 to 11 distinct threads |
+| `RayonOneshot` at 8 tasks, RTT p99 | 5 | 0.21 to 0.31; peak 2, 2 threads |
+| `SpawnBlocking` at 256 tasks, no gate, RTT p99 | 3 | 56.87, 95.95, 20.03; peak 135 to 250 burning, 245 to 414 distinct threads |
+| `SpawnBlockingS2` at 256 tasks, RTT p99 | 3 | 0.28 to 0.33; peak 2, 2 threads |
+| `RayonOneshot` at 256 tasks, RTT p99 / drain | 3 | 0.24 to 0.33 / 5087.76 to 5120.00; peak 2, 2 threads |
+| Spawned probe, `InlineTokio` RTT p99 / timer late p99 | 3 | 0.01 to 0.03 / 195.09 to 235.08 |
+| Unyielding inline, pings completed / timer late | 3 | 1 in each run / 794.23 to 794.54 |
+
+- The raw runs agree with the builder's tables in every verdict. Two ranges widen a little: `SpawnBlocking` at 8 tasks is 2.92 to 5.87 across the ten remote runs (five builder-reported, five raw), still under the 15 ms ceiling in all ten; `SpawnBlockingS2` at 256 tasks is 0.12 to 0.33 across six.
+- Remote ungated `SpawnBlocking` at 256 tasks was over 15 ms in 5 of 6 runs (builder-reported 95.94, 13.82, 47.53; raw 56.87, 95.95, 20.03).
+
+### Ten more local runs of the 256-task measurement
+
+*Measured (local macOS)*, `ecdd733` checked out, `cargo test --release --locked -- --ignored --nocapture --exact tests::benchmark_256_bursts_spawn_blocking_vs_rayon`, ten runs back to back. Outside load was low: the load average was 3.60 before run 1. From run 2 on, the load average at the start mostly reflects the previous run's own threads, so it is not a measure of outside load.
+
+| Run | Load (1 min) at start | `SpawnBlocking` RTT p99 | SB reply→resumed p99 | SB peak / threads | `SpawnBlockingS2` RTT p99 | `RayonOneshot` RTT p99 | Rayon drain |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 3.60 | 114.82 | 48.98 | 256 / 512 | 0.23 | 0.06 | 5108.40 |
+| 2 | 20.91 | 21.52 | 12.52 | 256 / 359 | 0.06 | 0.05 | 5100.90 |
+| 3 | 19.63 | 17.00 | 1.05 | 256 / 380 | 0.05 | 0.04 | 5110.24 |
+| 4 | 35.22 | 57.38 | 29.38 | 256 / 413 | 0.04 | 0.06 | 5114.20 |
+| 5 | 30.41 | 36.13 | 10.01 | 256 / 488 | 0.07 | 0.07 | 5102.49 |
+| 6 | 28.86 | 34.42 | 5.54 | 256 / 361 | 0.04 | 0.06 | 5104.19 |
+| 7 | 25.11 | 6.28 | 6.26 | 256 / 348 | 0.04 | 0.05 | 5106.06 |
+| 8 | 23.58 | 31.48 | 23.33 | 256 / 385 | 0.05 | 0.06 | 5120.07 |
+| 9 | 42.37 | 23.04 | 18.45 | 256 / 436 | 0.05 | 0.05 | 5108.29 |
+| 10 | 39.46 | 82.67 | 8.67 | 256 / 340 | 0.05 | 0.05 | 5115.19 |
+
+- Ungated `SpawnBlocking` p99 was over 15 ms in 9 of 10 runs: minimum 6.28, median 32.95, maximum 114.82. The one run under 15 (run 7) had a maximum sample of 117.51.
+- With the three earlier local runs on the same code (71.29, 15.38, 116.60), that is 12 of 13 over 15 ms on an 18-core machine.
+- `SpawnBlockingS2` p99 was 0.04 to 0.23 and `RayonOneshot` p99 0.04 to 0.07 in the same ten runs; both kept 2 bursts burning at most (the semaphore version used 2 to 3 distinct threads, rayon 2).
+
+### Which label hypothesis 2 carries
+
+The summary's "held" and the builder's "partly held: held at N = 8, failed at N = 256 without a semaphore" describe the same measurements. The manager's label is: held at 8 tasks; at 256 tasks with no gate the latency claim no longer holds, as the hypothesis itself anticipates; behind a 2-permit semaphore it holds again.
