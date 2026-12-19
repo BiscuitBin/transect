@@ -105,7 +105,7 @@ Keep the page-probe rows, and add a second set of four rows in which the consume
 
 Define all three in `FINDINGS.md`, quote `transit` p50 and p99 as the per-batch latency in the verdict table, and compare like with like. For the full-read rows of R8, take the receive timestamp after the read, so the latency covers consuming the batch.
 
-**Resolution:**
+**Resolution:** fixed in 3d8b55a: defined `recv`, `send`, and `transit` timing boundaries in `FINDINGS.md`, removed the apples-to-oranges `recv p50` vs. `send p50` comparison, and moved `monotonic_now_ns()` in `ReadMode::FullRead` to immediately after the full-column scan completes so `full_read` `transit` covers consuming the batch; verdict table `transit` p50/p99 values are populated from the 5 final runs in R11/R14.
 
 ### R10. `FINDINGS.md` claims about macOS that no test supports
 
