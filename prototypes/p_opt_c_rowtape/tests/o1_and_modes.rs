@@ -1,4 +1,5 @@
-//! O(1) column access microbenchmarks, scaling proof, Named Mode, and SchemaDictionary tests.
+//! O(1) column access microbenchmarks (per-kind breakdown M8, black_box(&view) M9),
+//! scaling proof, Named Mode, and SchemaDictionary tests.
 
 use p_opt_c_rowtape::{
     ColumnDef, ColumnType, RowTapeBuilder, RowTapeView, SchemaDictionary, TapeError, TapeValue,
@@ -32,17 +33,35 @@ fn measure_column_access_ns(
         let t0 = Instant::now();
         let mut acc = 0u64;
         for step in 0..iters {
+            // M9: pass `&view` itself through `black_box` inside the loop so the optimizer
+            // cannot constant-fold its slice pointers or header fields across iterations.
+            let v = black_box(&view);
             let col = black_box(indices[step % indices.len()]);
-            match black_box(view.column(col).unwrap()) {
+            match black_box(v.column(col).unwrap()) {
                 TapeValue::Null => acc = acc.wrapping_add(1),
-                TapeValue::Bool(v) => acc = acc.wrapping_add(v as u64),
-                TapeValue::I64(v) | TapeValue::TimestampUs(v) => {
-                    acc = acc.wrapping_add(v as u64);
+                TapeValue::Bool(b) => acc = acc.wrapping_add(b as u64),
+                TapeValue::I64(n) | TapeValue::TimestampUs(n) => {
+                    acc = acc.wrapping_add(n as u64);
                 }
                 TapeValue::F64(f) => acc = acc.wrapping_add(f.to_bits()),
                 TapeValue::Utf8(s) => acc = acc.wrapping_add(s.len() as u64),
                 TapeValue::Bytes(b) => acc = acc.wrapping_add(b.len() as u64),
             }
+        }
+        black_box(acc);
+        results.push(t0.elapsed().as_nanos() as f64 / iters as f64);
+    }
+    results.sort_by(f64::total_cmp);
+    results
+}
+
+fn measure_op_ns<F: FnMut(usize) -> u64>(iters: usize, runs: usize, mut op: F) -> Vec<f64> {
+    let mut results = Vec::with_capacity(runs);
+    for _ in 0..runs {
+        let t0 = Instant::now();
+        let mut acc = 0u64;
+        for step in 0..iters {
+            acc = acc.wrapping_add(black_box(op(step)));
         }
         black_box(acc);
         results.push(t0.elapsed().as_nanos() as f64 / iters as f64);
@@ -58,7 +77,8 @@ fn test_o1_random_column_access_benchmark_and_scaling() {
 
     // 1. Mixed-type row with varying column indices (0..10), no optimizer elimination.
     let mut mixed_buf = Vec::with_capacity(1024);
-    let mut b = RowTapeBuilder::positional_in_vec(&mut mixed_buf, 1, 10, b"meta-0123456789").unwrap();
+    let mut b =
+        RowTapeBuilder::positional_in_vec(&mut mixed_buf, 1, 10, b"meta-0123456789").unwrap();
     b.put_i64(1001).unwrap();
     b.put_bool(true).unwrap();
     b.put_bool(false).unwrap();
@@ -71,14 +91,55 @@ fn test_o1_random_column_access_benchmark_and_scaling() {
     b.put_str("another-ascii-field").unwrap();
     b.finish().unwrap();
 
-    // Pseudo-random index pattern covering fixed/null/bool/bytes columns vs UTF-8 columns.
     let non_utf8_indices = [7, 0, 4, 5, 1, 3, 6, 2, 7, 5];
     let all_indices = [7, 0, 8, 4, 9, 5, 1, 3, 6, 2];
 
     let non_utf8_ns = measure_column_access_ns(&mixed_buf, &non_utf8_indices, ITERS, RUNS);
     let all_ns = measure_column_access_ns(&mixed_buf, &all_indices, ITERS, RUNS);
 
-    // 2. O(1) scaling proof: compare column(7) access when columns 0..6 hold 8 B each (56 B total)
+    // 2. M8 Per-kind breakdown: parse alone, meta() alone, I64, Bytes (16B/256B/4KiB),
+    // and Utf8 (16B/256B/4KiB) showing lazy UTF-8 re-validation scales as O(string len).
+    let s16 = "a".repeat(16);
+    let s256 = "b".repeat(256);
+    let s4096 = "c".repeat(4096);
+    let b16 = vec![0xABu8; 16];
+    let b256 = vec![0xCDu8; 256];
+    let b4096 = vec![0xEFu8; 4096];
+
+    let mut kind_buf = Vec::with_capacity(12 * 1024);
+    let mut kb =
+        RowTapeBuilder::positional_in_vec(&mut kind_buf, 2, 8, b"meta-16-bytes!!!").unwrap();
+    kb.put_i64(42_000).unwrap(); // 0: I64
+    kb.put_bool(true).unwrap(); // 1: BoolTrue
+    kb.put_str(&s16).unwrap(); // 2: Utf8 16 B
+    kb.put_str(&s256).unwrap(); // 3: Utf8 256 B
+    kb.put_str(&s4096).unwrap(); // 4: Utf8 4 KiB
+    kb.put_bytes(&b16).unwrap(); // 5: Bytes 16 B
+    kb.put_bytes(&b256).unwrap(); // 6: Bytes 256 B
+    kb.put_bytes(&b4096).unwrap(); // 7: Bytes 4 KiB
+    kb.finish().unwrap();
+
+    let parse_only_ns = measure_op_ns(ITERS, RUNS, |_| {
+        let view = RowTapeView::parse(black_box(kind_buf.as_slice())).unwrap();
+        view.col_count() as u64
+    });
+
+    let kind_view = RowTapeView::parse(&kind_buf).unwrap();
+    let meta_only_ns = measure_op_ns(ITERS, RUNS, |_| {
+        let v = black_box(&kind_view);
+        v.meta().len() as u64
+    });
+
+    let i64_ns = measure_column_access_ns(&kind_buf, &[0], ITERS, RUNS);
+    let bool_ns = measure_column_access_ns(&kind_buf, &[1], ITERS, RUNS);
+    let utf8_16_ns = measure_column_access_ns(&kind_buf, &[2], ITERS, RUNS);
+    let utf8_256_ns = measure_column_access_ns(&kind_buf, &[3], ITERS, RUNS);
+    let utf8_4k_ns = measure_column_access_ns(&kind_buf, &[4], ITERS, RUNS);
+    let bytes_16_ns = measure_column_access_ns(&kind_buf, &[5], ITERS, RUNS);
+    let bytes_256_ns = measure_column_access_ns(&kind_buf, &[6], ITERS, RUNS);
+    let bytes_4k_ns = measure_column_access_ns(&kind_buf, &[7], ITERS, RUNS);
+
+    // 3. O(1) scaling proof: compare column(7) access when columns 0..6 hold 8 B each (56 B total)
     // vs 65,536 B each (458,752 B total before column 7).
     let small_prefix_frame = build_row_with_prefix_size(8);
     let huge_prefix_frame = build_row_with_prefix_size(65_536);
@@ -86,10 +147,11 @@ fn test_o1_random_column_access_benchmark_and_scaling() {
     let col7_small = measure_column_access_ns(&small_prefix_frame, &[7, 9, 7, 9], ITERS, RUNS);
     let col7_huge = measure_column_access_ns(&huge_prefix_frame, &[7, 9, 7, 9], ITERS, RUNS);
 
-    // Also measure compact mode (no offset table) on the huge-prefix frame for contrast!
+    // Contrast: compact mode (no offset table) on the huge-prefix frame.
     let mut compact_huge = Vec::with_capacity(65_536 * 7 + 512);
     let big_str = "x".repeat(65_536);
-    let mut bc = RowTapeBuilder::positional_compact_in_vec(&mut compact_huge, 9, 10, b"bench-meta").unwrap();
+    let mut bc =
+        RowTapeBuilder::positional_compact_in_vec(&mut compact_huge, 9, 10, b"bench-meta").unwrap();
     for _ in 0..7 {
         bc.put_str(&big_str).unwrap();
     }
@@ -103,40 +165,40 @@ fn test_o1_random_column_access_benchmark_and_scaling() {
         .map(|n| n.get())
         .unwrap_or(0);
 
+    let fmt_line = |label: &str, v: &[f64]| {
+        println!(
+            "  {label:<52} min={:6.2} ns, median={:6.2} ns, max={:6.2} ns",
+            v[0],
+            v[RUNS / 2],
+            v[RUNS - 1]
+        );
+    };
+
     println!("\n=== test_o1_random_column_access_benchmark_and_scaling ===");
-    println!("Available CPU cores: {cores} | Runs: {RUNS} x {ITERS} lookups (black_box inputs & outputs)");
     println!(
-        "Varying cols (non-UTF8: i64/f64/ts/bool/null/bytes): min={:.2} ns, median={:.2} ns, max={:.2} ns",
-        non_utf8_ns[0],
-        non_utf8_ns[RUNS / 2],
-        non_utf8_ns[RUNS - 1]
+        "Available CPU cores: {cores} | Runs: {RUNS} x {ITERS} lookups (black_box(&view), index, output)"
     );
-    println!(
-        "Varying cols (incl. lazy UTF-8 validation):          min={:.2} ns, median={:.2} ns, max={:.2} ns",
-        all_ns[0],
-        all_ns[RUNS / 2],
-        all_ns[RUNS - 1]
+    fmt_line("RowTapeView::parse() alone:", &parse_only_ns);
+    fmt_line("view.meta() alone:", &meta_only_ns);
+    fmt_line("view.column(I64) [8 B fixed]:", &i64_ns);
+    fmt_line("view.column(BoolTrue) [0 B payload]:", &bool_ns);
+    fmt_line("view.column(Bytes 16 B):", &bytes_16_ns);
+    fmt_line("view.column(Bytes 256 B):", &bytes_256_ns);
+    fmt_line("view.column(Bytes 4 KiB):", &bytes_4k_ns);
+    fmt_line("view.column(Utf8 16 B)   [lazy UTF-8 check]:", &utf8_16_ns);
+    fmt_line("view.column(Utf8 256 B)  [lazy UTF-8 check]:", &utf8_256_ns);
+    fmt_line("view.column(Utf8 4 KiB)  [lazy UTF-8 check]:", &utf8_4k_ns);
+    fmt_line("Varying cols (non-UTF8: i64/f64/ts/bool/null/bytes):", &non_utf8_ns);
+    fmt_line("Varying cols (incl. short lazy UTF-8):", &all_ns);
+    fmt_line(
+        &format!("O(1) scaling col(7/9) cols 0..6=8B ({} B frame):", small_prefix_frame.len()),
+        &col7_small,
     );
-    println!(
-        "O(1) scaling col(7/9) w/ cols 0..6 = 8B each (frame {} B):     min={:.2} ns, median={:.2} ns, max={:.2} ns",
-        small_prefix_frame.len(),
-        col7_small[0],
-        col7_small[RUNS / 2],
-        col7_small[RUNS - 1]
+    fmt_line(
+        &format!("O(1) scaling col(7/9) cols 0..6=64KiB ({} B):", huge_prefix_frame.len()),
+        &col7_huge,
     );
-    println!(
-        "O(1) scaling col(7/9) w/ cols 0..6 = 64KiB each (frame {} B): min={:.2} ns, median={:.2} ns, max={:.2} ns",
-        huge_prefix_frame.len(),
-        col7_huge[0],
-        col7_huge[RUNS / 2],
-        col7_huge[RUNS - 1]
-    );
-    println!(
-        "Contrast: compact mode (no offset table) col(7/9) on 64KiB prefix: min={:.2} ns, median={:.2} ns, max={:.2} ns",
-        col7_compact_huge[0],
-        col7_compact_huge[RUNS / 2],
-        col7_compact_huge[RUNS - 1]
-    );
+    fmt_line("Contrast: compact mode (no offset table) 64KiB:", &col7_compact_huge);
 }
 
 #[test]
@@ -154,8 +216,14 @@ fn test_named_mode_schema_dictionary_and_slice_bounds() {
     let view = RowTapeView::parse_validated(&buf).unwrap();
     assert!(view.is_named());
     assert_eq!(view.meta(), b"adhoc");
-    assert_eq!(view.column_by_name("region").unwrap(), Some(TapeValue::Utf8("us-west-2")));
-    assert_eq!(view.column_by_name("error").unwrap(), Some(TapeValue::Null));
+    assert_eq!(
+        view.column_by_name("region").unwrap(),
+        Some(TapeValue::Utf8("us-west-2"))
+    );
+    assert_eq!(
+        view.column_by_name("error").unwrap(),
+        Some(TapeValue::Null)
+    );
     assert_eq!(view.column_by_name("missing").unwrap(), None);
 
     let mut dict = SchemaDictionary::new();
@@ -167,7 +235,7 @@ fn test_named_mode_schema_dictionary_and_slice_bounds() {
     assert_eq!(schema.columns[0].col_type, ColumnType::I64);
     assert_eq!(schema.columns[4].col_type, ColumnType::Any);
 
-    // Also test explicit registration + Positional Mode resolution through SchemaDictionary.
+    // Explicit registration + Positional Mode resolution through SchemaDictionary.
     let explicit_id = dict.register(
         "metrics",
         vec![
@@ -185,7 +253,10 @@ fn test_named_mode_schema_dictionary_and_slice_bounds() {
     let resolved = dict.get(pos_view.schema_id()).unwrap();
     let host_idx = resolved.index_of("host").unwrap();
     let cpu_idx = resolved.index_of("cpu").unwrap();
-    assert_eq!(pos_view.column(host_idx).unwrap(), TapeValue::Utf8("node-07"));
+    assert_eq!(
+        pos_view.column(host_idx).unwrap(),
+        TapeValue::Utf8("node-07")
+    );
     assert_eq!(pos_view.column(cpu_idx).unwrap(), TapeValue::F64(0.875));
 
     // Mode mismatch safety checks.
