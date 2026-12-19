@@ -15,7 +15,7 @@
   "scripts": {
     "build": "napi build --platform --release --esm -- --locked",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && npm run typecheck && vitest run"
+    "test": "npm run build && npm run typecheck && vitest run --reporter=default --silent=false"
   },
   "dependencies": {
     "apache-arrow": "^21.2.0"
