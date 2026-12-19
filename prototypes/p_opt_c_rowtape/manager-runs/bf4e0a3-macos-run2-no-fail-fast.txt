@@ -1,0 +1,91 @@
+# commit bf4e0a3 | Fri Dec 18 23:20:57 PST 2026 | Apple M5 Pro, 18 cores, macOS 26.4 | load before: { 28.23 27.27 18.93 } | cargo test --release --locked --no-fail-fast -- --nocapture
+    Finished `release` profile [optimized] target(s) in 0.13s
+     Running unittests src/lib.rs (target/release/deps/p_opt_c_rowtape-f60bc1d93d41574b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/corruption_and_fuzz.rs (target/release/deps/corruption_and_fuzz-c7d9b7cc8e8edbe6)
+
+running 1 test
+
+=== test_fuzz_and_corruption_safety ===
+PRNG seed: 0x524f575441504501
+Randomized fuzz trials executed with catch_unwind: 20000
+Malformed frames cleanly rejected with Err: 17848 / 20000 (0 panics)
+
+thread 'test_fuzz_and_corruption_safety' (765011556) panicked at tests/corruption_and_fuzz.rs:362:5:
+expected overwhelming majority of mutated/random frames to fail validation
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test test_fuzz_and_corruption_safety ... FAILED
+
+failures:
+
+failures:
+    test_fuzz_and_corruption_safety
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test corruption_and_fuzz`
+     Running tests/duckdb_ingestion.rs (target/release/deps/duckdb_ingestion-673e21ad56dac0a2)
+
+running 1 test
+
+thread 'test_duckdb_coalesced_ingestion' (765011767) panicked at tests/duckdb_ingestion.rs:290:10:
+query aggregates from DuckDB: DuckDBFailure(Error { code: Unknown, extended_code: 1 }, Some("Binder Error: No function matches the given name and argument types 'octet_length(VARCHAR)'. You might need to add explicit type casts.\n\tCandidate functions:\n\toctet_length(blob BLOB) -> BIGINT\n\toctet_length(bitstring BIT) -> BIGINT\n\n\nLINE 10:                 CAST(SUM(octet_length(label)) AS BIGINT),\n                                  ^^^^^^^^^^^^^^^^^^^"))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test test_duckdb_coalesced_ingestion ... FAILED
+
+failures:
+
+failures:
+    test_duckdb_coalesced_ingestion
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+error: test failed, to rerun pass `--test duckdb_ingestion`
+     Running tests/o1_and_modes.rs (target/release/deps/o1_and_modes-bfa4fa0708b3a019)
+
+running 2 tests
+test test_named_mode_schema_dictionary_and_slice_bounds ... ok
+
+=== test_o1_random_column_access_benchmark_and_scaling ===
+Available CPU cores: 18 | Runs: 9 x 500000 lookups (black_box inputs & outputs)
+Varying cols (non-UTF8: i64/f64/ts/bool/null/bytes): min=3.16 ns, median=3.61 ns, max=4.19 ns
+Varying cols (incl. lazy UTF-8 validation):          min=3.93 ns, median=4.27 ns, max=4.46 ns
+O(1) scaling col(7/9) w/ cols 0..6 = 8B each (frame 184 B):     min=3.11 ns, median=3.24 ns, max=3.44 ns
+O(1) scaling col(7/9) w/ cols 0..6 = 64KiB each (frame 458880 B): min=3.17 ns, median=3.26 ns, max=3.35 ns
+Contrast: compact mode (no offset table) col(7/9) on 64KiB prefix: min=8.40 ns, median=9.50 ns, max=9.85 ns
+test test_o1_random_column_access_benchmark_and_scaling ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/zero_alloc_encode_decode.rs (target/release/deps/zero_alloc_encode_decode-ca201d61fd8170c0)
+
+running 1 test
+
+=== test_zero_heap_alloc_streaming_encode_decode ===
+Rows tested: 100000 (10 columns, 16-byte meta, mixed nulls/bools/i64/f64/ts/utf8/bytes)
+Counted-region heap allocations (100k Vec<u8> encode+decode): allocs=0, reallocs=0, deallocs=0, bytes=0
+Counted-region heap allocations (10k &mut [u8] encode+decode): allocs=0, reallocs=0, deallocs=0
+Counted-region heap allocations (10k Named Mode encode+decode): allocs=0, reallocs=0, deallocs=0
+Mean wire size (10-col positional, w/ offset table): 222.73 bytes/row (compact w/o offset table: 182.73 bytes/row, diff: 40.00 B = 4*10 B)
+Mean wire size (4-col named mode, w/ offset table):  118.00 bytes/row
+Encode ns/row (5 runs x 100k): min=36.50, median=37.90, max=41.09
+Full 10-col decode ns/row (5 runs x 100k): min=61.99, median=66.66, max=71.21
+Parse + O(1) column(7) UTF-8 ns/row (5 runs x 100k): min=22.35, median=25.52, max=27.44
+test test_zero_heap_alloc_streaming_encode_decode ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+   Doc-tests p_opt_c_rowtape
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 2 targets failed:
+    `--test corruption_and_fuzz`
+    `--test duckdb_ingestion`
+# exit 101 | Fri Dec 18 23:21:00 PST 2026 | load after: { 26.53 26.93 18.86 }

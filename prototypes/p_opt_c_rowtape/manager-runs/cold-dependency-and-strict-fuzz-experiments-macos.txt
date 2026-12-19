@@ -1,0 +1,18 @@
+# Two experiments by the manager | Sat Dec 19 2026, 01:15 PST | Apple M5 Pro, 18 cores, macOS 26.4, load avg ~2.6 | source at 6a3a5f9
+# Built from temporary copies of the test files, then deleted. --release --locked --test-threads=1.
+
+## 1. Was test_r9 (cold arena) really measuring dependent reads? No.
+After `assert_eq!(v, idx as i64)` the test used `dep = v`; the compiler may substitute idx, removing the dependency on the load.
+column(0) I64, per-run medians over three runs, ns:
+  as committed at 6a3a5f9          47.02  44.82  46.49
+  dependency removed (dep = 0)     50.96  45.24  58.89
+  dependency made opaque           140.14 149.88 149.44
+As committed, the test behaved like the version with no dependency. column(7) always loaded the same constant byte, which is
+also predictable; per-run medians were 73.84-82.59 in all three variants. Both were fixed in the commit that adds this file.
+
+## 2. The 20,000 seeded mutants of test_fuzz_and_corruption_safety, judged by validate_strict instead of validate_all
+  random_truncations:    rejected=4000/4000 | silent_accept=0 (0.00%)
+  random_bit_flips:      rejected=4227/6000 | silent_accept=1773 (29.55%) [same_values=222 (3.70%), diff_values/silent_corruption=1551 (25.85%)]
+  random_bytes:          rejected=5000/5000 | silent_accept=0 (0.00%)
+  header_valid_random:   rejected=5000/5000 | silent_accept=0 (0.00%)
+  TOTAL:                 rejected=18227/20000 | silent_accept=1773 (8.87%)

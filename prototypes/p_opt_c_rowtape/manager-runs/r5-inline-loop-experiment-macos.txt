@@ -1,0 +1,13 @@
+# R5 experiment by the manager | Sat Dec 19 2026 ~00:47 PST | Apple M5 Pro, 18 cores, macOS 26.4, load avg ~5 | source at 4415325
+# The encode timing loop of 15bd0e5 (row encode written inline in the ~480-line test function) was copied into a temporary
+# test file and built against the source at 4415325. Variant a: unchanged (only the frame length escapes).
+# Variant b: the finished frame bytes pass through black_box each iteration. Three runs each, `cargo test --release --locked --test <tmp>`.
+a run1: Encode ns/row (5 runs x 100k): min=34.82, median=37.71, max=41.79
+a run2: Encode ns/row (5 runs x 100k): min=36.23, median=36.75, max=39.64
+a run3: Encode ns/row (5 runs x 100k): min=36.66, median=38.64, max=49.69
+b run1: Encode ns/row (5 runs x 100k): min=37.61, median=44.14, max=52.10
+b run2: Encode ns/row (5 runs x 100k): min=36.57, median=37.21, max=39.25
+b run3: Encode ns/row (5 runs x 100k): min=36.76, median=37.21, max=38.30
+# For comparison, the helper-function loop at 4415325 (frame bytes through black_box): medians 18.0-20.6 ns/row over 11 runs.
+# Reading: forcing the frame bytes to be observed changes neither loop, so dead-store elimination does not explain the gap.
+# The same row encode costs about 18 ns in a small helper function and about 37 ns written inline in a large function. Cause not established.

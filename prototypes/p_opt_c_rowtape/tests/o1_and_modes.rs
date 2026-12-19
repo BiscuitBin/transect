@@ -331,12 +331,21 @@ fn test_r9_cold_arena_random_column_access() {
     let mut arena = vec![0u8; total_bytes];
 
     // Write distinct `col0 = frame_idx` into each frame so every lookup is verifiable.
+    // Also overwrite the first 8 bytes of column 7 with `idx` in hex, so the byte loaded from
+    // the string differs per frame and cannot be predicted from the previous read.
+    const COL7: &[u8] = b"target-col-7-utf8-0123456789abcdef";
     let col0_payload_offset = 16 + 16 + 8 + 8 * 4;
+    let col7_text_offset = scratch
+        .windows(COL7.len())
+        .position(|w| w == COL7)
+        .expect("column 7 text present in the template frame");
     for idx in 0..frame_count {
         let base = idx * frame_len;
         arena[base..base + frame_len].copy_from_slice(&scratch[..frame_len]);
         arena[base + col0_payload_offset..base + col0_payload_offset + 8]
             .copy_from_slice(&(idx as i64).to_le_bytes());
+        arena[base + col7_text_offset..base + col7_text_offset + 8]
+            .copy_from_slice(format!("{idx:08x}").as_bytes());
     }
 
     // Sanity check a sample frame.
@@ -347,7 +356,7 @@ fn test_r9_cold_arena_random_column_access() {
         assert_eq!(v.column(0).unwrap(), TapeValue::I64(sample_idx as i64));
         assert_eq!(
             v.column(7).unwrap(),
-            TapeValue::Utf8("target-col-7-utf8-0123456789abcdef")
+            TapeValue::Utf8(&format!("{sample_idx:08x}ol-7-utf8-0123456789abcdef"))
         );
     }
 
@@ -379,8 +388,11 @@ fn test_r9_cold_arena_random_column_access() {
             let TapeValue::I64(v) = black_box(view.column(black_box(0)).unwrap()) else {
                 panic!("expected I64");
             };
+            // Opaque copy: after `assert_eq!(v, idx)` the compiler may replace `v` with `idx`,
+            // which would remove the dependency on the load and let the reads overlap.
+            let dep_v = black_box(v);
             assert_eq!(v, idx as i64);
-            dep = v as u64;
+            dep = dep_v as u64;
         }
         black_box(dep);
         cold_i64_ns.push(t0.elapsed().as_nanos() as f64 / LOOKUPS_PER_RUN as f64);
@@ -398,7 +410,8 @@ fn test_r9_cold_arena_random_column_access() {
             let TapeValue::Utf8(s) = black_box(view.column(black_box(7)).unwrap()) else {
                 panic!("expected Utf8");
             };
-            dep = u64::from(s.as_bytes()[0]).wrapping_add(s.len() as u64);
+            let head: [u8; 8] = s.as_bytes()[..8].try_into().unwrap();
+            dep = black_box(u64::from_le_bytes(head));
         }
         black_box(dep);
         cold_utf8_ns.push(t1.elapsed().as_nanos() as f64 / LOOKUPS_PER_RUN as f64);

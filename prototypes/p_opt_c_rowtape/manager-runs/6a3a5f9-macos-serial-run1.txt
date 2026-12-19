@@ -1,0 +1,146 @@
+# commit 6a3a5f9 | Sat Dec 19 00:46:37 PST 2026 | Apple M5 Pro, 18 cores, macOS 26.4 | load before: { 43.09 20.33 10.95 } | cargo test --release --locked --no-fail-fast -- --nocapture --test-threads=1
+    Finished `release` profile [optimized] target(s) in 0.10s
+     Running unittests src/lib.rs (target/release/deps/p_opt_c_rowtape-f60bc1d93d41574b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/alloc_profiles.rs (target/release/deps/alloc_profiles-c8b29c0cfca283b3)
+
+running 1 test
+test test_producer_and_consumer_alloc_profiles ... 
+=== test_producer_and_consumer_alloc_profiles (M2, M16, R8 & R11) ===
+M2 Producer BytesMut slab (64 KiB, write-then-split, 10000 frames, 133.00 B/frame): allocs=41, reallocs=0, total=0.0041 allocs/frame, 131.16 B/frame
+M2 Contrast (buggy split-before-write, 1000 frames): allocs=2001, reallocs=0, total=2.0010 allocs/frame
+M16/R11 Path A — append_row_tape (RowTape + iter, size_hint=(0,Some(8)), 10000 rows x 5 runs): allocs=30000, reallocs=20000, total=5.00 Rust allocs/row (1280.0 B/row) | min=279.3, median=285.2, max=333.9 ns/row
+R11 Path B — raw append_row(&[&dyn ToSql], NO RowTape, 10000 rows x 5 runs): allocs=30000, reallocs=10000, total=4.00 Rust allocs/row (960.0 B/row) | min=193.0, median=198.1, max=200.8 ns/row
+R11 Path C — appender_params_from_iter([TapeValue; 8], size_hint=(8,Some(8))): allocs=30000, reallocs=10000, total=4.00 Rust allocs/row (1088.0 B/row) | min=162.7, median=171.2, max=191.8 ns/row
+R8/M16 Path D — ZeroLowerHintIter([TapeValue; 8], size_hint=(0,Some(8))):      allocs=30000, reallocs=20000, total=5.00 Rust allocs/row (1184.0 B/row) | min=199.4, median=218.8, max=228.7 ns/row
+R8 A/B delta (Path D - Path C): +0 allocs, +10000 reallocs (+1.00 ops/row, +96.0 B/row, +47.6 ns/row)
+R11 Attribution at median: DuckDB raw append_row floor (B) = 198.1 ns (69.5%), RowTape parse+decode over D (A - D) = 66.4 ns (23.3%), total RowTape+iter over raw slice (A - B) = 87.1 ns (30.5%)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+     Running tests/corruption_and_fuzz.rs (target/release/deps/corruption_and_fuzz-c7d9b7cc8e8edbe6)
+
+running 5 tests
+test test_fuzz_and_corruption_safety ... 
+thread 'test_fuzz_and_corruption_safety' (766175885) panicked at tests/corruption_and_fuzz.rs:180:9:
+catch_unwind positive control
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+=== test_fuzz_and_corruption_safety ===
+PRNG seed: 0x524f575441504501 | Total trials: 20000 | Panics: 0
+  random_truncations:    rejected=4000/4000 | silent_accept=0 (0.00%)
+  random_bit_flips:      rejected=4095/6000 | silent_accept=1905 (31.75%) [same_values=233 (3.88%), diff_values/silent_corruption=1672 (27.87%)]
+  random_bytes:          rejected=5000/5000 | silent_accept=0 (0.00%)
+  header_valid_random:   rejected=4753/5000 | silent_accept=247 (4.94%)
+  TOTAL:                 rejected=17848/20000 | silent_accept=2152 (10.76%)
+ok
+test test_non_canonical_accepted_frames ... ok
+test test_r1_work_amplification_and_validate_strict ... 
+=== test_r1_work_amplification_and_validate_strict ===
+Aliased UTF-8 (4096 cols -> 1x 64 KiB str): frame=86036 B, validate_all scanned=268435456 B (3120x amp) in 4.08 ms | validate_strict rejected in 1.04 us
+Aliased UTF-8 (65535 cols -> 1x 64 KiB str): frame=393231 B, validate_all scanned=4294901760 B (10922x amp) in 65.76 ms | validate_strict rejected in 2.83 us
+Canonical 10-col rows (5 runs x 100k): parse_validated min=43.44, median=46.20, max=56.71 ns/row | parse_strict min=43.73, median=44.33, max=45.74 ns/row
+ok
+test test_r2_builder_flags_and_poisoning ... ok
+test test_r8_iterator_size_hint_after_error ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests/duckdb_ingestion.rs (target/release/deps/duckdb_ingestion-673e21ad56dac0a2)
+
+running 3 tests
+test test_duckdb_appender_malformed_mid_batch_clean_skip ... 
+=== test_duckdb_appender_malformed_mid_batch_clean_skip (M6) ===
+Malformed row 4 error returned: invalid UTF-8 in column 4 at byte 0
+Result after flush + commit: clean skip confirmed; persisted row_ids=[1, 2, 3, 5, 6, 7] (0 shifted/partial rows)
+ok
+test test_duckdb_coalesced_ingestion ... 
+=== test_duckdb_coalesced_ingestion (100k rows) ===
+Rows ingested: 100000 across 2 transactions (50000 rows/tx) via bounded channel (cap=4096)
+Wire bytes sent: 13300000 bytes (133.00 B/row)
+On-disk .duckdb size: 1585152 bytes
+End-to-end (100000 rows): wall=0.069 s | Throughput: 1439237 rows/sec (182.55 MiB/sec wire)
+ok
+test test_duckdb_coalesced_ingestion_2m_steady_state ... 
+=== test_duckdb_coalesced_ingestion_2m_steady_state (2M rows, R10) ===
+Rows ingested: 2000000 across 40 transactions (50000 rows/tx) via bounded channel (cap=4096)
+Wire bytes sent: 266000000 bytes (133.00 B/row)
+On-disk .duckdb size: 24391680 bytes
+End-to-end (2000000 rows): wall=1.451 s | Throughput: 1378588 rows/sec (174.86 MiB/sec wire)
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.56s
+
+     Running tests/o1_and_modes.rs (target/release/deps/o1_and_modes-bfa4fa0708b3a019)
+
+running 4 tests
+test test_named_mode_schema_dictionary_and_slice_bounds ... ok
+test test_o1_random_column_access_benchmark_and_scaling ... 
+=== test_o1_random_column_access_benchmark_and_scaling ===
+Available CPU cores: 18 | Hot-loop runs: 9 x 500000 (black_box(&view), index, output)
+  RowTapeView::parse() alone:                            min=    0.65 ns, median=    0.67 ns, max=    1.06 ns
+  view.meta() alone:                                     min=    0.34 ns, median=    0.37 ns, max=    0.38 ns
+  view.column(I64) [8 B fixed]:                          min=    3.72 ns, median=    3.74 ns, max=    3.76 ns
+  view.column(BoolTrue) [0 B payload]:                   min=    3.00 ns, median=    3.08 ns, max=    3.39 ns
+  view.column(Bytes 16 B):                               min=    3.50 ns, median=    3.52 ns, max=    3.86 ns
+  view.column(Bytes 256 B):                              min=    3.88 ns, median=    4.30 ns, max=    4.72 ns
+  view.column(Bytes 4 KiB):                              min=    3.68 ns, median=    3.75 ns, max=    3.86 ns
+  view.column(Utf8 16 B)   [lazy UTF-8 check]:           min=    9.10 ns, median=    9.32 ns, max=    9.57 ns
+  view.column(Utf8 256 B)  [lazy UTF-8 check]:           min=    9.31 ns, median=    9.53 ns, max=    9.57 ns
+  view.column(Utf8 4 KiB)  [lazy UTF-8 check]:           min=   82.29 ns, median=   82.84 ns, max=   84.22 ns
+  Varying cols (non-UTF8: i64/f64/ts/bool/null/bytes):   min=    3.84 ns, median=    3.90 ns, max=    4.82 ns
+  Varying cols (incl. short lazy UTF-8):                 min=    4.14 ns, median=    4.17 ns, max=    4.45 ns
+  Payload-size scaling col(7/9) 8B prefix (184 B):       min=    3.25 ns, median=    3.31 ns, max=    3.38 ns
+  Payload-size scaling col(7/9) 64KiB prefix (458880 B): min=    3.42 ns, median=    3.57 ns, max=    3.72 ns
+R4 Column-count scaling (reading last column, sentinel verified every iter, 5 runs):
+    10 cols    indexed (102 B, 200k iters):              min=    3.51 ns, median=    3.54 ns, max=    3.66 ns
+    10 cols    compact (62 B, 200k iters):               min=    8.17 ns, median=    8.27 ns, max=    8.32 ns
+    1,000 cols indexed (7692 B, 200k iters):             min=    3.49 ns, median=    3.50 ns, max=    3.50 ns
+    1,000 cols compact (3692 B, 20k iters):              min=  492.67 ns, median=  631.08 ns, max=  632.79 ns
+    65,535 cols indexed (502463 B, 200k iters):          min=    3.50 ns, median=    3.54 ns, max=    3.60 ns
+    65,535 cols compact (240323 B, 1k iters):            min=37362.92 ns, median=40897.92 ns, max=41962.67 ns
+ok
+test test_r6_duplicate_names_behavior ... ok
+test test_r9_cold_arena_random_column_access ... 
+=== test_r9_cold_arena_random_column_access ===
+Cold arena: 256.0 MiB (1248537 frames x 215 B) | 5 runs x 200000 data-dependent random lookups
+  Cold parse + column(0) I64:       min= 47.53 ns, median= 50.19 ns, max=143.52 ns
+  Cold parse + column(7) Utf8 34 B: min= 80.41 ns, median= 81.38 ns, max= 93.33 ns
+ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.13s
+
+     Running tests/zero_alloc_encode_decode.rs (target/release/deps/zero_alloc_encode_decode-ca201d61fd8170c0)
+
+running 1 test
+test test_zero_heap_alloc_streaming_encode_decode ... 
+=== test_zero_heap_alloc_streaming_encode_decode ===
+Rows tested: 100000 (10 columns, 16-byte meta, mixed nulls/bools/i64/f64/ts/utf8/bytes)
+Counted-region heap allocations (100k Vec<u8> streaming encode+decode): allocs=0, reallocs=0, deallocs=0, bytes=0
+Counted-region heap allocations (10k &mut [u8] encode+decode): allocs=0, reallocs=0, deallocs=0
+Counted-region heap allocations (10k Named Mode encode+decode): allocs=0, reallocs=0, deallocs=0
+M15 Baseline Vec<OwnedValue> (100k rows): allocs=429761 (4.30/row), deallocs=429761, bytes=41490480 (414.9 B/row)
+Mean wire size (10-col positional, w/ offset table): 222.73 B/row (framing header+meta+tags+offsets = 82 B = 36.8%)
+Mean wire size (10-col positional, compact no-offset): 182.73 B/row (framing header+meta+tags = 42 B = 23.0%, saves 40.00 B/row)
+Mean wire size (4-col named mode, w/ offset table):  118.00 B/row
+Streaming encode ns/row (5 runs x 100k varied):         min=18.17, median=18.50, max=18.60
+Owned Vec<OwnedValue> build+encode ns/row (M15, 5x100k): min=94.21, median=96.12, max=104.89 (5.20x slower at median)
+Full 10-col decode ns/row across 100k arena (M1, 5x100k): min=62.23, median=64.41, max=65.38
+Parse + column(7) UTF-8 across 100k arena (M1, 5x100k):   min=15.67, median=15.81, max=16.23
+Parse + column(0) I64 across 100k arena (M1, 5x100k):     min=6.58, median=6.67, max=6.84
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+   Doc-tests p_opt_c_rowtape
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+# exit 0 | Sat Dec 19 00:46:40 PST 2026 | load after: { 43.09 20.33 10.95 }
