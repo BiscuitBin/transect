@@ -1,0 +1,11 @@
+[workspace]
+
+[package]
+name = "c7_cpu_starvation"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rayon = "1.12"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
