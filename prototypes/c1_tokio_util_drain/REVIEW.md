@@ -31,7 +31,7 @@ Action: make entry counting and release latched. For example an `mpsc` or `Semap
 "entered" (one message or permit per worker) and a `CancellationToken` or `watch` for "release"
 (once released, stays released, so a worker that loops round does not block again).
 
-Resolution:
+Resolution: fixed 4e24ede — replaced `WorkGate`'s `Notify` pair with a counting `mpsc::UnboundedSender<(&'static str, usize)>` for entry and a latched `CancellationToken` for release; `wait_for_gate_entries` verifies distinct worker entries before release.
 
 ### R2. The mid-operation test can pass without shutdown ever blocking (high; Codex) — accepted
 
@@ -44,7 +44,7 @@ Action: do not spawn it. Pin the shutdown future, poll it while both workers are
 gate, assert it is `Pending`, assert `subsystem_a().is_cancelled()`, assert no flush event and
 `in_flight_aborted == 0`, then release and await it under the watchdog.
 
-Resolution:
+Resolution: fixed 4e24ede — `mid_operation_cancellation_waits_for_in_flight_completion` now pins `shutdown_subsystem_a()` directly without spawning, polls once via `poll_once` asserting `Poll::Pending`, `subsystem_a().is_cancelled()`, `tracker().is_closed()`, `active_tasks() == 2`, empty audit log, and `in_flight_aborted() == 0`, then cancels the latched release token and awaits completion under `WATCHDOG`.
 
 ### R3. "B's workers continue" is asserted on an aggregate counter (medium; Codex) — accepted
 
@@ -54,7 +54,7 @@ dead. The prompt says B's *workers* continue.
 Action: count ticks per worker and assert each of B's two workers advances after
 `shutdown_subsystem_a()` returns.
 
-Resolution:
+Resolution: fixed 4e24ede — `Subsystem` now tracks per-worker `AtomicU64` counters (`worker_ticks(id)`, summed by `ticks()`), and both `hierarchical_partial_and_full_drain` and `repeated_cycles_stress_and_drain_latency` assert each of `SubsystemB`'s two workers individually advances after `shutdown_subsystem_a()` while both `SubsystemA` workers remain frozen.
 
 ### R4. No test holds all four workers mid-operation across `shutdown_all()` (medium; Codex, manager) — accepted
 
@@ -66,7 +66,7 @@ Action: a gated test for `shutdown_all()` in the shape of R2: all four workers h
 mid-operation, the pinned `shutdown_all()` future `Pending`, root and both children cancelled,
 no flush yet; release; ready; four distinct flushes; three empty trackers; zero aborted.
 
-Resolution:
+Resolution: fixed 4e24ede — added `mid_operation_shutdown_all_waits_for_all_four_workers` holding all four distinct workers in the counting/latched `WorkGate`, polling pinned `shutdown_all()` to assert `Poll::Pending`, root + both child tokens cancelled, all three trackers closed, zero flushes, and zero aborts, then releasing and asserting four distinct flushes with matching payloads, three empty trackers, and zero aborted.
 
 ### R5. The direct-root test only checks the effect of two calls together (medium; Codex) — accepted
 
@@ -76,7 +76,7 @@ would pass.
 Action: assert cancellation, empty trackers and the four distinct flush identities after the
 *first* call; then call again and assert it returns under the watchdog and emits nothing more.
 
-Resolution:
+Resolution: fixed 4e24ede — `root_shutdown_cancels_both_subsystems_directly` now asserts root + child cancellations, all three empty trackers, zero aborts, and all four distinct flush identities and payloads immediately after the *first* `shutdown_all()` call, then invokes `shutdown_all()` a second time under `WATCHDOG` and asserts no further events are emitted.
 
 ### R6. The stress test would pass if partial shutdown cancelled the root (medium; Codex) — accepted
 
@@ -85,7 +85,7 @@ Resolution:
 Action: after each partial shutdown assert the root token and B's token are not cancelled and
 B's tracker still holds 2 tasks.
 
-Resolution:
+Resolution: fixed 4e24ede — `repeated_cycles_stress_and_drain_latency` now asserts `!root_token().is_cancelled()`, `!subsystem_b().is_cancelled()`, and `subsystem_b().active_tasks() == 2` after each cycle's `shutdown_subsystem_a()`.
 
 ### R7. The backpressure probe does not show why shutdown stalled (medium; Codex) — accepted
 
@@ -95,7 +95,7 @@ Action: after the stall, assert the cause: the channel has no free capacity (kee
 clone and read `capacity()`), the tokens are cancelled, and the trackers still hold the
 workers whose sends are pending. Keep the timeout as a watchdog only.
 
-Resolution:
+Resolution: fixed 4e24ede — `bounded_mpsc_teardown_backpressure_deadlock_probe` now pins `shutdown_all()`, waits under `WATCHDOG` until `probe_tx.capacity() == 0` and `a_active + b_active == 3`, asserts the stall cause purely from state (`capacity() == 0`, root and child tokens cancelled, both subsystems non-empty with 3 workers pending, `root_active_tasks() == 2`, pinned `shutdown_all()` returns `Poll::Pending`), then drops `probe_tx` and drains concurrently to assert all four distinct flushes.
 
 ### R8. Flushes are counted, not identified, and the payload is never checked (medium; Codex) — accepted
 
@@ -107,7 +107,7 @@ Action: check the set of distinct `(subsystem, worker_id)` identities wherever f
 counted. Make `ticks_completed` the worker's own count (see R3) and assert it equals that
 worker's counter read after shutdown, and that the two sum to the subsystem total.
 
-Resolution:
+Resolution: fixed 4e24ede — `run_worker` flushes each worker's own `worker_ticks` count; added `assert_subsystem_flushes` and `assert_all_flushes` verifying distinct `(subsystem, worker_id, "flushed")` identities, exact equality with `worker_ticks(worker_id)` after shutdown, non-zero counts where workers were active, and sum equality with `subsystem.ticks()` across all tests.
 
 ### R9. Watchdogs: the primary test's shutdown awaits have none; the others use 2 s (low; manager, Codex) — accepted in part
 
@@ -119,7 +119,7 @@ Action: one `WATCHDOG` constant (10 s) used for every positive wait, and wrap ev
 await in it. Say in the findings that every timing assertion fails only in the "too slow"
 direction; the two "must stall" checks should rest on state (R2, R7), not on a clock.
 
-Resolution:
+Resolution: fixed 4e24ede, a9c5721 — defined `const WATCHDOG: Duration = Duration::from_secs(10)` wrapping every positive wait and shutdown await in `tests/hierarchical_drain.rs`, removed clock-based stall checks (R2, R4, R7 assert `Poll::Pending` + state), and recorded the watchdog policy in `FINDINGS.md`.
 
 ### R10. `shutdown_subsystem_a()` closes A's tracker, and the findings do not say so (low; manager) — accepted
 
@@ -131,7 +131,7 @@ with its consequence: A's tracker stays closed afterwards.
 
 Action: record it. No code change.
 
-Resolution:
+Resolution: fixed a9c5721 — recorded the required `TaskTracker::close()` in `shutdown_subsystem_a()` under Deviations in `FINDINGS.md` (citing *read* `tokio-util-0.7.20/src/task/task_tracker.rs:299-302, 216-222, 697-712`) along with the consequence that `SubsystemA`'s tracker stays closed afterwards unless explicitly reopened.
 
 ### R11. FINDINGS.md wording (low; Codex, manager) — accepted
 
@@ -158,7 +158,7 @@ Resolution:
   (`TaskTracker::spawn_blocking`) or awaited by a tracked task. Drop the mention of DuckDB:
   the product's design is undecided and this spike must not imply one.
 
-Resolution:
+Resolution: fixed a9c5721 — applied all seven wording fixes in `FINDINGS.md`: qualified `src/lib.rs` as having no `unsafe` and no explicit `panic!`/`unwrap`/`expect` while naming both Tokio preconditions with source citations; corrected the `cfg(test)`/`clippy.toml` explanation; gave the prompt's single hypothesis one overall verdict (**partly**) with a clause-by-clause breakdown and reframed extra probes as "Boundary probes added by the builder" observations; labelled the `TaskTracker` happens-before guarantee *read* with exact source lines; distinguished the test executable's self-reported duration from `cargo test` wall time; marked the latency explanation as an inference and noted 1 or 2 Level-1 coordinators on full drain; qualified `spawn_blocking` tracking and removed all mention of DuckDB.
 
 ## Not asked for
 
