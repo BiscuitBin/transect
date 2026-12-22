@@ -42,7 +42,7 @@ cargo-mutants = "==27.1.0"
 maturin = "==1.16.0"
 # Installer for maturin develop, the offline wheel-smoke environments and the
 # Python-floor interpreter.
-uv = "==0.13.7"
+uv = "==0.13.13"
 # Binding behaviour tests.
 pytest = "==9.1.1"
 # Python lint and formatting gate.
