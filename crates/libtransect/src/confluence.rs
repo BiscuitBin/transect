@@ -3,11 +3,11 @@ use crate::{
     TableDefinition, Tenant, WriteOutcome,
     producer::ProducerInfo,
     run::{InForce, Reporter, Work},
+    runtime,
     sync::lock,
 };
 use std::{
     collections::BTreeMap,
-    io,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, TryLockError,
         atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
@@ -301,21 +301,58 @@ impl Confluence {
         })
     }
 
-    /// Establishes a production run. `start` is given the background thread's part and
-    /// starts that thread; an error from it means that there is no run.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the background thread will be started here")
-    )]
-    pub(crate) fn establish_production(
+    /// Establishes a production run, and starts the one thread that it has. Of all the
+    /// runs that name one root folder, in any process, one at a time stores rows there and
+    /// pushes the files. It does not contact the receiver here: if that is down, files wait
+    /// on disk, up to the disk limits.
+    ///
+    /// ```
+    /// use libtransect::{
+    ///     Config, Confluence, Producer, Production, TableDefinition, WriteOutcome, WriteValues,
+    /// };
+    /// let config = Config::default();
+    /// # // A busy machine may need more than the two seconds of the default.
+    /// # let mut config = config;
+    /// # config.shutdown_timeout = std::time::Duration::from_secs(60);
+    /// let confluence = Confluence::new(config)?;
+    /// let table = confluence.declare(TableDefinition::time_series("app", "ticks", vec![]))?;
+    /// let root = std::env::temp_dir().join(format!("transect-example-{}", std::process::id()));
+    /// let mut settings = Production::new(&root, "http://localhost:9000", Producer::new("example"));
+    /// // Nobody listens there, so the end of the run need not wait for a push.
+    /// settings.final_push = false;
+    ///
+    /// let run = confluence.establish_production(&settings)?;
+    /// let outcome = confluence.get_client(None).write(&table, WriteValues::Row([].into()), None);
+    /// assert_eq!(outcome, WriteOutcome::Accepted);
+    /// run.end();
+    /// let counts = confluence.diagnostics().run.unwrap().tables.into_values().next().unwrap();
+    /// # std::fs::remove_dir_all(root).unwrap();
+    /// assert_eq!((counts.accepted, counts.stored), (1, 1));
+    /// # Ok::<(), libtransect::Error>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`Error::AlreadyEstablished`] while another run is in force, [`Error::Forked`] in a
+    /// forked child, [`Error::Endpoint`] and [`Error::Producer`] for a malformed setting,
+    /// and [`Error::Io`] if the root folder cannot be used, or its path is too long for a
+    /// socket in it, or if the thread cannot be started.
+    pub fn establish_production(&self, settings: &Production) -> Result<Run, Error> {
+        self.establish_with(settings, |work| {
+            Ok(runtime::start(work, &settings.root, self.0.config)?)
+        })
+    }
+
+    /// The same with another start of the background thread, which is given its part. An
+    /// error from it means that there is no run.
+    pub(crate) fn establish_with(
         &self,
         settings: &Production,
-        start: impl FnOnce(Work) -> io::Result<()>,
+        start: impl FnOnce(Work) -> Result<(), Error>,
     ) -> Result<Run, Error> {
         self.establish(true, || {
-            let producer = settings.producer.resolve(Uuid::now_v7())?;
             let log = self.0.log.clone();
-            let (run, work) = InForce::production(producer, log, &self.0.config);
+            let (run, work) = InForce::production(settings, log, &self.0.config)?;
             start(work)?;
             Ok(run)
         })

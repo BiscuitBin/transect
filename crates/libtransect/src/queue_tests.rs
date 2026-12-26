@@ -88,8 +88,10 @@ async fn a_closed_queue_gives_up_what_it_holds_and_takes_no_more() {
     sender.offer(&table, row(1));
     receiver.close();
     assert!(sender.rows.is_closed() && !sender.is_abandoned());
+    assert!(!receiver.is_empty());
     let mut batch = Vec::new();
     assert_eq!(receiver.take(&mut batch, 10).await, 1);
+    assert!(receiver.is_empty());
     assert_eq!(receiver.take(&mut batch, 10).await, 0);
 
     // The run is in force, so the task that takes the rows has died.
@@ -203,6 +205,9 @@ fn rows_left_when_their_taker_dies_are_failed_stores_at_once() {
         // from the counts.
         assert_eq!(counts.accepted, accepted);
         assert_eq!(lost + counts.queued_now, accepted);
+        if counts.queued_now == 0 {
+            assert_eq!(table.run.positions().stored, accepted);
+        }
         assert_eq!(u64::try_from(sender.bytes()).unwrap(), counts.queued_now);
     }
 }

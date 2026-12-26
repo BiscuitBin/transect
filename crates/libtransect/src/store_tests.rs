@@ -1,62 +1,12 @@
 use super::*;
 use crate::{
-    Attribution, Column, ColumnType, TableDefinition, Value,
-    counts::{RunCounts, TableCounts},
-    producer::ProducerInfo,
-    support::{Scratch, abort_in_child, ask, child_directory, reader},
+    Column, ColumnType, TableDefinition, Value,
+    counts::TableCounts,
+    support::{
+        OTHER, RUN, Scratch, abort_in_child, ask, child_directory, reader, row, table_of, text,
+    },
 };
 use std::{fs, sync::Arc, time::Instant};
-
-/// The run of the writer in most tests, and another.
-pub(super) const RUN: Uuid = Uuid::from_u128(0x0192_f3a1_7c2e_7b10_9a41_5d2f_8e6c_0b17);
-pub(super) const OTHER: Uuid = Uuid::from_u128(0x0192_f3a0_9100_7a00_8001_2b4c_6d8e_0f10);
-
-pub(super) fn producer(run_id: Uuid) -> ProducerInfo {
-    ProducerInfo {
-        run_id,
-        service: "tests".to_owned(),
-        host: None,
-        process: None,
-        pid: None,
-        parent_run_id: None,
-    }
-}
-
-/// A run's hold on a table, as each of its rows has it.
-pub(super) fn table_of(run_id: Uuid, definition: &TableDefinition) -> Arc<TableCounts> {
-    let run = Arc::new(RunCounts::new(producer(run_id), None));
-    let definition = definition.clone().checked().unwrap();
-    Arc::new(TableCounts::new(Arc::new(definition), run))
-}
-
-/// A row whose tenant is given by all of its levels, or by none.
-pub(super) fn row(
-    table: &Arc<TableCounts>,
-    position: u64,
-    tenant: &[&str],
-    values: Vec<Option<Value>>,
-) -> Row {
-    let levels = table.definition.levels();
-    let attribution = match (levels.is_empty(), tenant.is_empty()) {
-        (true, _) => Attribution::Untenanted,
-        (_, false) => Attribution::Attributed,
-        (_, true) => Attribution::Unattributed,
-    };
-    let given = |index: usize| tenant.get(index).map(|level| (*level).to_owned());
-    Row {
-        table: Arc::clone(table),
-        position,
-        observed_micros: 1_798_243_200_000_001,
-        attribution,
-        tenant: (0..levels.len()).map(given).collect(),
-        values,
-        size: 0,
-    }
-}
-
-pub(super) fn text(value: &str) -> Value {
-    Value::Text(value.to_owned())
-}
 
 /// A tenant-free time series table of one optional integer.
 fn events(name: &str) -> TableDefinition {
@@ -142,7 +92,7 @@ fn a_batch_that_fails_leaves_the_earlier_ones_and_the_store() {
         row(&broken, 3, &[], vec![None, None]),
     ];
     let failed = store.store(&batch).unwrap_err();
-    assert!(failed.usable, "{}", failed.error);
+    assert!(store.answers(), "{failed}");
 
     // The same run and table are still new to the file.
     store.store(&[event(&new, 2)]).unwrap();
@@ -164,12 +114,8 @@ fn an_error_that_only_the_flush_finds_fails_the_batch() {
     let constrain = "ALTER TABLE ops.first ALTER COLUMN n SET NOT NULL";
     store.db.execute_batch(constrain).unwrap();
     let failed = store.store(&[row(&table, 2, &[], vec![None])]).unwrap_err();
-    assert!(
-        failed.error.to_string().contains("NOT NULL"),
-        "{}",
-        failed.error
-    );
-    assert!(failed.usable);
+    assert!(failed.to_string().contains("NOT NULL"), "{failed}");
+    assert!(store.answers());
     assert_eq!(store.close().unwrap().rows, counted([(RUN, "first", 1)]));
 }
 
@@ -186,7 +132,7 @@ fn a_store_that_no_longer_answers_says_so_and_keeps_its_earlier_batches() {
     store.db.execute_batch(break_it).unwrap();
     let batch: Vec<_> = (2..=2000).map(|position| event(&table, position)).collect();
     let failed = store.store(&batch).unwrap_err();
-    assert!(!failed.usable, "{}", failed.error);
+    assert!(!store.answers(), "{failed}");
 
     let error = store.close().unwrap_err();
     assert!(!error.is_damage(), "{error}");

@@ -1,14 +1,11 @@
 //! What decision 0013 says the build must check first, on this layout and through the
 //! bundled `DuckDB`.
 
-use super::{
-    tests::{OTHER, RUN, producer, row, table_of, text},
-    *,
-};
+use super::*;
 use crate::{
     Column, ColumnType, Component, Json, JsonText, TableDefinition, Value,
     counts::{RunCounts, TableCounts},
-    support::{Scratch, ask, reader},
+    support::{OTHER, RUN, Scratch, ask, producer, reader, row, table_of, text},
 };
 use std::sync::Arc;
 

@@ -5,6 +5,7 @@ use crate::{
     support::in_time,
 };
 use std::{
+    io,
     path::Path,
     sync::{Barrier, mpsc},
     thread,
@@ -65,7 +66,7 @@ fn produce(confluence: &Confluence) -> (Run, Work) {
         given = Some(work);
         Ok(())
     };
-    let run = confluence.establish_production(&settings(), start).unwrap();
+    let run = confluence.establish_with(&settings(), start).unwrap();
     (run, given.unwrap())
 }
 
@@ -180,7 +181,7 @@ fn one_run_is_in_force_at_a_time() {
     });
     let refused = |run: &&Result<Run, Error>| matches!(run, Err(Error::AlreadyEstablished));
     assert_eq!(runs.iter().filter(refused).count(), 3);
-    let nested = confluence.establish_production(&settings(), |_| Ok(()));
+    let nested = confluence.establish_with(&settings(), |_| Ok(()));
     assert!(matches!(nested, Err(Error::AlreadyEstablished)));
     drop(runs);
 
@@ -194,10 +195,10 @@ fn an_establish_that_fails_leaves_the_confluence_as_it_was() {
     let confluence = confluence();
     let mut malformed = settings();
     malformed.producer.service.clear();
-    let refused = confluence.establish_production(&malformed, |_| Ok(()));
+    let refused = confluence.establish_with(&malformed, |_| Ok(()));
     assert!(matches!(refused, Err(Error::Producer("service"))));
-    let failing = |_| Err(io::Error::other("no thread"));
-    let refused = confluence.establish_production(&settings(), failing);
+    let failing = |_| Err(io::Error::other("no thread").into());
+    let refused = confluence.establish_with(&settings(), failing);
     assert!(matches!(refused, Err(Error::Io(_))));
     assert_eq!(confluence.diagnostics().run, None);
     assert!(confluence.establish_fake().is_ok());
@@ -277,7 +278,7 @@ fn each_write_has_the_first_outcome_that_applies_and_is_counted_once() {
     assert_eq!(production.writer_status, WriterStatus::Stopped);
     assert_eq!((production.queued_now, production.queued_bytes), (0, 0));
     let ending = thread::spawn(move || run.end());
-    while work.stopping.borrow().is_none() {
+    while !work.stopping.is_asked() {
         thread::yield_now();
     }
     let outcome = client.write(&foreign, invalid(), None);
@@ -410,8 +411,7 @@ fn the_end_waits_for_the_background_thread_and_no_longer() {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .build()
             .unwrap();
-        let limit =
-            runtime.block_on(async { *work.stopping.wait_for(Option::is_some).await.unwrap() });
+        let limit = runtime.block_on(work.stopping.asked());
         // Closed, but not yet empty: the rows on it are still being stored.
         work.queue.close();
         closed.send(()).unwrap();
@@ -420,9 +420,9 @@ fn the_end_waits_for_the_background_thread_and_no_longer() {
         while runtime.block_on(work.queue.take(&mut batch, 10)) > 0 {}
         for row in &batch {
             row.table.store(1);
-            work.run.settle_through(row.position);
+            work.state.run.settle_through(row.position);
         }
-        work.run.stored_at(5);
+        work.state.run.stored_now();
         work.state.push_failed();
         work.finished.send(()).unwrap();
         limit.unwrap()
@@ -440,7 +440,8 @@ fn the_end_waits_for_the_background_thread_and_no_longer() {
     let limit = background.join().unwrap().into_std();
     assert!(limit < start + Duration::from_secs(2));
     let last = latest(&confluence);
-    assert_eq!((last.stored_position, last.last_store_at), (1, Some(5)));
+    assert_eq!(last.stored_position, 1);
+    assert!(last.last_store_at.is_some());
     let counts = last.tables.values().next().unwrap();
     assert_eq!((counts.accepted, counts.stored), (1, 1));
     assert_eq!(counts.failed(FailureKind::Shutdown), 0);
@@ -775,7 +776,7 @@ fn a_marked_child_establishes_a_fake_run_and_no_production_run() {
     }
     after_fork_in_child();
     let confluence = confluence();
-    let refused = confluence.establish_production(&settings(), |_| Ok(()));
+    let refused = confluence.establish_with(&settings(), |_| Ok(()));
     assert!(matches!(refused, Err(Error::Forked)));
     assert!(confluence.establish_fake().is_ok());
 }

@@ -111,7 +111,9 @@ Other measurements behind the change:
   tokio runtime. Importing the package or making a confluence starts nothing. A fake run
   has no thread.
 - Every DuckDB call, and the recovery of files, runs on tokio's blocking pool, one piece at
-  a time, so it holds up neither the push nor the timers. The pool has at most two threads.
+  a time, so it holds up neither the push nor the timers. The pool has at most four
+  threads: the store uses one, a call given up at the end of a run may still hold another,
+  and the push takes one to look up the receiver's name and one to read the file.
 - In a process, writes go to one bounded tokio channel. In the writer, the rows of every
   sender go to that same channel. One task takes them out.
 - That one task owns the open file, the list of closed files and the state of the push. No
@@ -209,6 +211,10 @@ Ticket 43 left two gaps "to the plan for one writer". This record fills both. De
   everything in the root. The maintainer's answers in ticket 41 stand: a file that is being
   pushed is passed over, and an open file that is closed because of the limit gets one push
   attempt, in its ordinary turn, before it may be deleted.
+- **The rows of a file that is refused, found damaged or removed at a limit are counted as
+  lost before it is deleted.** So a delete that hangs until the process ends leaves no loss
+  uncounted. If the delete fails, the file is the next writer's, and its rows may still
+  arrive although they were counted. Derived.
 - **Leftovers.** Whatever database file a new writer finds in the root was left by an
   earlier one, which cannot be alive. The new writer recovers it once, in place, and pushes
   it under the run id and number in its name. One that cannot be opened is logged, counted
@@ -249,6 +255,8 @@ last keeps its name, and counts the rows of leftover files that the writer had t
 - **The full-queue rule,** as "Writing" says.
 - **Which run makes a final push.** Ticket 40's answer was "Parent yes, tasks optional".
   The writer now makes one by default, whichever process it is in.
+- **When a refused file's rows are counted.** Ticket 41's answer was "Log now, count on
+  delete". Now both happen at once, as "Pushing, and files left behind" says.
 - **What goes on after a data writer dies.** Ticket 41's answer was that pushing, deleting
   and sweeping all go on. Now one task stores and pushes, so if a fault ends it, both stop
   in that run. Its rows are counted and later writes are discarded, as before, and it is not
@@ -262,6 +270,7 @@ decision 0013 and no longer describe the build:
 | Part | Names |
 | --- | --- |
 | Rules: claims and locations | `CreateRunLocation`, `ClaimOwnLocation`, `SweeperClaimsLocation`, `RemoveEmptyLocation`, `ReleaseClaim` |
+| Rules: a delete that hangs | `CountStuckDelete`, and the count in `DeleteFinishedFile` and `DeleteOwnFileAtLimit`. The rows are counted before the delete begins. |
 | Rules: sweeping | `SweeperRecoversOpenFile`, `MarkUnclosedSweptFileUnreadable`, `DeleteSweptFileAtLimit`, `FinishFinalSweep`. A new writer's recovery takes their place. |
 | Rules: push turns | `BeginPushFile`, in the turns it gives to claims. One push at a time, oldest first, still holds. |
 | Rules: a full queue | `AcceptRowByEvicting`, `EvictQueuedRow`, and the condition in `RefuseRowWhenQueueFull` |

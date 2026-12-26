@@ -83,7 +83,7 @@ pub struct FileDiagnostics {
     pub last_push_at: Option<i64>,
     /// Bytes on disk for the run's files.
     pub local_database_size: u64,
-    /// Files an earlier writer left that could not be opened.
+    /// Files that could not be opened, and were deleted.
     pub unreadable_databases: u64,
     /// Lost rows of runs whose own counters no longer change.
     pub swept_rows_lost: u64,

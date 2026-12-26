@@ -26,10 +26,6 @@ const PLACE_WAIT: Duration = Duration::from_millis(100);
 
 /// An accepted row, with all that storing or sending it needs.
 #[derive(Debug)]
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the store and the sender will read every field")
-)]
 pub(crate) struct Row {
     /// Its table's definition and counters, and through them the run that produced it.
     pub(crate) table: Arc<TableCounts>,
@@ -42,6 +38,22 @@ pub(crate) struct Row {
     pub(crate) values: Vec<Option<Value>>,
     /// The bytes of the values and of the tenant.
     pub(crate) size: usize,
+}
+
+impl Row {
+    /// Counts it as one that will not be stored.
+    pub(crate) fn lose(&self) {
+        self.table.fail(FailureKind::StoreFailed, 1);
+        self.table.run.settle(self.position);
+    }
+
+    /// The same when the task that had it is gone. While the run is in force that is a
+    /// failure to store, and the end of a run counts what it leaves itself.
+    pub(crate) fn abandon(&self) {
+        if self.table.run.phase() == Phase::InForce {
+            self.lose();
+        }
+    }
 }
 
 /// How many bytes of values the queue holds, and may hold.
@@ -157,8 +169,7 @@ fn discard(table: &TableCounts) -> WriteOutcome {
 }
 
 /// Where the one task takes them. Dropping it stops the queue: every later write is
-/// discarded, and what is still on it is lost. While the run is in force that is a
-/// failure to store, counted at once; the end of a run counts what it leaves itself.
+/// discarded, and what is still on it is lost.
 ///
 /// Never hold a place on the queue across a wait: dropping this waits a little for those
 /// places to be used, and a row that comes later is counted only at the end of the run.
@@ -168,10 +179,6 @@ pub(crate) struct QueueReceiver {
     budget: Arc<Budget>,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the consumer and the forwarder will use it")
-)]
 impl QueueReceiver {
     /// Waits for rows and adds at most `room` of them to a batch, giving their bytes
     /// back to the queue. It returns how many: 0 only if the queue is closed and
@@ -189,6 +196,10 @@ impl QueueReceiver {
     pub(crate) fn close(&mut self) {
         self.rows.close();
     }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.rows.is_empty()
+    }
 }
 
 impl Drop for QueueReceiver {
@@ -200,8 +211,7 @@ impl Drop for QueueReceiver {
             match self.rows.try_recv() {
                 Ok(row) => {
                     self.budget.forget(&row);
-                    let in_force = row.table.run.phase() == Phase::InForce;
-                    row.table.fail(FailureKind::StoreFailed, in_force.into());
+                    row.abandon();
                 }
                 // A thread that has a place already is about to use it.
                 Err(TryRecvError::Empty) if closed_at.elapsed() < PLACE_WAIT => {

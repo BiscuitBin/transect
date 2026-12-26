@@ -1,13 +1,10 @@
 //! One row for each keyed slot, on disk.
 
-use super::{
-    tests::{OTHER, RUN, row, table_of, text},
-    *,
-};
+use super::*;
 use crate::{
     Column, ColumnType, TableDefinition, Value,
     counts::TableCounts,
-    support::{Scratch, ask, reader},
+    support::{OTHER, RUN, Scratch, ask, reader, row, table_of, text},
 };
 use std::{sync::Arc, time::Instant};
 
@@ -137,7 +134,7 @@ fn a_replacement_that_fails_changes_nothing() {
     let failed = store
         .store(&[set(&table, 2, &[], "k"), broken])
         .unwrap_err();
-    assert!(failed.usable, "{}", failed.error);
+    assert!(store.answers(), "{failed}");
     assert_eq!(held(&store.db), "own/1");
 
     store.store(&[set(&table, 4, &[], "k")]).unwrap();

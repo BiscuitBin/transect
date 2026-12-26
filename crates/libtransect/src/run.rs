@@ -1,24 +1,25 @@
 //! A run while it is in force, and how it ends.
 
 use crate::{
-    Config, FailureKind, FakeRecords, HostLog, LogPhase, ProductionDiagnostics, Role,
-    RunDiagnostics, Table, TableDefinition, TableDiagnostics, WriterStatus,
+    Config, Error, FailureKind, FakeRecords, HostLog, LogPhase, Production, ProductionDiagnostics,
+    Role, RunDiagnostics, Table, TableDefinition, TableDiagnostics, WriterStatus,
     counts::{RunCounts, TableCounts, WriterState},
     producer::ProducerInfo,
+    push::Destination,
     queue::{QueueReceiver, QueueSender, queue},
     sync::{lock, now_micros},
+    wait::{LONGEST, Stopping},
 };
 use std::{
     sync::{Arc, Mutex, mpsc},
     time::Duration,
 };
 use tokio::{sync::watch, time::Instant};
+use uuid::Uuid;
 
 /// How much sooner than the host the background thread stops, so that its report
 /// normally arrives before the host gives up.
 const REPORT_MARGIN: Duration = Duration::from_millis(50);
-/// Longer than any host waits, and short enough to add to any instant.
-const LONGEST_LIMIT: Duration = Duration::from_hours(24 * 365);
 
 /// The run in force. It is never changed: a table declared during the run makes a new
 /// one that shares everything with the last.
@@ -47,16 +48,13 @@ pub(crate) struct ProductionRun {
 
 /// What the background thread of a production run is given.
 #[derive(Debug)]
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the background thread will use every field")
-)]
 pub(crate) struct Work {
     pub(crate) queue: QueueReceiver,
-    pub(crate) run: Arc<RunCounts>,
     pub(crate) state: Arc<WriterState>,
-    /// `None` while the run is in force, then the instant by which it must have ended.
-    pub(crate) stopping: watch::Receiver<Option<Instant>>,
+    pub(crate) destination: Destination,
+    /// Whether the end of the run waits for what is left to push.
+    pub(crate) final_push: bool,
+    pub(crate) stopping: Stopping,
     /// Told once everything is done. Dropping it untold ends the host's wait too.
     pub(crate) finished: mpsc::SyncSender<()>,
 }
@@ -67,11 +65,16 @@ impl InForce {
         Self::new(counts, Reporter::Fake(FakeRecords::new()))
     }
 
+    /// # Errors
+    ///
+    /// The first malformed setting. The root folder is not looked at.
     pub(crate) fn production(
-        producer: ProducerInfo,
+        settings: &Production,
         log: HostLog,
         config: &Config,
-    ) -> (Self, Work) {
+    ) -> Result<(Self, Work), Error> {
+        let producer = settings.producer.resolve(Uuid::now_v7())?;
+        let destination = Destination::new(settings, config)?;
         let counts = Arc::new(RunCounts::new(producer, Some(log)));
         let state = Arc::new(WriterState::new(Arc::clone(&counts)));
         let (sender, receiver) = queue(config.queue_capacity, config.queue_byte_limit);
@@ -79,9 +82,10 @@ impl InForce {
         let (finished, report) = mpsc::sync_channel(1);
         let work = Work {
             queue: receiver,
-            run: Arc::clone(&counts),
             state: Arc::clone(&state),
-            stopping,
+            destination,
+            final_push: settings.final_push,
+            stopping: Stopping(stopping),
             finished,
         };
         let reporter = Reporter::Production(ProductionRun {
@@ -92,7 +96,7 @@ impl InForce {
                 finished: Mutex::new(report),
             },
         });
-        (Self::new(counts, reporter), work)
+        Ok((Self::new(counts, reporter), work))
     }
 
     fn new(counts: Arc<RunCounts>, reporter: Reporter) -> Self {
@@ -249,7 +253,7 @@ struct Background {
 impl Background {
     /// Asks the thread to finish and waits at most `limit` for it to say that it has.
     fn stop(&self, limit: Duration) {
-        let limit = limit.min(LONGEST_LIMIT);
+        let limit = limit.min(LONGEST);
         let sooner = Instant::now() + limit.saturating_sub(REPORT_MARGIN);
         self.stop.send_replace(Some(sooner));
         // Late, or dead: the run ends without it either way.

@@ -11,6 +11,8 @@ pub enum Error {
     Declaration(&'static str),
     /// The named setting of [`Producer`](crate::Producer) is malformed.
     Producer(&'static str),
+    /// The receiver's address is malformed.
+    Endpoint(&'static str),
     /// A run is already in force on this confluence.
     AlreadyEstablished,
     /// This process was forked from one in which the client was in use.
@@ -25,6 +27,7 @@ impl fmt::Display for Error {
             Self::Config(name) => write!(f, "the setting {name} is outside its bounds"),
             Self::Declaration(reason) => write!(f, "the table was refused: {reason}"),
             Self::Producer(name) => write!(f, "the producer's {name} is malformed"),
+            Self::Endpoint(reason) => write!(f, "the endpoint was refused: {reason}"),
             Self::AlreadyEstablished => f.write_str("a run is already in force"),
             Self::Forked => f.write_str("a forked process cannot establish this run"),
             Self::Io(error) => error.fmt(f),
@@ -70,6 +73,10 @@ mod tests {
             (
                 Error::Producer("service"),
                 "the producer's service is malformed",
+            ),
+            (
+                Error::Endpoint("it has a user name"),
+                "the endpoint was refused: it has a user name",
             ),
             (Error::AlreadyEstablished, "a run is already in force"),
             (Error::Forked, "a forked process cannot establish this run"),

@@ -31,7 +31,15 @@ them all. Nothing has been released yet.
   gate, and its 23 build tickets under `.scratch/client-mvp/issues/`. No ticket has started.
 - The client's core: declared tables, handles, the check and the outcome of every write,
   the bounded queue, the counters, the host's log records and a fake reporter for tests.
-  Nothing stores or pushes a row yet, and the Python package does not have it.
+  The Python package does not have it yet.
 - The core's local store: DuckDB files in layout version 1, one transaction for each
   batch, one row for each keyed slot, and the recovery of a file whose writer was killed.
-  No run uses it yet.
+- Production runs in the core: `Confluence::establish_production` starts one thread, on
+  which the run that has the root folder's lock stores rows in batches, closes its files by
+  age and size, and recovers the files that an earlier writer left. Another run on the same
+  root waits for the lock.
+- Pushing in the core: the writer sends one closed file at a time to the receiver, the
+  oldest first, and deletes it once it is confirmed or refused. A failed push is tried
+  again after a random wait that doubles. Two limits on the disk space delete the oldest
+  files, and every row that this costs is counted. The end of a run pushes what is left
+  within `shutdown_timeout`, unless its settings turn that off.

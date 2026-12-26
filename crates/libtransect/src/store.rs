@@ -30,14 +30,6 @@ pub(crate) struct Stored {
     pub(crate) highest_positions: BTreeMap<Uuid, u64>,
 }
 
-/// A batch of which nothing was stored.
-#[derive(Debug)]
-pub(crate) struct FailedBatch {
-    pub(crate) error: StoreError,
-    /// Whether the store still answers. If not, its file must be closed and recovered.
-    pub(crate) usable: bool,
-}
-
 /// The one open database file.
 #[derive(Debug)]
 pub(crate) struct Store {
@@ -71,12 +63,15 @@ impl Store {
 
     /// Stores a batch in one transaction, or nothing of it. All rows of one table must
     /// have the same definition: this is not checked.
-    pub(crate) fn store(&mut self, batch: &[Row]) -> Result<Stored, FailedBatch> {
-        self.write(batch).map_err(|error| FailedBatch {
-            error: error.into(),
-            usable: self.db.execute_batch("SELECT 1").is_ok(),
-        })?;
+    pub(crate) fn store(&mut self, batch: &[Row]) -> Result<Stored, StoreError> {
+        self.write(batch)?;
         Ok(count(batch))
+    }
+
+    /// Whether it can still be used after a failed batch. If not, its file must be closed
+    /// and recovered.
+    pub(crate) fn answers(&self) -> bool {
+        self.db.execute_batch("SELECT 1").is_ok()
     }
 
     fn write(&mut self, batch: &[Row]) -> duckdb::Result<()> {

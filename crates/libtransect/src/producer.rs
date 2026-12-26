@@ -1,4 +1,5 @@
 use crate::Error;
+use reqwest::Url;
 use std::{ffi::OsString, path::PathBuf};
 use uuid::Uuid;
 
@@ -144,6 +145,27 @@ impl Production {
     }
 }
 
+/// Reads the receiver's address: an `http` URL with no user name, query or fragment. A
+/// path before the client's own is allowed.
+pub(crate) fn parse_endpoint(endpoint: &str) -> Result<Url, Error> {
+    // The parser repairs what a person most likely mistyped, such as `http:///host`.
+    let scheme_and_slashes = endpoint
+        .split_at_checked(7)
+        .filter(|(start, rest)| start.eq_ignore_ascii_case("http://") && !rest.starts_with('/'));
+    let repaired = |c: char| c.is_whitespace() || c.is_control() || c == '\\';
+    if scheme_and_slashes.is_none() || endpoint.contains(repaired) {
+        return Err(Error::Endpoint("it is not an http URL"));
+    }
+    let url = Url::parse(endpoint).map_err(|_| Error::Endpoint("it is not an http URL"))?;
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(Error::Endpoint("it has a user name"));
+    }
+    if url.query().is_some() || url.fragment().is_some() {
+        return Err(Error::Endpoint("it has a query or a fragment"));
+    }
+    Ok(url)
+}
+
 #[cfg(test)]
 #[expect(
     clippy::disallowed_macros,
@@ -213,6 +235,42 @@ mod tests {
         for bad in ["", &PARENT.to_uppercase(), &PARENT.replace('-', "")] {
             let bad = Some(bad.to_owned());
             assert_eq!(refused(|p| p.parent_run_id = bad), Some("parent_run_id"));
+        }
+    }
+
+    #[test]
+    fn an_http_address_is_taken_with_a_port_and_a_path() {
+        for (endpoint, url) in [
+            ("http://localhost:9000", "http://localhost:9000/"),
+            ("HTTP://collector/a/b/", "http://collector/a/b/"),
+            ("http://[::1]:80/a", "http://[::1]/a"),
+        ] {
+            assert_eq!(parse_endpoint(endpoint).unwrap().as_str(), url);
+        }
+    }
+
+    #[test]
+    fn any_other_address_is_refused() {
+        for endpoint in [
+            "",
+            "localhost:9000",
+            "https://localhost",
+            "http:/localhost",
+            "http://",
+            "http:///localhost",
+            "http://:9000",
+            "http://localhost:99999",
+            "http://local host",
+            " http://localhost",
+            "http://localhost\n",
+            "http://localhost\\a",
+            "http://me@localhost",
+            "http://:secret@localhost",
+            "http://localhost?",
+            "http://localhost/#a",
+        ] {
+            let refused = parse_endpoint(endpoint);
+            assert!(matches!(refused, Err(Error::Endpoint(_))), "{endpoint}");
         }
     }
 }

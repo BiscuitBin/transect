@@ -2,17 +2,20 @@
 //! check of every write, the counters and the host's log records.
 //!
 //! A [`Confluence`] holds the tables. A [`Run`] of it takes the rows that are written
-//! through a [`Client`]. The fake reporter is the only one so far; the one that stores
-//! and pushes rows is being built.
+//! through a [`Client`]. A fake run keeps them for a test. A production run stores them in
+//! database files under a root folder and pushes each file to a receiver, on a thread of
+//! its own.
 
 mod client;
 mod config;
 mod confluence;
+mod consumer;
 mod counts;
 mod definition;
 mod diagnostics;
 mod error;
 mod fake;
+mod files;
 mod host_log;
 mod json;
 // Temporary: it uses the dependencies that no real code uses yet. The milestone that
@@ -23,20 +26,17 @@ mod json;
 )]
 mod probe;
 mod producer;
+mod push;
 mod queue;
 mod row;
 mod run;
-// Temporary: the consumer deletes this attribute first of all, so that nothing in the store
-// can stay unused unseen.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, unused_imports, reason = "the consumer will use the store")
-)]
+mod runtime;
 mod store;
 #[cfg(test)]
 mod support;
 mod sync;
 mod value;
+mod wait;
 
 pub use client::{Client, RecordPlace, WriteOutcome};
 pub use config::Config;

@@ -1,7 +1,8 @@
 //! The Rust client API of Transect's in-application client.
 //!
 //! It is the core's API, unchanged: a host depends on this crate and never on the core.
-//! The fake reporter is the only one so far, so rows are neither stored nor pushed yet.
+//! A production run stores rows in database files and pushes each file to a receiver. A fake
+//! run keeps them for a test:
 //!
 //! ```
 //! use transect::{

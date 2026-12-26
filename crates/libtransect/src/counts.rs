@@ -8,7 +8,7 @@ use crate::{
     sync::{lock, now_micros},
 };
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{
         Arc, Mutex,
         atomic::{
@@ -40,6 +40,8 @@ pub(crate) struct RunCounts {
     ended: AtomicBool,
     last_position: AtomicU64,
     stored_position: AtomicU64,
+    /// The settled positions after one that is not settled yet. Only the consumer looks.
+    settled_ahead: Mutex<BTreeSet<u64>>,
     confirmed_position: AtomicU64,
     /// 0 before the first.
     last_store_at: AtomicI64,
@@ -57,6 +59,7 @@ impl RunCounts {
             ended: AtomicBool::new(false),
             last_position: AtomicU64::new(0),
             stored_position: AtomicU64::new(0),
+            settled_ahead: Mutex::new(BTreeSet::new()),
             confirmed_position: AtomicU64::new(0),
             last_store_at: AtomicI64::new(0),
             queued: AtomicU64::new(0),
@@ -118,22 +121,28 @@ impl RunCounts {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the consumer and the reader of acknowledgements will use it"
-    )
-)]
 impl RunCounts {
+    /// Records that the row at a position is stored, or lost and counted. Two threads can
+    /// put their rows on the queue in the other order than that of their positions.
+    pub(crate) fn settle(&self, position: u64) {
+        let mut ahead = lock(&self.settled_ahead);
+        ahead.insert(position);
+        let mut through = self.stored_position.load(Relaxed);
+        while ahead.remove(&through.saturating_add(1)) {
+            through = through.saturating_add(1);
+        }
+        drop(ahead);
+        self.settle_through(through);
+    }
+
     /// Records that every row up to a position is stored, or lost and counted.
     pub(crate) fn settle_through(&self, position: u64) {
         self.stored_position.fetch_max(position, Relaxed);
     }
 
-    /// Records when rows of this run were stored.
-    pub(crate) fn stored_at(&self, micros: i64) {
-        self.last_store_at.fetch_max(micros, Relaxed);
+    /// Records that rows of this run were stored just now.
+    pub(crate) fn stored_now(&self) {
+        self.last_store_at.fetch_max(now_micros(), Relaxed);
     }
 
     /// Records that a receiver confirmed a file that holds this position.
@@ -245,13 +254,6 @@ impl TableCounts {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the consumer and the reader of acknowledgements will use it"
-    )
-)]
 impl TableCounts {
     /// Counts rows that are in a committed file.
     pub(crate) fn store(&self, rows: u64) {
@@ -267,7 +269,7 @@ impl TableCounts {
 /// What a production run knows about storing and pushing, beside its tables' counters.
 #[derive(Debug)]
 pub(crate) struct WriterState {
-    run: Arc<RunCounts>,
+    pub(crate) run: Arc<RunCounts>,
     role: Mutex<Role>,
     store_failing: AtomicBool,
     push_failing: AtomicBool,
@@ -347,10 +349,6 @@ impl WriterState {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the role loop and the consumer will use it")
-)]
 impl WriterState {
     pub(crate) fn set_role(&self, role: Role) {
         *lock(&self.role) = role;
@@ -368,11 +366,12 @@ impl WriterState {
         }
     }
 
-    /// Records a confirmation, with its time, or a refusal, which has none.
-    pub(crate) fn push_answered(&self, confirmed_at: Option<i64>) {
+    /// Records a confirmation just now, or a refusal.
+    pub(crate) fn push_answered(&self, confirmed: bool) {
         self.push_failing.store(false, Relaxed);
-        self.last_push_at
-            .fetch_max(confirmed_at.unwrap_or_default(), Relaxed);
+        if confirmed {
+            self.last_push_at.fetch_max(now_micros(), Relaxed);
+        }
     }
 
     pub(crate) fn delete_failed(&self) {
@@ -437,13 +436,28 @@ mod tests {
         for position in [2, 1] {
             run.settle_through(position);
             run.confirm_through(position);
-            run.stored_at(position.cast_signed() * 10);
         }
         let positions = run.positions();
         assert_eq!((positions.last, positions.stored), (2, 2));
         assert_eq!(positions.confirmed, 2);
-        assert_eq!(positions.last_store_at, Some(20));
+        assert_eq!(positions.last_store_at, None);
+        let before = now_micros();
+        run.stored_now();
+        assert!(run.positions().last_store_at >= Some(before));
         assert_eq!(positions.oldest_queued, None);
+    }
+
+    #[test]
+    fn the_stored_position_waits_for_a_gap_to_close() {
+        let run = run(None);
+        let through = |position| {
+            run.settle(position);
+            run.positions().stored
+        };
+        assert_eq!([2, 1, 5, 4, 3, 6].map(through), [0, 2, 2, 2, 5, 6]);
+        // A run whose earlier rows went elsewhere goes on from there.
+        run.settle_through(100);
+        assert_eq!([102, 101].map(through), [100, 102]);
     }
 
     #[test]
@@ -501,13 +515,15 @@ mod tests {
         assert_eq!(state.files().push_status, PushStatus::Ok);
         state.push_failed();
         assert_eq!(state.files().push_status, PushStatus::Failing);
-        state.push_answered(None);
+        state.push_answered(false);
         assert_eq!(state.files().push_status, PushStatus::Ok);
         assert_eq!(state.files().last_push_at, None);
         state.push_failed();
-        state.push_answered(Some(7));
+        let before = now_micros();
+        state.push_answered(true);
         let files = state.files();
         assert_eq!(files.push_status, PushStatus::Ok);
-        assert_eq!((files.last_push_at, files.push_failures), (Some(7), 2));
+        assert!(files.last_push_at >= Some(before));
+        assert_eq!(files.push_failures, 2);
     }
 }

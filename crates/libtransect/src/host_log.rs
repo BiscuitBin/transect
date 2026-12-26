@@ -114,18 +114,19 @@ pub enum LogRecord {
         /// How many.
         count: u64,
     },
-    /// A file that an earlier writer left was deleted before a receiver confirmed it.
+    /// A file was deleted, before a receiver confirmed it, that held rows of runs that have
+    /// ended or that an earlier writer stored.
     SweptFileLost {
         /// The run that deleted it.
         run_id: Uuid,
         /// The run in the file's name.
         source_run_id: Uuid,
-        /// The tables that had rows in it, as `namespace.name`.
+        /// The tables that those rows were in, as `namespace.name`.
         tables: Vec<String>,
-        /// How many rows it held.
+        /// How many rows it held that no run's own counters show as lost.
         rows_lost: u64,
     },
-    /// A file that an earlier writer left could not be opened, and was deleted.
+    /// A file could not be opened, and was deleted.
     UnreadableFile {
         /// The run that found it.
         run_id: Uuid,
@@ -204,7 +205,7 @@ impl fmt::Display for LogRecord {
                 ..
             } => write!(
                 f,
-                "transect: a file left by run {source_run_id} was deleted: {rows_lost} rows lost"
+                "transect: a file of run {source_run_id} was deleted before it was confirmed: {rows_lost} rows lost"
             ),
             Self::UnreadableFile {
                 source_run_id,
@@ -439,7 +440,7 @@ mod tests {
                     rows_lost: 7,
                 },
                 "swept_file_lost",
-                "transect: a file left by run {source} was deleted: 7 rows lost",
+                "transect: a file of run {source} was deleted before it was confirmed: 7 rows lost",
             ),
             (
                 LogRecord::UnreadableFile {

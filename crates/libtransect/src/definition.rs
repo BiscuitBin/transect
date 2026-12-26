@@ -229,10 +229,6 @@ impl TableDefinition {
     }
 
     /// The JSON text a database file holds for this table, and a sender declares it with.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the store and the sender will write it")
-    )]
     pub(crate) fn to_json_text(&self) -> String {
         let columns = self.columns.iter().map(|column| {
             object([
