@@ -23,6 +23,9 @@ The client specification
 ([Work with the specifications](../how-to/work-with-the-specs.md)) uses these.
 [Decision 0013](../decisions/0013-client-mvp.md) adopts what they name for the MVP, except
 snapshot state tables. No code implements them yet.
+[Decision 0014](../decisions/0014-one-writer-for-every-process.md) adds "writer" and
+"sender". It leaves out a location, a claim, a sweeping run and evicting queued rows, which
+stay here because the specification still uses them.
 
 | Term | Meaning |
 | --- | --- |
@@ -42,6 +45,8 @@ snapshot state tables. No code implements them yet.
 | Endpoint | The HTTP address of the collector a production establish names. |
 | Producer | What a production run states about who produced its rows, fixed at establish: a required service, plus optional host (pod or machine, detected from the OS host name by default), process role, OS process id (detected by default) and parent run id. |
 | Run | One establish. |
+| Writer | The one production run on a root that holds the root's lock. It stores and pushes the rows of every run on that root. |
+| Sender | A production run that is not its root's writer. It sends its rows to the writer and stores nothing itself. |
 | Root | The folder a production establish names, inside which each production run gets its own location. |
 | Location | One production run's folder inside its root, named by its run id. |
 | Claim | A run's exclusive right to open, push or delete what is in a location. It belongs to the run, not its process, and outlasts the run while work in progress stops; a dead process's claim holds nothing. |

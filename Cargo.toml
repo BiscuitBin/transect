@@ -121,12 +121,60 @@ libtransect = { path = "crates/libtransect", version = "0.1.0" }
 # resolves and outside cargo-deny's (exclude-dev). Caret range; Cargo.lock is the
 # pin. Its MSRV, 1.80.0, is below the toolchain pin.
 divan = "0.1.21"
+# The local store (decision 0013): DuckDB, bundled and compiled from source into
+# the extension module, so the host's own DuckDB, if any, is never touched.
+# `bundled` only: no `download-lib`, so the build stays offline, and no extension
+# or `appender-arrow`. The crate's version encodes DuckDB's (1.20001.0 bundles
+# DuckDB v2.0.1); a caret range can move DuckDB, so Cargo.lock is the pin, and a
+# lock move that changes DuckDB is a reviewed change.
+duckdb = { version = "1.20001.0", default-features = false, features = ["bundled"] }
+# The random waits before an election or a push is tried again (decisions 0013 and
+# 0014): a small, dependency-free generator; a wait needs no cryptographic strength.
+fastrand = "2.5.0"
+# The operating system's host name for the producer row (decision 0013):
+# `std::net::hostname` is nightly-only on the pinned toolchain, and unsafe code is
+# forbidden (decision 0004).
+gethostname = "1.1.0"
+# The compact encoding of the frames a sender and the writer exchange (decision
+# 0014): a published wire format over serde. `alloc` alone, for strings and lists:
+# the frame's length and its limit are ours, so no I/O helper is needed.
+postcard = { version = "1.2.0", default-features = false, features = ["alloc"] }
 # Caret range; Cargo.lock is the pin. The stable Python ABI starts at 3.11, the
 # wheel's floor; maturin supplies extension-module build behaviour. Only the
 # binding crate may depend on it.
 pyo3 = { version = "0.30.1", features = ["abi3-py311"] }
+# The push (decision 0014): the maintainer asked for this HTTP client by name.
+# No feature is on, which leaves plain HTTP/1.1: no TLS, so neither `openssl-sys`
+# nor a certificate bundle, no HTTP/2, no cookies and no proxy taken from the
+# environment.
+reqwest = { version = "0.13.5", default-features = false }
+# The derives for the frames postcard encodes (decision 0014).
+serde = { version = "1.0.230", features = ["derive"] }
+# Reading a table definition's JSON text and the receiver's answer (decision 0013).
+serde_json = "1.0.157"
+# The one runtime thread, the bounded multi-writer queue, the Unix socket and the
+# timers (decision 0014): the maintainer asked for tokio by name. Not
+# `rt-multi-thread`, `signal` or `process`: one thread runs every task, and a
+# library must not install signal handlers in its host.
+tokio = { version = "1.55.0", features = ["fs", "io-util", "macros", "net", "rt", "sync", "time"] }
 # The Rust client, for the binding crate.
 transect = { path = "crates/transect", version = "0.1.0" }
+# Run ids are lower-case hyphenated UUIDv7s (decision 0013); `serde` because the
+# frames and the receiver's answer hold them.
+uuid = { version = "1.30.0", features = ["serde", "v7"] }
+
+# DuckDB's C++ takes minutes to compile, and with debug information one build of its
+# static library is 2.7 GB. Without it the library also has the assertions a release
+# has, none, so the tests run the DuckDB that ships. The test profile inherits this
+# table and the next, and with equal settings the two profiles share one build.
+[profile.dev.package.libduckdb-sys]
+debug = false
+opt-level = 0
+
+# Stated because cargo otherwise picks it for each profile by itself, and a build
+# script built two ways would run, and compile DuckDB, twice.
+[profile.dev.build-override]
+debug = false
 
 [profile.test]
 # Light optimisation keeps test runs fast without release-build compile costs.

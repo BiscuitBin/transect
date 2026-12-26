@@ -25,8 +25,9 @@ links or imports. It has three parts, one per crate:
 Today it is a scaffold. Each part exposes one thing, its version. Its quality gate, CI,
 handbook and agent contract are complete; the client's behaviour has not started.
 [Decision 0013](../decisions/0013-client-mvp.md) adopts the client's MVP and authorises its
-code: Python hosts write rows, which are stored locally and pushed to a receiver. The
-behaviour is specified under `docs/specs/`
+code: Python hosts write rows, which are stored locally and pushed to a receiver.
+[Decision 0014](../decisions/0014-one-writer-for-every-process.md) has one process store and
+push for all of them. The behaviour is specified under `docs/specs/`
 ([Work with the specifications](../how-to/work-with-the-specs.md)); what decision 0013 does
 not adopt there is still a proposal.
 

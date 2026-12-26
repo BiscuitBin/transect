@@ -357,6 +357,20 @@
       "requires": []
     },
     {
+      "path": "decisions/0014-one-writer-for-every-process.md",
+      "title": "Decision 0014: One writer for every process",
+      "kind": "decision",
+      "audience": [
+        "contributor",
+        "maintainer",
+        "agent"
+      ],
+      "canonical_for": [
+        "decision_one_writer"
+      ],
+      "requires": []
+    },
+    {
       "path": "how-to/work-with-the-specs.md",
       "title": "Work with the specifications",
       "kind": "how-to",

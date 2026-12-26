@@ -73,3 +73,14 @@ path = "fuzz_targets/smoke.rs"
 test = false
 doc = false
 bench = false
+
+# DuckDB's C++ is not what a target explores, so it is compiled the quickest way, in
+# clippy's profile and in the release profile cargo-fuzz builds: neither optimised nor
+# with debug information. The root Cargo.toml says why it matters.
+[profile.dev.package.libduckdb-sys]
+debug = false
+opt-level = 0
+
+[profile.release.package.libduckdb-sys]
+debug = false
+opt-level = 0

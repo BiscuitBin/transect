@@ -119,6 +119,10 @@ was not put, and stays Derived.
 
 ### How processes share the work
 
+> Replaced on 2026-12-26, except the end of establish, durability, `SIGTERM` and the default
+> limits, by [decision 0014](0014-one-writer-for-every-process.md): one run on a root stores
+> and pushes for every process.
+
 - Each process has its own run, queue, data writer and database files, and pushes its own
   files while it runs. A run established to sweep, such as the parent's, also pushes what
   finished and killed tasks left (ticket 39, "Layout").
@@ -408,7 +412,8 @@ the client, such as positions and sizes. This record does not answer it.
 - The first application changes: forked workers, a disk shared between machines, or a Rust
   host.
 - After the MVP, the maintainer wants one database, one writer and one pusher, with every
-  other process sending rows to it. Nothing built for the MVP may close that off.
+  other process sending rows to it. Nothing built for the MVP may close that off. This
+  happened: see [decision 0014](0014-one-writer-for-every-process.md).
 - Also after the MVP: whether a dead data writer is restarted, encryption and sign-in, and
   OpenTelemetry trace and span ids.
 

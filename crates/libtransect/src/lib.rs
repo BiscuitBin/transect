@@ -2,6 +2,13 @@
 //!
 //! The client is not implemented yet, so this crate holds one item: its version.
 
+// Temporary: the next milestone deletes `probe.rs`, `probe_tests.rs` and this item.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "a probe that only its own tests call")
+)]
+mod probe;
+
 /// The version of this crate, as the workspace manifest states it.
 ///
 /// ```
