@@ -1,19 +1,19 @@
 use super::{
-    ANSWER_LIMIT, Confirmation, FRAME_LIMIT, Message, Producer, Refused, Row, Run, append,
+    ANSWER_LIMIT, Confirmation, FRAME_LIMIT, Message, Producer, Row, Run, append,
     checkpoint_and_close, http_client, jittered, open, push, read_frame, try_lock, within_limit,
     write_frame,
 };
 use std::{
     fs, io,
     path::{Path, PathBuf},
-    sync::{Mutex, mpsc as std_mpsc},
+    sync::mpsc as std_mpsc,
     thread,
     time::{Duration, Instant},
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, UnixStream},
-    sync::{mpsc, watch},
+    sync::watch,
     task::{JoinHandle, spawn_blocking},
 };
 use uuid::Uuid;
@@ -72,7 +72,7 @@ fn rows_from_every_thread_reach_one_file() {
         for writer in 0..4 {
             let run = &run;
             let positions = writer * 300..(writer + 1) * 300;
-            scope.spawn(move || positions.for_each(|n| run.write(|| row(n)).unwrap()));
+            scope.spawn(move || positions.for_each(|n| run.rows.try_send(row(n)).unwrap()));
         }
     });
     assert_eq!(run.finish(SOON), Some(1200));
@@ -92,7 +92,7 @@ fn rows_from_every_thread_reach_one_file() {
 fn a_batch_that_cannot_be_stored_is_not_counted() {
     let scratch = Scratch::new();
     let run = Run::start(scratch.file("missing/run.duckdb"), 10).unwrap();
-    run.write(|| row(1)).unwrap();
+    run.rows.try_send(row(1)).unwrap();
     assert_eq!(run.finish(SOON), Some(0));
 }
 
@@ -107,27 +107,6 @@ fn a_run_ends_when_the_host_lets_go_of_it() {
     } = run;
     drop((rows, stop));
     assert_eq!(finished.into_inner().unwrap().recv_timeout(SOON), Ok(0));
-}
-
-#[test]
-fn a_refused_row_is_never_made() {
-    let (rows, queue) = mpsc::channel(1);
-    let (stop, _stopping) = watch::channel(None);
-    let (_finish, finished) = std_mpsc::sync_channel(1);
-    let run = Run {
-        rows,
-        stop,
-        finished: Mutex::new(finished),
-    };
-    assert_eq!(run.write(|| row(1)), Ok(()));
-    assert_eq!(run.write(|| panic!("it was made")), Err(Refused::Full));
-    drop(queue);
-    assert_eq!(run.write(|| panic!("it was made")), Err(Refused::Stopped));
-
-    // A thread that never finishes is not waited for past the limit.
-    let start = Instant::now();
-    assert_eq!(run.finish(Duration::from_millis(50)), None);
-    assert!(start.elapsed() < Duration::from_secs(2));
 }
 
 #[test]
@@ -277,10 +256,11 @@ fn a_second_open_of_a_lock_file_cannot_take_it() {
 #[tokio::test]
 async fn frames_cross_a_unix_socket() {
     let (mut sender, mut writer) = UnixStream::pair().unwrap();
-    let producer = Producer::this_process();
-    assert_eq!(producer.pid, std::process::id());
-    assert_ne!(producer.host, "");
-    assert_eq!(producer.run_id.get_version_num(), 7);
+    let producer = Producer {
+        run_id: row(1).run_id,
+        host: "tests".to_owned(),
+        pid: 1,
+    };
 
     let hello = Message::Hello {
         protocol: 1,

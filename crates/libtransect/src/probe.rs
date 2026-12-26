@@ -21,7 +21,7 @@ use std::{
 };
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
-    sync::{mpsc, mpsc::error::TrySendError, watch},
+    sync::{mpsc, watch},
     task::spawn_blocking,
     time::{Instant, sleep_until},
 };
@@ -52,22 +52,6 @@ pub(crate) struct Row {
     pub(crate) done: bool,
 }
 
-/// Why a row was not queued.
-#[derive(Debug, PartialEq)]
-pub(crate) enum Refused {
-    Full,
-    Stopped,
-}
-
-impl<T> From<TrySendError<T>> for Refused {
-    fn from(error: TrySendError<T>) -> Self {
-        match error {
-            TrySendError::Full(_) => Self::Full,
-            TrySendError::Closed(_) => Self::Stopped,
-        }
-    }
-}
-
 // ------------------------------------------------------------- the host's side ---
 
 /// The host's hold on the runtime thread.
@@ -94,13 +78,6 @@ impl Run {
             stop,
             finished: Mutex::new(finished),
         })
-    }
-
-    /// Queues a row without blocking. `make` runs only once a place is reserved, so
-    /// nothing it takes, such as a position, is ever wasted on a refused row.
-    pub(crate) fn write(&self, make: impl FnOnce() -> Row) -> Result<(), Refused> {
-        self.rows.try_reserve()?.send(make());
-        Ok(())
     }
 
     /// Stops the run and waits at most `limit`: the rows it stored, or `None` if it
@@ -375,16 +352,6 @@ pub(crate) struct Producer {
     pub(crate) run_id: Uuid,
     pub(crate) host: String,
     pub(crate) pid: u32,
-}
-
-impl Producer {
-    pub(crate) fn this_process() -> Self {
-        Self {
-            run_id: Uuid::now_v7(),
-            host: gethostname::gethostname().to_string_lossy().into_owned(),
-            pid: std::process::id(),
-        }
-    }
 }
 
 /// What a sender says.

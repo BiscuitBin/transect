@@ -29,3 +29,6 @@ them all. Nothing has been released yet.
   with the `api-proposal` gate. It is a proposal: the package does not have it yet.
 - The plan for building the MVP, under `.scratch/client-mvp/plan/`, with the `build-plan`
   gate, and its 23 build tickets under `.scratch/client-mvp/issues/`. No ticket has started.
+- The client's core: declared tables, handles, the check and the outcome of every write,
+  the bounded queue, the counters, the host's log records and a fake reporter for tests.
+  Nothing stores or pushes a row yet, and the Python package does not have it.
