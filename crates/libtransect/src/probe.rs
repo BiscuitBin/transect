@@ -2,18 +2,15 @@
 //!
 //! It proves that the building blocks of the one-writer client pass the repository's
 //! gates, shaped as the client will use them: host threads push rows to one bounded
-//! queue, and one consumer on one tokio thread stores them in `DuckDB` and pushes the
-//! closed file. It is not the client, and nothing outside its own tests calls it.
+//! queue, and one consumer on one tokio thread stores them in a file and pushes it.
+//! The store itself is real by now, in `store.rs`. The probe is not the client, and
+//! nothing outside its own tests calls it.
 
-use duckdb::{
-    Config, Connection, ToSql, appender_params_from_iter,
-    types::{TimeUnit, Value},
-};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     fs::{File, OpenOptions, TryLockError},
     future::pending,
-    io,
+    io::{self, Write},
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError, mpsc as std_mpsc},
     thread,
@@ -36,9 +33,6 @@ const FRAME_LIMIT: u32 = 16 * 1024 * 1024;
 /// The most of a receiver's answer that is read.
 const ANSWER_LIMIT: usize = 64 * 1024;
 const CONTENT_TYPE: &str = "application/vnd.transect.duckdb; version=1";
-const CREATE: &str = "CREATE SCHEMA IF NOT EXISTS jobs;
-    CREATE TABLE IF NOT EXISTS jobs.events (run_id UUID, position BIGINT, observed_time TIMESTAMPTZ,
-        label VARCHAR, payload BLOB, score DOUBLE, done BOOLEAN)";
 
 /// One row, as a host thread queues it and as a frame carries it.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -256,76 +250,15 @@ pub(crate) fn jittered(bound: Duration) -> Duration {
     bound.mul_f64(fastrand::f64().mul_add(0.5, 0.5))
 }
 
-// ------------------------------------------------------------- the store ---
+// ------------------------------------------------------------- the blocking step ---
 
-/// Opens the file with one `DuckDB` thread, a memory limit and no extensions.
-pub(crate) fn open(path: &Path) -> duckdb::Result<Connection> {
-    let extensions = path.with_extension("extensions");
-    let config = Config::default()
-        .threads(1)?
-        // A pool of its own, four for each CPU by default.
-        .with("async_threads", "0")?
-        .max_memory("128MiB")?
-        .enable_autoload_extension(false)?
-        .with("autoinstall_known_extensions", "false")?
-        .with("extension_directory", extensions.to_string_lossy())?
-        .with("allow_persistent_secrets", "false")?;
-    Connection::open_with_flags(path, config)
-}
-
-/// Integration: stores a batch in the file and closes it.
+/// Stands for the real store: adds the position of each row to the file.
 fn store_batch(path: &Path, batch: &[Row]) -> io::Result<u64> {
-    let mut db = open(path).map_err(io::Error::other)?;
-    append(&mut db, batch).map_err(io::Error::other)?;
-    checkpoint_and_close(db).map_err(io::Error::other)?;
-    refuse_log(path)?;
+    let positions = batch.iter().map(|row| format!("{}\n", row.position));
+    let positions: Vec<_> = positions.collect();
+    let mut file = OpenOptions::new().create(true).append(true).open(path)?;
+    file.write_all(positions.concat().as_bytes())?;
     Ok(u64::try_from(batch.len()).unwrap_or(u64::MAX))
-}
-
-/// One transaction. An error drops it, which rolls it back; the appender borrows the
-/// transaction, so it is gone before the commit, and its flush is checked because its
-/// drop would hide an error.
-pub(crate) fn append(db: &mut Connection, batch: &[Row]) -> duckdb::Result<()> {
-    let transaction = db.transaction()?;
-    transaction.execute_batch(CREATE)?;
-    {
-        let mut appender = transaction.appender_to_db("events", "jobs")?;
-        for row in batch {
-            append_row(&mut appender, row)?;
-        }
-        appender.flush()?;
-    }
-    transaction.commit()
-}
-
-fn append_row(appender: &mut duckdb::Appender<'_>, row: &Row) -> duckdb::Result<()> {
-    // The appender takes a UUID as text and casts it; it takes a TIMESTAMPTZ as
-    // microseconds, with no time zone extension.
-    let run_id = row.run_id.to_string();
-    let observed = Value::Timestamp(TimeUnit::Microsecond, row.observed_micros);
-    let values: [&dyn ToSql; 7] = [
-        &run_id,
-        &row.position,
-        &observed,
-        &row.label,
-        &row.payload,
-        &row.score,
-        &row.done,
-    ];
-    appender.append_row(appender_params_from_iter(values))
-}
-
-/// Closes with the call that returns the error: a drop would hide it.
-pub(crate) fn checkpoint_and_close(db: Connection) -> duckdb::Result<()> {
-    db.execute_batch("CHECKPOINT")?;
-    db.close().map_err(|(_, error)| error)
-}
-
-fn refuse_log(path: &Path) -> io::Result<()> {
-    if path.with_added_extension("wal").try_exists()? {
-        return Err(io::Error::other("a log is left beside a closed file"));
-    }
-    Ok(())
 }
 
 // ------------------------------------------------------------- the lock ---

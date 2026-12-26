@@ -84,9 +84,9 @@ impl Value {
             | (Self::Bytes(_), ColumnType::Bytes)
             | (Self::Json(_), ColumnType::Json) => true,
             (Self::Float(value), ColumnType::Float) => value.is_finite(),
-            // The store reads these two back as minus and plus infinity.
+            // The store takes the two ends as minus and plus infinity.
             (Self::Timestamp(value), ColumnType::Timestamp) => {
-                *value != -i64::MAX && *value != i64::MAX
+                -i64::MAX < *value && *value < i64::MAX
             }
             _ => false,
         }
@@ -137,9 +137,9 @@ mod tests {
     }
 
     #[test]
-    fn a_timestamp_the_store_would_read_as_infinity_does_not_fit() {
+    fn a_timestamp_fits_between_the_infinities_of_the_store() {
         for (value, expected) in [
-            (i64::MIN, true),
+            (i64::MIN, false),
             (i64::MIN + 1, false),
             (i64::MIN + 2, true),
             (i64::MAX - 1, true),

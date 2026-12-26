@@ -173,16 +173,28 @@ full queue changes.
   needs it, and closed by age or size as decision 0013 says, or when the writer's run ends.
 - The layout stays at version 1. It already allows one file to hold the rows of several
   runs: `transect.producers` has a row for each, and each data row names its own. The run
-  id in `transect.file` and in the push request is the writer's.
+  id in `transect.file` and in the push request is the writer's. Derived: a run keeps its
+  row in `transect.producers` when another run's keyed rows have replaced all of its own,
+  so a receiver must not take a producer without rows for a broken file.
+- Derived: DuckDB's checkpoint size stays at its default, 16 MiB of log. A commit
+  that takes the log past it also checkpoints the file, which is smaller on disk after it.
+- Derived: a timestamp is stored if it is strictly between the two instants that DuckDB
+  takes for infinity, `-(2^63 - 1)` and `2^63 - 1` microseconds. Within half a millisecond
+  of either, DuckDB's `epoch_ms` fails on the whole table. The first four hours or so of
+  the range are below DuckDB's lowest supported timestamp, 290309-12-22 (BC) 00:00:00:
+  such an instant is stored exactly, but `date_trunc` fails on its row. No Python
+  `datetime` gets to either.
 
 Ticket 43 left two gaps "to the plan for one writer". This record fills both. Derived:
 
 - **One row for each keyed slot in a file, across runs.** A slot is what layout version 1
   says: table, attribution, tenant levels and key, and not the run. Between two rows of one
   run the higher position wins. Between rows of two runs, the one the writer took from its
-  queue later wins. The client still promises no order between processes. The maintainer has
-  said that they are "not trying to solve ordering problems across processes" and that the
-  user should model their usage to avoid it.
+  queue later wins. So each row replaces the slot's row before it, unless both are of one
+  run and the new one has the lower position. Where a batch ends makes no difference, but a
+  run's older row can come back after another run's. The client still promises no order
+  between processes. The maintainer has said that they are "not trying to solve ordering
+  problems across processes" and that the user should model their usage to avoid it.
 - **One definition for each table while a writer lives.** The first definition the writer
   meets for a namespace and name is that table's. A row that arrives with another is
   counted in `lost_store_failed` for its run and table, and logged once for them. Until now

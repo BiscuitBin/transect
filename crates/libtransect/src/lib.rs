@@ -26,6 +26,13 @@ mod producer;
 mod queue;
 mod row;
 mod run;
+// Temporary: the consumer deletes this attribute first of all, so that nothing in the store
+// can stay unused unseen.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, unused_imports, reason = "the consumer will use the store")
+)]
+mod store;
 #[cfg(test)]
 mod support;
 mod sync;

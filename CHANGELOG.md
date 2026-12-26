@@ -32,3 +32,6 @@ them all. Nothing has been released yet.
 - The client's core: declared tables, handles, the check and the outcome of every write,
   the bounded queue, the counters, the host's log records and a fake reporter for tests.
   Nothing stores or pushes a row yet, and the Python package does not have it.
+- The core's local store: DuckDB files in layout version 1, one transaction for each
+  batch, one row for each keyed slot, and the recovery of a file whose writer was killed.
+  No run uses it yet.
