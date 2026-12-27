@@ -14,7 +14,7 @@ use uuid::Uuid;
 const LOGS: [&str; 3] = ["wal", "wal.checkpoint", "wal.recovery"];
 
 /// The length of the headers that `DuckDB` writes, in three steps, to make a file.
-pub(super) const HEADERS: u64 = 3 * 4096;
+const HEADERS: u64 = 3 * 4096;
 
 /// How many rows there are, by run id, namespace and table.
 pub(crate) type RowCounts = BTreeMap<(Uuid, String, String), u64>;

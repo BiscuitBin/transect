@@ -14,16 +14,13 @@ pub(crate) use error::StoreError;
 pub(crate) use files::{ClosedFile, RowCounts, delete, recover, size_on_disk};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs, io,
+    io,
     path::{Path, PathBuf},
 };
 use uuid::Uuid;
 
 /// The rows of a batch by their table's namespace and name, with its definition.
 type Groups<'a> = BTreeMap<(&'a str, &'a str), (&'a TableDefinition, Vec<&'a Row>)>;
-
-/// The kinds of tables by their namespace and name.
-type Tables = BTreeMap<(String, String), TableKind>;
 
 /// What a stored batch held. A keyed row that another has replaced counts too.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -39,7 +36,7 @@ pub(crate) struct Store {
     db: Connection,
     path: PathBuf,
     /// The tables and the runs that a committed batch has put in the file.
-    tables: Tables,
+    tables: BTreeSet<(String, String)>,
     runs: BTreeSet<Uuid>,
 }
 
@@ -59,7 +56,7 @@ impl Store {
         Ok(Self {
             db,
             path: path.to_owned(),
-            tables: Tables::new(),
+            tables: BTreeSet::new(),
             runs: BTreeSet::new(),
         })
     }
@@ -90,15 +87,9 @@ impl Store {
             .try_for_each(|(table, rows)| store_table(&transaction, table, rows, &self.tables))?;
         transaction.commit()?;
         self.runs.extend(producers.into_keys());
-        let tables = groups.into_values().map(|(table, _)| table);
-        self.tables.extend(
-            tables.map(|table| ((table.namespace.clone(), table.name.clone()), table.kind)),
-        );
-        if self.is_sortable() {
-            // More log than a full file has. A failure costs bytes and no row.
-            let keep = "SET checkpoint_threshold = '64MiB'";
-            self.db.execute_batch(keep).ok();
-        }
+        let tables = groups.into_keys();
+        self.tables
+            .extend(tables.map(|(namespace, name)| (namespace.to_owned(), name.to_owned())));
         Ok(())
     }
 
@@ -108,42 +99,14 @@ impl Store {
     }
 
     /// Closes the file for good. After a failure, [`recover`] can still settle it.
-    pub(crate) fn close(mut self) -> Result<ClosedFile, StoreError> {
+    pub(crate) fn close(self) -> Result<ClosedFile, StoreError> {
         let rows = files::count_rows(&self.db)?;
-        // Without it the file has the same rows and more bytes.
-        self.sort().ok();
         files::checkpoint_and_close(self.db)?;
         files::refuse_log(&self.path)?;
         Ok(ClosedFile {
             size: size_on_disk(&self.path),
             rows,
         })
-    }
-
-    /// Whether sorting can make the file smaller. Rows of several runs that lie mixed take
-    /// up to three times the bytes. But once a checkpoint has moved rows from the log to the
-    /// file itself, it does not give up their space when they are written again.
-    ///
-    /// So a file that several runs share keeps its log until it closes. The log counts towards
-    /// the file's size, so a file of one run, which has nothing to sort, does not.
-    fn is_sortable(&self) -> bool {
-        let only_headers = |file: fs::Metadata| file.len() <= files::HEADERS;
-        self.runs.len() > 1 && fs::metadata(&self.path).is_ok_and(only_headers)
-    }
-
-    /// Puts the rows of each time series table in the order of run and position, if that
-    /// can make the file smaller, all in one transaction.
-    fn sort(&mut self) -> duckdb::Result<()> {
-        if !self.is_sortable() {
-            return Ok(());
-        }
-        let transaction = self.db.transaction()?;
-        for ((namespace, name), kind) in &self.tables {
-            if *kind == TableKind::TimeSeries {
-                layout::sort_by_run(&transaction, namespace, name)?;
-            }
-        }
-        transaction.commit()
     }
 }
 
@@ -181,9 +144,9 @@ fn store_table(
     db: &Connection,
     table: &TableDefinition,
     rows: &[&Row],
-    known: &Tables,
+    known: &BTreeSet<(String, String)>,
 ) -> duckdb::Result<()> {
-    if !known.contains_key(&(table.namespace.clone(), table.name.clone())) {
+    if !known.contains(&(table.namespace.clone(), table.name.clone())) {
         layout::create_table(db, table)?;
     }
     match table.kind {
