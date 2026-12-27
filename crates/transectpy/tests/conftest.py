@@ -7,6 +7,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
+from done_harness import CI, SIGN_OFF, Scale, with_limits
 from receiver import Receiver
 from support import Event, Org, OrgProject, Setting, SettingKey
 from transectpy import Config, Confluence, Fake
@@ -16,6 +17,31 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from transectpy import FakeRun, KeyedTable, Scope, Table
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    """Add the option for the size of the done check that decision 0013 signs off with."""
+    parser.addoption(
+        "--sign-off",
+        action="store_true",
+        help=f"run the done check with {SIGN_OFF} rows a process and the default limits",
+    )
+
+
+@pytest.fixture
+def scale(request: pytest.FixtureRequest) -> Scale:
+    """Give how much each process of the done check writes, and within which limits."""
+    if request.config.getoption("--sign-off"):
+        full = Config(shutdown_timeout=timedelta(seconds=20))
+        return Scale(SIGN_OFF, SIGN_OFF // 3, full, burst=full, patience=420)
+    limits = Config(
+        shutdown_timeout=timedelta(seconds=20),
+        file_max_age=timedelta(seconds=1),
+        file_max_size=3 * 512 * 1024,
+        retry_initial_wait=timedelta(milliseconds=20),
+        retry_max_wait=timedelta(milliseconds=100),
+    )
+    return Scale(CI, CI, limits, burst=with_limits(limits, queue_capacity=500), patience=30)
 
 
 @pytest.fixture

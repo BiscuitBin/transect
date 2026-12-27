@@ -3,8 +3,6 @@
 
 from __future__ import annotations
 
-import subprocess
-import sys
 import time
 from typing import TYPE_CHECKING, TypedDict
 
@@ -88,63 +86,3 @@ def until(condition: Callable[[], bool], timeout: float = 10.0) -> None:
     while not condition():
         assert time.monotonic() < deadline, "timed out waiting"
         time.sleep(0.01)
-
-
-TASK = """
-import sys, time
-from datetime import timedelta
-from typing import TypedDict
-from transectpy import Config, Confluence, Producer, Production
-
-class Event(TypedDict):
-    name: str
-    size: int
-
-root, endpoint, rows, then = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
-confluence = Confluence(Config(shutdown_timeout=timedelta(seconds=30)))
-events = confluence.time_series(Event, namespace="app", name="plain", tenant=None)
-producer = Producer("tests", process="task")
-with confluence.establish(
-    Production(root=root, endpoint=endpoint, producer=producer, final_push=then == "wait")
-) as run:
-    with confluence.get_client() as client:
-        for size in range(rows):
-            client.write(events, {"name": "task", "size": size})
-    deadline = time.monotonic() + 60
-    while confluence.diagnostics().run.stored_position < rows:
-        if time.monotonic() > deadline:
-            sys.exit("the rows were not stored in time")
-        time.sleep(0.01)
-    print(run.id, confluence.diagnostics().run.role, flush=True)
-    if then == "wait":
-        sys.stdin.readline()
-"""
-
-
-def start_task(root: Path, endpoint: str, rows: int, then: str = "exit") -> subprocess.Popen[str]:
-    """Start one task of the first application: a subprocess that runs a new program.
-
-    It prints its run id and its role once every row is stored, which ``said`` reads, and then
-    leaves its block with no final push. With ``then="wait"`` it first waits until it is killed,
-    or until ``tell`` tells it to go on, and does make its final push.
-    """
-    return subprocess.Popen(  # noqa: S603 -- this interpreter and the program above.
-        [sys.executable, "-c", TASK, str(root), endpoint, str(rows), then],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        text=True,
-    )
-
-
-def said(task: subprocess.Popen[str]) -> tuple[str, str]:
-    """Wait for a task's rows to be stored, and give its run id and its role."""
-    assert task.stdout is not None
-    run_id, role = task.stdout.readline().split()
-    return run_id, role
-
-
-def tell(task: subprocess.Popen[str]) -> None:
-    """Let a waiting task go on."""
-    assert task.stdin is not None
-    task.stdin.write("\n")
-    task.stdin.flush()

@@ -156,7 +156,7 @@ def test_a_burst_logs_its_losses_once_each(
             client.write(plain, {"name": "n", "size": size})
 
     def phases() -> list[object]:
-        full = [r for r in transect_records(caplog) if r["transect_kind"] == "queue_full"]
+        full = [r for r in transect_records(caplog) if r.get("transect_kind") == "queue_full"]
         return [r["transect_phase"] for r in full]
 
     until(lambda: phases() == ["onset", "total"])

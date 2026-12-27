@@ -458,8 +458,10 @@ py-ty:
 # Gate: the binding's behaviour tests against the extension py-develop built,
 # and the repository scripts' tests. The receiver that they push to reads files
 # with the duckdb package: after a change of pixi.lock, run `just sync` first.
-py-test: py-develop
-    python -m pytest crates/transectpy/tests tests/scripts
+# Further arguments go to pytest: `--sign-off` runs the done check of decision
+# 0013 at full size, by hand, which takes many minutes.
+py-test *args: py-develop
+    python -m pytest crates/transectpy/tests tests/scripts "$@"
 
 # Gate: the stub files describe the built modules exactly, the private one that
 # the package is type-checked against too. The allowlist must stay short; an

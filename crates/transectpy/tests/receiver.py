@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 import threading
+import uuid
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING, Any, cast
@@ -16,7 +17,6 @@ from receiver_layout import LayoutError, check
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
-    from datetime import timedelta
     from pathlib import Path
 
 _PATH = re.compile(r"/v1/runs/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/files/([1-9][0-9]*)")
@@ -34,6 +34,16 @@ class Push:
     file_number: int
     status: int
     sha256: str
+    size: int
+
+
+class Held:
+    """An answer held back: ``arrived`` is set once it could be given, and ``let_go`` gives it."""
+
+    def __init__(self) -> None:
+        """Hold it from the start."""
+        self.arrived = threading.Event()
+        self.let_go = threading.Event()
 
 
 class Receiver:
@@ -52,9 +62,10 @@ class Receiver:
         self._lock = threading.Lock()
         self._pushes: list[Push] = []
         self._stored: dict[tuple[str, int], tuple[str, Path]] = {}
-        self._faults: list[int | str | None] = []
-        self._delay = threading.Event()
-        self._delay_for = 0.0
+        self._faults: list[int | str | Held | None] = []
+        self._always: int | None = None
+        self._held: list[Held] = []
+        self._refused: list[Path] = []
         self._open = 0
         self._most_open = 0
         self._server: _Server | None = None
@@ -79,6 +90,11 @@ class Receiver:
         """Give the files it stored, in the order they came."""
         with self._lock:
             return [file for _, file in self._stored.values()]
+
+    def refused(self) -> Sequence[Path]:
+        """Give the files that ``refuse_next`` refused, which it keeps apart."""
+        with self._lock:
+            return list(self._refused)
 
     def rows(self, namespace: str, name: str) -> Sequence[Mapping[str, object]]:
         """Give a table's rows across every file."""
@@ -111,12 +127,9 @@ class Receiver:
 
     def close(self) -> None:
         """Go down for good, and let go of every answer held back."""
-        self._delay.set()
+        for held in self._held:
+            held.let_go.set()
         self.go_down()
-
-    def be_slow(self, delay: timedelta) -> None:
-        """Hold each answer back for this long from now on."""
-        self._delay_for = delay.total_seconds()
 
     def refuse_next(self, reason: str) -> None:
         """Refuse the next file for good."""
@@ -125,6 +138,17 @@ class Receiver:
     def fail_next(self, status: int = 500) -> None:
         """Answer the next push with a status that is neither a confirmation nor a refusal."""
         self._faults.append(status)
+
+    def fail_always(self, status: int | None) -> None:
+        """Answer every push with this status from now on, or with ``None`` stop doing so."""
+        self._always = status
+
+    def hold_next(self) -> Held:
+        """Store the next file, and hold its answer back until the test lets it go."""
+        held = Held()
+        self._held.append(held)
+        self._faults.append(held)
+        return held
 
     def lose_next_confirmation(self) -> None:
         """Store the next file, then close the connection with no answer."""
@@ -150,15 +174,17 @@ class Receiver:
                 self.failures.append(f"not a known format: {handler.headers}")
                 handler.answer(UNKNOWN_FORMAT, {})
                 return
-            run_id, number = path[1], int(path[2])
-            named = {"run_id": run_id, "file": number}
+            key = path[1], int(path[2])
+            digest = hashlib.sha256(body).hexdigest()
+            fault = self._next_fault()
+            status, answer = self._decide(key, body, digest, fault)
             with self._lock:
-                digest = hashlib.sha256(body).hexdigest()
-                status, answer = self._decide((run_id, number), body, digest)
-                self._pushes.append(Push(run_id, number, status, digest))
-            self._delay.wait(self._delay_for)
-            if answer is not None:
-                handler.answer(status, named | answer)
+                self._pushes.append(Push(*key, status, digest, len(body)))
+            if isinstance(fault, Held):
+                fault.arrived.set()
+                fault.let_go.wait()
+            if fault is not None:
+                handler.answer(status, {"run_id": key[0], "file": key[1]} | answer)
         except ConnectionError:
             # The client gave up on a slow answer.
             pass
@@ -166,33 +192,52 @@ class Receiver:
             with self._lock:
                 self._open -= 1
 
+    def _next_fault(self) -> int | str | Held | None:
+        with self._lock:
+            return self._faults.pop(0) if self._faults else self._always or 0
+
     def _decide(
-        self, key: tuple[str, int], body: bytes, digest: str
-    ) -> tuple[int, dict[str, object] | None]:
-        fault = self._faults.pop(0) if self._faults else 0
-        if isinstance(fault, str):
-            return REFUSED, {"refused": True, "reason": fault}
-        if fault:
+        self, key: tuple[str, int], body: bytes, digest: str, fault: int | str | Held | None
+    ) -> tuple[int, dict[str, object]]:
+        if isinstance(fault, int) and fault:
             return fault, {}
-        answer: dict[str, object] | None = None if fault is None else {"confirmed": True}
+        file = self._directory / f"{key[0]}.{key[1]}.{uuid.uuid4()}"
+        file.write_bytes(body)
+        if isinstance(fault, str):
+            with self._lock:
+                self._refused.append(file)
+            return REFUSED, {"refused": True, "reason": fault}
+        # Not under the lock: a big file takes a while, and a test reads ``pushes`` meanwhile.
+        broken = None if key in self._stored else _what_is_broken(file, key)
+        with self._lock:
+            return self._store(key, file, digest, broken)
+
+    def _store(
+        self, key: tuple[str, int], file: Path, digest: str, broken: LayoutError | None
+    ) -> tuple[int, dict[str, object]]:
         if key not in self._stored:
-            file = self._directory / f"{key[0]}.{key[1]}.received"
-            file.write_bytes(body)
-            try:
-                check(file, *key)
-            except LayoutError as error:
+            if broken is not None:
                 file.unlink()
-                self.failures.append(f"{key}: {error}")
+                self.failures.append(f"{key}: {broken}")
                 return BROKEN, {}
             self._stored[key] = digest, file
-            return STORED, answer
+            return STORED, {"confirmed": True}
+        file.unlink()
         if self._stored[key][0] != digest:
             self.failures.append(f"a repeat of {key} has other bytes")
             return REFUSED, {
                 "refused": True,
                 "reason": "the repeat's bytes differ from the stored file",
             }
-        return REPEATED, answer
+        return REPEATED, {"confirmed": True}
+
+
+def _what_is_broken(file: Path, key: tuple[str, int]) -> LayoutError | None:
+    try:
+        check(file, *key)
+    except LayoutError as error:
+        return error
+    return None
 
 
 class _Server(ThreadingHTTPServer):

@@ -70,7 +70,7 @@ Each of these is described on [Quality gates](quality-gates.md).
 | `py-pyright` | pyright strict over the same paths, with its positive control. |
 | `api-proposal` | mypy, pyright and the completeness check over the Python API proposal under `.scratch/client-mvp/api/`, with its positive control. |
 | `build-plan` | The completeness check over the build plan under `.scratch/client-mvp/plan/`, with its positive control. |
-| `py-test` | pytest over the binding and the scripts. |
+| `py-test` | pytest over the binding and the scripts. By hand, `just py-test --sign-off` runs the done check of [decision 0013](../decisions/0013-client-mvp.md) at full size, in about a quarter of an hour. |
 | `py-stubtest` | The stub against the built module. |
 | `wheel-smoke` | Installs the wheel offline into a fresh venv and imports it. |
 | `wheel-smoke-floor` | The same on the Python 3.11 floor interpreter. |

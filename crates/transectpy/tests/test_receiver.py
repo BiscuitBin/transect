@@ -5,14 +5,14 @@ Its answers are those of ticket 45, "The request as chosen".
 """
 
 from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from http import HTTPStatus
 from http.client import HTTPConnection, RemoteDisconnected
 from pathlib import Path
 
-import duckdb
 import pytest
-from duckdb_files import closed_files
+from duckdb_files import change, closed_files
 from receiver import Receiver
 from support import Event, Org, OrgProject, Setting, SettingKey, offline
 from transectpy import Confluence, KeyedTable, Scope, Table
@@ -69,12 +69,6 @@ def push(receiver: Receiver, file: Path) -> tuple[int, bytes]:
     return put(receiver, f"/v1/runs/{run_id}/files/{number}", body, headers)
 
 
-def change(file: Path, statements: str) -> None:
-    """Change a closed file, and so its bytes."""
-    with duckdb.connect(str(file)) as database:
-        database.execute(statements)
-
-
 def test_a_first_store_and_its_repeats(receiver: Receiver, file: Path) -> None:
     """201, then 200 for the same bytes, whatever became of the first answer."""
     run_id, number = named(file)
@@ -85,6 +79,33 @@ def test_a_first_store_and_its_repeats(receiver: Receiver, file: Path) -> None:
     assert [push(receiver, file), push(receiver, file)] == [(200, confirmation)] * 2
     assert [p.status for p in receiver.pushes()] == [201, 200, 200]
     assert len(receiver.files()) == 1
+
+
+def test_an_answer_waits_until_it_is_let_go(receiver: Receiver, file: Path) -> None:
+    """The file is stored meanwhile, and the receiver goes on with other requests."""
+    held = receiver.hold_next()
+    with ThreadPoolExecutor(1) as pool:
+        first = pool.submit(push, receiver, file)
+        assert held.arrived.wait(10)
+        assert push(receiver, file)[0] == HTTPStatus.OK
+        assert not first.done()
+        held.let_go.set()
+        assert first.result()[0] == HTTPStatus.CREATED
+    assert receiver.most_at_once() > 1
+    assert {p.size for p in receiver.pushes()} == {file.stat().st_size}
+
+
+def test_a_fault_stays_until_it_is_cleared(receiver: Receiver, file: Path) -> None:
+    """And a refused file is kept apart from those that were stored."""
+    receiver.fail_always(HTTPStatus.SERVICE_UNAVAILABLE)
+    assert [push(receiver, file)[0] for _ in range(3)] == [HTTPStatus.SERVICE_UNAVAILABLE] * 3
+    receiver.fail_always(None)
+    receiver.refuse_next("not wanted")
+    assert push(receiver, file)[0] == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert receiver.files() == []
+    assert push(receiver, file)[0] == HTTPStatus.CREATED
+    (refused,), (stored,) = receiver.refused(), receiver.files()
+    assert refused.read_bytes() == stored.read_bytes() == file.read_bytes()
 
 
 def test_a_repeat_with_other_bytes_is_refused(receiver: Receiver, file: Path) -> None:

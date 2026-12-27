@@ -56,3 +56,6 @@ them all. Nothing has been released yet.
   of their own, which checks the layout of every file with the `python-duckdb` package, and
   start several interpreters on one root.
 - `HostLog::wake` in the core, which ends a wait for log records.
+- The done check of decisions 0013 and 0014 in `just py-test`: a parent and eight tasks, each
+  a process, in seven cases, which compare every row they wrote with what the test receiver
+  stored and what the client counted. `just py-test --sign-off` runs it at full size.

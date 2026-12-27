@@ -1,5 +1,5 @@
 # Copyright 2026 Steven Cutting
-"""Read closed database files with the ``duckdb`` package, and not through the client."""
+"""Read and change closed files with the ``duckdb`` package, and not through the client."""
 
 from __future__ import annotations
 
@@ -24,6 +24,12 @@ def _query(file: Path, sql: str) -> list[dict[str, object]]:
             }
             for row in result.fetchall()
         ]
+
+
+def change(file: Path, statements: str) -> None:
+    """Change a closed file, and so its bytes."""
+    with duckdb.connect(str(file)) as database:
+        database.execute(statements)
 
 
 def closed_files(root: Path) -> Sequence[Path]:
