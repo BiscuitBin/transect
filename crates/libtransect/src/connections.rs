@@ -15,6 +15,7 @@ use std::{
     fs,
     io::{self, ErrorKind::InvalidData},
     path::Path,
+    pin::{Pin, pin},
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering::Relaxed},
@@ -22,6 +23,7 @@ use std::{
     time::Duration,
 };
 use tokio::{
+    io::AsyncRead,
     net::{
         UnixListener, UnixStream,
         unix::{OwnedReadHalf, OwnedWriteHalf},
@@ -40,14 +42,33 @@ const ACCEPT_WAIT: Duration = Duration::from_millis(100);
 /// hundred, so one that has no room belongs to a run that does not read.
 const TELL_WAIT: Duration = Duration::from_millis(200);
 
+/// How long the writer waits for a sender once it is ending, over all its messages together,
+/// in short steps. A sender closes its side as soon as it hears of that, so one that takes this
+/// long is frozen or does not stop. However long the store takes over what it did send, that
+/// is not held against it, but for a step.
+const PATIENCE: usize = 50;
+const STEP: Duration = Duration::from_millis(10);
+
+/// How far the writer is with its senders.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Stage {
+    #[default]
+    Open,
+    /// They are to send no more, and are still read until they stop.
+    Closing,
+    /// They are being told things for the last time.
+    Last,
+}
+
 /// What the consumer has of its senders. It has none until it listens for them.
 #[derive(Debug, Default)]
 pub(crate) struct Connections {
-    /// The one task that accepts them, which has every task that reads from one.
+    /// The one task that accepts them, which has every task that reads from one and ends
+    /// with the last of those.
     accepting: JoinSet<()>,
-    /// Told when a count may have changed, with `true` for the last time. Each connection
-    /// has a receiver until it has said everything.
-    progress: watch::Sender<bool>,
+    /// Told of each stage, and when a count may have changed. Each connection has a receiver
+    /// until it has said everything.
+    progress: watch::Sender<Stage>,
     flush: Arc<Notify>,
 }
 
@@ -57,7 +78,7 @@ struct Desk {
     queue: QueueSender,
     state: Arc<WriterState>,
     max_row_size: usize,
-    progress: watch::Receiver<bool>,
+    progress: watch::Receiver<Stage>,
     flush: Arc<Notify>,
     /// This run and those that are connected.
     runs: Arc<Mutex<BTreeSet<Uuid>>>,
@@ -76,14 +97,13 @@ impl Connections {
         fs::remove_file(socket).ok();
         match UnixListener::bind(socket) {
             Ok(listener) => {
-                let own_id = state.run.producer.run_id;
                 let desk = Desk {
+                    runs: Arc::new(Mutex::new([state.run.producer.run_id].into())),
                     queue,
                     state,
                     max_row_size,
                     progress: self.progress.subscribe(),
                     flush: Arc::clone(&self.flush),
-                    runs: Arc::new(Mutex::new([own_id].into())),
                 };
                 self.accepting.spawn(accept(listener, desk));
             }
@@ -92,31 +112,48 @@ impl Connections {
     }
 
     /// Waits until a sender wants its rows stored now.
-    pub(crate) async fn flush_asked(&self) {
-        self.flush.notified().await;
+    pub(crate) fn flush_asked(&self) -> impl Future<Output = ()> + use<> {
+        let flush = Arc::clone(&self.flush);
+        async move { flush.notified().await }
     }
 
     /// Has each sender told what has changed, once this task waits for something.
     pub(crate) fn acknowledge(&self) {
-        self.progress.send_replace(false);
+        self.progress.send_modify(|_| {});
     }
 
-    /// Takes neither another sender nor another row. The senders can still be told things.
-    pub(crate) fn stop_reading(&mut self) {
-        self.accepting.abort_all();
+    /// Takes no other sender, and asks each one that is here to send no more.
+    pub(crate) fn close(&self) {
+        self.progress.send_replace(Stage::Closing);
+    }
+
+    /// Waits, after `close`, until every row that the senders sent is on the queue, except for
+    /// senders that are given up. They can all still be told things. Safe to cancel.
+    pub(crate) async fn read_to_the_end(&mut self) {
+        while self.accepting.join_next().await.is_some() {}
     }
 
     /// Ends every connection, once each sender has been told all there is.
     pub(crate) async fn end(&self) {
-        self.progress.send_replace(true);
+        self.progress.send_replace(Stage::Last);
         self.progress.closed().await;
     }
 }
 
+#[expect(
+    clippy::integer_division_remainder_used,
+    reason = "tokio::select! expands to a `%` by its constant count of branches"
+)]
 async fn accept(listener: UnixListener, desk: Desk) {
     let mut reading = JoinSet::new();
+    let mut progress = desk.progress.clone();
     loop {
-        match listener.accept().await {
+        let accepted = tokio::select! {
+            biased;
+            _ = progress.wait_for(|stage| *stage != Stage::Open) => break,
+            accepted = listener.accept() => accepted,
+        };
+        match accepted {
             Ok((sender, _)) => {
                 reading.spawn(serve(sender, desk.clone()));
             }
@@ -125,6 +162,9 @@ async fn accept(listener: UnixListener, desk: Desk) {
         // Forgets those that have ended.
         while reading.try_join_next().is_some() {}
     }
+    // Whoever tries to connect from now on finds no writer.
+    drop(listener);
+    while reading.join_next().await.is_some() {}
 }
 
 /// Whatever goes wrong with one connection ends it and nothing else. A sender that just goes
@@ -142,7 +182,8 @@ async fn serve(sender: UnixStream, desk: Desk) {
     reason = "tokio::select! expands to a `%` by its constant count of branches"
 )]
 async fn converse(mut sender: UnixStream, desk: &Desk) -> io::Result<()> {
-    let Some(peer) = greet(&mut sender, desk).await? else {
+    let mut given_up = pin!(lose_patience(desk.progress.clone()));
+    let Some(peer) = greet(&mut sender, desk, given_up.as_mut()).await? else {
         return Ok(());
     };
     let peer = Arc::new(peer);
@@ -150,7 +191,11 @@ async fn converse(mut sender: UnixStream, desk: &Desk) -> io::Result<()> {
     // It goes on when this task is stopped, and not when the sender is gone.
     let mut told = tokio::spawn(tell(to, Arc::clone(&peer), desk.progress.clone()));
     tokio::select! {
-        read = take_rows(from, &peer, desk) => {
+        read = take_rows(from, &peer, desk, given_up) => {
+            if read.is_ok() && *desk.progress.borrow() != Stage::Open {
+                // It sends no more, and is still to be told of its rows.
+                return Ok(());
+            }
             told.abort();
             // One that breaks the protocol is still there, and counts its rows itself.
             if !read.as_ref().is_err_and(|error| error.kind() == InvalidData) {
@@ -162,9 +207,38 @@ async fn converse(mut sender: UnixStream, desk: &Desk) -> io::Result<()> {
     }
 }
 
+/// Ends once a sender has had its time after the end of the writer was asked. That runs only
+/// while this is waited for, but for the step it is in.
+async fn lose_patience(mut progress: watch::Receiver<Stage>) {
+    progress.wait_for(|stage| *stage != Stage::Open).await.ok();
+    for _ in 0..PATIENCE {
+        sleep(STEP).await;
+    }
+}
+
+/// The next message, or nothing once the sender has closed its side or is given up.
+#[expect(
+    clippy::integer_division_remainder_used,
+    reason = "tokio::select! expands to a `%` by its constant count of branches"
+)]
+async fn next_message(
+    from: &mut (impl AsyncRead + Unpin),
+    given_up: Pin<&mut impl Future<Output = ()>>,
+) -> io::Result<Option<ToWriter>> {
+    tokio::select! {
+        biased;
+        message = read_frame(from) => message,
+        () = given_up => Ok(None),
+    }
+}
+
 /// The run at the other end, if there is one that this writer understands.
-async fn greet(sender: &mut UnixStream, desk: &Desk) -> io::Result<Option<Peer>> {
-    match read_frame(sender).await? {
+async fn greet(
+    sender: &mut UnixStream,
+    desk: &Desk,
+    given_up: Pin<&mut impl Future<Output = ()>>,
+) -> io::Result<Option<Peer>> {
+    match next_message(sender, given_up).await? {
         None => Ok(None),
         Some(ToWriter::Hello { protocol, .. }) if protocol != PROTOCOL => {
             let reason = format!("it speaks protocol {protocol}, and the writer {PROTOCOL}");
@@ -183,8 +257,13 @@ async fn greet(sender: &mut UnixStream, desk: &Desk) -> io::Result<Option<Peer>>
     }
 }
 
-async fn take_rows(mut from: OwnedReadHalf, peer: &Peer, desk: &Desk) -> io::Result<()> {
-    while let Some(message) = read_frame(&mut from).await? {
+async fn take_rows(
+    mut from: OwnedReadHalf,
+    peer: &Peer,
+    desk: &Desk,
+    mut given_up: Pin<&mut impl Future<Output = ()>>,
+) -> io::Result<()> {
+    while let Some(message) = next_message(&mut from, given_up.as_mut()).await? {
         match message {
             ToWriter::Hello { .. } => return Err(broken("it says twice who it is")),
             ToWriter::Declare {
@@ -205,7 +284,8 @@ async fn take_rows(mut from: OwnedReadHalf, peer: &Peer, desk: &Desk) -> io::Res
     Ok(())
 }
 
-/// Tells a sender what became of its rows, whenever that has changed.
+/// Tells a sender what became of its rows, whenever that has changed, and that the writer is
+/// ending.
 ///
 /// # Errors
 ///
@@ -213,15 +293,21 @@ async fn take_rows(mut from: OwnedReadHalf, peer: &Peer, desk: &Desk) -> io::Res
 async fn tell(
     mut to: OwnedWriteHalf,
     peer: Arc<Peer>,
-    mut progress: watch::Receiver<bool>,
+    mut progress: watch::Receiver<Stage>,
 ) -> io::Result<()> {
     let mut told = Told::default();
+    let mut closing = Some((0, ToSender::Closing));
     loop {
         // An error means that the consumer has died.
-        let last = progress.changed().await.is_err() || *progress.borrow_and_update();
-        if let Some(ack) = peer.news(&mut told) {
+        let changed = progress.changed().await;
+        let stage = changed.map_or(Stage::Last, |()| *progress.borrow_and_update());
+        let ack = peer.news(&mut told).map(|ack| {
             let rows_lost = ack.tables.iter().map(TableDelta::lost).sum();
-            match timeout(TELL_WAIT, write_frame(&mut to, &ToSender::Ack(ack))).await {
+            (rows_lost, ToSender::Ack(ack))
+        });
+        let closing = closing.take_if(|_| stage == Stage::Closing);
+        for (rows_lost, message) in ack.into_iter().chain(closing) {
+            match timeout(TELL_WAIT, write_frame(&mut to, &message)).await {
                 Ok(Ok(())) => {
                     peer.told_lost.fetch_add(rows_lost, Relaxed);
                 }
@@ -233,7 +319,7 @@ async fn tell(
                 Err(_) => return Err(broken("it does not read what it is told")),
             }
         }
-        if last {
+        if stage == Stage::Last {
             return Ok(());
         }
     }
@@ -387,7 +473,7 @@ mod tests {
         let state = Arc::new(WriterState::new(Arc::new(own)));
         let (sender, mut receiver) = queue(10, 1000);
         // Never told, as when the sender goes before its next turn.
-        let (_progress, progress) = watch::channel(false);
+        let (_progress, progress) = watch::channel(Stage::Open);
         let desk = Desk {
             queue: sender,
             state: Arc::clone(&state),

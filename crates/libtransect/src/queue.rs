@@ -146,18 +146,23 @@ impl QueueSender {
         WriteOutcome::Accepted
     }
 
-    /// Puts a row of another process on it, and waits until there is room for its bytes and
-    /// then for itself. A closed queue drops the row, which the other process then counts.
+    /// Puts a row of another process on it, and waits until there is room for it and for its
+    /// bytes. It takes up neither while it waits, so it is safe to drop. A closed queue drops
+    /// the row, which the other process then counts.
     pub(crate) async fn send(&self, row: Row) {
         loop {
             let given_back = self.budget.given_back.notified();
+            let Ok(place) = self.rows.reserve().await else {
+                return;
+            };
             if self.budget.take(row.size) {
-                break;
+                row.table.enter_queue(row.observed_micros);
+                place.send(row);
+                return;
             }
+            drop(place);
             given_back.await;
         }
-        row.table.enter_queue(row.observed_micros);
-        self.rows.send(row).await.ok();
     }
 
     /// Whether the task that takes the rows is gone.
@@ -217,6 +222,20 @@ impl QueueReceiver {
             self.budget.forget(row);
         }
         taken
+    }
+
+    /// Adds rows that are there already to a batch, until it holds this many rows or bytes of
+    /// values. Its last row may pass the bytes.
+    pub(crate) fn fill(&mut self, batch: &mut Vec<Row>, rows: usize, bytes: usize) {
+        let mut size: usize = batch.iter().map(|row| row.size).sum();
+        while batch.len() < rows
+            && size < bytes
+            && let Ok(row) = self.rows.try_recv()
+        {
+            self.budget.forget(&row);
+            size = size.saturating_add(row.size);
+            batch.push(row);
+        }
     }
 
     /// Refuses every later write. The rows already on the queue can still be taken.

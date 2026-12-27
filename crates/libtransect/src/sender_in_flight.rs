@@ -5,7 +5,7 @@ use crate::{
     counts::{Phase, TableCounts, WriterState},
     queue::Row,
     sync::lock,
-    wire::{Ack, FRAME_LIMIT, ToWriter, WireRow, encoded_size},
+    wire::{Ack, FRAME_BYTES, FRAME_LIMIT, ToWriter, WireRow, encoded_size},
 };
 use std::{
     collections::VecDeque,
@@ -14,15 +14,14 @@ use std::{
 };
 use tokio::sync::Notify;
 
-/// The bytes in one frame at most, unless a single row has more.
-const BYTES: usize = 8 * 1024 * 1024;
-
 #[derive(Debug)]
 pub(super) struct InFlight {
     state: Arc<WriterState>,
     /// The tables declared on this connection, each under its place here.
     tables: Mutex<Vec<Sent>>,
     acknowledged: Notify,
+    /// Told when the writer wants no more rows.
+    pub(super) closing: Notify,
 }
 
 #[derive(Debug)]
@@ -38,6 +37,7 @@ impl InFlight {
             state: Arc::clone(state),
             tables: Mutex::default(),
             acknowledged: Notify::new(),
+            closing: Notify::new(),
         }
     }
 
@@ -68,7 +68,7 @@ impl InFlight {
             if let Some(sent) = tables.get_mut(place) {
                 sent.positions.push_back(row.position);
             }
-            if bytes > 0 && bytes.saturating_add(size) > BYTES {
+            if bytes > 0 && bytes.saturating_add(size) > FRAME_BYTES {
                 messages.push(ToWriter::Rows {
                     rows: take(&mut frame),
                 });
@@ -78,7 +78,9 @@ impl InFlight {
             frame.push(WireRow::new(number, row));
         }
         drop(tables);
-        messages.push(ToWriter::Rows { rows: frame });
+        if !frame.is_empty() {
+            messages.push(ToWriter::Rows { rows: frame });
+        }
         messages
     }
 

@@ -10,9 +10,12 @@ use crate::{
 };
 use in_flight::InFlight;
 use std::{io, path::Path};
-use tokio::net::{
-    UnixStream,
-    unix::{OwnedReadHalf, OwnedWriteHalf},
+use tokio::{
+    io::AsyncWriteExt,
+    net::{
+        UnixStream,
+        unix::{OwnedReadHalf, OwnedWriteHalf},
+    },
 };
 
 /// Connects to the writer, if there is one that takes this run's rows.
@@ -35,8 +38,9 @@ pub(crate) async fn connect(socket: &Path, work: &Work) -> Option<UnixStream> {
 }
 
 /// Sends the run's rows until the connection ends, or until the run is ending and the writer
-/// has acknowledged every one. No row is ever sent twice, so one that was sent and not
-/// acknowledged is lost.
+/// has acknowledged every one that was sent. A writer that is ending says so, and the rows
+/// that were not under way by then stay on the queue for the next one. No row is ever sent
+/// twice, so one that was sent and not acknowledged is lost.
 #[expect(
     clippy::integer_division_remainder_used,
     reason = "tokio::select! expands to a `%` by its constant count of branches"
@@ -52,19 +56,27 @@ pub(crate) async fn send_rows(writer: UnixStream, work: &mut Work) {
     }
 }
 
-/// Ends once the run is ending and all of it is settled, or never if a row was not sent.
+/// Ends once the run is ending and all that was sent is settled.
 async fn forward(mut to: OwnedWriteHalf, work: &mut Work, in_flight: &InFlight) {
-    if send(&mut to, work, in_flight).await.is_err() {
-        // The writer sees the end of the connection, if it has not made it. What it says
-        // until then still counts, so `hear` decides when it is over.
-        drop(to);
-    }
+    // When it fails, what the writer still says counts, and `hear` decides when it is over.
+    send(&mut to, work, in_flight).await.ok();
+    // A run that goes on hears its writer out, until that ends the connection.
+    work.stopping.asked().await;
     in_flight.settled().await;
 }
 
+/// Ends when nothing more is to be sent on this connection.
+#[expect(
+    clippy::integer_division_remainder_used,
+    reason = "tokio::select! expands to a `%` by its constant count of branches"
+)]
 async fn send(to: &mut OwnedWriteHalf, work: &mut Work, in_flight: &InFlight) -> io::Result<()> {
     loop {
-        let rows = work.next_rows().await;
+        let rows = tokio::select! {
+            biased;
+            () = in_flight.closing.notified() => return to.shutdown().await,
+            rows = work.next_rows() => rows,
+        };
         if rows.is_empty() {
             // The writer need not wait for others to share the last transaction.
             return write_frame(to, &ToWriter::Flush).await;
@@ -77,8 +89,12 @@ async fn send(to: &mut OwnedWriteHalf, work: &mut Work, in_flight: &InFlight) ->
 
 /// Ends with the connection.
 async fn hear(mut from: OwnedReadHalf, in_flight: &InFlight) {
-    while let Ok(Some(ToSender::Ack(ack))) = read_frame(&mut from).await {
-        in_flight.acknowledge(&ack);
+    loop {
+        match read_frame(&mut from).await {
+            Ok(Some(ToSender::Ack(ack))) => in_flight.acknowledge(&ack),
+            Ok(Some(ToSender::Closing)) => in_flight.closing.notify_one(),
+            _ => return,
+        }
     }
 }
 

@@ -320,6 +320,145 @@ fn a_writer_lets_its_senders_go_before_its_last_push() {
     assert_eq!(sender.failed(FailureKind::StoreFailed), 0);
 }
 
+/// A writer with a peer that has sent three rows, and whose end was asked. The peer has heard
+/// of that, and of this many rows stored. Each store takes longer than a silent peer is given,
+/// so that a peer which is given up still has news to come.
+fn ending_with_a_peer(
+    scratch: &Scratch,
+    config: Config,
+) -> (Host, thread::JoinHandle<()>, Peer, u64) {
+    let writer = Host::new(scratch.path(), config);
+    let run = writer.establish_with(|step| {
+        if matches!(step, Step::Store(_)) {
+            thread::sleep(Duration::from_secs(1));
+        }
+        Ok(())
+    });
+    has_role(&writer, Role::Writer);
+    let mut peer = Peer::welcomed(scratch);
+    peer.declare();
+    peer.say(&rows(1..=3));
+    let end = thread::spawn(move || run.end());
+    let mut stored = 0;
+    loop {
+        match peer.hear().unwrap() {
+            ToSender::Ack(ack) => stored += ack.tables[0].stored,
+            ToSender::Closing => return (writer, end, peer, stored),
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+/// How many rows the writer still says are stored before it ends the connection.
+fn stored_to_the_end(peer: &mut Peer) -> u64 {
+    let mut stored = 0;
+    while let Some(message) = peer.hear() {
+        let ToSender::Ack(ack) = message else {
+            panic!("{message:?}")
+        };
+        stored += ack.tables[0].stored;
+    }
+    stored
+}
+
+#[test]
+fn a_writer_that_ends_reads_its_senders_to_their_end() {
+    let scratch = Scratch::new();
+    let (writer, end, mut peer, stored) = ending_with_a_peer(&scratch, patient());
+    assert_eq!(writer.write(), WriteOutcome::DiscardedClosing);
+    // A sender may take a moment to hear of the end.
+    thread::sleep(Duration::from_millis(100));
+    peer.say(&rows(4..=50));
+    // It takes nobody else.
+    eventually(|| UnixStream::connect(scratch.file("writer.sock")).is_err());
+    peer.say(&rows([51]));
+    peer.0.shutdown(std::net::Shutdown::Write).unwrap();
+    assert_eq!(stored + stored_to_the_end(&mut peer), 51);
+    end.join().unwrap();
+    assert_eq!(rows_on_disk(&scratch), 51);
+    assert_eq!(writer.files().swept_rows_lost, 0);
+    assert_eq!(writer.messages(), Vec::<String>::new());
+}
+
+#[test]
+fn the_time_that_a_store_takes_is_not_held_against_a_sender() {
+    let scratch = Scratch::new();
+    let config = Config {
+        queue_capacity: 10,
+        ..patient()
+    };
+    let (writer, end, mut peer, stored) = ending_with_a_peer(&scratch, config);
+    // This fills the batch and the queue, so the writer reads no more while it stores.
+    peer.say(&rows(4..=4_200));
+    // The socket does not hold all of this, so it is still being sent when the store is over.
+    let large = |position| {
+        let mut row = wire_row(position);
+        row.values[0] = Some(text(&"x".repeat(100_000)));
+        row
+    };
+    peer.say(&ToWriter::Rows {
+        rows: (4_201..=4_208).map(large).collect(),
+    });
+    peer.0.shutdown(std::net::Shutdown::Write).unwrap();
+    assert_eq!(stored + stored_to_the_end(&mut peer), 4_208);
+    end.join().unwrap();
+    assert_eq!(rows_on_disk(&scratch), 4_208);
+    assert_eq!(writer.messages(), Vec::<String>::new());
+}
+
+#[test]
+fn a_peer_that_never_says_who_it_is_does_not_hold_up_the_end_of_the_writer() {
+    let scratch = Scratch::new();
+    let writer = Host::new(scratch.path(), patient());
+    let run = writer.establish();
+    has_role(&writer, Role::Writer);
+    let _nobody = Peer::connect(&scratch);
+    // Connections are accepted in their order.
+    let _somebody = Peer::welcomed(&scratch);
+    in_time(move || run.end());
+    assert_eq!(writer.messages(), Vec::<String>::new());
+}
+
+#[test]
+fn a_frozen_sender_does_not_hold_up_the_end_of_the_writer() {
+    let next = frame(&rows([4]));
+    // Between two frames, and in the middle of one.
+    for sent in [0, next.len() - 1] {
+        let scratch = Scratch::new();
+        let (writer, end, mut peer, stored) = ending_with_a_peer(&scratch, patient());
+        peer.0.write_all(&next[..sent]).unwrap();
+        // The run's own limit is three times as long as this waits.
+        in_time(move || end.join().unwrap());
+        // It is told of its rows all the same.
+        assert_eq!(stored + stored_to_the_end(&mut peer), 3);
+        assert_eq!(rows_on_disk(&scratch), 3);
+        assert_eq!(writer.files().swept_rows_lost, 0);
+        assert_eq!(writer.messages(), Vec::<String>::new());
+    }
+}
+
+#[test]
+fn a_sender_that_goes_on_sending_does_not_hold_up_the_end_of_the_writer() {
+    for message in [ToWriter::Flush, rows([4])] {
+        let scratch = Scratch::new();
+        let (writer, end, mut peer, stored) = ending_with_a_peer(&scratch, patient());
+        let mut talking = Peer(peer.0.try_clone().unwrap());
+        let message = frame(&message);
+        let talking = thread::spawn(move || {
+            while talking.0.write_all(&message).is_ok() {
+                thread::sleep(Duration::from_millis(100));
+            }
+        });
+        in_time(move || end.join().unwrap());
+        talking.join().unwrap();
+        let stored = stored + stored_to_the_end(&mut peer);
+        assert!(stored >= 3);
+        // The file is closed, and has what the peer was told.
+        assert_eq!(rows_on_disk(&scratch), stored);
+        assert_eq!(writer.messages(), Vec::<String>::new());
+    }
+}
+
 // ------------------------------------------------------------- the end of a sender ---
 
 #[test]
@@ -721,7 +860,7 @@ fn a_writer_that_ends_counts_what_it_had_of_a_sender_that_has_gone() {
     peer.say(&rows([1]));
     peer.say(&ToWriter::Flush);
     told.recv_timeout(LONG).unwrap();
-    // The writer has room for the first of these, and never gets to the end of them.
+    // The writer has room for the first of these, and reads the others while it ends.
     peer.say(&rows(2..=20));
     drop(peer);
     eventually(|| writer.latest().production.unwrap().queued_bytes > 0);
@@ -729,7 +868,7 @@ fn a_writer_that_ends_counts_what_it_had_of_a_sender_that_has_gone() {
     eventually(|| writer.write() == WriteOutcome::DiscardedClosing);
     drop(permit);
     end.join().unwrap();
-    assert_eq!(writer.files().swept_rows_lost, 2);
+    assert_eq!(writer.files().swept_rows_lost, 20);
 }
 
 #[test]

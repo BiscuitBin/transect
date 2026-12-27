@@ -6,7 +6,10 @@ use super::{
     *,
 };
 use crate::support::{outlive_the_parent, start_in_child};
-use std::collections::BTreeSet;
+use std::{
+    collections::BTreeSet,
+    sync::atomic::{AtomicBool, Ordering::Relaxed},
+};
 
 /// The run and the position of every event that a receiver got, in order. None came twice.
 fn received(receiver: &Receiver) -> Vec<(Uuid, u64)> {
@@ -103,7 +106,7 @@ fn a_writer_that_ends_leaves_its_files_and_its_senders_to_the_next() {
     let rows = received(&receiver);
     as_many_as_stored(&rows, id, &writer);
     for (host, id) in senders.iter().zip(ids) {
-        lost_with_a_writer(host);
+        assert_eq!(lost_with_a_writer(host), 0);
         assert_eq!(host.latest().last_position, ROWS + 1);
         // The writer said what it had stored before it went.
         as_many_as_stored(&rows, id, host);
@@ -111,6 +114,87 @@ fn a_writer_that_ends_leaves_its_files_and_its_senders_to_the_next() {
     let first = receiver.requests()[0].file();
     assert_eq!(first, (id, 1));
     assert_eq!(scratch.names(), LEFT);
+}
+
+/// Writes so many rows and waits a millisecond, again and again until it is told to stop. A
+/// full queue ends a turn too.
+fn write_until(host: &Host, stop: &AtomicBool, at_once: u64) {
+    while !stop.load(Relaxed) {
+        let accepted = |_: &u64| host.write() == WriteOutcome::Accepted;
+        (0..at_once).take_while(accepted).for_each(drop);
+        thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// As fast as the queue takes them.
+const NO_WAIT: u64 = 1000;
+
+#[test]
+fn an_ordinary_change_of_writer_costs_busy_senders_no_row() {
+    let receiver = Receiver::new(confirm);
+    let scratch = Scratch::new();
+    let host = || Host::pushing_to(scratch.path(), patient(), &receiver);
+    let writer = host();
+    let senders = [host(), host(), host()];
+    let (run, runs) = establish_all(&writer, &senders);
+    let stop = AtomicBool::new(false);
+    thread::scope(|scope| {
+        for host in senders.iter().chain(&senders) {
+            scope.spawn(|| write_until(host, &stop, NO_WAIT));
+        }
+        for host in &senders {
+            eventually(|| host.events().stored > 1000);
+        }
+        run.end();
+        one_takes_over(&senders);
+        let before = senders.each_ref().map(|host| host.events().stored);
+        for (host, before) in senders.iter().zip(before) {
+            eventually(|| host.events().stored > before);
+        }
+        stop.store(true, Relaxed);
+    });
+    let mut expected = Vec::new();
+    // Each end but the last is one more change of writer, or the end of a sender.
+    for (host, run) in senders.iter().zip(runs) {
+        let id = run.id();
+        run.end();
+        assert_eq!(lost_with_a_writer(host), 0);
+        assert_eq!(host.failed(FailureKind::AfterStore), 0);
+        expected.extend(rows_of(id, 1..=host.events().accepted));
+    }
+    expected.sort_unstable();
+    let rows = received(&receiver);
+    assert_eq!(rows.len(), expected.len());
+    let differs = rows.iter().zip(&expected).find(|(row, other)| row != other);
+    assert_eq!(differs, None);
+}
+
+#[test]
+#[ignore = "it measures and proves nothing: run it by name, with --nocapture"]
+fn rows_lost_in_ordinary_changes_of_writer() {
+    for at_once in [NO_WAIT, 5] {
+        let (mut written, mut lost) = (0, Vec::new());
+        for _ in 0..10 {
+            let scratch = Scratch::new();
+            // The writer ends within the default limit.
+            let writer = Host::new(scratch.path(), Config::default());
+            let senders = [Host::new(scratch.path(), patient())];
+            let (run, runs) = establish_all(&writer, &senders);
+            let [sender] = &senders;
+            let stop = AtomicBool::new(false);
+            thread::scope(|scope| {
+                scope.spawn(|| write_until(sender, &stop, at_once));
+                thread::sleep(Duration::from_millis(500));
+                run.end();
+                has_role(sender, Role::Writer);
+                stop.store(true, Relaxed);
+            });
+            runs.into_iter().for_each(Run::end);
+            lost.push(lost_with_a_writer(sender));
+            written += sender.events().accepted;
+        }
+        println!("{at_once} rows a millisecond at most: lost {lost:?} of {written}");
+    }
 }
 
 #[test]

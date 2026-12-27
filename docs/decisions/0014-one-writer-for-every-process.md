@@ -157,6 +157,12 @@ full queue changes.
 - The writer acknowledges rows once they are stored or lost, and says later what became of
   the files that held them. The sender adds this to its own counters. So its snapshot shows
   a row as stored only when it is in a committed file.
+- The writer says four things: that it welcomes a sender, that it refuses one, an
+  acknowledgement, and, when its own run is ending, `Closing`. Derived: a sender that hears
+  `Closing` finishes what it is sending, at most about one frame, and closes its side of the
+  connection. The rows still on its queue stay there for the next writer. It goes on reading
+  acknowledgements until the writer ends the connection, or, if its own run is ending too,
+  until all that it sent is acknowledged.
 - The writer keeps to `queue_byte_limit` for the rows it takes from senders too: past it,
   it waits before it reads more.
 - If the writer is slow, the socket fills, then the sender's queue, and then writes are
@@ -234,11 +240,17 @@ Ticket 43 left two gaps "to the plan for one writer". This record fills both. De
   and deleted, as before. It looks once, when it starts: nobody else can add a file while
   it holds the lock.
 - **The end of the writer's run,** all inside `shutdown_timeout`: it refuses new writes and
-  stops reading from senders, stores its queue, closes its file, acknowledges, ends its
-  connections, and pushes what is left if `final_push` is on. Files still on disk are the
-  next writer's leftovers. Derived: the connections end before the last pushes, so that a
-  sender keeps its rows in its own queue meanwhile and does not send them to nobody. For the
-  same reason a run that is ending already when it gets the lock takes no senders.
+  new connections, tells its senders `Closing`, reads what they had sent, stores its queue,
+  closes its file, acknowledges, ends its connections, and pushes what is left if
+  `final_push` is on. Files still on disk are the next writer's leftovers. Derived: it
+  waits about 500 ms for each sender, over all its messages together, and then goes on
+  without one that is frozen or does not stop. The time that the store takes is not held
+  against a sender. So a peer that sends without a pause is bounded only by
+  `shutdown_timeout`, and at that limit the writer leaves its open file to the next writer
+  and makes no final push. No sender of this build does that. Derived: the connections end
+  before the last pushes, so that a sender keeps its rows in its own queue meanwhile and does
+  not send them to nobody. For the same reason a run that is ending already when it gets the
+  lock takes no senders.
 - The lock is let go last. The maintainer's answer in ticket 39 stands: if a disk write is
   still stuck at the limit, the block returns anyway, and the lock is kept until that write
   stops or the process ends.
@@ -348,15 +360,19 @@ What the design gives up:
   `confirmed_position` do not move for the rows that the old writer stored, even if they
   arrive. If their file is refused or removed, its rows are in the new writer's
   `swept_rows_lost`, and not in the sender's `lost_after_store`.
-- **An ordinary change of writer costs rows too.** Until its connection ends, a sender goes on
-  sending, and what it sends after the writer has stopped reading is lost and counted in
-  `lost_store_failed`. That is up to about what the socket holds and one frame, for each
-  sender. This build measured it with one sender of small rows, on a four-CPU x86_64 Linux
-  virtual machine. A sender that wrote as fast as it could lost 2,771 to 8,992 rows in 6
-  changes, and one that wrote about 5 rows a millisecond lost 140 to 146 in 4.
-- **A killed sender's rows can go uncounted.** That holds for its rows in its own memory, for
-  those the writer had not read when its own run ended, and for those the writer still had in
-  memory when its thread died or its limit passed. A loss that the writer had told it of just
+- **An ordinary change of writer makes the senders wait.** It loses no row of a sender that
+  stops when it is asked to. But until the old writer has let the lock go, after its last
+  push and at most its shutdown limit, the rows wait on each sender's queue, and a full queue
+  refuses new ones. Rows are still lost, and counted in `lost_store_failed`, if the sender is
+  frozen for more than about 500 ms, or if the writer's limit passes before it has stored them.
+  Derived. This build measured it with one sender of small rows and a writer with the default
+  shutdown limit of 2 s, on a four-CPU x86_64 Linux virtual machine, in 10 changes each: a
+  sender that wrote as fast as it could lost none of 502,611 rows, and one that wrote at most
+  5 rows a millisecond none of 24,170.
+- **A killed sender's rows can go uncounted.** That holds for its rows in its own memory,
+  for those the writer had not yet put on its queue when it gave that sender up (still in
+  the socket, or in the frame it was reading), and for those the writer still had in memory
+  when its thread died or its limit passed. A loss that the writer had told it of just
   before is gone with it too. The process that would have counted them is dead.
 - **A slow writer pushes back on every sender.** All processes share one queue, one store
   and one disk. One busy process, or one busy table, can fill the queue for all.

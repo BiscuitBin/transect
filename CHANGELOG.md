@@ -45,7 +45,8 @@ them all. Nothing has been released yet.
 - Senders in the core: any number of runs, in one process or in many, can share a root
   folder. The one that has its lock is the writer. The others send it their rows over a Unix
   socket in the folder and count what it acknowledges. When the writer goes, another run
-  takes its place. A new log record, `broken_connection`, says that two runs could not
-  understand each other.
+  takes its place. A writer that ends first asks its senders to stop, and stores all that
+  they sent, so an ordinary change of writer loses no row. A new log record,
+  `broken_connection`, says that two runs could not understand each other.
 - Fuzz targets for what a sender sends to the writer: its frames (`frames`) and the text of
   its table definitions (`definitions`). They replace the `smoke` target.

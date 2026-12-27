@@ -27,8 +27,10 @@ use tokio::{
 enum Intake {
     /// The run is in force.
     Open,
-    /// The run is ending, and the queue takes no more rows.
+    /// The run is ending. The rows that senders had sent by then still come.
     Closing,
+    /// The queue takes no more rows.
+    Closed,
     /// Every row has been taken.
     Drained,
 }
@@ -38,6 +40,8 @@ enum Intake {
 enum Event {
     /// The run is to end.
     Stop,
+    /// No sender has another row for this writer.
+    AllRead,
     /// The batch, the open file or the next push is due.
     Due,
     /// The push has ended.
@@ -160,12 +164,16 @@ impl Consumer {
         let dues = [self.batch.due, file_due, self.push_due()];
         let due = dues.into_iter().flatten().min();
         let room = self.batch.room();
+        let flush = self.connections.flush_asked();
         tokio::select! {
             biased;
             _ = self.work.stopping.asked(), if self.intake == Intake::Open => Event::Stop,
+            () = self.connections.read_to_the_end(), if self.intake == Intake::Closing => {
+                Event::AllRead
+            }
             () = sleep_until(due.unwrap_or_else(Instant::now)), if due.is_some() => Event::Due,
             answer = self.pusher.ended() => Event::Pushed(answer),
-            () = self.connections.flush_asked() => Event::Flush,
+            () = flush => Event::Flush,
             taken = self.work.queue.take(&mut self.batch.rows, room),
                 if self.intake != Intake::Drained =>
             {
@@ -186,11 +194,14 @@ impl Consumer {
         }
         match event {
             Event::Stop => {
-                self.connections.stop_reading();
-                self.work.queue.close();
+                self.connections.close();
                 self.intake = Intake::Closing;
                 // What is left gets its chance at once.
                 self.pusher.backoff.until = None;
+            }
+            Event::AllRead => {
+                self.work.queue.close();
+                self.intake = Intake::Closed;
             }
             Event::Due | Event::Pushed(_) => {}
             // Its rows are on the queue or in the batch by now.

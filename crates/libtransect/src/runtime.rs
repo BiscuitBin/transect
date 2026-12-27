@@ -8,7 +8,7 @@ use crate::{
     run::Work,
     sender::{connect, send_rows},
 };
-use std::{io, path::Path, thread, time::Duration};
+use std::{io, path::Path, sync::Arc, thread, time::Duration};
 use tokio::{
     runtime::{Builder, Runtime},
     time::timeout,
@@ -66,8 +66,11 @@ fn run_thread(runtime: Runtime, work: Work, root: Root, config: Config) {
 /// Finds the run its role and does that until the run ends.
 async fn play(mut work: Work, root: Root, config: Config) {
     if win_lock(&mut work, &root).await {
-        work.state.set_role(Role::Writer);
-        consume(Consumer::new(work, root, config)).await;
+        let state = Arc::clone(&work.state);
+        let consumer = Consumer::new(work, root, config);
+        // Whoever sees a writer can connect to it.
+        state.set_role(Role::Writer);
+        consume(consumer).await;
     }
 }
 

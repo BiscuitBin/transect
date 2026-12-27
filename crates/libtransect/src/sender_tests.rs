@@ -8,7 +8,7 @@ use crate::{
     support::Scratch,
     wire::{Ack, TableDelta},
 };
-use std::{path::PathBuf, time::Duration};
+use std::{net::Shutdown, path::PathBuf, time::Duration};
 use tokio::{net::UnixListener, time::timeout};
 
 const MIB: usize = 1024 * 1024;
@@ -293,6 +293,131 @@ async fn what_was_sent_and_not_acknowledged_is_lost_with_the_connection() {
     let second = &tables[&("ops".to_owned(), "second".to_owned())];
     let failed = [FailureKind::StoreFailed, FailureKind::Shutdown];
     assert_eq!(failed.map(|kind| second.failed(kind)), [1, 1]);
+}
+
+/// Has a run with five large rows meet a writer that is ending already. The writer says so
+/// before it reads the first frame, which the socket cannot hold. Then it finds the rows that
+/// were under way, and the end of what the run sends.
+async fn say_closing(listener: &UnixListener) -> Writer {
+    let mut writer = Writer::accept(listener).await;
+    writer.declared(0, "first").await;
+    writer.say(&ToSender::Closing).await;
+    assert_eq!(writer.rows().await, [(0, 1), (0, 2)]);
+    assert_eq!(writer.rows().await, [(0, 3)]);
+    assert_eq!(writer.hear().await, None);
+    writer
+}
+
+#[tokio::test]
+async fn a_writer_that_is_ending_gets_no_more_rows_and_costs_none() {
+    let (setup, mut work) = setup();
+    let (listener, socket) = (listen(&setup), socket_of(&setup));
+    write(&setup, &[0; 5], 3 * MIB);
+    let writer = async {
+        let mut writer = say_closing(&listener).await;
+        writer.acknowledge(0, vec![stored(0, 3)]).await;
+        until(|| setup.latest().stored_position == 3).await;
+        // Nothing is in flight now, and the run still listens.
+        writer.acknowledge(3, vec![]).await;
+        until(|| setup.latest().confirmed_position == 3).await;
+    };
+    together(send_on(&socket, &mut work), writer).await;
+    assert_eq!(setup.lost(), [0, 0]);
+    assert_eq!(setup.counts()[0].queued_now, 2);
+
+    let next = async {
+        let mut writer = Writer::accept(&listener).await;
+        writer.declared(0, "first").await;
+        assert_eq!(writer.rows().await, [(0, 4), (0, 5)]);
+        writer.acknowledge(0, vec![stored(0, 2)]).await;
+    };
+    together(send_on(&socket, &mut work), next).await;
+    assert_eq!(setup.lost(), [0, 0]);
+    assert_eq!(setup.counts()[0].stored, 5);
+}
+
+/// The same for a run that has sent all it had, because it is ending too.
+async fn say_closing_after_the_flush(listener: &UnixListener) -> Writer {
+    let mut writer = Writer::accept(listener).await;
+    writer.declared(0, "first").await;
+    assert_eq!(writer.rows().await, [(0, 1), (0, 2)]);
+    assert_eq!(writer.rows().await, [(0, 3)]);
+    assert_eq!(writer.hear().await, Some(ToWriter::Flush));
+    writer.say(&ToSender::Closing).await;
+    writer
+}
+
+/// Has a run that is ending, with this many large rows, meet such a writer, which stores three
+/// of them and keeps the connection open. Returns how many rows are lost in the end.
+async fn lost_when_both_end(
+    rows: usize,
+    writer: impl AsyncFn(&UnixListener) -> Writer,
+) -> [u64; 2] {
+    let (setup, mut work) = setup();
+    let (listener, socket) = (listen(&setup), socket_of(&setup));
+    write(&setup, &vec![0; rows], 3 * MIB);
+    let ending = std::thread::spawn(move || setup.run.end());
+    until(|| work.stopping.is_asked()).await;
+    let writer = async {
+        let mut writer = writer(&listener).await;
+        writer.acknowledge(0, vec![stored(0, 3)]).await;
+        writer
+    };
+    // The run does not wait for the writer to end the connection.
+    let ((), _writer) = together(send_on(&socket, &mut work), writer).await;
+    drop(work);
+    ending.join().unwrap();
+    let tables = setup.confluence.diagnostics().run.unwrap().tables;
+    let first = &tables[&("ops".to_owned(), "first".to_owned())];
+    assert_eq!(first.stored, 3);
+    [FailureKind::StoreFailed, FailureKind::Shutdown].map(|kind| first.failed(kind))
+}
+
+#[tokio::test]
+async fn a_run_that_ends_with_its_writer_leaves_when_what_it_sent_is_settled() {
+    let all_sent = lost_when_both_end(3, say_closing_after_the_flush).await;
+    assert_eq!(all_sent, [0, 0]);
+    // Two rows are still on the queue. Here there is no other writer for them.
+    let two_left = lost_when_both_end(5, say_closing).await;
+    assert_eq!(two_left, [0, 2]);
+}
+
+#[tokio::test]
+async fn a_run_that_can_send_no_more_still_hears_its_writer_out() {
+    let (setup, mut work) = setup();
+    let (listener, socket) = (listen(&setup), socket_of(&setup));
+    write(&setup, &[0], 1);
+    let writer = async {
+        let mut writer = Writer::accept(&listener).await;
+        writer.declared(0, "first").await;
+        assert_eq!(writer.rows().await, [(0, 1)]);
+        // From here on every write of the run fails.
+        let stream = writer.0.into_std().unwrap();
+        stream.shutdown(Shutdown::Read).unwrap();
+        let mut writer = Writer(UnixStream::from_std(stream).unwrap());
+        write(&setup, &[0], 1);
+        until(|| setup.counts()[0].queued_now == 0).await;
+        writer.acknowledge(0, vec![stored(0, 1)]).await;
+        until(|| setup.counts()[0].stored == 1).await;
+        assert_eq!(setup.lost(), [0, 0]);
+    };
+    together(send_on(&socket, &mut work), writer).await;
+    assert_eq!(setup.lost(), [1, 0]);
+}
+
+#[tokio::test]
+async fn rows_are_sent_in_frames_of_so_many() {
+    let (setup, mut work) = setup();
+    let listener = listen(&setup);
+    write(&setup, &[0; 600], 1);
+    let writer = async {
+        let mut writer = Writer::accept(&listener).await;
+        writer.declared(0, "first").await;
+        assert_eq!(writer.rows().await.len(), 512);
+        assert_eq!(writer.rows().await.len(), 88);
+    };
+    let socket = socket_of(&setup);
+    together(send_on(&socket, &mut work), writer).await;
 }
 
 #[tokio::test]

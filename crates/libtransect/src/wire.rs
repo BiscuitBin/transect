@@ -22,6 +22,9 @@ pub(crate) const PROTOCOL: u32 = 1;
 /// The largest frame either side reads or writes.
 pub(crate) const FRAME_LIMIT: usize = 16 * 1024 * 1024;
 
+/// The bytes in one frame that a sender writes, at most, unless a single row has more.
+pub(crate) const FRAME_BYTES: usize = 8 * 1024 * 1024;
+
 /// What a sender says.
 #[derive(Debug, Deserialize, PartialEq, Serialize)]
 pub(crate) enum ToWriter {
@@ -54,6 +57,9 @@ pub(crate) enum ToSender {
     Refuse { reason: String },
     /// What became of rows of this connection.
     Ack(Ack),
+    /// The writer's run is ending. The sender is to send no more and to close its side: the
+    /// writer stores all that it sent before that, says so, and then ends the connection.
+    Closing,
 }
 
 #[derive(Debug, Default, Deserialize, PartialEq, Serialize)]

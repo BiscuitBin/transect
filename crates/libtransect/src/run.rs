@@ -9,6 +9,7 @@ use crate::{
     queue::{QueueReceiver, QueueSender, Row, queue},
     sync::{lock, now_micros},
     wait::{LONGEST, Stopping},
+    wire::FRAME_BYTES,
 };
 use std::{
     sync::{Arc, Mutex, mpsc},
@@ -21,7 +22,8 @@ use uuid::Uuid;
 /// normally arrives before the host gives up.
 const REPORT_MARGIN: Duration = Duration::from_millis(50);
 
-/// The rows a sender takes from its queue at once, and puts in one frame at most.
+/// The rows that a sender takes from its queue at once, if they have no more bytes than a
+/// frame: the rest can still go to another writer.
 const ROWS_AT_ONCE: usize = 512;
 
 /// The run in force. It is never changed: a table declared during the run makes a new
@@ -66,7 +68,7 @@ pub(crate) struct Work {
 
 impl Work {
     /// Waits for rows of this run and takes those that are there, or none once the run is
-    /// ending and every row has been taken.
+    /// ending and every row has been taken. Safe to cancel.
     #[expect(
         clippy::integer_division_remainder_used,
         reason = "tokio::select! expands to a `%` by its constant count of branches"
@@ -76,10 +78,14 @@ impl Work {
         tokio::select! {
             biased;
             _ = self.stopping.asked() => {}
-            _ = self.queue.take(&mut rows, ROWS_AT_ONCE) => return rows,
+            _ = self.queue.take(&mut rows, 1) => {}
         }
-        self.queue.close();
-        self.queue.take(&mut rows, ROWS_AT_ONCE).await;
+        if rows.is_empty() {
+            self.queue.close();
+            self.queue.take(&mut rows, 1).await;
+        }
+        // Nothing waits once there is a row here that could be dropped.
+        self.queue.fill(&mut rows, ROWS_AT_ONCE, FRAME_BYTES);
         rows
     }
 }

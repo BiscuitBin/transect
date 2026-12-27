@@ -461,7 +461,8 @@ fn the_end_stores_and_pushes_everything_that_was_written() {
     let last = host.latest();
     assert_eq!((last.stored_position, last.confirmed_position), (500, 500));
     assert_eq!(receiver.requests().iter().map(rows_in).sum::<u64>(), 500);
-    assert_eq!(scratch.names(), LEFT);
+    // A run whose end is asked before it has the lock makes no socket.
+    assert_eq!(files(&scratch), Vec::<PathBuf>::new());
 }
 
 #[test]

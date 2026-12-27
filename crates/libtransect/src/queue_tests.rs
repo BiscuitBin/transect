@@ -4,6 +4,7 @@ use crate::{
     sync::now_micros,
 };
 use std::{collections::BTreeSet, thread};
+use tokio::time::timeout;
 use uuid::Uuid;
 
 fn table() -> Arc<TableCounts> {
@@ -102,6 +103,30 @@ async fn a_closed_queue_gives_up_what_it_holds_and_takes_no_more() {
     let counts = table.snapshot();
     assert_eq!(counts.failed(FailureKind::WriterStopped), 1);
     assert_eq!((counts.accepted, table.run.positions().last), (1, 1));
+}
+
+#[tokio::test]
+async fn a_row_that_stops_waiting_for_a_place_takes_up_no_room() {
+    let (sender, mut receiver) = queue(1, 10);
+    let table = table();
+    sender.offer(&table, row(1));
+    let other = || Row {
+        table: Arc::clone(&table),
+        position: 2,
+        observed_micros: 1,
+        attribution: Attribution::Untenanted,
+        tenant: vec![],
+        values: vec![],
+        size: 4,
+    };
+    let sending = sender.send(other());
+    assert!(timeout(Duration::from_millis(5), sending).await.is_err());
+    assert_eq!((sender.bytes(), table.snapshot().queued_now), (1, 1));
+    // The next one gets the place once it is free.
+    let mut batch = Vec::new();
+    let both = async { tokio::join!(sender.send(other()), receiver.take(&mut batch, 1)) };
+    timeout(Duration::from_secs(10), both).await.unwrap();
+    assert_eq!((sender.bytes(), table.snapshot().queued_now), (4, 1));
 }
 
 #[test]
