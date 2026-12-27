@@ -16,7 +16,7 @@ blocked merge.
 | --- | --- | --- | --- |
 | `audit.yml` | Every pull request, Mondays 06:00 UTC, on demand | `just audit`: RustSec advisories for the workspace and the fuzz crate, and yanked releases. | An advisory or a yanked release affects `Cargo.lock` or `fuzz/Cargo.lock`. |
 | `fuzz.yml` | Mondays 07:00 UTC, on demand | `just fuzz <target> 300` for each fuzz target, five minutes each. | A crash; the failing input is uploaded as the `fuzz-<target>` artefact for 28 days. |
-| `mutants.yml` | Mondays 07:00 UTC, on demand | `just mutants` over `libtransect` and `transect`. | A mutant survived; the `mutants` artefact (28 days) says which. |
+| `mutants.yml` | Mondays 07:00 UTC, on demand | `just mutants` over `libtransect` and `transect`. | A mutant survived, and the `mutants` artefact (28 days) says which; or the run stopped at its 30-minute limit. Every run of today's core does, and what to do about it is [open](../project/open-decisions.md). |
 | `pages.yml` | Every push to `main`, on demand | `just site`, the API reference built by `just doc` with a root index, uploaded as the Pages artefact. | The site did not build. |
 
 All four use the shared setup action, SHA-pinned actions, read-only default permissions,

@@ -16,9 +16,14 @@ from declaring a table to handing stored rows to a collector.
 
 [Decision 0013](../decisions/0013-client-mvp.md) adopts the part of the module that the
 MVP needs, names it, and authorises code for it. The rest is a proposal and authorises
-nothing. The module is not a decision record itself, and no code implements it yet. It was
-elicited from the maintainer between 2026-11-15 and 2026-11-17, and has changed since with
-each answer the tickets record.
+nothing. The module is not a decision record itself. It was elicited from the maintainer
+between 2026-11-15 and 2026-11-17, and has changed since with each answer the tickets record.
+
+The client implements the adopted part, as
+[decision 0014](../decisions/0014-one-writer-for-every-process.md) changes it. The module is not
+rewritten around that decision. A comment that says "Superseded by decision 0014" marks each rule,
+invariant and guarantee in that decision's table of names, and "in part" says what differs.
+Where the two differ elsewhere, the decision holds.
 
 Three kinds of statement sit in it, and they carry different weight:
 

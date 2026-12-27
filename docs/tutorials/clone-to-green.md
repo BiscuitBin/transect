@@ -9,7 +9,8 @@ requires: []
 # Clone to green
 
 This walks from a fresh clone to a passing gate, and then proves the gate catches a
-mistake. It takes one initialization download and a few minutes of building.
+mistake. It takes one initialization download. The first `just check` compiles DuckDB
+from source once for each build profile, so allow an hour or more.
 
 ## 1. Clone and initialize
 
@@ -56,7 +57,8 @@ just py-develop
 .pixi/envs/default/bin/python -c 'import transectpy; print(transectpy.__version__)'
 ```
 
-It prints the workspace version, the only thing the client exposes today.
+It prints the workspace version. [Use the Python client](../how-to/use-the-python-client.md)
+shows what else the package does.
 
 ## Related pages
 

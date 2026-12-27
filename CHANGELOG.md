@@ -12,7 +12,7 @@ them all. Nothing has been released yet.
 ### Added
 
 - The three-crate foundation: the `libtransect` core, the `transect` Rust client API and
-  the `transectpy` PyO3 binding with its Python package, each exposing only its version.
+  the `transectpy` PyO3 binding with its Python package.
 - The read-only `just check` gate on pinned tools, the hook gate, and CI on Linux and
   macOS.
 - Weekly advisory, fuzz and mutation-testing workflows, the Pages workflow and Renovate.
@@ -22,13 +22,16 @@ them all. Nothing has been released yet.
 - A proposed Allium specification of the client, `docs/specs/transect-client.allium`,
   with its open questions, checked by two new gates.
 - Decision 0013, which adopts the part of that specification the client's MVP needs and
-  authorises its code. No behaviour is implemented yet.
+  authorises its code.
+- Decision 0014, which replaces parts of decision 0013: on one root folder, one run stores and
+  pushes the rows of every process. It lists what the build chose for the maintainer to confirm,
+  and the figures measured. The open points are in the register of open decisions.
 - pyright as a second type checker, with the `py-pyright` gate, and `ty` as a report
   through `just py-ty`.
 - The Python API proposal that decision 0013 asks for, under `.scratch/client-mvp/api/`,
   with the `api-proposal` gate.
 - The plan for building the MVP, under `.scratch/client-mvp/plan/`, with the `build-plan`
-  gate, and its 23 build tickets under `.scratch/client-mvp/issues/`. No ticket has started.
+  gate, and its 23 build tickets under `.scratch/client-mvp/issues/`.
 - The client's core: declared tables, handles, the check and the outcome of every write,
   the bounded queue, the counters, the host's log records and a fake reporter for tests.
 - The core's local store: DuckDB files in layout version 1, one transaction for each
@@ -55,7 +58,13 @@ them all. Nothing has been released yet.
   `BrokenConnectionLog` names the fields of the new log record. Its tests push to a receiver
   of their own, which checks the layout of every file with the `python-duckdb` package, and
   start several interpreters on one root.
+- Two handbook pages: how to use the Python client, and how the client works.
 - `HostLog::wake` in the core, which ends a wait for log records.
 - The done check of decisions 0013 and 0014 in `just py-test`: a parent and eight tasks, each
   a process, in seven cases, which compare every row they wrote with what the test receiver
   stored and what the client counted. `just py-test --sign-off` runs it at full size.
+
+### Changed
+
+- `deny.toml` and the PyPI release workflow name the three targets of decision 0007, not six. The
+  workflow no longer builds wheels for musl Linux or x86_64 macOS.

@@ -1,6 +1,6 @@
 # Research for the MVP build plan
 
-Six wide sweeps, each run by a remote Antigravity session with Gemini 4 Neon from a written brief, and what the planning session measured itself. The sixth came later than the rest: the maintainer asked for it on 2026-12-18, and the planning session's evaluation of it sits beside it. Read `../CONTEXT.md` first.
+Six wide sweeps, each run by a remote Antigravity session with Gemini 4 Neon from a written brief, and what the planning session measured itself. The sixth came later than the rest: the maintainer asked for it on 2026-12-18, and the planning session's evaluation of it sits beside it. `06-what-one-writer-measured.md` is no sweep: it holds what the build of decision 0014 measured of the finished client, and shares only the number. Read `../CONTEXT.md` first.
 
 | File | Question |
 | --- | --- |
@@ -11,6 +11,7 @@ Six wide sweeps, each run by a remote Antigravity session with Gemini 4 Neon fro
 | `05-what-the-operating-system-does.md` | Locks, atomic file operations, bytes on disk, exit and fork, `wolfi-base` |
 | `06-should-the-client-use-tokio.md` | Whether tokio would make the client easier to build or more correct, and how DataFusion uses it |
 | `06-evaluation.md` | The planning session's evaluation of sweep 6: what it checked, what it corrects and what it recommends |
+| `06-what-one-writer-measured.md` | What one writer for every process gains and costs: files, bytes, throughput, threads, memory and changes of writer, measured on the finished client |
 | `typing-spike.md` | What the planning session measured with the repository's own pinned checkers |
 | `briefs/` | The briefs, as sent |
 

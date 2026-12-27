@@ -91,6 +91,21 @@
       "requires": []
     },
     {
+      "path": "how-to/use-the-python-client.md",
+      "title": "Use the Python client",
+      "kind": "how-to",
+      "audience": [
+        "user",
+        "operator",
+        "contributor",
+        "agent"
+      ],
+      "canonical_for": [
+        "python_client_usage"
+      ],
+      "requires": []
+    },
+    {
       "path": "how-to/develop-locally.md",
       "title": "Develop locally",
       "kind": "how-to",
@@ -114,6 +129,22 @@
       ],
       "canonical_for": [
         "dependency_updates"
+      ],
+      "requires": []
+    },
+    {
+      "path": "explanation/how-the-client-works.md",
+      "title": "How the client works",
+      "kind": "explanation",
+      "audience": [
+        "user",
+        "contributor",
+        "maintainer",
+        "operator",
+        "agent"
+      ],
+      "canonical_for": [
+        "client_inner_workings"
       ],
       "requires": []
     },

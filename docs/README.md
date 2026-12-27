@@ -15,9 +15,8 @@ Transect is an observability tool that captures information about an application
 runtime and its state, and publishes it so it can be queried.
 
 This repository holds Transect's in-application client: a Rust core, a Rust client API
-and a Python client. It is a scaffold: the client has no behaviour yet beyond reporting
-its version. [Decision 0013](decisions/0013-client-mvp.md) adopts the client's MVP and
-authorises its code; none of it is built.
+and a Python client. A host application writes rows. The client stores them in local database
+files and pushes each file to a receiver.
 
 ## Start here
 
@@ -29,6 +28,7 @@ authorises its code; none of it is built.
 
 ## How to
 
+- [Use the Python client](how-to/use-the-python-client.md): declare, write, test, and run several processes on one root folder.
 - [Develop locally](how-to/develop-locally.md)
 - [Maintain dependencies](how-to/maintain-dependencies.md)
 - [Work with the specifications](how-to/work-with-the-specs.md): the client specification, its open questions and its two gates.
@@ -36,12 +36,14 @@ authorises its code; none of it is built.
 
 ## Understand
 
-- [Architecture](explanation/architecture.md): the three crates and their dependency direction.
+- [How the client works](explanation/how-the-client-works.md): a row on its way from `write()` to the receiver.
+- [Architecture](explanation/architecture.md): the three crates, their dependency direction and what each holds.
 
 ## Look up
 
 - [Commands](reference/commands.md)
 - [Quality gates](reference/quality-gates.md)
+- The push request that a receiver answers: [decision 0013](decisions/0013-client-mvp.md), under "The hand-over".
 
 ## Decide
 

@@ -30,7 +30,8 @@ with confluence.establish(reporter), confluence.get_client() as client:
     client.write(requests, {"path": "/", "status": 200})
 ```
 
-A write never blocks, and raises only after its handle's block has ended. Rows are stored
+A write never waits for a row to be stored or pushed, and raises only after its handle's block
+has ended. Rows are stored
 in DuckDB files under `root`, and each closed file is pushed to the receiver. One run on a
 root folder writes the files, and the other processes send it their rows: establish the
 process that lives longest first. What could not be stored or pushed is counted in

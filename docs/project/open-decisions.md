@@ -8,16 +8,87 @@ requires: []
 
 # Open decisions
 
-The single register of what is not yet decided. Nothing here has an answer, a preferred
-answer or a shortlist: proposing one is the work of the decision that closes the entry.
+The single register of what is not yet decided. Nothing here has an answer or a preferred
+answer: proposing one is the work of the decision that closes the entry.
 Agents and contributors do not choose a design for anything listed here without that
-decision.
+decision. An entry may say what the code does today, and what was tried and measured: those are
+facts, and not proposals.
 
 ## Product
 
 - **Forked workers.** Whether the client ever supports them. For the MVP,
   [decision 0013](../decisions/0013-client-mvp.md) refuses a production establish in a
-  forked child. Blocks: nothing in the MVP.
+  forked child. That also refuses `forkserver`, the default start method of `multiprocessing` on
+  Linux since Python 3.14, when the main module makes the confluence. Blocks: nothing in the MVP.
+
+[Decision 0014](../decisions/0014-one-writer-for-every-process.md) makes one run on a root
+folder store and push the rows of every process. The build made its Derived choices without the
+maintainer, who may overrule any of them. The answers of the maintainer's that it overrules are
+listed there, under "What this replaces in decision 0013". The points below are open beside
+them. Their figures come from `.scratch/client-mvp/research/06-what-one-writer-measured.md`.
+
+- **A full queue and fairness.** Whether a full queue may simply refuse the new row, whichever
+  table it is for. The maintainer asked in tickets 38 and 41 for rows to be dropped from the
+  fullest table, so that one table cannot starve the others. The code refuses the new row.
+  Blocks: nothing.
+- **The writer's own process when the queue is full.** Whether its rows need a share of the queue.
+  The rows of senders wait for a place in the writer's queue, and a write in the writer's process
+  does not wait. In 5 of 12 bursts from nine processes, with a queue of 500 rows, none of the burst
+  rows of the writer's process was accepted. Every refusal was counted. Blocks: nothing.
+- **When lost rows are counted.** Whether the rows of a file that is refused, damaged or over a
+  disk limit are counted before the file is deleted. The maintainer's answer in ticket 41 was "Log
+  now, count on delete". The code counts first, so a delete that hangs hides no loss. If the
+  delete fails, the rows may still arrive later, so the count can be too high and never too low.
+  Blocks: nothing.
+- **Rows of a sender that has gone.** Whether a loss of such rows before they were stored needs a
+  log record. Decision 0013 logs the first failure of each kind at once. The code only counts
+  these, in the writer's `swept_rows_lost`. Blocks: nothing.
+- **Why a store or a push failed.** Whether the host is told. No adopted log record or counter
+  carries the reason of a failed store or a failed push, so it is shown nowhere. The records
+  of a refused file, an unreadable file and a broken connection do give theirs. Blocks: nothing.
+- **The order of rows in a shared file.** Whether the rows of several runs are put in run order
+  before their file is pushed, and how. They lie in the order they were stored, which compresses
+  worse. Several equally busy processes that each wrote 400,000 small rows or more, as fast as they
+  could, pushed 1.7 to 3.8 times the bytes that a writer for each did. Three ways were measured, on
+  synthetic rows, and none is in the client:
+  - sorting in place when the file closes, on trial in commit `cfda8e8` and taken out by `a562846`.
+    It halved the bytes for equally busy runs, but at 800,000 rows or more from each it still pushed
+    1.1 to 1.6 times those of a writer for each. A shared file then closes at about 400,000 small rows,
+    so at high rates the receiver gets up to 4 times the requests. One busy run beside a slow one
+    made 8 files where it had made 1, and 1.6 times the bytes. A
+    keyed table that two runs share paid without a gain, and a recovered file was pushed unsorted. The
+    writer's peak memory rose by 55 to 81 MiB;
+  - writing the file again into a fresh one, tried by hand. It took 0.7 to 0.9 s for a full file and
+    gave about 0.4 times the bytes with no more requests. It needs room for a second file and
+    access to it, and failed under the store's memory limit with payloads of 100 KB;
+  - a smaller DuckDB block, tried by hand. 128 or 64 KiB halves or quarters the smallest file, which
+    is 1,060,864 bytes. 32 KiB or less made a file of small rows 3.6 times as large, and
+    large payloads are written more slowly.
+
+  Blocks: nothing.
+- **A change of writer while the receiver is down.** Whether the old writer may hold the root for
+  its whole `shutdown_timeout` while it tries to push. The senders' rows wait on their own queues
+  meanwhile. With the default limits a sender refused rows above about 4,000 a second. Blocks:
+  nothing.
+- **A start with many leftover files.** Whether a new writer may recover them all before it stores
+  its first row. A file took about 21 ms, so 200 took 4.2 seconds, and a queue of 10,000 rows
+  filled above about 2,400 rows a second. Blocks: nothing.
+- **A leftover file of another layout version.** Whether a client may delete a file that a later
+  version of it wrote. The code takes one for damaged, and logs, counts and deletes it. Blocks: a
+  second layout version.
+- **Timestamps at the ends of the range.** Whether two narrow ranges are refused. An instant within
+  half a millisecond of either end of the 64-bit range of microseconds is stored exactly, but
+  DuckDB's `epoch_ms` then fails on the whole table. One in about the first four hours of the range
+  is stored exactly, but `date_trunc` fails on its row. The code accepts both, and refuses only
+  three values: the two that DuckDB reads as infinite, and the lowest of all, below them. No
+  Python `datetime` reaches either range. Blocks: nothing.
+- **What the done check asks.** Whether the changes that decision 0014 lists under "What stands" are
+  accepted. Decision 0013 lets the build loosen nothing there without the maintainer. Blocks: calling
+  the MVP done.
+- **What was never run.** Whether the client holds on arm64 macOS, on aarch64 Linux and on a plain
+  `wolfi-base`, and whether another DuckDB version leaves a closed file as it is. Decision 0013 asks
+  for all four, and the build had only x86_64 glibc Linux and one version. The release workflow has
+  not run since DuckDB was added. Blocks: calling the MVP done, and the first release.
 
 Decision 0013 adopts the client's MVP. What it leaves open about the client's behaviour is
 an `open question` in the specification, `docs/specs/transect-client.allium`
@@ -29,17 +100,23 @@ here.
 Open points about the toolchain, the gates and the release.
 
 - **Arithmetic overflow.** Whether overflow in `+`, `-`, `*`, shifts and negation, which
-  panics in debug builds and is not linted, gets a lint or a checked-arithmetic rule once
-  the client has real arithmetic. Blocks: nothing yet; it comes due with the first real
-  arithmetic in the MVP's code.
+  panics in debug builds and is not linted, gets a lint or a checked-arithmetic rule. It
+  has come due: the client counts rows, positions and bytes. Its code adds, subtracts and
+  multiplies those with the `checked_` and `saturating_` methods and with atomics, whose
+  additions wrap. There are a handful of exceptions, and no rule holds it to that. Blocks: nothing.
+- **Mutation testing at the core's size.** How the weekly report covers the core. A whole
+  run of `just mutants` would take roughly 18 hours: one was stopped after 90 minutes with 63 of 877
+  mutants tried. The scheduled workflow stops after 30 minutes, so it cannot finish. Building
+  DuckDB alone took about 11 minutes on the build's own machine. Blocks: nothing; the run is a
+  report and not a gate.
 - **Free-threaded wheels.** Whether the release workflow also builds `cp314t` wheels for
   free-threaded Python, which the stable ABI does not cover. Blocks: nothing; the abi3
   wheels serve every supported CPython.
 - **API compatibility checks.** Whether and when cargo-semver-checks guards the published
   crates' API: proposed as an advisory `just semver` at the first release that changes
   the public API, and a gate before 1.0
-  ([decision 0010](../decisions/0010-release-process.md)). Blocks: nothing yet; the API
-  is one function.
+  ([decision 0010](../decisions/0010-release-process.md)). Blocks: nothing yet;
+  nothing has been released.
 - **A GitHub Release for the tag.** Whether a release tag also creates a GitHub Release
   from its changelog section, which would give a release job `contents: write`
   ([decision 0010](../decisions/0010-release-process.md)). Blocks: nothing.

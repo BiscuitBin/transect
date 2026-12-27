@@ -45,11 +45,23 @@ statement under "Decision" beyond that direction is **Derived**, whether or not 
 the marker, except where it quotes an answer. Each is the maintainer's to overrule. The
 marker is still put on the choices most worth a look.
 
+What waits for the maintainer, the weightiest first:
+
+1. The answers of theirs that this record overrules: the full queue, the final push, when lost rows
+   are counted, and what goes on after a data writer dies
+   ("What this replaces in decision 0013").
+2. The changes to the done check, and what was never run ("What stands"). Both block calling the
+   MVP done.
+3. The edits to the API that they approved, and to its tests ("The Python API").
+4. The questions on the [register of open decisions](../project/open-decisions.md).
+5. The other Derived choices, under the heading of each part and in "Smaller choices the build
+   made".
+
 ### What the prototypes and measurements showed
 
-None of these figures was measured again by this build. The prototypes were throwaway
-code, their verdicts are not the maintainer's, and most ran on a shared arm64 Mac and a
-four-CPU x86_64 Linux virtual machine.
+None of the figures in this section was measured again by this build; its own are under
+"Consequences". The prototypes were throwaway code, their verdicts are not the maintainer's,
+and most ran on a shared arm64 Mac and a four-CPU x86_64 Linux virtual machine.
 
 | Branch | What it showed | What follows here |
 | --- | --- | --- |
@@ -69,7 +81,8 @@ Other measurements behind the change:
 
 - A DuckDB file is 536,576 bytes, about 0.51 MiB, whether it holds one row or 1,000, and
   about 5.5 to 5.8 MiB with 100,000 rows (ticket 34, on an arm64 Mac and in an arm64 Linux
-  container on it). So many small files cost mostly overhead.
+  container on it). So many small files cost mostly overhead. This build's smallest closed
+  file is 1,060,864 bytes.
 - Storing 1,000 rows took 262 ms on that Mac and 807 ms in that container with a commit for
   each row, and 2.5 and 3.7 ms with one commit (ticket 34).
 - One parent that took rows from 8 tasks over a Unix socket and copied them to a plain file
@@ -79,7 +92,7 @@ Other measurements behind the change:
   sent is not stored.
 - Larger commits do not by themselves make a smaller file. On
   `prototype/p5-duckdb-sink` 500,000 rows took 3.9 MB with grouped commits and 2.6 MB
-  without. The gain expected here is from fewer files.
+  without. So the gain was expected from fewer files.
 
 ## Decision
 
@@ -95,25 +108,31 @@ Other measurements behind the change:
   to the writer over a Unix socket, `<root>/writer.sock`.
 - Nobody configures which is which. Each run tries to take the lock. If it gets it, it is
   the writer until its run ends. If not, it connects to the socket and is a sender. If
-  neither works it waits a random time, near 10 ms at first and doubling to 500 ms, and
-  tries again. A sender whose connection ends does the same.
+  neither works it waits a random time and tries again. The longest wait is 10 ms at first
+  and doubles to 500 ms. A sender whose connection ends looks for a writer again at once.
 - The lock is an advisory lock on the open file, and the file is never deleted. So a root
-  never has two writers, and a killed writer's lock is free at once.
+  never has two writers, and a killed writer's lock is free at once. There is one exception: a
+  child that was forked from the writer's process, and that has not started another program,
+  holds the lock too, for as long as it lives.
 - While there is no writer, rows wait in each run's own queue.
-- Establish fails loudly if the root cannot be used, or if its path is too long for a
-  socket address on the platform.
+- Establish fails loudly if the root cannot be used, if files cannot be locked there, or if
+  its path is too long for a socket address on the platform. Derived: to find out, it makes
+  the folder if it is missing, tries the lock once, and makes and removes an empty file.
 - The documentation tells the host to establish the long-lived process first. In the first
   application that is the parent, so the parent is the writer and its tasks are senders.
 
 ### One queue, one consumer, one thread
 
-- A production run starts one thread, when it is established, that runs a single-threaded
-  tokio runtime. Importing the package or making a confluence starts nothing. A fake run
-  has no thread.
+- A production run starts one thread, `transect`, when it is established. It runs a
+  single-threaded tokio runtime. In Python there is a second, `transectpy-log`, which logs.
+  Importing the package or making a confluence starts nothing. A fake run has no thread.
 - Every DuckDB call, and the recovery of files, runs on tokio's blocking pool, one piece at
-  a time, so it holds up neither the push nor the timers. The pool has at most four
+  a time, so it holds up neither the push nor the timers. The one exception is an open file
+  that is given up at the run's limit, when nothing is left to hold up. The pool has at most four
   threads: the store uses one, a call given up at the end of a run may still hold another,
-  and the push takes one to look up the receiver's name and one to read the file.
+  and the push takes one to look up the receiver's name and one to read the file. They end
+  after 10 seconds without work. So an idle Python process with a production run has three
+  threads, its main one included, and a busy writer was measured at four or five.
 - In a process, writes go to one bounded tokio channel. In the writer, the rows of every
   sender go to that same channel. One task takes them out.
 - That one task owns the open file, the list of closed files and the state of the push. No
@@ -124,8 +143,10 @@ Other measurements behind the change:
 
 ### Writing
 
-A write is checked, counted and answered as decision 0013 says, and never blocks. Only the
-full queue changes.
+A write is checked, counted and answered as decision 0013 says. It never fails, and it never
+waits for a row to be stored or pushed. It shares one lock with declaring a table and with
+establishing and ending a run, which hold that lock only while they change the latest run.
+Only the full queue changes.
 
 - **A full queue refuses the new row.** The limits stay at 10,000 rows or 64 MiB of values.
   A row that would pass either is counted in `rejected_queue_full`, whichever table it is
@@ -145,26 +166,31 @@ full queue changes.
   hand-over, and both ends must speak the same version.
 - A sender first says who it is, with what `transect.producers` holds. It sends a table's
   definition once on each connection, before the table's first row, and then rows in
-  batches of up to 512 rows or 8 MiB. Derived: a row that no frame can hold is not sent, and
-  is counted in `lost_store_failed`.
-- The writer checks everything it reads. A frame that does not decode, or a row that does
-  not fit its declared table, ends that connection and nothing else. So does a run id that
-  another run here has, or a sender that does not read what it is told. Derived: this is
+  batches of up to 512 rows, or 8 MiB and the row that passes it. Derived: a row that no frame
+  can hold is not sent, and is counted in `lost_store_failed`. The last thing it can say is
+  `Flush`, only when its run ends: store what I sent without the usual short wait.
+- The writer checks everything it reads, and queues no row of a frame before the whole frame
+  is checked. A frame that does not decode, or a row that does not fit its declared table or
+  passes the writer's `max_row_size`, ends that connection and nothing else. So does a run id
+  that another run here has, or a sender that does not take a message within 200 ms. Derived: this is
   logged with a record of its own, `broken_connection`, but only the first time in a run,
   because a sender tries again and again.
 - Derived: a writer that cannot make its socket is still the writer of its own rows. It logs
-  that with the same record, and the other runs keep their rows until it ends.
+  that with the same record, and the other runs keep their rows until it ends. `role` says
+  `writer` once the socket is there, or could not be made.
 - The writer acknowledges rows once they are stored or lost, and says later what became of
   the files that held them. The sender adds this to its own counters. So its snapshot shows
-  a row as stored only when it is in a committed file.
+  a row as stored only when it is in a committed file. An acknowledgement has the counts of
+  each table and the confirmed position. Derived: it has no stored position, which the sender
+  works out for itself.
 - The writer says four things: that it welcomes a sender, that it refuses one, an
   acknowledgement, and, when its own run is ending, `Closing`. Derived: a sender that hears
   `Closing` finishes what it is sending, at most about one frame, and closes its side of the
   connection. The rows still on its queue stay there for the next writer. It goes on reading
   acknowledgements until the writer ends the connection, or, if its own run is ending too,
   until all that it sent is acknowledged.
-- The writer keeps to `queue_byte_limit` for the rows it takes from senders too: past it,
-  it waits before it reads more.
+- The writer keeps to `queue_capacity` and `queue_byte_limit` for the rows it takes from
+  senders too: the task that reads a sender waits for a place before it reads more.
 - If the writer is slow, the socket fills, then the sender's queue, and then writes are
   refused and counted in the sender.
 - **If the connection ends during a run,** each row that was sent and not acknowledged is
@@ -176,22 +202,25 @@ full queue changes.
   `lost_shutdown`.
 - **When a sender has gone,** nobody reads its counts in the writer any more. Rows of it that
   the writer fails to store, or loses with a file, and did not tell it of, are counted in the
-  writer's own `swept_rows_lost`. Derived: a sender that gave up at its own limit has counted
-  some of them too, so they can be counted twice. Derived: rows lost in this way before they
-  were stored, or before the writer noticed that the sender had gone, show in
-  `swept_rows_lost` only. No log record names them.
+  writer's own `swept_rows_lost` ("The Python API" says what that holds). Derived: a sender that
+  gave up at its own limit has counted some of them too, so they can be counted twice. Derived: no
+  log record names those lost before they were stored, or before the writer noticed that the
+  sender had gone.
 
 ### Storing
 
-- A batch is stored when it holds 4,096 rows or 8 MiB of values, when its oldest row has
-  waited 100 ms, when a sender asks because its run is ending, or when the writer's own run
-  is ending. The short wait lets rows from several processes
-  share a commit.
+- A batch is stored when it holds 4,096 rows or 8 MiB of values, 100 ms after its first row
+  left the queue, when a sender asks because its run is ending, or when the writer's own run
+  is ending. The short wait lets rows from several processes share a commit. Derived: rows
+  leave the queue up to 64 at a time, so a batch can pass 8 MiB by what those hold.
 - A batch is one transaction, with any new table, any new producer and the rows. If a step
   fails, the whole batch is rolled back, counted in `lost_store_failed` for each run and
   table, and not tried again, as before.
-- Files are `<root>/<the writer's run id>.<file number>.duckdb`. One is opened when a batch
-  needs it, and closed by age or size as decision 0013 says, or when the writer's run ends.
+- Files are `<root>/<the writer's run id>.<file number>.duckdb`, the number with eight digits.
+  One is opened when a batch needs it, and closed by age or size as decision 0013 says, or
+  when the writer's run ends. Derived: a number is used once, also when its file could not be
+  made, so the numbers of a run can have gaps.
+- Rows lie in a file in the order they were stored, so rows of several runs lie mixed.
 - The layout stays at version 1. It already allows one file to hold the rows of several
   runs: `transect.producers` has a row for each, and each data row names its own. The run
   id in `transect.file` and in the push request is the writer's. Derived: a run keeps its
@@ -226,19 +255,30 @@ Ticket 43 left two gaps "to the plan for one writer". This record fills both. De
 - The writer makes one push at a time, oldest file first, while it goes on storing. The
   request, its answers, the 30-second limit and the random waits do not change.
 - **At a disk limit** the oldest closed file goes, and its rows are counted in
-  `lost_after_store`. `run_disk_limit` covers the writer's own files and `root_disk_limit`
-  everything in the root. The maintainer's answers in ticket 41 stand: a file that is being
+  `lost_after_store`. `run_disk_limit` covers the writer's own files, and only they go for it.
+  `root_disk_limit` covers every database file of the client's in the root, and the oldest of
+  all goes, leftovers first. The maintainer's answers in ticket 41 stand: a file that is being
   pushed is passed over, and an open file that is closed because of the limit gets one push
-  attempt, in its ordinary turn, before it may be deleted.
+  attempt, in its ordinary turn, before it may be deleted. Derived: until it has had that
+  attempt, the next open file is not closed for the limit.
+- Whenever a file is lost, `lost_after_store` counts the rows of runs that are still there. The
+  others go to `swept_rows_lost`, with the log record `swept_file_lost`.
 - **The rows of a file that is refused, found damaged or removed at a limit are counted as
   lost before it is deleted.** So a delete that hangs until the process ends leaves no loss
-  uncounted. If the delete fails, the file is the next writer's, and its rows may still
-  arrive although they were counted. Derived.
-- **Leftovers.** Whatever database file a new writer finds in the root was left by an
-  earlier one, which cannot be alive. The new writer recovers it once, in place, and pushes
-  it under the run id and number in its name. One that cannot be opened is logged, counted
-  and deleted, as before. It looks once, when it starts: nobody else can add a file while
-  it holds the lock.
+  uncounted. If the delete fails, the writer tries it again when another file closes or goes,
+  and does not count the file towards the limits or push it. If the file is still there when
+  the writer ends, it is the next writer's, and its rows may still arrive although they were
+  counted. Derived.
+- **Leftovers.** Whatever database file with a name of the client's a new writer finds in the
+  root was left by an earlier one, which cannot be alive. The new writer recovers it once, in
+  place, before it stores its first row. It pushes leftovers before files of its own, each
+  under the run id and number in its name. It looks once, when it starts: nobody else can add a
+  file while it holds the lock. Derived: a `*.duckdb` file with another name is left alone.
+- **A damaged leftover** is logged, counted in `unreadable_databases` and deleted, as before.
+  Derived: a file is damaged if DuckDB says so, or if it is not of layout version 1, or not of
+  the run and number in its name. So a leftover of a later layout would be deleted. After any
+  other failure to open it, the file is kept and tried again. One that was cut off before it
+  held a table or a row is deleted without a record.
 - **The end of the writer's run,** all inside `shutdown_timeout`: it refuses new writes and
   new connections, tells its senders `Closing`, reads what they had sent, stores its queue,
   closes its file, acknowledges, ends its connections, and pushes what is left if
@@ -247,35 +287,111 @@ Ticket 43 left two gaps "to the plan for one writer". This record fills both. De
   without one that is frozen or does not stop. The time that the store takes is not held
   against a sender. So a peer that sends without a pause is bounded only by
   `shutdown_timeout`, and at that limit the writer leaves its open file to the next writer
-  and makes no final push. No sender of this build does that. Derived: the connections end
+  and makes no final push. No sender of this build does that, but one frozen sender has the same
+  effect when `shutdown_timeout` is below about 500 ms. Derived: the connections end
   before the last pushes, so that a sender keeps its rows in its own queue meanwhile and does
   not send them to nobody. For the same reason a run that is ending already when it gets the
-  lock takes no senders.
+  lock takes no senders. Derived: without a final push, no new push is begun once the end has
+  begun, and one in flight is given up after the last store.
+- The writer's thread keeps the last 50 ms of `shutdown_timeout` back for its report. So with a
+  receiver that does not answer and `final_push` on, the end takes the whole limit.
 - The lock is let go last. The maintainer's answer in ticket 39 stands: if a disk write is
   still stuck at the limit, the block returns anyway, and the lock is kept until that write
   stops or the process ends.
+- Derived: a step of the store that panics ends the writer's work for good, and the lock is let
+  go at once, so that another run can go on.
 
 ### The Python API
 
 The maintainer approved the API before this change and has not seen these edits to it.
+Each of them is for the maintainer to confirm.
 
 | Change | What |
 | --- | --- |
 | Removed | `Production(sweep=...)`, `Config(sweep_interval=...)`, `TableDiagnostics.lost_evicted` and the failure kind `"evicted"` |
 | Changed | `Production(final_push: bool = True)`. It was `None`, which followed `sweep`. It matters only in a run that is the writer when it ends. |
 | Added | `RunDiagnostics.role`: `"writer"`, `"sender"` or `"electing"`, and `None` for a fake run |
-| Added | A log record with `transect_event` `"broken_connection"`, `transect_run_id` and `transect_reason`: two runs on a root do not understand each other, or the writer has no socket. It is logged once in a run, and has no count and no total. Derived. |
+| Added | A log record with `transect_event` `"broken_connection"`, `transect_run_id` and `transect_reason`: two runs on a root do not understand each other, or the writer has no socket. It is logged once in a run, and has no count and no total. `BrokenConnectionLog` names its fields. Derived. |
 | Added | `Client.write` refuses a `Json` value that holds more than `max_row_size` values as `rejected_oversize`, whatever they are, and does not read it to its end. A small value that shares its parts can have no end of them. Derived. |
-| Added | A production run logs on a Python thread of the client's own, and never on a thread of the host's. So a handler that blocks holds up no write. It holds up the end of the block for what is left of `shutdown_timeout` at most, and its last records can come after that, or not at all if the process ends first. Derived. |
+| Added | A production run logs on a Python thread of the client's own, and never on a thread of the host's. So a handler that blocks holds up no write. It holds up the end of the block for what is left of `shutdown_timeout` at most, and its last records can come after that, or not at all if the process ends first. What a handler raises is dropped. Derived. |
 | Added | A production block that is never left is ended when the interpreter exits. Derived. |
 | Changed | `FakeRun.recorded_writes` is a read-only property. It was a `Final` attribute. |
+| Changed | The type of `Producer.host` names `None` last. It means the same. |
+| Settled | `None` for a whole `Json` column that is `NotRequired` leaves it out, as in any other column. Derived. |
 
 In a sender, the fields about files and pushes are `None`: `push_status`, `push_failures`,
 `last_push_at`, `local_database_size`, `unreadable_databases` and `swept_rows_lost`. The
 last keeps its name, and counts the rows that the writer lost and no run's own counters show:
-those of leftover files that it had to delete, and those of senders that have gone. The
+those of runs that had ended or were an earlier writer's, in a file that it had to delete, and
+those of senders that have gone, stored or not. The
 status of the data writer in a sender says only whether its own thread is alive. Whether the
 writer stores its rows shows in its tables' counters.
+
+`stubtest` runs with a short list of exceptions, `crates/transectpy/tests/stubtest-allowlist.txt`.
+Each has its reason beside it.
+
+**The approved tests.** All 91 are in the repository, 84 under their approved name. Seven have a
+new one:
+
+| Approved | Now |
+| --- | --- |
+| `test_each_run_gets_its_own_folder_under_the_root` | `test_one_run_on_a_root_writes_and_the_others_send_to_it` |
+| `test_a_sweeping_parent_pushes_what_a_finished_task_left` | `test_the_next_writer_pushes_what_a_finished_task_left` |
+| `test_a_live_runs_folder_is_never_swept` | `test_a_live_writers_files_are_left_to_it` |
+| `test_one_push_at_a_time_in_each_process` | `test_one_push_at_a_time_on_a_root` |
+| The test that a forked child's copy of a run discards writes, whose name the spelling check refuses | `test_the_copy_in_a_forked_child_discards_writes` |
+| `test_a_time_of_zero_is_refused` | `test_a_time_that_is_not_positive_is_refused` |
+| `test_a_full_queue_refuses_the_fullest_table_and_evicts_for_the_others` | `test_a_full_queue_loses_no_queued_row_at_any_pace`, and beside it `test_a_full_queue_refuses_the_new_row_while_no_run_writes` |
+
+Of the 84, 39 have the body that was approved and 45 do not, docstrings aside. They differ for this
+record (no folder for each run, no `sweep`, no `lost_evicted`, a final push by default, the role), for
+what the done check's own code now does for them, for added checks, and for the linters. Some
+wait for a state where the approved test waited for less, or not at all.
+`test_a_live_writers_files_are_left_to_it` ends its task in the ordinary way, where the approved
+test kills it to clean up. All of this is for the maintainer to confirm.
+
+The test receiver's `be_slow(delay)` is now `hold_next()`, which holds an answer until the test
+lets it go. The approved tests that start a task in another interpreter start it with the done
+check's own `Application`.
+
+### Smaller choices the build made
+
+All Derived, and each is the maintainer's to overrule.
+
+Values and definitions:
+
+- Columns are sorted by name in a definition's text and in a row. JSON text that arrives from a
+  sender with white space around it is refused.
+- A `Json` value nests at most 128 levels. A deeper one is refused as invalid.
+- `queue_capacity` has an upper bound, the most places that a tokio channel can have.
+- A host name that was looked up and cannot be used is left out of the producer.
+
+Counting and logging:
+
+- A run's counters stop when its block ends. `lost_shutdown` gets its value only then.
+- The record of a first loss always has the count 1, whatever was lost with it.
+- The core keeps at most 1,024 log records that no host has taken, and drops the oldest.
+- When a file of the writer's own is found damaged or gone, every row that was stored in it is
+  counted as lost, those that a later row of their keyed slot had replaced included.
+- Two threads that write at once can get their positions in the other order than their observed
+  times, by microseconds.
+- `oldest_queued_age` is the age of the row that left the queue last, so it can be too high by the
+  time between that row and the next.
+- A push whose file cannot be read counts as a failed push, and the file is looked at again.
+- A receiver's reason for a refusal is cut at 200 characters. A refusal that gives none is still
+  a refusal.
+
+Elections and ends:
+
+- A run waits at most one second for the writer to welcome it, and then elects again.
+- A run that ends while it is still looking for a writer goes on until its limit, for the sake
+  of the rows on its queue.
+- The Python package registers its fork hook when the first confluence is made, not at import. A
+  child forked before that has inherited no confluence, and is an ordinary process.
+- A table can be declared in a forked child, on the copy of the confluence. If another thread of the
+  parent was declaring one at the fork, that raises `DeclarationError` and does not hang.
+- **A known limit.** The root is trusted: whoever may use its socket may send. A 16 MiB frame of
+  the smallest rows takes a few hundred MiB in the writer once it is decoded.
 
 ### What this replaces in decision 0013
 
@@ -301,7 +417,7 @@ writer stores its rows shows in its tables' counters.
   need.
 
 These names in the [client specification](../specs/transect-client.allium) were adopted by
-decision 0013 and no longer describe the build:
+decision 0013 and no longer describe the build, wholly or in part:
 
 | Part | Names |
 | --- | --- |
@@ -313,12 +429,19 @@ decision 0013 and no longer describe the build:
 | Rules: starting, and a dead writer | `StartDataWriter`, which now holds only for the writer, and `SealFileOnWriterDeath` |
 | Invariants | `OneClaimPerLocation`, `OwnClaimHoldsWhileRunIsLive`, `OnlyProductionRunsHaveLocations`, `OnlyProductionRunsHoldClaims`, `UniqueRunLocationPerRoot`, `AtMostOneOpenFilePerLocation` |
 | Guarantees | `OneHolderPerLocation`, `OneDataWriter`, `PushingAndSweepingSurviveWriterDeath`, `SweepingIsolation`, the turns in `OnePushAndWaitPerProcess`, and `NothingAcrossProcesses` |
+| In part: sweeping, turns and eviction | `EstablishProductionReporter`, `BoundedEndOfEstablish`, `DiskLimits`, `ConfiguredLimitsArePositive`, and the surface `RunDiagnostics` |
+| In part: when a refused file's rows are counted | `ThreeOutcomes`, `OnsetThenTotal` |
+| In part: one thread, senders that have gone, and large `Json` values | `PushingNeverHoldsUpStoring`, `CountSweptRowsLost`, `RefuseOversizeRow` |
 
 Other rules mention a claim or a location in passing. Where they do, read the root and its
-lock. The specification has not been revised, and until it is, this record wins where the
-two differ. Revising it is follow-up work, and it is not done. The build tickets and the
-plan under `.scratch/client-mvp/` still describe one writer for each process and are
-superseded where this record says so.
+lock. The specification marks each name in this table as superseded, wholly or in part, and
+is not rewritten around one writer. So this record wins where the two differ. Rewriting it is
+follow-up work, and it is not done.
+
+The build tickets and the plan under `.scratch/client-mvp/` still describe one writer for each
+process and are superseded where this record says so. The client was built under this record in one
+piece, and not ticket by ticket. The tickets keep their status lines, and none is to be picked up
+until the maintainer says which still apply.
 
 ### What stands
 
@@ -331,12 +454,37 @@ log, the platforms, and the done check with its five cases. The check gains two 
 - a killed writer, after which every row the senders had seen stored arrives, and every
   other row of theirs is counted.
 
+Decision 0013 says that the build loosens nothing in the done check without the maintainer.
+These are changes to it that the maintainer has not seen and must confirm:
+
+- **A receiver that always refuses with 413.** Ticket 40 has other runs' files arrive meanwhile.
+  With one pusher that takes the oldest file first they cannot. The check asks instead that every
+  file waits, that none is lost, and that all arrive once the receiver takes them.
+- **A killed task.** Ticket 40 first waits until every row is stored. The check kills the task in
+  the middle of a burst, and asks for every row that it had seen stored.
+- **Fewer rows in three places.** At full size each process writes 33,333 rows and not 100,000
+  where no file can leave, to stay below the default `run_disk_limit`.
+- **A killed writer's own run has no count,** so the check asks only for the rows it had seen
+  stored.
+
+**Not checked.** The client was built, tested and measured on x86_64 glibc Linux only. These parts
+of decision 0013 were never run, and nobody knows whether they hold:
+
+- arm64 macOS, the file layout there included, and aarch64 Linux;
+- the wheel on a plain `wolfi-base`, where it must import and store a row;
+- another DuckDB version that opens a closed file again between a push and its repeat.
+
 ### What code is authorised
 
 Code for this record and for what stands of decision 0013, in the same crates and with
 its tests, documentation and build changes. The dependencies this adds are `tokio`,
-`reqwest`, and `serde` with `postcard` for the frames. Each has its reason beside its range
-in `Cargo.toml`, under [decision 0005](0005-dependency-policy.md).
+`reqwest`, and `serde` with `postcard` for the frames. `fastrand` gives the random waits. The
+rest are decision 0013's: `duckdb`, `serde_json`, `uuid` and `gethostname`. Each has its reason
+beside its range in the root `Cargo.toml`, under [decision 0005](0005-dependency-policy.md).
+
+Decision 0013 says that `deny.toml` and the release workflow still name six targets. The build
+narrowed both, on 2026-12-27, to the three of [decision 0007](0007-supported-platforms.md). The
+workflow has not run since.
 
 Not built: sending rows again to a new writer, eviction, a periodic sweep, encryption, a
 Rust host's API, snapshot tables, and settings from the environment.
@@ -346,12 +494,37 @@ of the API, and no promise of compatibility covers it.
 
 ## Consequences
 
-What it is expected to gain. Measured by this build: to be filled in before hand-back, for
-the done check's workload, as files and bytes pushed with one writer against one store for
-each process.
+The figures here were taken on 2026-12-27 with the release wheel on a shared four-CPU x86_64
+Linux virtual machine, with a receiver on the loopback interface. The rows were synthetic: no
+real application's were measured. `.scratch/client-mvp/research/06-what-one-writer-measured.md`
+has the method, the limits and the rest.
 
-What it costs to build. Measured by this build: to be filled in before hand-back, as build
-time and wheel size.
+**What it gains.** Nine processes on one root, against the same nine on a root each:
+
+| Workload | Files pushed, 1 writer and 9 | Bytes | Transactions |
+| --- | --- | --- | --- |
+| 10 rows a second from each, for 12 minutes | 3 and 27 | 7.2 times fewer | 7.4 times fewer |
+| The done check in CI, 5,000 rows from each | 2 and 9 | 4.5 times fewer | about 4 times fewer |
+| The done check at full size, 100,000 rows from each | 1 and 9 | 2.1 times fewer | 4.1 times fewer |
+
+**What it costs when processes are busy.**
+
+- **More bytes.** The saving is the fixed part of each file. Rows of several runs lie mixed in a
+  shared file and compress worse. With 400,000 or more small rows from each of 2, 4 or 8 equally
+  busy processes, one writer pushed 1.7 to 3.8 times the bytes that a writer for each did. With
+  8 processes the two were equal at 100,000 to 200,000 small rows from each in one file's life. At
+  five minutes that would be about 330 to 670 rows a second from each, which was worked out and not
+  measured. Rows with a payload much larger than their headers should lose nothing: in one trial by
+  hand, a file of rows with 1 KB each was as large mixed as in run order. What to do about it is
+  [open](../project/open-decisions.md).
+- **Less throughput.** One writer stored 343,000 to 352,000 small rows a second from 8 senders, and
+  the store was the limit. Eight writers on eight roots stored about 2.5 times as many.
+
+**Against the real receiver.** `transect-firth` at `a2c2eb5` accepted every file that the client pushed
+to it: 17 answers of 201, and one 200 for a repeat.
+
+**What it costs to build.** The wheel is 22.5 MB, and the extension in it 68.4 MB. A build of the
+test profile with nothing cached, DuckDB included, took 641 seconds.
 
 What the design gives up:
 
@@ -364,27 +537,32 @@ What the design gives up:
   `confirmed_position` do not move for the rows that the old writer stored, even if they
   arrive. If their file is refused or removed, its rows are in the new writer's
   `swept_rows_lost`, and not in the sender's `lost_after_store`.
+- **One file can hold up all the others.** There is one pusher, and it takes the oldest file
+  first. A file that keeps failing holds up every run's files on the root until the receiver
+  takes it or refuses it, or a disk limit removes it.
 - **An ordinary change of writer makes the senders wait.** It loses no row of a sender that
   stops when it is asked to. But until the old writer has let the lock go, after its last
   push and at most its shutdown limit, the rows wait on each sender's queue, and a full queue
   refuses new ones. Rows are still lost, and counted in `lost_store_failed`, if the sender is
   frozen for more than about 500 ms, or if the writer's limit passes before it has stored them.
-  Derived. This build measured it with one sender of small rows and a writer with the default
-  shutdown limit of 2 s, on a four-CPU x86_64 Linux virtual machine, in 10 changes each: a
-  sender that wrote as fast as it could lost none of 502,611 rows, and one that wrote at most
-  5 rows a millisecond none of 24,170.
+  Derived. In 60 changes beside 8 busy processes no accepted row was lost. With the receiver down
+  the old writer kept the root for its whole limit, and senders refused rows above about 4,000 a
+  second.
 - **A killed sender's rows can go uncounted.** That holds for its rows in its own memory,
   for those the writer had not yet put on its queue when it gave that sender up (still in
   the socket, or in the frame it was reading), and for those the writer still had in memory
   when its thread died or its limit passed. A loss that the writer had told it of just
   before is gone with it too. The process that would have counted them is dead.
 - **A slow writer pushes back on every sender.** All processes share one queue, one store
-  and one disk. One busy process, or one busy table, can fill the queue for all.
+  and one disk. One busy process, or one busy table, can fill the queue for all. The writer's own
+  process does worst: its writes do not wait for a place, and its senders' rows do.
 - **Whichever run comes first is the writer,** even one that lives for a second. It then
   does the storing and pushing for everyone, its end can take up to the shutdown limit, and
   the others elect again. The documentation can only advise on the order.
 - **The writer's settings apply to every row.** Rows go to the writer's endpoint and follow
-  its limits on files and disk, whatever a sender was given.
+  its limits on files and disk, whatever a sender was given. A row that a sender took and that
+  passes the writer's `max_row_size` ends the connection, and costs every row on its way. So all
+  runs on a root should have the same limits.
 - **One file names several runs.** A reader takes the producer of a row from the row's own
   run id, not from the file's. One refused or damaged file, or one removed at a disk limit,
   costs rows of several processes.
@@ -394,15 +572,16 @@ What the design gives up:
   definition is lost and counted.
 - **All processes on a root need the same protocol version.** A sender that the writer
   refuses keeps trying, and its queue fills.
-- **More crates.** `reqwest` alone was counted as 58 more than `duckdb` brings on Linux, in
-  the research on tokio, and not counted again here.
+- **More crates.** `Cargo.lock` names 208 packages and named 34 before the client. `reqwest`
+  alone was counted as 58 more than `duckdb` brings on Linux, in the research on tokio, and not
+  counted again here.
 - **Forked workers are further away.** tokio does not support using a runtime in a child
   forked from a process that used one.
 
 ## What would reopen this
 
 - The maintainer overrules one of the Derived choices, the full-queue rule first of all.
-- The figures above show no gain in files, bytes or load.
+- The first application's rows turn out to be of the kind for which one writer pushes more bytes.
 - The writer cannot keep up with the first application's 8 tasks.
 - Losing the rows in flight when a writer dies turns out to matter. A sender could then
   keep its rows until they are acknowledged and send them again.

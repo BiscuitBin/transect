@@ -37,8 +37,9 @@ A contributor on Windows works through WSL or a Linux container. A dependency th
 appears only on Windows is out of scope for the dependency policy. Someone on an Intel Mac
 gets no wheel.
 
-`deny.toml` and `release-pypi.yml` still name the six earlier targets. The change that adds
-DuckDB narrows them.
+`deny.toml` and `release-pypi.yml` name the three targets. The workflow has not run since DuckDB
+was added, and nobody has tried a wheel on `wolfi-base`
+([open decisions](../project/open-decisions.md)).
 
 ## What would reopen this
 
