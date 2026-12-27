@@ -9,12 +9,13 @@ use crate::{
 };
 use duckdb::{AccessMode, Config, Connection};
 use std::{
-    env, fs,
+    env,
+    fs::{self, File},
     io::{self, BufRead, BufReader, Write as _},
     net::{TcpListener, TcpStream},
     os::unix::process::ExitStatusExt as _,
     path::{Path, PathBuf},
-    process::{Command, Output},
+    process::{Child, Command, Output, Stdio},
     sync::{Arc, Mutex, mpsc},
     thread,
     time::Duration,
@@ -97,13 +98,43 @@ pub(crate) fn child_directory() -> Option<PathBuf> {
     env::var_os(CHILD).map(PathBuf::from)
 }
 
+fn child(test: &str, directory: &Path) -> Command {
+    let mut child = Command::new(env::current_exe().unwrap());
+    child.args(["--exact", test]).env(CHILD, directory);
+    child
+}
+
 /// Runs one test, named by its full path in the crate, in a process of its own.
 pub(crate) fn run_in_child(test: &str, directory: &Path) -> Output {
-    Command::new(env::current_exe().unwrap())
-        .args(["--exact", test])
-        .env(CHILD, directory)
-        .output()
-        .unwrap()
+    child(test, directory).output().unwrap()
+}
+
+/// Starts one test as [`run_in_child`] does, and goes on beside it.
+pub(crate) fn start_in_child(test: &str, directory: &Path) -> Doomed {
+    let said = directory.join("child.log");
+    let log = File::create(&said).unwrap();
+    let mut child = child(test, directory);
+    let child = child.stdin(Stdio::piped()).stderr(log.try_clone().unwrap());
+    Doomed(child.stdout(log).spawn().unwrap(), said)
+}
+
+/// A child process, and the file with all it says. Dropping it kills it, with `SIGKILL`, and
+/// waits until it is gone.
+pub(crate) struct Doomed(Child, PathBuf);
+
+impl Drop for Doomed {
+    fn drop(&mut self) {
+        self.0.kill().ok();
+        self.0.wait().ok();
+        if thread::panicking() {
+            eprintln!("the child said: {}", fs::read_to_string(&self.1).unwrap());
+        }
+    }
+}
+
+/// Waits, in a child of [`start_in_child`], for as long as its parent lives.
+pub(crate) fn outlive_the_parent() {
+    io::copy(&mut io::stdin(), &mut io::sink()).ok();
 }
 
 /// Runs one test as [`run_in_child`] does, which must abort: then neither the client nor `DuckDB` gets to close anything.

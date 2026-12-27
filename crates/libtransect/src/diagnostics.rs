@@ -85,7 +85,8 @@ pub struct FileDiagnostics {
     pub local_database_size: u64,
     /// Files that could not be opened, and were deleted.
     pub unreadable_databases: u64,
-    /// Lost rows of runs whose own counters no longer change.
+    /// Lost rows of runs whose own counters no longer change. The log
+    /// names only those that were lost with a file after their run had gone.
     pub swept_rows_lost: u64,
 }
 
@@ -125,7 +126,8 @@ impl Role {
 pub enum WriterStatus {
     /// They are.
     Running,
-    /// The last batch could not be stored.
+    /// The last batch could not be stored. A sender stores none, so it never says this: its
+    /// tables count what the writer could not store.
     Failing,
     /// Nothing is stored any more in this run.
     Stopped,

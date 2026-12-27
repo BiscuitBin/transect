@@ -145,9 +145,15 @@ full queue changes.
   hand-over, and both ends must speak the same version.
 - A sender first says who it is, with what `transect.producers` holds. It sends a table's
   definition once on each connection, before the table's first row, and then rows in
-  batches of up to 512 rows or 8 MiB.
+  batches of up to 512 rows or 8 MiB. Derived: a row that no frame can hold is not sent, and
+  is counted in `lost_store_failed`.
 - The writer checks everything it reads. A frame that does not decode, or a row that does
-  not fit its declared table, ends that connection and nothing else.
+  not fit its declared table, ends that connection and nothing else. So does a run id that
+  another run here has, or a sender that does not read what it is told. Derived: this is
+  logged with a record of its own, `broken_connection`, but only the first time in a run,
+  because a sender tries again and again.
+- Derived: a writer that cannot make its socket is still the writer of its own rows. It logs
+  that with the same record, and the other runs keep their rows until it ends.
 - The writer acknowledges rows once they are stored or lost, and says later what became of
   the files that held them. The sender adds this to its own counters. So its snapshot shows
   a row as stored only when it is in a committed file.
@@ -159,8 +165,15 @@ full queue changes.
   counted in `lost_store_failed`, and the sender looks for a writer again. No row is ever
   sent twice, so the receiver never gets one row in two files.
 - **When a sender's run ends,** it sends what is queued, asks the writer to store it without
-  the usual short wait, and waits for the acknowledgements, inside `shutdown_timeout`. What is still queued or not acknowledged then is counted in
+  the usual short wait, and waits for the acknowledgements, inside
+  `shutdown_timeout`. What is still queued or not acknowledged then is counted in
   `lost_shutdown`.
+- **When a sender has gone,** nobody reads its counts in the writer any more. Rows of it that
+  the writer fails to store, or loses with a file, and did not tell it of, are counted in the
+  writer's own `swept_rows_lost`. Derived: a sender that gave up at its own limit has counted
+  some of them too, so they can be counted twice. Derived: rows lost in this way before they
+  were stored, or before the writer noticed that the sender had gone, show in
+  `swept_rows_lost` only. No log record names them.
 
 ### Storing
 
@@ -221,8 +234,11 @@ Ticket 43 left two gaps "to the plan for one writer". This record fills both. De
   and deleted, as before. It looks once, when it starts: nobody else can add a file while
   it holds the lock.
 - **The end of the writer's run,** all inside `shutdown_timeout`: it refuses new writes and
-  stops reading from senders, stores its queue, acknowledges, closes its file, and pushes
-  what is left if `final_push` is on. Files still on disk are the next writer's leftovers.
+  stops reading from senders, stores its queue, closes its file, acknowledges, ends its
+  connections, and pushes what is left if `final_push` is on. Files still on disk are the
+  next writer's leftovers. Derived: the connections end before the last pushes, so that a
+  sender keeps its rows in its own queue meanwhile and does not send them to nobody. For the
+  same reason a run that is ending already when it gets the lock takes no senders.
 - The lock is let go last. The maintainer's answer in ticket 39 stands: if a disk write is
   still stuck at the limit, the block returns anyway, and the lock is kept until that write
   stops or the process ends.
@@ -236,10 +252,14 @@ The maintainer approved the API before this change and has not seen these edits 
 | Removed | `Production(sweep=...)`, `Config(sweep_interval=...)`, `TableDiagnostics.lost_evicted` and the failure kind `"evicted"` |
 | Changed | `Production(final_push: bool = True)`. It was `None`, which followed `sweep`. It matters only in a run that is the writer when it ends. |
 | Added | `RunDiagnostics.role`: `"writer"`, `"sender"` or `"electing"`, and `None` for a fake run |
+| Added | A log record with `transect_event` `"broken_connection"`, `transect_run_id` and `transect_reason`: two runs on a root do not understand each other, or the writer has no socket. It is logged once in a run, and has no count and no total. Derived. |
 
 In a sender, the fields about files and pushes are `None`: `push_status`, `push_failures`,
 `last_push_at`, `local_database_size`, `unreadable_databases` and `swept_rows_lost`. The
-last keeps its name, and counts the rows of leftover files that the writer had to delete.
+last keeps its name, and counts the rows that the writer lost and no run's own counters show:
+those of leftover files that it had to delete, and those of senders that have gone. The
+status of the data writer in a sender says only whether its own thread is alive. Whether the
+writer stores its rows shows in its tables' counters.
 
 ### What this replaces in decision 0013
 
@@ -305,9 +325,8 @@ in `Cargo.toml`, under [decision 0005](0005-dependency-policy.md).
 Not built: sending rows again to a new writer, eviction, a periodic sweep, encryption, a
 Rust host's API, snapshot tables, and settings from the environment.
 
-Left to the build: how the writer reports the loss of stored rows whose run has already
-ended. That run's own counters no longer change, and decision 0013 still requires every
-loss in a living process to be counted.
+`libtransect::fuzzing` is public only because the targets under `fuzz/` need it. It is no part
+of the API, and no promise of compatibility covers it.
 
 ## Consequences
 
@@ -325,6 +344,20 @@ What the design gives up:
   still in memory are lost uncounted, as for any killed process.
 - **A count of lost rows can be too high, never too low.** A row may have been stored just
   before the writer died, and then arrives although its sender counted it as lost.
+- **After a change of writer a sender does not hear of its earlier files.** `purged` and
+  `confirmed_position` do not move for the rows that the old writer stored, even if they
+  arrive. If their file is refused or removed, its rows are in the new writer's
+  `swept_rows_lost`, and not in the sender's `lost_after_store`.
+- **An ordinary change of writer costs rows too.** Until its connection ends, a sender goes on
+  sending, and what it sends after the writer has stopped reading is lost and counted in
+  `lost_store_failed`. That is up to about what the socket holds and one frame, for each
+  sender. This build measured it with one sender of small rows, on a four-CPU x86_64 Linux
+  virtual machine. A sender that wrote as fast as it could lost 2,771 to 8,992 rows in 6
+  changes, and one that wrote about 5 rows a millisecond lost 140 to 146 in 4.
+- **A killed sender's rows can go uncounted.** That holds for its rows in its own memory, for
+  those the writer had not read when its own run ended, and for those the writer still had in
+  memory when its thread died or its limit passed. A loss that the writer had told it of just
+  before is gone with it too. The process that would have counted them is dead.
 - **A slow writer pushes back on every sender.** All processes share one queue, one store
   and one disk. One busy process, or one busy table, can fill the queue for all.
 - **Whichever run comes first is the writer,** even one that lives for a second. It then

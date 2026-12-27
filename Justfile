@@ -143,7 +143,7 @@ bench *args:
 # cache). CARGO_NET_OFFLINE keeps cargo-fuzz's own build offline too. --target
 # because cargo-fuzz defaults to the triple it was built for, and its macOS
 # binary is x86_64. seconds bounds the fuzzing, not the build.
-fuzz target="smoke" seconds="300":
+fuzz target="frames" seconds="300":
     cargo update --workspace --locked --offline --manifest-path fuzz/Cargo.toml
     CARGO_NET_OFFLINE=true cargo fuzz run --sanitizer none --target "$(rustc -vV | sed -n 's/^host: //p')" "$1" -- -max_total_time="$2"
 

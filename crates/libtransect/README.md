@@ -9,7 +9,8 @@ binding are built on it, never the reverse.
 
 The client is being built. So far a host can declare tables, write rows and read the
 counters, in a fake run or in a production run, which stores the rows in database files and
-pushes each file to a receiver.
+pushes each file to a receiver. Of all the production runs on one root folder, in any
+process, one does that and the others send it their rows.
 
 Run `just doc` from the repository root and open `target/doc/libtransect/index.html`
 for the API reference; the tested example lives in rustdoc. The handbook starts at

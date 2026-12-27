@@ -18,8 +18,10 @@ use uuid::Uuid;
 static FORKED: AtomicBool = AtomicBool::new(false);
 
 /// Marks this process as a forked child, in which no production run can be established.
-/// A host calls it in the child, straight after the fork. It has no example, because the
-/// examples share one process.
+/// A host calls it in the child, straight after the fork. A child that goes on without
+/// starting another program also has a hold on the lock of a root folder whose writer was in
+/// the parent: no other run can become the writer until the child has ended too. It has no
+/// example, because the examples share one process.
 pub fn after_fork_in_child() {
     FORKED.store(true, Relaxed);
 }
@@ -302,9 +304,14 @@ impl Confluence {
     }
 
     /// Establishes a production run, and starts the one thread that it has. Of all the
-    /// runs that name one root folder, in any process, one at a time stores rows there and
-    /// pushes the files. It does not contact the receiver here: if that is down, files wait
-    /// on disk, up to the disk limits.
+    /// runs that name one root folder, in any process, one at a time is the writer: it stores
+    /// the rows of all of them there and pushes the files. The others send it their rows, and
+    /// when it ends one of them takes its place. Nobody chooses the writer, but the first run
+    /// on a root becomes it, so establish the one that lives longest first. They should all
+    /// have the same limits: the writer's hold for every row.
+    ///
+    /// It does not contact the receiver here: if that is down, files wait on disk, up to the
+    /// disk limits.
     ///
     /// ```
     /// use libtransect::{

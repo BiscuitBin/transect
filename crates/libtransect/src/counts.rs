@@ -40,7 +40,8 @@ pub(crate) struct RunCounts {
     ended: AtomicBool,
     last_position: AtomicU64,
     stored_position: AtomicU64,
-    /// The settled positions after one that is not settled yet. Only the consumer looks.
+    /// The settled positions after one that is not settled yet. One task at a time looks:
+    /// the consumer, or in a sender the one that hears the writer.
     settled_ahead: Mutex<BTreeSet<u64>>,
     confirmed_position: AtomicU64,
     /// 0 before the first.
@@ -123,8 +124,12 @@ impl RunCounts {
 
 impl RunCounts {
     /// Records that the row at a position is stored, or lost and counted. Two threads can
-    /// put their rows on the queue in the other order than that of their positions.
+    /// put their rows on the queue in the other order than that of their positions. A run in
+    /// another process keeps its own positions.
     pub(crate) fn settle(&self, position: u64) {
+        if self.log.is_none() {
+            return;
+        }
         let mut ahead = lock(&self.settled_ahead);
         ahead.insert(position);
         let mut through = self.stored_position.load(Relaxed);
@@ -273,6 +278,8 @@ pub(crate) struct WriterState {
     role: Mutex<Role>,
     store_failing: AtomicBool,
     push_failing: AtomicBool,
+    /// Whether that has been logged.
+    connection_broken: AtomicBool,
     push_failures: AtomicU64,
     delete_failures: AtomicU64,
     /// 0 before the first.
@@ -290,6 +297,7 @@ impl WriterState {
             role: Mutex::new(Role::Electing),
             store_failing: AtomicBool::new(false),
             push_failing: AtomicBool::new(false),
+            connection_broken: AtomicBool::new(false),
             push_failures: AtomicU64::new(0),
             delete_failures: AtomicU64::new(0),
             last_push_at: AtomicI64::new(0),
@@ -374,6 +382,17 @@ impl WriterState {
         }
     }
 
+    /// Notes that this run and another do not understand each other. Only the first time is
+    /// logged, because the other run tries again and again.
+    pub(crate) fn connection_broken(&self, reason: String) {
+        if !self.connection_broken.swap(true, AcqRel) {
+            self.run.report(|| LogRecord::BrokenConnection {
+                run_id: self.run.producer.run_id,
+                reason,
+            });
+        }
+    }
+
     pub(crate) fn delete_failed(&self) {
         if self.delete_failures.fetch_add(1, AcqRel) == 0 {
             self.run.report(|| self.delete_record(LogPhase::Onset, 1));
@@ -449,7 +468,7 @@ mod tests {
 
     #[test]
     fn the_stored_position_waits_for_a_gap_to_close() {
-        let run = run(None);
+        let run = run(Some(HostLog::new()));
         let through = |position| {
             run.settle(position);
             run.positions().stored
@@ -458,6 +477,12 @@ mod tests {
         // A run whose earlier rows went elsewhere goes on from there.
         run.settle_through(100);
         assert_eq!([102, 101].map(through), [100, 102]);
+        // Nothing is kept for one in another process.
+        let remote = self::run(None);
+        remote.settle(1);
+        remote.settle(3);
+        assert_eq!(remote.positions().stored, 0);
+        assert!(lock(&remote.settled_ahead).is_empty());
     }
 
     #[test]

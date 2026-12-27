@@ -36,10 +36,16 @@ them all. Nothing has been released yet.
   batch, one row for each keyed slot, and the recovery of a file whose writer was killed.
 - Production runs in the core: `Confluence::establish_production` starts one thread, on
   which the run that has the root folder's lock stores rows in batches, closes its files by
-  age and size, and recovers the files that an earlier writer left. Another run on the same
-  root waits for the lock.
+  age and size, and recovers the files that an earlier writer left.
 - Pushing in the core: the writer sends one closed file at a time to the receiver, the
   oldest first, and deletes it once it is confirmed or refused. A failed push is tried
   again after a random wait that doubles. Two limits on the disk space delete the oldest
   files, and every row that this costs is counted. The end of a run pushes what is left
   within `shutdown_timeout`, unless its settings turn that off.
+- Senders in the core: any number of runs, in one process or in many, can share a root
+  folder. The one that has its lock is the writer. The others send it their rows over a Unix
+  socket in the folder and count what it acknowledges. When the writer goes, another run
+  takes its place. A new log record, `broken_connection`, says that two runs could not
+  understand each other.
+- Fuzz targets for what a sender sends to the writer: its frames (`frames`) and the text of
+  its table definitions (`definitions`). They replace the `smoke` target.

@@ -6,7 +6,7 @@ use crate::{
     counts::{RunCounts, TableCounts, WriterState},
     producer::ProducerInfo,
     push::Destination,
-    queue::{QueueReceiver, QueueSender, queue},
+    queue::{QueueReceiver, QueueSender, Row, queue},
     sync::{lock, now_micros},
     wait::{LONGEST, Stopping},
 };
@@ -20,6 +20,9 @@ use uuid::Uuid;
 /// How much sooner than the host the background thread stops, so that its report
 /// normally arrives before the host gives up.
 const REPORT_MARGIN: Duration = Duration::from_millis(50);
+
+/// The rows a sender takes from its queue at once, and puts in one frame at most.
+const ROWS_AT_ONCE: usize = 512;
 
 /// The run in force. It is never changed: a table declared during the run makes a new
 /// one that shares everything with the last.
@@ -50,6 +53,8 @@ pub(crate) struct ProductionRun {
 #[derive(Debug)]
 pub(crate) struct Work {
     pub(crate) queue: QueueReceiver,
+    /// Where the writer puts the rows of senders.
+    pub(crate) remote: QueueSender,
     pub(crate) state: Arc<WriterState>,
     pub(crate) destination: Destination,
     /// Whether the end of the run waits for what is left to push.
@@ -57,6 +62,26 @@ pub(crate) struct Work {
     pub(crate) stopping: Stopping,
     /// Told once everything is done. Dropping it untold ends the host's wait too.
     pub(crate) finished: mpsc::SyncSender<()>,
+}
+
+impl Work {
+    /// Waits for rows of this run and takes those that are there, or none once the run is
+    /// ending and every row has been taken.
+    #[expect(
+        clippy::integer_division_remainder_used,
+        reason = "tokio::select! expands to a `%` by its constant count of branches"
+    )]
+    pub(crate) async fn next_rows(&mut self) -> Vec<Row> {
+        let mut rows = Vec::new();
+        tokio::select! {
+            biased;
+            _ = self.stopping.asked() => {}
+            _ = self.queue.take(&mut rows, ROWS_AT_ONCE) => return rows,
+        }
+        self.queue.close();
+        self.queue.take(&mut rows, ROWS_AT_ONCE).await;
+        rows
+    }
 }
 
 impl InForce {
@@ -82,6 +107,7 @@ impl InForce {
         let (finished, report) = mpsc::sync_channel(1);
         let work = Work {
             queue: receiver,
+            remote: sender.clone(),
             state: Arc::clone(&state),
             destination,
             final_push: settings.final_push,

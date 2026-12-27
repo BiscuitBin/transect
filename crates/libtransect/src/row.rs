@@ -1,6 +1,7 @@
 //! What a host offers in one write, and the check that turns it into a row.
 
-use crate::{TableDefinition, TableKind, Value, WriteOutcome};
+use crate::{Column, ColumnType, TableDefinition, TableKind, Value, WriteOutcome};
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Values by the name of their column.
@@ -49,7 +50,7 @@ pub enum Tenant {
 }
 
 /// How an accepted row is marked for tenancy.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub enum Attribution {
     /// The tenant gives every level the table declares.
@@ -105,13 +106,7 @@ pub(crate) fn prepare(
         .ok_or(WriteOutcome::RejectedInvalid)?;
     let (attribution, tenant) =
         attribute(table, named.or(bound)).ok_or(WriteOutcome::RejectedInvalid)?;
-    let levels = tenant.iter().flatten().map(String::len);
-    let size = values
-        .iter()
-        .flatten()
-        .map(Value::size)
-        .chain(levels)
-        .fold(0, usize::saturating_add);
+    let size = size_of(&values, &tenant);
     if size > max_size {
         return Err(WriteOutcome::RejectedOversize);
     }
@@ -142,17 +137,30 @@ fn by_column(table: &TableDefinition, values: WriteValues) -> Option<RowValues> 
 fn in_order(table: &TableDefinition, mut values: RowValues) -> Option<Vec<Option<Value>>> {
     let mut ordered = Vec::with_capacity(table.columns.len());
     for column in &table.columns {
-        let value = values.remove(&column.name);
-        let fits = value
-            .as_ref()
-            .is_none_or(|value| value.fits(column.column_type));
-        let value = value.filter(|value| !is_null(value));
-        if !fits || (column.required && value.is_none()) {
+        let value = values.remove(&column.name).filter(|value| {
+            // A null fits no column but one for json, where it counts as leaving it out.
+            column.column_type != ColumnType::Json || !is_null(value)
+        });
+        if !fits_column(column, value.as_ref()) {
             return None;
         }
         ordered.push(value);
     }
     values.is_empty().then_some(ordered)
+}
+
+/// Whether a column can hold this value, or none. A json null is never a value of its own.
+pub(crate) fn fits_column(column: &Column, value: Option<&Value>) -> bool {
+    value.map_or(!column.required, |value| {
+        value.fits(column.column_type) && !is_null(value)
+    })
+}
+
+/// The bytes that count towards the size of a row.
+pub(crate) fn size_of(values: &[Option<Value>], tenant: &[Option<String>]) -> usize {
+    let levels = tenant.iter().flatten().map(String::len);
+    let values = values.iter().flatten().map(Value::size);
+    values.chain(levels).fold(0, usize::saturating_add)
 }
 
 fn is_null(value: &Value) -> bool {

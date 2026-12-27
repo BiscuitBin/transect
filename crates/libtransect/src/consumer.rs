@@ -9,6 +9,7 @@ mod push;
 
 use crate::{
     Config,
+    connections::Connections,
     files::{DataFile, Files, Root, blocking, find_files},
     queue::Row,
     run::Work,
@@ -41,6 +42,8 @@ enum Event {
     Due,
     /// The push has ended.
     Pushed(Answer),
+    /// A sender wants its rows stored now.
+    Flush,
     /// This many rows were added to the batch: none only from a closed and empty queue.
     Taken(usize),
 }
@@ -56,6 +59,9 @@ pub(crate) struct Consumer {
     definitions: Definitions,
     intake: Intake,
     pusher: Pusher,
+    connections: Connections,
+    /// Whether a sender still waits for rows that may be on the queue.
+    flushing: bool,
 }
 
 /// Stores rows until the run ends. Nothing here looks at the run's limit: whoever runs
@@ -74,9 +80,17 @@ impl Drop for Consumer {
 }
 
 impl Consumer {
-    /// For a run that has the root's lock.
+    /// For a run that has the root's lock. From here on other runs can connect, unless this
+    /// one is ending already: they keep their rows for the writer after it.
     pub(crate) fn new(work: Work, root: Root, config: Config) -> Self {
+        let mut connections = Connections::default();
+        if !work.stopping.is_asked() {
+            let (remote, state) = (work.remote.clone(), Arc::clone(&work.state));
+            connections.listen(&root.socket(), remote, state, config.max_row_size);
+        }
         Self {
+            connections,
+            flushing: false,
             files: Files::new(work.state.run.producer.run_id),
             work,
             root,
@@ -92,13 +106,22 @@ impl Consumer {
     async fn work_through(&mut self) -> Result<(), JoinError> {
         self.recover().await?;
         loop {
-            while self.do_what_is_due().await? {}
+            while self.do_what_is_due().await? {
+                self.connections.acknowledge();
+            }
+            if self.intake == Intake::Drained {
+                // The senders look for the next writer while this one still pushes.
+                self.connections.end().await;
+            }
             self.push_if_due();
             if self.is_done() {
                 return Ok(());
             }
             match self.next_event().await {
-                Event::Pushed(answer) => self.end_push(answer).await?,
+                Event::Pushed(answer) => {
+                    self.end_push(answer).await?;
+                    self.connections.acknowledge();
+                }
                 event => self.note(&event),
             }
         }
@@ -142,6 +165,7 @@ impl Consumer {
             _ = self.work.stopping.asked(), if self.intake == Intake::Open => Event::Stop,
             () = sleep_until(due.unwrap_or_else(Instant::now)), if due.is_some() => Event::Due,
             answer = self.pusher.ended() => Event::Pushed(answer),
+            () = self.connections.flush_asked() => Event::Flush,
             taken = self.work.queue.take(&mut self.batch.rows, room),
                 if self.intake != Intake::Drained =>
             {
@@ -152,28 +176,38 @@ impl Consumer {
 
     fn note(&mut self, event: &Event) {
         #[cfg(test)]
-        if matches!(event, Event::Taken(1..)) {
-            self.root.faults.before(crate::files::Step::Take).ok();
+        {
+            let step = match event {
+                Event::Taken(1..) => Some(crate::files::Step::Take),
+                Event::Flush => Some(crate::files::Step::Flush),
+                _ => None,
+            };
+            step.map(|step| self.root.faults.before(step));
         }
         match event {
             Event::Stop => {
+                self.connections.stop_reading();
                 self.work.queue.close();
                 self.intake = Intake::Closing;
                 // What is left gets its chance at once.
                 self.pusher.backoff.until = None;
             }
             Event::Due | Event::Pushed(_) => {}
+            // Its rows are on the queue or in the batch by now.
+            Event::Flush => self.flushing = true,
             Event::Taken(0) => self.intake = Intake::Drained,
             Event::Taken(taken) => self.batch.added(*taken, Instant::now()),
         }
     }
 
     async fn store_if_due(&mut self) -> Result<bool, JoinError> {
-        let last = self.intake == Intake::Drained;
+        let flushed = self.flushing && self.work.queue.is_empty();
+        self.flushing = self.flushing && !flushed;
+        let last = self.intake == Intake::Drained || flushed;
         let due = self.batch.is_due(Instant::now(), last);
         if due {
             let batch = std::mem::take(&mut self.batch);
-            let rows = self.definitions.admit(batch.rows);
+            let rows = self.definitions.admit(batch.rows, &self.work.state);
             if !rows.is_empty() {
                 self.store(Arc::new(rows)).await?;
             }
@@ -190,11 +224,13 @@ impl Consumer {
         };
         let answer = blocking(&self.root, step).await;
         // The rows outlive a panic, so that they can be counted.
-        let (mut file, stored) = answer.inspect_err(|_| rows.iter().for_each(Row::lose))?;
-        self.work.state.store_answered(stored.is_ok());
+        let state = &self.work.state;
+        let lose = || rows.iter().for_each(|row| row.lose(state));
+        let (mut file, stored) = answer.inspect_err(|_| lose())?;
+        state.store_answered(stored.is_ok());
         match stored {
             Ok(stored) => file.record(&rows, stored, self.config.file_max_age),
-            Err(_) => rows.iter().for_each(Row::lose),
+            Err(_) => lose(),
         }
         self.open = Some(file);
         self.measure();

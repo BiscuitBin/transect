@@ -1,5 +1,6 @@
 use crate::Error;
 use reqwest::Url;
+use serde::{Deserialize, Serialize};
 use std::{ffi::OsString, path::PathBuf};
 use uuid::Uuid;
 
@@ -71,7 +72,7 @@ impl Producer {
 }
 
 /// Who produced a run's rows: a row of `transect.producers`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub(crate) struct ProducerInfo {
     pub(crate) run_id: Uuid,
     pub(crate) service: String,
@@ -79,6 +80,18 @@ pub(crate) struct ProducerInfo {
     pub(crate) process: Option<String>,
     pub(crate) pid: Option<u32>,
     pub(crate) parent_run_id: Option<Uuid>,
+}
+
+impl ProducerInfo {
+    /// Whether each name can stand in a database file. One from another process may not.
+    pub(crate) fn is_valid(&self) -> bool {
+        let names = [
+            Some(&self.service),
+            self.host.as_ref(),
+            self.process.as_ref(),
+        ];
+        names.into_iter().flatten().all(|name| is_identity(name))
+    }
 }
 
 /// Whether a text can name a service, a host, a process or a component: 1 to 255 bytes

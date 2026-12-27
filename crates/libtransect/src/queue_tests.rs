@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    Producer, TableDefinition, TableDiagnostics, counts::RunCounts, support::in_time,
+    HostLog, Producer, TableDefinition, TableDiagnostics, counts::RunCounts, support::in_time,
     sync::now_micros,
 };
 use std::{collections::BTreeSet, thread};
@@ -11,7 +11,7 @@ fn table() -> Arc<TableCounts> {
     let definition = TableDefinition::time_series("ops", "events", vec![]);
     Arc::new(TableCounts::new(
         Arc::new(definition),
-        Arc::new(RunCounts::new(producer, None)),
+        Arc::new(RunCounts::new(producer, Some(HostLog::new()))),
     ))
 }
 

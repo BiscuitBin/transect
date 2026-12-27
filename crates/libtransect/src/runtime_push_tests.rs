@@ -9,7 +9,7 @@ use crate::{
 use std::sync::Mutex;
 
 /// Every file has one batch in it.
-fn one_batch_a_file() -> Config {
+pub(super) fn one_batch_a_file() -> Config {
     Config {
         file_max_size: 1,
         ..patient()
@@ -47,7 +47,7 @@ fn rows_in(request: &Request) -> u64 {
 
 /// A receiver that waits for a permission before each answer, and then confirms. Without
 /// anybody to permit it, it cuts the connection.
-fn held() -> (mpsc::Sender<()>, Receiver) {
+pub(super) fn held() -> (mpsc::Sender<()>, Receiver) {
     let (permit, permits) = mpsc::channel();
     let permits = Mutex::new(permits);
     let receiver = Receiver::new(move |request| {
@@ -58,7 +58,7 @@ fn held() -> (mpsc::Sender<()>, Receiver) {
 }
 
 /// A receiver that gives these answers, and then confirms everything.
-fn first<const N: usize>(answers: [fn(&Request) -> String; N]) -> Receiver {
+pub(super) fn first<const N: usize>(answers: [fn(&Request) -> String; N]) -> Receiver {
     let answers = Mutex::new(answers.into_iter());
     Receiver::new(move |request| {
         let next = lock(&answers).next();
@@ -81,7 +81,7 @@ fn a_confirmed_file_is_deleted_and_its_rows_are_purged() {
         host.write_and_store();
         host.purged(row);
         assert_eq!(host.latest().confirmed_position, row);
-        assert_eq!(scratch.names(), ["writer.lock"]);
+        assert_eq!(scratch.names(), LEFT);
     }
     eventually(|| host.files().local_database_size == 0);
     assert!(host.files().last_push_at.is_some());
@@ -108,7 +108,7 @@ fn a_refused_file_is_deleted_counted_and_logged_once_and_the_next_one_goes() {
     let run = host.establish();
     host.write_and_store();
     eventually(|| host.lost_after_store() == 1);
-    eventually(|| scratch.names() == ["writer.lock"]);
+    eventually(|| scratch.names() == LEFT);
     assert_eq!(host.files().last_push_at, None);
     assert_eq!(host.latest().confirmed_position, 0);
     host.write_and_store();
@@ -255,7 +255,7 @@ fn a_file_that_cannot_be_deleted_is_not_pushed_again_and_goes_later() {
     host.purged(2);
     run.end();
     assert_eq!(numbers(&receiver.requests()), [1, 2]);
-    assert_eq!(scratch.names(), ["writer.lock"]);
+    assert_eq!(scratch.names(), LEFT);
     let onset = "transect: failed deletes (onset: 1)";
     assert_eq!(logged.into_inner().unwrap(), [onset]);
     assert_eq!(host.messages(), ["transect: failed deletes (total: 1)"]);
@@ -351,14 +351,14 @@ fn a_file_closed_for_a_limit_goes_only_after_one_push() {
     eventually(|| host.lost_after_store() == 1);
     eventually(|| {
         let names = scratch.names();
-        names.len() == 2 && names[0].ends_with("2.duckdb")
+        names.len() == 3 && names[0].ends_with("2.duckdb")
     });
     assert_eq!(receiver.requests().len(), 1);
     run.end();
     // At the end the second had its push too.
     assert_eq!(numbers(&receiver.requests()), [1, 2]);
     assert_eq!((host.events().stored, host.lost_after_store()), (3, 3));
-    assert_eq!(scratch.names(), ["writer.lock"]);
+    assert_eq!(scratch.names(), LEFT);
 }
 
 // ------------------------------------------------------------- leftovers ---
@@ -392,7 +392,7 @@ fn leftovers_are_pushed_first_under_the_run_in_their_name() {
     let files: Vec<_> = requests.iter().map(Request::file).collect();
     assert_eq!(files, [(left, 1), (left, 2), (id, 1)]);
     assert_eq!(requests[0].body, content);
-    assert_eq!(scratch.names(), ["writer.lock"]);
+    assert_eq!(scratch.names(), LEFT);
     // Only its own row is in this run's counters.
     let last = host.latest();
     assert_eq!((last.confirmed_position, host.events().purged), (1, 1));
@@ -461,7 +461,7 @@ fn the_end_stores_and_pushes_everything_that_was_written() {
     let last = host.latest();
     assert_eq!((last.stored_position, last.confirmed_position), (500, 500));
     assert_eq!(receiver.requests().iter().map(rows_in).sum::<u64>(), 500);
-    assert_eq!(scratch.names(), ["writer.lock"]);
+    assert_eq!(scratch.names(), LEFT);
 }
 
 #[test]
@@ -548,7 +548,7 @@ fn a_receiver_that_never_answers_does_not_hold_up_the_end_and_the_next_run_pushe
     assert_eq!(pushed, [(id, 1), (id, 2)]);
     // What the silent one was sent is what a repeat brings.
     assert_eq!(requests[0].body, silent.requests()[0].body);
-    assert_eq!(scratch.names(), ["writer.lock"]);
+    assert_eq!(scratch.names(), LEFT);
     // An ended run's counters do not change.
     assert_eq!(host.events(), counts);
 }

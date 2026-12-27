@@ -263,10 +263,6 @@ impl TableDefinition {
 
     /// Reads the text [`Self::to_json_text`] writes, and no other. It comes from another
     /// process, so it is checked as a declaration is.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the writer will read a sender's with it")
-    )]
     pub(crate) fn from_json_text(
         namespace: String,
         name: String,

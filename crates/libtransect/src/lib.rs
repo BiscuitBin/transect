@@ -4,11 +4,13 @@
 //! A [`Confluence`] holds the tables. A [`Run`] of it takes the rows that are written
 //! through a [`Client`]. A fake run keeps them for a test. A production run stores them in
 //! database files under a root folder and pushes each file to a receiver, on a thread of
-//! its own.
+//! its own. Of all the runs on one root folder, one is the writer, which does that for the rows
+//! of every process. The others send it theirs.
 
 mod client;
 mod config;
 mod confluence;
+mod connections;
 mod consumer;
 mod counts;
 mod definition;
@@ -16,27 +18,24 @@ mod diagnostics;
 mod error;
 mod fake;
 mod files;
+#[doc(hidden)]
+pub mod fuzzing;
 mod host_log;
 mod json;
-// Temporary: it uses the dependencies that no real code uses yet. The milestone that
-// makes the last one real deletes `probe.rs`, `probe_tests.rs` and this item.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "a probe that only its own tests call")
-)]
-mod probe;
 mod producer;
 mod push;
 mod queue;
 mod row;
 mod run;
 mod runtime;
+mod sender;
 mod store;
 #[cfg(test)]
 mod support;
 mod sync;
 mod value;
 mod wait;
+mod wire;
 
 pub use client::{Client, RecordPlace, WriteOutcome};
 pub use config::Config;

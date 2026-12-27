@@ -1,6 +1,10 @@
 //! The rows that share one transaction, and what every row of a table must agree on.
 
-use crate::{TableDefinition, counts::TableCounts, queue::Row};
+use crate::{
+    TableDefinition,
+    counts::{TableCounts, WriterState},
+    queue::Row,
+};
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use tokio::time::Instant;
 
@@ -37,7 +41,8 @@ impl Batch {
         self.due = self.due.or(Some(now + WAIT));
     }
 
-    /// Whether to store it now. Once no row can follow, whatever it holds is due.
+    /// Whether to store it now. Once it is not to wait for another row, whatever it holds is
+    /// due.
     pub(crate) fn is_due(&self, now: Instant, last: bool) -> bool {
         let full = self.rows.len() >= ROWS || self.bytes >= BYTES;
         full || (last && !self.rows.is_empty()) || self.due.is_some_and(|due| due <= now)
@@ -51,7 +56,7 @@ pub(crate) struct Definitions(BTreeMap<(String, String), Arc<TableDefinition>>);
 impl Definitions {
     /// Leaves out, and counts as lost, each row of a table whose definition is not the
     /// first with its name: a file has one for each table.
-    pub(crate) fn admit(&mut self, mut rows: Vec<Row>) -> Vec<Row> {
+    pub(crate) fn admit(&mut self, mut rows: Vec<Row>, state: &WriterState) -> Vec<Row> {
         // Most rows are of the same table as the one before.
         let mut last: Option<(Arc<TableCounts>, bool)> = None;
         rows.retain(|row| {
@@ -64,7 +69,7 @@ impl Definitions {
                 }
             };
             if !agrees {
-                row.lose();
+                row.lose(state);
             }
             agrees
         });
@@ -153,14 +158,16 @@ mod tests {
             });
             Vec::from(rows)
         };
-        let admitted = definitions.admit(rows([&first, &different, &same]));
+        let state = WriterState::new(Arc::clone(&first.run));
+        let admitted = definitions.admit(rows([&first, &different, &same]), &state);
         let runs: Vec<_> = admitted
             .iter()
             .map(|row| row.table.run.producer.run_id)
             .collect();
         assert_eq!(runs, [RUN, OTHER]);
-        let admitted = definitions.admit(rows([&different, &different, &different]));
+        let admitted = definitions.admit(rows([&different, &different, &different]), &state);
         assert!(admitted.is_empty());
+        assert_eq!(state.files().swept_rows_lost, 0);
 
         let lost = |table: &TableCounts| table.snapshot().failed(FailureKind::StoreFailed);
         assert_eq!(
@@ -170,5 +177,11 @@ mod tests {
         assert_eq!(different.run.positions().stored, 3);
         let onset = different.failure_record(FailureKind::StoreFailed, LogPhase::Onset, 1);
         assert_eq!(log.take(), [onset]);
+
+        // Nobody hears of an ended run's counts any more, so the writer has these.
+        different.run.end();
+        let admitted = definitions.admit(rows([&different, &first, &different]), &state);
+        assert_eq!((admitted.len(), lost(&different)), (1, 4));
+        assert_eq!(state.files().swept_rows_lost, 2);
     }
 }

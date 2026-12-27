@@ -6,18 +6,25 @@ use crate::{
     consumer::{Consumer, consume},
     files::Root,
     run::Work,
+    sender::{connect, send_rows},
 };
 use std::{io, path::Path, thread, time::Duration};
-use tokio::runtime::{Builder, Runtime};
+use tokio::{
+    runtime::{Builder, Runtime},
+    time::timeout,
+};
 
 /// Of these threads the store uses one, a call given up at the end of the run may still
 /// hold another, looking up the receiver's name takes one and reading a file the last. None
 /// is there before it is needed, and an idle one goes after ten seconds.
 const BLOCKING_THREADS: usize = 4;
 
-/// The first and the last bound of the random wait between two tries for the lock.
+/// The first and the last bound of the random wait between two elections.
 const FIRST_WAIT: Duration = Duration::from_millis(10);
 const LAST_WAIT: Duration = Duration::from_millis(500);
+
+/// How long a writer may take to welcome this run. One that is frozen never does.
+const WELCOME_WAIT: Duration = Duration::from_secs(1);
 
 /// Checks the root folder, and starts the thread that does all the work of a run.
 pub(crate) fn start(work: Work, folder: &Path, config: Config) -> io::Result<()> {
@@ -64,19 +71,32 @@ async fn play(mut work: Work, root: Root, config: Config) {
     }
 }
 
-/// Tries for the lock until this run has it. Rows wait in the run's queue for as long, and
-/// it gives up only when the run is ending and has none.
+/// Tries for the lock until this run has it, and is a sender for as long as another run that
+/// has it can be reached. While there is no writer, rows wait in the run's queue. It gives up
+/// only when the run is ending and has no rows left.
 async fn win_lock(work: &mut Work, root: &Root) -> bool {
     let mut bound = FIRST_WAIT;
     while !root.try_lock() {
-        work.stopping.pause(bound).await;
+        let writer = timeout(WELCOME_WAIT, connect(&root.socket(), work)).await;
+        let connected = matches!(writer, Ok(Some(_)));
+        if let Ok(Some(writer)) = writer {
+            work.state.set_role(Role::Sender);
+            send_rows(writer, work).await;
+        } else {
+            work.stopping.pause(bound).await;
+        }
         if work.stopping.is_asked() {
             work.queue.close();
             if work.queue.is_empty() {
                 return false;
             }
         }
-        bound = bound.saturating_mul(2).min(LAST_WAIT);
+        work.state.set_role(Role::Electing);
+        bound = if connected {
+            FIRST_WAIT
+        } else {
+            bound.saturating_mul(2).min(LAST_WAIT)
+        };
     }
     true
 }

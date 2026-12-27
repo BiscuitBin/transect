@@ -3,7 +3,7 @@
 
 use crate::{
     Attribution, FailureKind, Value, WriteOutcome,
-    counts::{Phase, TableCounts},
+    counts::{Phase, TableCounts, WriterState},
     row::Prepared,
 };
 use std::{
@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::sync::{
-    mpsc,
+    Notify, mpsc,
     mpsc::error::{TryRecvError, TrySendError},
 };
 
@@ -41,18 +41,27 @@ pub(crate) struct Row {
 }
 
 impl Row {
-    /// Counts it as one that will not be stored.
-    pub(crate) fn lose(&self) {
-        self.table.fail(FailureKind::StoreFailed, 1);
-        self.table.run.settle(self.position);
+    /// Counts it as one that will not be stored: for its own run, or for the writer if that
+    /// run has gone and nobody reads its counts any more.
+    pub(crate) fn lose(&self, state: &WriterState) {
+        if self.table.run.phase() == Phase::Ended {
+            state.swept_rows_lost.fetch_add(1, Relaxed);
+        } else {
+            self.fail();
+        }
     }
 
     /// The same when the task that had it is gone. While the run is in force that is a
     /// failure to store, and the end of a run counts what it leaves itself.
     pub(crate) fn abandon(&self) {
         if self.table.run.phase() == Phase::InForce {
-            self.lose();
+            self.fail();
         }
+    }
+
+    fn fail(&self) {
+        self.table.fail(FailureKind::StoreFailed, 1);
+        self.table.run.settle(self.position);
     }
 }
 
@@ -63,6 +72,8 @@ struct Budget {
     limit: usize,
     /// Whether the receiving half is gone. A queue that is only closed is still emptied.
     abandoned: AtomicBool,
+    /// Told when a row has left the queue.
+    given_back: Notify,
 }
 
 impl Budget {
@@ -76,6 +87,7 @@ impl Budget {
     fn forget(&self, row: &Row) {
         row.table.leave_queue(row.observed_micros);
         self.used.fetch_sub(row.size, AcqRel);
+        self.given_back.notify_waiters();
     }
 }
 
@@ -85,6 +97,7 @@ pub(crate) fn queue(capacity: usize, byte_limit: usize) -> (QueueSender, QueueRe
         used: AtomicUsize::new(0),
         limit: byte_limit,
         abandoned: AtomicBool::new(false),
+        given_back: Notify::new(),
     });
     let sender = QueueSender {
         rows: sender,
@@ -131,6 +144,20 @@ impl QueueSender {
             size: prepared.size,
         });
         WriteOutcome::Accepted
+    }
+
+    /// Puts a row of another process on it, and waits until there is room for its bytes and
+    /// then for itself. A closed queue drops the row, which the other process then counts.
+    pub(crate) async fn send(&self, row: Row) {
+        loop {
+            let given_back = self.budget.given_back.notified();
+            if self.budget.take(row.size) {
+                break;
+            }
+            given_back.await;
+        }
+        row.table.enter_queue(row.observed_micros);
+        self.rows.send(row).await.ok();
     }
 
     /// Whether the task that takes the rows is gone.

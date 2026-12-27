@@ -166,6 +166,14 @@ pub enum LogRecord {
         /// How many.
         count: u64,
     },
+    /// The writer of the root folder and another run could not understand each other, or no
+    /// other run can reach the writer. Rows of the other run may be lost: it counts them.
+    BrokenConnection {
+        /// The run that says so.
+        run_id: Uuid,
+        /// What went wrong the first time.
+        reason: String,
+    },
 }
 
 impl LogRecord {
@@ -179,6 +187,7 @@ impl LogRecord {
             Self::RefusedFile { .. } => "refused_file",
             Self::FailedPush { .. } => "failed_push",
             Self::FailedDelete { .. } => "failed_delete",
+            Self::BrokenConnection { .. } => "broken_connection",
         }
     }
 }
@@ -230,6 +239,9 @@ impl fmt::Display for LogRecord {
             }
             Self::FailedDelete { phase, count, .. } => {
                 write!(f, "transect: failed deletes ({}: {count})", phase.name())
+            }
+            Self::BrokenConnection { reason, .. } => {
+                write!(f, "transect: a connection to another run failed: {reason}")
             }
         }
     }
@@ -457,7 +469,7 @@ mod tests {
                     run_id,
                     source_run_id,
                     file_number: 3,
-                    reason,
+                    reason: reason.clone(),
                 },
                 "refused_file",
                 "transect: the receiver refused file 3 of run {source}: why",
@@ -475,6 +487,11 @@ mod tests {
                 },
                 "failed_delete",
                 "transect: failed deletes (onset: 1)",
+            ),
+            (
+                LogRecord::BrokenConnection { run_id, reason },
+                "broken_connection",
+                "transect: a connection to another run failed: why",
             ),
         ] {
             assert_eq!(record.event(), event);

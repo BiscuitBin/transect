@@ -1,7 +1,11 @@
 //! Whole production runs, on real files.
 
+#[path = "runtime_failover_tests.rs"]
+mod failover;
 #[path = "runtime_push_tests.rs"]
 mod push;
+#[path = "runtime_sender_tests.rs"]
+mod senders;
 
 use super::{BLOCKING_THREADS, make_runtime, start_in};
 use crate::{
@@ -71,13 +75,17 @@ impl Host {
     }
 
     fn new(root: &Path, config: Config) -> Self {
+        Self::declaring(definition("events"), root, config)
+    }
+
+    fn declaring(events: TableDefinition, root: &Path, config: Config) -> Self {
         let confluence = Confluence::new(config).unwrap();
         Self {
             root: root.to_owned(),
             config,
             receiver: None,
             final_push: true,
-            events: confluence.declare(definition("events")).unwrap(),
+            events: confluence.declare(events).unwrap(),
             client: confluence.get_client(None),
             confluence,
         }
@@ -160,11 +168,14 @@ fn eventually(mut holds: impl FnMut() -> bool) {
     panic!("it did not come true");
 }
 
+/// What a writer without files leaves in the folder.
+const LEFT: [&str; 2] = ["writer.lock", "writer.sock"];
+
 /// The database files in the folder, in the order of their names.
 fn files(scratch: &Scratch) -> Vec<PathBuf> {
     let names = scratch.names().into_iter();
     names
-        .filter(|name| name != "writer.lock")
+        .filter(|name| !LEFT.contains(&name.as_str()))
         .map(|name| scratch.file(&name))
         .collect()
 }
@@ -344,8 +355,10 @@ fn a_file_closes_at_its_age_without_another_row() {
 fn a_run_without_rows_makes_no_file() {
     let scratch = Scratch::new();
     let host = Host::new(scratch.path(), patient());
-    host.establish().end();
-    assert_eq!(scratch.names(), ["writer.lock"]);
+    let run = host.establish();
+    eventually(|| host.role() == Role::Writer);
+    run.end();
+    assert_eq!(scratch.names(), LEFT);
 }
 
 // ------------------------------------------------------------- failures ---
@@ -607,6 +620,7 @@ fn what_a_killed_writer_left_is_recovered_in_place_and_pushed() {
         own.clone(),
         "mine.duckdb".to_owned(),
         "writer.lock".to_owned(),
+        "writer.sock".to_owned(),
     ];
     expected.sort();
     assert_eq!(scratch.names(), expected);
@@ -698,31 +712,10 @@ fn a_stalled_store_holds_up_neither_the_end_nor_a_new_writer_for_ever() {
 }
 
 #[test]
-fn a_second_run_waits_and_becomes_the_writer_when_the_first_ends() {
+fn a_run_that_ends_while_there_is_no_writer_still_tries_for_its_rows() {
     let scratch = Scratch::new();
-    let first = Host::new(scratch.path(), patient());
-    let second = Host::new(scratch.path(), patient());
-    let first_run = first.establish();
-    first.write_and_store();
-    assert_eq!(first.role(), Role::Writer);
-    let second_run = second.establish();
-    assert_eq!(second.write(), WriteOutcome::Accepted);
-    thread::sleep(Duration::from_millis(50));
-    assert_eq!(second.role(), Role::Electing);
-    assert_eq!(second.events().queued_now, 1);
-    first_run.end();
-    eventually(|| second.role() == Role::Writer);
-    eventually(|| second.events().stored == 1);
-    second_run.end();
-    assert_eq!((files(&scratch).len(), rows_on_disk(&scratch)), (2, 2));
-}
-
-#[test]
-fn a_run_that_ends_without_ever_being_the_writer_still_tries_for_its_rows() {
-    let scratch = Scratch::new();
-    let writer = Host::new(scratch.path(), patient());
-    let writer_run = writer.establish();
-    eventually(|| writer.role() == Role::Writer);
+    let blocker = Root::prepare(scratch.path()).unwrap();
+    assert!(blocker.try_lock());
 
     // One with nothing to store does not wait for the root.
     let idle = Host::new(scratch.path(), patient());
@@ -731,19 +724,7 @@ fn a_run_that_ends_without_ever_being_the_writer_still_tries_for_its_rows() {
     idle_run.end();
     assert!(start.elapsed() < Duration::from_secs(10));
 
-    // One with a row stores it if the root is free in time.
-    let late = Host::new(scratch.path(), patient());
-    let late_run = late.establish();
-    assert_eq!(late.write(), WriteOutcome::Accepted);
-    let ending = thread::spawn(move || late_run.end());
-    thread::sleep(Duration::from_millis(50));
-    writer_run.end();
-    ending.join().unwrap();
-    assert_eq!(late.events().stored, 1);
-
     // One that never gets the root counts its row at the limit.
-    let blocker = Root::prepare(scratch.path()).unwrap();
-    assert!(blocker.try_lock());
     let short = Config {
         shutdown_timeout: Duration::from_millis(100),
         ..Config::default()
@@ -754,6 +735,17 @@ fn a_run_that_ends_without_ever_being_the_writer_still_tries_for_its_rows() {
     lost_run.end();
     assert_eq!(lost.failed(FailureKind::Shutdown), 1);
     assert_eq!(lost.role(), Role::Electing);
+
+    // One with a row stores it if the root is free in time.
+    let late = Host::new(scratch.path(), patient());
+    let late_run = late.establish();
+    assert_eq!(late.write(), WriteOutcome::Accepted);
+    let ending = thread::spawn(move || late_run.end());
+    thread::sleep(Duration::from_millis(50));
+    drop(blocker);
+    ending.join().unwrap();
+    assert_eq!(late.events().stored, 1);
+    assert_eq!(late.role(), Role::Writer);
 }
 
 #[test]

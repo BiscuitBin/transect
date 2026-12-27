@@ -1,5 +1,5 @@
 use crate::JsonText;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// The type of a column.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -37,7 +37,7 @@ impl ColumnType {
 }
 
 /// One value of a row. A column that has none is left out.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[non_exhaustive]
 pub enum Value {
     /// For a boolean column.

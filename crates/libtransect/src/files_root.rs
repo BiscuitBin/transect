@@ -12,7 +12,8 @@ use uuid::Uuid;
 
 /// Held by the root's one writer, and never deleted.
 const LOCK: &str = "writer.lock";
-/// Where the other runs find the writer.
+/// Where the other runs find the writer. It stays when the writer goes, and the next one
+/// replaces it.
 const SOCKET: &str = "writer.sock";
 
 /// A run's hold on its root folder. Once it has the lock, every clone holds it: the lock
@@ -35,6 +36,10 @@ impl Root {
         })
     }
 
+    pub(crate) fn socket(&self) -> PathBuf {
+        socket_in(&self.folder)
+    }
+
     /// Whether the lock is this run's now. It excludes another run of the same process too,
     /// because it is on the open file.
     pub(crate) fn try_lock(&self) -> bool {
@@ -55,11 +60,15 @@ pub(crate) async fn blocking<T: Send + 'static>(
     Ok(answer)
 }
 
+fn socket_in(folder: &Path) -> PathBuf {
+    folder.join(SOCKET)
+}
+
 fn open(folder: &Path) -> io::Result<Root> {
     // The host may change its working directory during the run.
     let folder = std::path::absolute(folder)?;
     // The path of a socket has a short limit.
-    SocketAddr::from_pathname(folder.join(SOCKET))?;
+    SocketAddr::from_pathname(socket_in(&folder))?;
     fs::create_dir_all(&folder)?;
     let lock = File::options()
         .create(true)
@@ -102,6 +111,8 @@ pub(crate) enum Step {
     Close,
     /// Before a file is deleted.
     Delete,
+    /// Once a sender has asked for its rows to be stored now. On the runtime's own thread.
+    Flush,
     /// After rows are taken from the queue. This one is on the runtime's own thread, and
     /// can only panic.
     Take,

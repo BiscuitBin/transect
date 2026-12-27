@@ -9,7 +9,7 @@ rust-version = "1.99"
 cargo-fuzz = true
 
 [dependencies]
-# libFuzzer drives arbitrary bytes into the smoke target. This unpublished crate is
+# libFuzzer drives arbitrary bytes into each target. This unpublished crate is
 # outside the workspace and pinned by fuzz/Cargo.lock.
 libfuzzer-sys = "0.4.13"
 libtransect = { path = "../crates/libtransect", version = "0.1.0" }
@@ -68,8 +68,15 @@ module_name_repetitions = "allow"
 multiple_crate_versions = "allow"
 
 [[bin]]
-name = "smoke"
-path = "fuzz_targets/smoke.rs"
+name = "frames"
+path = "fuzz_targets/frames.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "definitions"
+path = "fuzz_targets/definitions.rs"
 test = false
 doc = false
 bench = false

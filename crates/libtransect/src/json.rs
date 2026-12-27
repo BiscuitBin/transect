@@ -1,5 +1,6 @@
 //! The one serializer for every json value and every table definition.
 
+use serde::{Deserialize, Deserializer, Serialize, de::Error as _};
 use std::{collections::BTreeMap, fmt};
 
 /// How deep the arrays and objects of a json value may nest. A host that converts its
@@ -128,7 +129,7 @@ fn write_text(f: &mut fmt::Formatter<'_>, text: &str) -> fmt::Result {
 }
 
 /// A json value as the text that is stored, and whose bytes count towards the row.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct JsonText(String);
 
 impl JsonText {
@@ -150,6 +151,22 @@ impl JsonText {
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+}
+
+/// Takes any text that is json, without space around it: so `null` is written in one way
+/// only. It comes from another process of the same client, and nothing checks that the rest
+/// is in the one form too: the order of the keys, the space inside and how a number is written.
+impl<'de> Deserialize<'de> for JsonText {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(from)?;
+        // Read like this, a value may nest to any depth.
+        let read: Result<serde::de::IgnoredAny, _> = serde_json::from_str(&text);
+        read.map_err(D::Error::custom)?;
+        if text.trim().len() != text.len() {
+            return Err(D::Error::custom("there is space around it"));
+        }
+        Ok(Self(text))
     }
 }
 
