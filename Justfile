@@ -420,13 +420,14 @@ py-pyright:
     status=0; PYRIGHT_PYTHON_IGNORE_WARNINGS=1 pyright tests/fixtures/py-lint-violation/pyright.py >/dev/null || status=$?; [ "$status" -eq 1 ] || { printf '%s\n' 'py-pyright: the positive control did not fire' >&2; exit 1; }
 
 # Gate: the Python API proposal that decision 0013 asks for, under
-# .scratch/client-mvp/api/. mypy and pyright each run with that folder's own
+# .scratch/client-mvp/api/. The folder is kept as the record of what the
+# maintainer approved. mypy and pyright each run with that folder's own
 # configuration, so that `import transectpy` there is the proposal and not the
-# scaffold in the environment. check_surface.py then proves that every call,
+# package in the environment. check_surface.py then proves that every call,
 # field and setting of the specification's surfaces has a place in the stub or
 # a stated reason for having none. Last, the positive control: both checkers
-# must fail it with exit status 1. The proposal is not product code, and this
-# gate goes when the stub moves into the package.
+# must fail it with exit status 1. The proposal is not product code: the
+# package's own stub is the canonical one now.
 api-proposal:
     cd .scratch/client-mvp/api && mypy --config-file mypy.ini
     cd .scratch/client-mvp/api && PYRIGHT_PYTHON_IGNORE_WARNINGS=1 pyright -p pyrightconfig.json
@@ -455,15 +456,18 @@ py-ty:
     cd .scratch/client-mvp/api && status=0; ty check --config-file ty.toml --output-format concise control/wrong_write.py >/dev/null || status=$?; [ "$status" -eq 1 ] || { printf '%s\n' 'py-ty: ty passed the positive control of the proposal' >&2; exit 1; }
 
 # Gate: the binding's behaviour tests against the extension py-develop built,
-# and the repository scripts' tests.
+# and the repository scripts' tests. The receiver that they push to reads files
+# with the duckdb package: after a change of pixi.lock, run `just sync` first.
 py-test: py-develop
     python -m pytest crates/transectpy/tests tests/scripts
 
-# Gate: the stub file describes the built module exactly. The allowlist must
-# stay short; an entry hides a discrepancy. stubtest ignores `__version__`, so
+# Gate: the stub files describe the built modules exactly, the private one that
+# the package is type-checked against too. The allowlist must stay short; an
+# entry hides a discrepancy. stubtest ignores `__version__`, so
 # test_version.py pins its declared type with assert_type, under py-typecheck.
 py-stubtest: py-develop
     python -m mypy.stubtest transectpy._transectpy --allowlist crates/transectpy/tests/stubtest-allowlist.txt
+    python -m mypy.stubtest transectpy._bridge
 
 # The release wheel for this platform into dist/, which is emptied first so a
 # stale wheel can never be smoked. A release build on every `just check` is

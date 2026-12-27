@@ -147,6 +147,20 @@ impl JsonText {
         fits(value).then(|| Self(value.to_string()))
     }
 
+    /// Stands for the text of a value that holds more than `limit` other values. Such a text
+    /// is longer than `limit` bytes, so a host that knows it need not read the value to its
+    /// end: its parts may be shared, and have no end of them. With
+    /// [`Client::max_row_size`](crate::Client::max_row_size) for the limit, the write is
+    /// refused as oversize, unless something else in it does not fit.
+    ///
+    /// ```
+    /// assert_eq!(libtransect::JsonText::longer_than(10).as_str().len(), 12);
+    /// ```
+    #[must_use]
+    pub fn longer_than(limit: usize) -> Self {
+        Self(format!("\"{}\"", " ".repeat(limit)))
+    }
+
     /// The text itself.
     #[must_use]
     pub fn as_str(&self) -> &str {

@@ -45,6 +45,11 @@ maturin = "==1.16.0"
 uv = "==0.13.7"
 # Binding behaviour tests.
 pytest = "==9.1.1"
+# The tests' receiver and file reader open the database files that the client wrote, by
+# themselves and not through the client. The same DuckDB release as the core's, so that
+# they read what it writes. Verified for linux-64 with `pixi search` on 2026-12-27, and for
+# osx-arm64 by the lock.
+python-duckdb = "==2.0.1"
 # Python lint and formatting gate.
 ruff = "==0.17.2"
 # Static type checking and runtime stubtest.

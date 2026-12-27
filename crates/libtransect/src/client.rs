@@ -5,7 +5,10 @@ use crate::{
     row::{Prepared, prepare},
     run::{InForce, Reporter},
 };
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering::Relaxed},
+};
 use uuid::Uuid;
 
 /// What became of one write.
@@ -60,7 +63,7 @@ impl WriteOutcome {
 pub struct Client {
     shared: Arc<Shared>,
     tenant: Option<Tenant>,
-    closed: bool,
+    closed: AtomicBool,
 }
 
 /// Where a fake run kept a write: the run's id, and the index in its records.
@@ -71,7 +74,7 @@ impl Client {
         Self {
             shared,
             tenant,
-            closed: false,
+            closed: AtomicBool::new(false),
         }
     }
 
@@ -81,14 +84,28 @@ impl Client {
     /// use libtransect::{Config, Confluence, TableDefinition, WriteOutcome, WriteValues};
     /// let confluence = Confluence::new(Config::default())?;
     /// let table = confluence.declare(TableDefinition::time_series("app", "ticks", vec![]))?;
-    /// let mut client = confluence.get_client(None);
+    /// let client = confluence.get_client(None);
     /// client.close();
     /// let outcome = client.write(&table, WriteValues::Row([].into()), None);
     /// assert_eq!(outcome, WriteOutcome::DiscardedClientClosed);
     /// # Ok::<(), libtransect::Error>(())
     /// ```
-    pub const fn close(&mut self) {
-        self.closed = true;
+    pub fn close(&self) {
+        self.closed.store(true, Relaxed);
+    }
+
+    /// The confluence's [`Config::max_row_size`](crate::Config::max_row_size), for a host
+    /// that counts what it converts: see [`JsonText::longer_than`](crate::JsonText::longer_than).
+    ///
+    /// ```
+    /// use libtransect::{Config, Confluence};
+    /// let client = Confluence::new(Config::default())?.get_client(None);
+    /// assert_eq!(client.max_row_size(), 256 * 1024);
+    /// # Ok::<(), libtransect::Error>(())
+    /// ```
+    #[must_use]
+    pub fn max_row_size(&self) -> usize {
+        self.shared.config.max_row_size
     }
 
     /// Offers one row, without waiting for it to be stored. Exactly one outcome applies
@@ -158,8 +175,8 @@ struct Write<'a> {
 }
 
 impl Write<'_> {
-    const fn without_run(&self) -> WriteOutcome {
-        if self.client.closed {
+    fn without_run(&self) -> WriteOutcome {
+        if self.client.closed.load(Relaxed) {
             WriteOutcome::DiscardedClientClosed
         } else {
             WriteOutcome::DiscardedNotEstablished
@@ -173,7 +190,7 @@ impl Write<'_> {
         run: &'run InForce,
         values: WriteValues,
     ) -> Result<(&'run Arc<TableCounts>, Prepared), WriteOutcome> {
-        if self.client.closed {
+        if self.client.closed.load(Relaxed) {
             return Err(WriteOutcome::DiscardedClientClosed);
         }
         if run.counts.phase() != Phase::InForce {
@@ -209,13 +226,13 @@ impl Write<'_> {
     ) -> (WriteOutcome, Option<RecordPlace>) {
         // Held for the whole write, so that the records are in the order of the writes.
         let mut records = records.lock();
-        let judged = self.judge(run, values.clone()).map(|(counts, prepared)| {
+        let judged = self.judge(run, values).map(|(counts, prepared)| {
             counts.accept(prepared.attribution, prepared.tenant_dropped);
             prepared
         });
         let outcome = judged.as_ref().err().copied();
         let place = self.table.map(|table| {
-            records.push(RecordedWrite::new(&table.definition, values, judged));
+            records.push(RecordedWrite::new(&table.definition, judged));
             (run.counts.producer.run_id, records.len().saturating_sub(1))
         });
         (outcome.unwrap_or(WriteOutcome::Accepted), place)

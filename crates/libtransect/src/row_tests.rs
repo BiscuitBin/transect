@@ -231,6 +231,19 @@ fn a_row_of_exactly_the_limit_fits_and_an_invalid_one_is_not_measured() {
 }
 
 #[test]
+fn a_json_value_not_read_to_its_end_is_oversize_unless_the_row_is_invalid() {
+    let table = series(vec![
+        Column::new("doc", ColumnType::Json, true),
+        Column::new("n", ColumnType::Integer, false),
+    ]);
+    let doc = || ("doc", Value::Json(JsonText::longer_than(ANY_SIZE)));
+    let refused = |values| write(&table, values).unwrap_err();
+    assert_eq!(refused(row([doc()])), WriteOutcome::RejectedOversize);
+    let beside = row([doc(), ("n", text("x"))]);
+    assert_eq!(refused(beside), WriteOutcome::RejectedInvalid);
+}
+
+#[test]
 fn an_attribution_has_the_name_the_file_holds() {
     let all = [
         Attribution::Attributed,

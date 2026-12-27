@@ -1,16 +1,16 @@
 //! The fake reporter: it stores and pushes nothing, and keeps what became of each write.
 
-use crate::{Attribution, TableDefinition, WriteOutcome, WriteValues, row::Prepared, sync::lock};
+use crate::{Attribution, TableDefinition, WriteOutcome, row::Prepared, sync::lock};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-/// One write to a table while a fake run was in force.
-#[derive(Clone, Debug, PartialEq)]
+/// One write to a table while a fake run was in force. It leaves the values out: a host that
+/// wants them keeps its own, by the place that
+/// [`Client::write_recorded`](crate::Client::write_recorded) gives.
+#[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct RecordedWrite {
     /// The definition of the table, which may be one of another confluence.
     pub table: Arc<TableDefinition>,
-    /// The values as the host gave them.
-    pub values: WriteValues,
     /// What became of the write.
     pub outcome: WriteOutcome,
     /// How the row is marked; `None` unless the write was accepted.
@@ -25,12 +25,10 @@ pub struct RecordedWrite {
 impl RecordedWrite {
     pub(crate) fn new(
         table: &Arc<TableDefinition>,
-        values: WriteValues,
         judged: Result<Prepared, WriteOutcome>,
     ) -> Self {
         let mut record = Self {
             table: Arc::clone(table),
-            values,
             outcome: WriteOutcome::Accepted,
             attribution: None,
             tenant: Vec::new(),

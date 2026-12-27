@@ -238,7 +238,7 @@ fn each_write_has_the_first_outcome_that_applies_and_is_counted_once() {
     let table = confluence.declare(definition("events")).unwrap();
     let foreign = small().declare(definition("events")).unwrap();
     let client = confluence.get_client(None);
-    let mut closed = confluence.get_client(None);
+    let closed = confluence.get_client(None);
     closed.close();
     let invalid = || WriteValues::Invalid;
 
@@ -478,7 +478,7 @@ fn the_first_failure_of_each_kind_is_logged_at_once_and_the_totals_at_the_end() 
     let two = confluence.declare(definition("two")).unwrap();
     let run = confluence.establish_fake().unwrap();
     let client = confluence.get_client(None);
-    let mut closed = confluence.get_client(None);
+    let closed = confluence.get_client(None);
     closed.close();
     for table in [&one, &two, &one, &one] {
         let _ = client.write(table, WriteValues::Invalid, None);
@@ -525,7 +525,7 @@ fn a_fake_run_keeps_every_write_to_a_table() {
     let foreign = small().declare(definition("other")).unwrap();
     let run = confluence.establish_fake().unwrap();
     let records = run.fake_records().unwrap().clone();
-    let mut client = confluence.get_client(Some(org("a")));
+    let client = confluence.get_client(Some(org("a")));
     let extra = Tenant::Levels([("x".to_owned(), TenantValue::Invalid)].into());
     let id = run.id();
     for (index, (table, values, tenant)) in [
@@ -572,7 +572,6 @@ fn a_fake_run_keeps_every_write_to_a_table() {
         ]
     );
     assert_eq!(writes[0].tenant, [("org".to_owned(), "a".to_owned())]);
-    assert_eq!(writes[0].values, row("1"));
     assert_eq!(writes[4].table.name, "other");
     assert_eq!(discards(&confluence), [0, 0, 2, 2]);
 }
@@ -674,17 +673,17 @@ fn a_fake_run_that_ends_among_writes_counts_each_once() {
 #[test]
 fn a_fake_run_tells_each_thread_where_its_writes_are() {
     let confluence = confluence();
-    let table = confluence.declare(definition("events")).unwrap();
+    let table = confluence.declare(scoped("events")).unwrap();
     let run = confluence.establish_fake().unwrap();
     let write = &|value: &str| {
-        let client = confluence.get_client(None);
-        let write = || client.write_recorded(Some(&table), row(value), None);
+        let client = confluence.get_client(Some(org(value)));
+        let write = || client.write_recorded(Some(&table), row("x"), None);
         let places = [(); 200].map(|()| write().1.unwrap().1);
         let writes = run.fake_records().unwrap().writes();
         assert!(
             places
                 .iter()
-                .all(|place| writes[*place].values == row(value))
+                .all(|place| writes[*place].tenant[0].1 == value)
         );
     };
     thread::scope(|scope| {
@@ -729,7 +728,7 @@ fn an_inherited_confluence_has_no_run_and_counts_its_own_discards() {
         let confluence = child;
         let refused = confluence.declare(definition("other"));
         assert!(matches!(refused, Err(Error::Declaration(_))));
-        let mut client = confluence.get_client(None);
+        let client = confluence.get_client(None);
         let outcome = client.write(&table, row("x"), None);
         assert_eq!(outcome, WriteOutcome::DiscardedNotEstablished);
         client.close();

@@ -267,7 +267,8 @@ impl fmt::Display for LogRecord {
 pub struct HostLog(Arc<Waiting>);
 
 struct Waiting {
-    records: Mutex<VecDeque<LogRecord>>,
+    /// The records, and whether a wait has been told to end.
+    records: Mutex<(VecDeque<LogRecord>, bool)>,
     arrived: Condvar,
     process: u32,
 }
@@ -291,10 +292,15 @@ impl HostLog {
     /// child.
     #[must_use]
     pub fn take(&self) -> Vec<LogRecord> {
-        self.wait(Duration::ZERO)
+        // The lock a child inherits may be held by a thread it does not have.
+        if self.0.process != std::process::id() {
+            return Vec::new();
+        }
+        lock(&self.0.records).0.drain(..).collect()
     }
 
-    /// Waits at most `timeout` for a record, and takes every one that is there then.
+    /// Waits at most `timeout` for a record, or for [`Self::wake`], and takes every record
+    /// that is there then.
     ///
     /// ```
     /// use std::time::Duration;
@@ -304,7 +310,6 @@ impl HostLog {
     /// ```
     #[must_use]
     pub fn wait(&self, timeout: Duration) -> Vec<LogRecord> {
-        // The lock a child inherits may be held by a thread it does not have.
         if self.0.process != std::process::id() {
             return Vec::new();
         }
@@ -312,18 +317,39 @@ impl HostLog {
         let (mut records, _) = self
             .0
             .arrived
-            .wait_timeout_while(records, timeout, |records| records.is_empty())
+            .wait_timeout_while(records, timeout, |(records, woken)| {
+                records.is_empty() && !*woken
+            })
             .unwrap_or_else(PoisonError::into_inner);
-        records.drain(..).collect()
+        records.1 = false;
+        records.0.drain(..).collect()
+    }
+
+    /// Ends one wait at once, with or without a record: the one in progress, or else the
+    /// next. In a forked child it does nothing.
+    ///
+    /// ```
+    /// use std::time::Duration;
+    /// let confluence = libtransect::Confluence::new(libtransect::Config::default())?;
+    /// let log = confluence.host_log();
+    /// log.wake();
+    /// assert_eq!(log.wait(Duration::from_secs(3600)), []);
+    /// # Ok::<(), libtransect::Error>(())
+    /// ```
+    pub fn wake(&self) {
+        if self.0.process == std::process::id() {
+            lock(&self.0.records).1 = true;
+            self.0.arrived.notify_one();
+        }
     }
 
     pub(crate) fn push(&self, record: LogRecord) {
-        let mut records = lock(&self.0.records);
-        if records.len() >= CAPACITY {
-            records.pop_front();
+        let mut waiting = lock(&self.0.records);
+        if waiting.0.len() >= CAPACITY {
+            waiting.0.pop_front();
         }
-        records.push_back(record);
-        drop(records);
+        waiting.0.push_back(record);
+        drop(waiting);
         self.0.arrived.notify_one();
     }
 }
@@ -389,6 +415,19 @@ mod tests {
     }
 
     #[test]
+    fn a_wake_ends_one_wait() {
+        let log = HostLog::new();
+        log.wake();
+        // Taking is no wait, so it uses up no wake.
+        assert_eq!(log.take(), []);
+        let woken = log.clone();
+        assert_eq!(in_time(move || woken.wait(Duration::from_mins(1))), []);
+        let start = Instant::now();
+        assert_eq!(log.wait(Duration::from_millis(20)), []);
+        assert!(start.elapsed() >= Duration::from_millis(20));
+    }
+
+    #[test]
     fn the_oldest_record_makes_room_for_the_newest() {
         let log = HostLog::new();
         for count in 0..1026 {
@@ -402,13 +441,19 @@ mod tests {
     #[test]
     fn a_forked_child_has_no_records_and_touches_no_lock() {
         let log = HostLog(Arc::new(Waiting {
-            records: Mutex::new([pushes(1)].into()),
+            records: Mutex::new(([pushes(1)].into(), false)),
             arrived: Condvar::new(),
             process: std::process::id() + 1,
         }));
         let child = log.clone();
         let _held = lock(&log.0.records);
-        assert_eq!(in_time(move || child.wait(Duration::from_mins(1))), []);
+        assert_eq!(
+            in_time(move || {
+                child.wake();
+                [child.take(), child.wait(Duration::from_mins(1))].concat()
+            }),
+            []
+        );
     }
 
     #[test]

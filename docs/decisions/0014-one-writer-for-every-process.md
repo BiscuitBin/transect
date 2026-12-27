@@ -265,6 +265,10 @@ The maintainer approved the API before this change and has not seen these edits 
 | Changed | `Production(final_push: bool = True)`. It was `None`, which followed `sweep`. It matters only in a run that is the writer when it ends. |
 | Added | `RunDiagnostics.role`: `"writer"`, `"sender"` or `"electing"`, and `None` for a fake run |
 | Added | A log record with `transect_event` `"broken_connection"`, `transect_run_id` and `transect_reason`: two runs on a root do not understand each other, or the writer has no socket. It is logged once in a run, and has no count and no total. Derived. |
+| Added | `Client.write` refuses a `Json` value that holds more than `max_row_size` values as `rejected_oversize`, whatever they are, and does not read it to its end. A small value that shares its parts can have no end of them. Derived. |
+| Added | A production run logs on a Python thread of the client's own, and never on a thread of the host's. So a handler that blocks holds up no write. It holds up the end of the block for what is left of `shutdown_timeout` at most, and its last records can come after that, or not at all if the process ends first. Derived. |
+| Added | A production block that is never left is ended when the interpreter exits. Derived. |
+| Changed | `FakeRun.recorded_writes` is a read-only property. It was a `Final` attribute. |
 
 In a sender, the fields about files and pushes are `None`: `push_status`, `push_failures`,
 `last_push_at`, `local_database_size`, `unreadable_databases` and `swept_rows_lost`. The

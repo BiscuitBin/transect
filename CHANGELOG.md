@@ -26,12 +26,11 @@ them all. Nothing has been released yet.
 - pyright as a second type checker, with the `py-pyright` gate, and `ty` as a report
   through `just py-ty`.
 - The Python API proposal that decision 0013 asks for, under `.scratch/client-mvp/api/`,
-  with the `api-proposal` gate. It is a proposal: the package does not have it yet.
+  with the `api-proposal` gate.
 - The plan for building the MVP, under `.scratch/client-mvp/plan/`, with the `build-plan`
   gate, and its 23 build tickets under `.scratch/client-mvp/issues/`. No ticket has started.
 - The client's core: declared tables, handles, the check and the outcome of every write,
   the bounded queue, the counters, the host's log records and a fake reporter for tests.
-  The Python package does not have it yet.
 - The core's local store: DuckDB files in layout version 1, one transaction for each
   batch, one row for each keyed slot, and the recovery of a file whose writer was killed.
 - Production runs in the core: `Confluence::establish_production` starts one thread, on
@@ -50,3 +49,10 @@ them all. Nothing has been released yet.
   `broken_connection`, says that two runs could not understand each other.
 - Fuzz targets for what a sender sends to the writer: its frames (`frames`) and the text of
   its table definitions (`definitions`). They replace the `smoke` target.
+- The Python package has the client: the approved API with the changes of decision 0014.
+  Tables are declared from `TypedDict`s, handles and runs are `with` blocks, diagnostics are
+  immutable objects, and log records go to `logging.getLogger("transectpy")`.
+  `BrokenConnectionLog` names the fields of the new log record. Its tests push to a receiver
+  of their own, which checks the layout of every file with the `python-duckdb` package, and
+  start several interpreters on one root.
+- `HostLog::wake` in the core, which ends a wait for log records.

@@ -21,6 +21,35 @@
 //! run.end();
 //! # Ok::<(), transect::Error>(())
 //! ```
+//!
+//! A production run needs a root folder, the receiver's address and the name of the service.
+//! Its end can wait: for the rows to be stored and, unless `final_push` is off, for the files
+//! to be pushed. What went wrong is in the counters and in the log records:
+//!
+//! ```
+//! use transect::{
+//!     Column, ColumnType, Config, Confluence, Producer, Production, TableDefinition, Value,
+//!     WriteValues,
+//! };
+//!
+//! let confluence = Confluence::new(Config::default())?;
+//! let columns = vec![Column::new("path", ColumnType::Text, true)];
+//! let requests = confluence.declare(TableDefinition::time_series("web", "requests", columns))?;
+//!
+//! let root = std::env::temp_dir().join(format!("transect-example-{}", std::process::id()));
+//! let mut production = Production::new(&root, "http://127.0.0.1:1", Producer::new("web"));
+//! production.final_push = false;
+//! let run = confluence.establish_production(&production)?;
+//! let row = [("path".to_owned(), Value::Text("/".to_owned()))];
+//! confluence.get_client(None).write(&requests, WriteValues::Row(row.into()), None);
+//! run.end();
+//!
+//! let latest = confluence.diagnostics().run;
+//! assert_eq!(latest.map(|run| (run.last_position, run.stored_position)), Some((1, 1)));
+//! assert_eq!(confluence.host_log().take(), []);
+//! # std::fs::remove_dir_all(&root)?;
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 pub use libtransect::{
     Attribution, Client, Column, ColumnType, Component, Config, Confluence, Diagnostics, Discards,
