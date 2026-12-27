@@ -91,6 +91,19 @@ pub(super) fn add_rows(
     )
 }
 
+/// Rewrites a table with the rows of each run together, in the order of their positions.
+/// The table that takes its place is the same but for that: none has a constraint. No
+/// table of the host's can have the name it is made under.
+pub(super) fn sort_by_run(db: &Connection, namespace: &str, name: &str) -> duckdb::Result<()> {
+    let (namespace, name) = (quoted(namespace), quoted(name));
+    db.execute_batch(&format!(
+        "CREATE TABLE {namespace}._transect_sorted AS SELECT * FROM {namespace}.{name}
+            ORDER BY _transect_run_id, _transect_position;
+        DROP TABLE {namespace}.{name};
+        ALTER TABLE {namespace}._transect_sorted RENAME TO {name}"
+    ))
+}
+
 /// Adds rows to a keyed table and keeps one row for each slot, which does not include
 /// the run. Each row replaces the slot's row before it, unless both are of one run and the
 /// new one has the lower position. So where one batch ends and the next begins makes no

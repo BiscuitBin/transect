@@ -79,7 +79,8 @@ Other measurements behind the change:
   sent is not stored.
 - Larger commits do not by themselves make a smaller file. On
   `prototype/p5-duckdb-sink` 500,000 rows took 3.9 MB with grouped commits and 2.6 MB
-  without. The gain expected here is from fewer files.
+  without. The gain here is from fewer files, and from sorting each shared file when it closes, as
+  "Storing" says.
 
 ## Decision
 
@@ -197,8 +198,23 @@ full queue changes.
   id in `transect.file` and in the push request is the writer's. Derived: a run keeps its
   row in `transect.producers` when another run's keyed rows have replaced all of its own,
   so a receiver must not take a producer without rows for a broken file.
-- Derived: DuckDB's checkpoint size stays at its default, 16 MiB of log. A commit
-  that takes the log past it also checkpoints the file, which is smaller on disk after it.
+- Derived: when a file with rows of several runs closes, the rows of each time series table are
+  rewritten in the order of run and position, all in one transaction. Mixed, they compress
+  badly: with 400,000 small rows or more from each of 2, 4 or 8 equally busy processes, one writer
+  pushed 1.7 to 3.8 times the bytes of a writer for each. Sorted, it pushes about half of what it
+  did: 0.8 to 1.0 times at 400,000 rows from each, but still 1.1 to 1.6 times at 800,000 or more.
+  With one busy process beside one that writes little it also pushes more than two writers do: see
+  "Consequences". If the rewrite fails, the file closes as
+  it is. If the run's limit cuts the close short before the rewrite's commit, the
+  next writer recovers every row but does not sort them: a full file of small rows is then
+  about 1.7 times as large. A file
+  with one run, and a keyed table, are left alone.
+- Derived: for that, DuckDB's checkpoint size is raised from its default of 16 MiB of log to 64
+  MiB once a file has rows of a second run. A checkpoint moves rows from the log to the file, and
+  the file does not give up their space when they are rewritten. So with the default limits the
+  rows of a shared file stay in the log until it closes. A file that a checkpoint reached first
+  is not sorted: one run had it alone for 16 MiB of log, or `file_max_size` is larger than 64
+  MiB.
 - Derived: a timestamp is stored if it is strictly between the two instants that DuckDB
   takes for infinity, `-(2^63 - 1)` and `2^63 - 1` microseconds. Within half a millisecond
   of either, DuckDB's `epoch_ms` fails on the whole table. The first four hours or so of
@@ -373,6 +389,40 @@ What the design gives up:
   shutdown limit of 2 s, on a four-CPU x86_64 Linux virtual machine, in 10 changes each: a
   sender that wrote as fast as it could lost none of 502,611 rows, and one that wrote at most
   5 rows a millisecond none of 24,170.
+- **Sorting at the close has a price.** Only a file that several runs share pays it: a run alone
+  on a root pushes the files it did before. Measured by this build in the release wheel, with
+  small rows from 8 senders on a four-CPU x86_64 Linux virtual machine:
+  - A file is shared as soon as a second run has one row in it. Its log then counts in full
+    against `file_max_size`, so it closes at about 400,000 such rows, however few of them are the
+    second run's. Above about 1,400 rows a second in all, the receiver gets more and smaller
+    requests than before, of 1.6 to 1.8 MB each.
+  - With 8 senders at the same rate, 3.2 million rows made 8 files with 14.5 MB, where it was 3
+    with 28.1 MB. A writer for each process made 8 with 16.9 MB.
+  - With more rows from each sender, one writer pushes more bytes and more requests than a writer
+    for each. Every shared file of about 400,000 rows has a fixed 1.06 MB in it, while a run alone
+    put 3.2 million rows in one file of about 8 MB. 2 senders with 1.6 million rows each made 8
+    files with 12.7 MB, where it was 3 with 30.4 MB, against 2 with about 9 MB. 2 with 3.2 million
+    each made 16 with 25.1 MB, against 2 with about 16 MB. 4 with 800,000 each made 8 with 14.5
+    MB, against 4 with 11.6 MB. 8 with 1.6 million each made 31 with 57.3 MB, where it was 9 with
+    110.2 MB, against 8 with about 51 MB.
+  - With one busy run beside one that wrote 3 rows a second there is next to nothing to sort, and
+    the price is paid all the same. 3.2 million rows made 8 files with 12.7 MB, where it was one
+    with about 7.9 MB. A writer for each of the two made 2 with about 9 MB. 9.6 million rows made
+    24 files, where it was 3, and 4 from two writers.
+  - A keyed table that several runs share has nothing to sort and pays too. At 10,000 rows a
+    second from two runs to 1,000 slots, 150 seconds made 3 files with 4.2 MB, where it was one
+    with 1.6 MB.
+  - Sorting can make a file larger if the runs write the same long values at the same time,
+    because equal values then no longer lie together: 8.1 MB and not 6.3 MB in a trial
+    made for it.
+  - The writer stored as many rows a second as before, about 250,000. Its peak memory rose by
+    about 55 MiB, and by up to 81 MiB with large payloads. While a file closes, the disk holds
+    up to three times its size, and not twice.
+  - The end of a run with a nearly full file took about 0.25 seconds, where it was 0.21, and up
+    to 1.5 seconds beside 8 senders that wrote as fast as they could, where it was up to 1.3.
+    On a machine with nothing else to do, the default limit of 2 seconds was not reached in 60
+    ends. With other work on all four CPUs, the ends beside 8 such senders reached it in 9 of 17
+    runs with the change and in 5 of 17 without it.
 - **A killed sender's rows can go uncounted.** That holds for its rows in its own memory,
   for those the writer had not yet put on its queue when it gave that sender up (still in
   the socket, or in the frame it was reading), and for those the writer still had in memory
