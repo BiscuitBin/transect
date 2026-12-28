@@ -170,6 +170,11 @@ impl QueueSender {
         self.budget.abandoned.load(Relaxed)
     }
 
+    /// The places that are taken: all of them when it refuses a row for want of one.
+    pub(crate) fn rows(&self) -> usize {
+        self.capacity().saturating_sub(self.rows.capacity())
+    }
+
     pub(crate) fn capacity(&self) -> usize {
         self.rows.max_capacity()
     }
@@ -224,10 +229,10 @@ impl QueueReceiver {
         taken
     }
 
-    /// Adds rows that are there already to a batch, until it holds this many rows or bytes of
-    /// values. Its last row may pass the bytes.
+    /// Adds rows that are there already to a batch, until it holds this many rows, or until
+    /// this many bytes of values were added. The last row may pass the bytes.
     pub(crate) fn fill(&mut self, batch: &mut Vec<Row>, rows: usize, bytes: usize) {
-        let mut size: usize = batch.iter().map(|row| row.size).sum();
+        let mut size: usize = 0;
         while batch.len() < rows
             && size < bytes
             && let Ok(row) = self.rows.try_recv()

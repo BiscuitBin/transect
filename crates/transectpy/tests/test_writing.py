@@ -1,5 +1,5 @@
 # Copyright 2026 Steven Cutting
-"""Surface Writing: handles and every outcome of a write. Slice 1, with the fake reporter."""
+"""Surface Writing: handles and every outcome of a write."""
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta, timezone
@@ -178,6 +178,7 @@ DOES_NOT_FIT: list[dict[str, object]] = [
     {"doc": (1, 2)},
     {"doc": {1: "a key that is not a str"}},
     {"doc": float("nan")},
+    {"doc": [2**63]},
     {"unknown": 1},
 ]
 
@@ -274,6 +275,28 @@ def test_a_json_value_that_shares_its_parts_is_too_large(
     with confluence.get_client() as client:
         client.write(table, {"doc": shared})
     assert outcomes(fake) == ["rejected_oversize"]
+
+
+def test_a_json_value_that_shares_a_long_text_is_too_large(
+    confluence: Confluence, fake: FakeRun
+) -> None:
+    """RefuseOversizeRow: 4 TiB of text, of which the host holds one MiB, is not copied."""
+    table = confluence.time_series(Typed, namespace="app", name="typed", tenant=None)
+    part = "x" * 2**20
+    parts: list[Json] = [part] * 1000
+    many: list[Json] = [parts] * 4000
+    wrong = cast("Json", (1,))
+    longest = Config().max_row_size - 2
+    with confluence.get_client() as client:
+        client.write(table, {"doc": many})
+        client.write(table, {"doc": {part: None}})
+        # The outcome is that, whatever the order of the parts.
+        client.write(table, {"doc": [wrong, part]})
+        client.write(table, {"doc": [part, wrong]})
+        # Its quotes count too.
+        client.write(table, {"doc": part[: longest + 1]})
+        client.write(table, {"doc": part[:longest]})
+    assert outcomes(fake) == [*["rejected_oversize"] * 5, "accepted"]
 
 
 def test_a_json_value_is_judged_whatever_the_order_of_its_parts(
@@ -431,6 +454,23 @@ def test_an_extra_level_on_the_write_is_dropped_and_counted(
     run = confluence.diagnostics().run
     assert run is not None
     assert run.tables["app", "plain"].tenant_dropped == 1
+
+
+def test_a_tenant_that_is_no_mapping_refuses_the_row_only_where_a_tenant_counts(
+    confluence: Confluence,
+    fake: FakeRun,
+    plain: Table[Event, None],
+    events: Table[Event, OrgProject],
+) -> None:
+    """Table.tenant_is_invalid: a table without levels drops the tenant, and counts that."""
+    row: Event = {"name": "n", "size": 1}
+    with confluence.get_client() as client:
+        client.write(plain, row, tenant=5)  # type: ignore[arg-type]  # pyright: ignore[reportCallIssue]
+        client.write(events, row, tenant=5)  # type: ignore[arg-type]  # pyright: ignore[reportCallIssue]
+    assert [(write.outcome, write.tenant_dropped) for write in fake.recorded_writes] == [
+        ("accepted", True),
+        ("rejected_invalid", False),
+    ]
 
 
 def test_a_level_value_that_is_not_text_refuses_the_row(

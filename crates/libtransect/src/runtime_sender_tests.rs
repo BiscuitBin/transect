@@ -231,18 +231,25 @@ fn a_slow_writer_fills_the_senders_queues_and_loses_nothing_in_between() {
     for (sender, refused) in senders.iter().zip(&mut refused) {
         has_role(sender, Role::Sender);
         // Full, and not only faster than its own thread.
-        while *refused < 20 {
+        for _ in 0..10_000 {
+            if *refused == 20 {
+                break;
+            }
             let outcome = sender.client.write(&sender.events, row(0, &note), None);
             if outcome == WriteOutcome::RejectedQueueFull {
                 *refused += 1;
                 thread::sleep(Duration::from_millis(5));
             }
         }
+        assert_eq!(*refused, 20);
     }
     // The rows of the senders keep to the writer's limits too.
     let queued_bytes = || writer.latest().production.unwrap().queued_bytes;
     eventually(|| queued_bytes() > 90_000);
     assert!(queued_bytes() <= 100_000);
+    // It wrote none of them itself, and they fill its queue all the same.
+    assert!(writer.latest().production.unwrap().queued_now > 10);
+    assert_eq!(writer.events().queued_now, 0);
     drop(go);
     runs.into_iter().for_each(Run::end);
     let mut stored = 0;
@@ -1017,8 +1024,8 @@ fn a_run_that_is_ending_when_it_gets_the_lock_takes_no_rows_of_others() {
     let living_run = living.establish();
     let accepted = (0..100).filter(|_| living.write() == WriteOutcome::Accepted);
     assert_eq!(accepted.count(), 100);
-    // Long enough to send them, if there were anybody.
-    thread::sleep(Duration::from_millis(100));
+    // Long enough to send them, if there were anybody: it looks at least every half second.
+    thread::sleep(Duration::from_secs(1));
     assert_eq!(
         (living.role(), living.events().queued_now),
         (Role::Electing, 100)
@@ -1043,7 +1050,8 @@ fn rows_wait_while_nobody_can_be_reached_and_then_flow() {
     for host in &hosts {
         assert_eq!(host.write(), WriteOutcome::Accepted);
     }
-    thread::sleep(Duration::from_millis(50));
+    // Each looks for a writer at least every half second.
+    thread::sleep(Duration::from_secs(1));
     for host in &hosts {
         assert_eq!((host.role(), host.events().queued_now), (Role::Electing, 1));
     }

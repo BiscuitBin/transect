@@ -39,7 +39,7 @@ mod wire;
 
 pub use client::{Client, RecordPlace, WriteOutcome};
 pub use config::Config;
-pub use confluence::{Confluence, Run, Table, after_fork_in_child};
+pub use confluence::{Confluence, Run, Table, after_fork_in_child, wait_for_disk};
 pub use definition::{Column, Component, TableDefinition, TableKind};
 pub use diagnostics::{
     Diagnostics, Discards, FileDiagnostics, ProductionDiagnostics, PushStatus, Role,

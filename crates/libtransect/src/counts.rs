@@ -111,10 +111,13 @@ impl RunCounts {
     pub(crate) fn positions(&self) -> Positions {
         let oldest = self.oldest_queued.load(Relaxed);
         let last_store = self.last_store_at.load(Relaxed);
+        // Against the way of a row, so that no later step shows without the one before it.
+        let confirmed = self.confirmed_position.load(Acquire);
+        let stored = self.stored_position.load(Acquire);
         Positions {
             last: self.last_position.load(Relaxed),
-            stored: self.stored_position.load(Relaxed),
-            confirmed: self.confirmed_position.load(Relaxed),
+            stored,
+            confirmed,
             queued: self.queued.load(Relaxed),
             oldest_queued: (self.queued.load(Relaxed) > 0).then_some(oldest),
             last_store_at: (last_store > 0).then_some(last_store),
@@ -142,7 +145,7 @@ impl RunCounts {
 
     /// Records that every row up to a position is stored, or lost and counted.
     pub(crate) fn settle_through(&self, position: u64) {
-        self.stored_position.fetch_max(position, Relaxed);
+        self.stored_position.fetch_max(position, AcqRel);
     }
 
     /// Records that rows of this run were stored just now.
@@ -152,7 +155,7 @@ impl RunCounts {
 
     /// Records that a receiver confirmed a file that holds this position.
     pub(crate) fn confirm_through(&self, position: u64) {
-        self.confirmed_position.fetch_max(position, Relaxed);
+        self.confirmed_position.fetch_max(position, AcqRel);
     }
 }
 
@@ -245,16 +248,20 @@ impl TableCounts {
     }
 
     pub(crate) fn snapshot(&self) -> TableDiagnostics {
+        // Against the way of a row, so that no later step shows without the one before it.
+        let purged = self.purged.load(Acquire);
         let failures = self.failures.iter();
+        let failures = failures
+            .map(|(kind, counter)| (*kind, counter.load(Acquire)))
+            .collect();
+        let stored = self.stored.load(Acquire);
         TableDiagnostics {
             accepted: self.accepted.load(Relaxed),
-            stored: self.stored.load(Relaxed),
+            stored,
             unattributed: self.unattributed.load(Relaxed),
-            purged: self.purged.load(Relaxed),
+            purged,
             queued_now: self.queued.load(Relaxed),
-            failures: failures
-                .map(|(kind, counter)| (*kind, counter.load(Relaxed)))
-                .collect(),
+            failures,
         }
     }
 }
@@ -262,12 +269,12 @@ impl TableCounts {
 impl TableCounts {
     /// Counts rows that are in a committed file.
     pub(crate) fn store(&self, rows: u64) {
-        self.stored.fetch_add(rows, Relaxed);
+        self.stored.fetch_add(rows, AcqRel);
     }
 
     /// Counts stored rows that were confirmed and then removed.
     pub(crate) fn purge(&self, rows: u64) {
-        self.purged.fetch_add(rows, Relaxed);
+        self.purged.fetch_add(rows, AcqRel);
     }
 }
 
@@ -384,11 +391,11 @@ impl WriterState {
 
     /// Notes that this run and another do not understand each other. Only the first time is
     /// logged, because the other run tries again and again.
-    pub(crate) fn connection_broken(&self, reason: String) {
+    pub(crate) fn connection_broken(&self, reason: &str) {
         if !self.connection_broken.swap(true, AcqRel) {
             self.run.report(|| LogRecord::BrokenConnection {
                 run_id: self.run.producer.run_id,
-                reason,
+                reason: LogRecord::one_line(reason),
             });
         }
     }
@@ -446,6 +453,17 @@ mod tests {
         table(&run).fail(FailureKind::StoreFailed, 1);
         WriterState::new(run).push_failed();
         assert_eq!(log.take(), []);
+    }
+
+    #[test]
+    fn a_connection_is_told_of_once_and_in_one_short_line() {
+        let log = HostLog::new();
+        let state = WriterState::new(run(Some(log.clone())));
+        state.connection_broken(&format!("no\nCRITICAL \x1b[2J{}", "x".repeat(300)));
+        state.connection_broken("again");
+        let reason = format!("no CRITICAL  [2J{}", "x".repeat(184));
+        let run_id = Uuid::max();
+        assert_eq!(log.take(), [LogRecord::BrokenConnection { run_id, reason }]);
     }
 
     #[test]

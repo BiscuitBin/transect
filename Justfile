@@ -440,7 +440,7 @@ api-proposal:
 # every surface, invariant and guarantee is mapped to a test. The second line
 # is the positive control: it plants a fault of each kind in a copy of the
 # plan and fails unless each is reported. Not product code: the gate goes when
-# the last build ticket is done.
+# the maintainer retires the build tickets.
 build-plan:
     python -I .scratch/client-mvp/plan/check_plan.py
     python -I .scratch/client-mvp/plan/check_plan.py --self-test

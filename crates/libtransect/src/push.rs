@@ -2,7 +2,7 @@
 //! a failure.
 
 use crate::{
-    Config, Error, Production,
+    Config, Error, LogRecord, Production,
     producer::parse_endpoint,
     wait::{LONGEST, random_share},
 };
@@ -25,8 +25,6 @@ use uuid::Uuid;
 const FILE_TYPE: &str = "application/vnd.transect.duckdb; version=1";
 /// The most of an answer that is read. A longer one is cut, so it is no answer at all.
 const ANSWER_LIMIT: usize = 64 * 1024;
-/// The characters kept of the receiver's reason for a refusal.
-const REASON_LENGTH: usize = 200;
 
 /// Where files go. A clone is another hold on the same client.
 #[derive(Clone, Debug)]
@@ -146,7 +144,7 @@ fn classify(status: u16, body: &[u8], run_id: Uuid, file: u64) -> Answer {
         422 if names_it && is_true("refused") => {
             let reason = body.get("reason").and_then(Value::as_str);
             let reason = reason.unwrap_or("it gave no reason");
-            Answer::Refused(reason.chars().take(REASON_LENGTH).collect())
+            Answer::Refused(LogRecord::one_line(reason))
         }
         _ => Answer::Failed,
     }

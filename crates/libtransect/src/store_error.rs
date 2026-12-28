@@ -51,6 +51,13 @@ impl From<io::Error> for StoreError {
     }
 }
 
+/// Whether a commit that gave this error is in the file all the same: only the checkpoint
+/// after it failed, and the database must be opened again.
+pub(super) fn is_durable(error: &duckdb::Error) -> bool {
+    let durable = "FATAL Error: Transaction COMMIT succeeded and is durable, ";
+    matches!(error, duckdb::Error::DuckDBFailure(_, Some(message)) if message.starts_with(durable))
+}
+
 /// Whether a message of the bundled `DuckDB` diagnoses damage. It gives an error of the
 /// operating system as text too, so only what is known to mean damage counts.
 fn names_damage(message: &str) -> bool {

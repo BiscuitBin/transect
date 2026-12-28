@@ -12,6 +12,7 @@ use std::{
         Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, TryLockError,
         atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
     },
+    time::Duration,
 };
 use uuid::Uuid;
 
@@ -24,6 +25,19 @@ static FORKED: AtomicBool = AtomicBool::new(false);
 /// example, because the examples share one process.
 pub fn after_fork_in_child() {
     FORKED.store(true, Relaxed);
+}
+
+/// Waits at most `limit` until no run of this process is at work on the disk any more, and
+/// returns whether that came about. A run that ends at its limit leaves a store call behind
+/// that still runs, and a process that exits under one can crash. So a host calls this last,
+/// once its runs have ended. A forked child has nothing to wait for.
+///
+/// ```
+/// assert!(libtransect::wait_for_disk(std::time::Duration::from_secs(60)));
+/// ```
+#[must_use]
+pub fn wait_for_disk(limit: Duration) -> bool {
+    FORKED.load(Relaxed) || runtime::wait_until_idle(limit)
 }
 
 /// The object tables are declared against. A clone is another hold on the same one.

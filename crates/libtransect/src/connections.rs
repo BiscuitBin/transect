@@ -107,7 +107,7 @@ impl Connections {
                 };
                 self.accepting.spawn(accept(listener, desk));
             }
-            Err(error) => state.connection_broken(format!("no socket for other runs: {error}")),
+            Err(error) => state.connection_broken(&format!("no socket for other runs: {error}")),
         }
     }
 
@@ -173,7 +173,7 @@ async fn serve(sender: UnixStream, desk: Desk) {
     if let Err(error) = converse(sender, &desk).await
         && error.kind() == InvalidData
     {
-        desk.state.connection_broken(error.to_string());
+        desk.state.connection_broken(&error.to_string());
     }
 }
 
@@ -197,10 +197,8 @@ async fn converse(mut sender: UnixStream, desk: &Desk) -> io::Result<()> {
                 return Ok(());
             }
             told.abort();
-            // One that breaks the protocol is still there, and counts its rows itself.
-            if !read.as_ref().is_err_and(|error| error.kind() == InvalidData) {
-                peer.leave();
-            }
+            // One that breaks the protocol is still there.
+            peer.leave(!read.as_ref().is_err_and(|error| error.kind() == InvalidData));
             read
         }
         Ok(Err(error)) = &mut told => Err(error),
@@ -296,27 +294,30 @@ async fn tell(
     mut progress: watch::Receiver<Stage>,
 ) -> io::Result<()> {
     let mut told = Told::default();
-    let mut closing = Some((0, ToSender::Closing));
+    let mut closing = Some(([0; 2], ToSender::Closing));
     loop {
         // An error means that the consumer has died.
         let changed = progress.changed().await;
         let stage = changed.map_or(Stage::Last, |()| *progress.borrow_and_update());
-        let ack = peer.news(&mut told).map(|ack| {
-            let rows_lost = ack.tables.iter().map(TableDelta::lost).sum();
-            (rows_lost, ToSender::Ack(ack))
-        });
+        let ack = peer
+            .news(&mut told)
+            .map(|ack| (total_lost(ack.tables.iter().copied()), ToSender::Ack(ack)));
         let closing = closing.take_if(|_| stage == Stage::Closing);
-        for (rows_lost, message) in ack.into_iter().chain(closing) {
+        for ([before, after], message) in ack.into_iter().chain(closing) {
             match timeout(TELL_WAIT, write_frame(&mut to, &message)).await {
                 Ok(Ok(())) => {
-                    peer.told_lost.fetch_add(rows_lost, Relaxed);
+                    peer.told_store_failed.fetch_add(before, Relaxed);
+                    peer.told_after_store.fetch_add(after, Relaxed);
                 }
                 // It has gone. What it sent before that is still read.
                 Ok(Err(_)) => {
-                    peer.leave();
+                    peer.leave(true);
                     return Ok(());
                 }
-                Err(_) => return Err(broken("it does not read what it is told")),
+                Err(_) => {
+                    peer.leave(false);
+                    return Err(broken("it does not read what it is told"));
+                }
             }
         }
         if stage == Stage::Last {
@@ -331,8 +332,9 @@ struct Peer {
     run: Arc<RunCounts>,
     /// The tables it declared, by the numbers it gave them.
     tables: Mutex<BTreeMap<u32, Arc<TableCounts>>>,
-    /// How many lost rows it was told of.
-    told_lost: AtomicU64,
+    /// How many lost rows it was told of: those that were not stored, and those that were.
+    told_store_failed: AtomicU64,
+    told_after_store: AtomicU64,
     state: Arc<WriterState>,
     /// Where its run id is, for as long as it is here.
     runs: Arc<Mutex<BTreeSet<Uuid>>>,
@@ -363,20 +365,29 @@ impl Peer {
         Ok(Self {
             run: Arc::new(run),
             tables: Mutex::default(),
-            told_lost: AtomicU64::new(0),
+            told_store_failed: AtomicU64::new(0),
+            told_after_store: AtomicU64::new(0),
             state: Arc::clone(&desk.state),
             runs: Arc::clone(&desk.runs),
         })
     }
 
-    /// Notes that the sender has gone, as often as that shows. The losses it was not told of
-    /// are the writer's to count, and so is what becomes of its rows from now on.
-    fn leave(&self) {
+    /// Notes that the connection is over, as often as that shows. The losses that the sender
+    /// was not told of are the writer's to count, and so is what becomes of its rows from now
+    /// on. But one that has not `gone` counts each row itself that it does not know to be
+    /// stored.
+    fn leave(&self, gone: bool) {
         self.run.end();
         let tables = lock(&self.tables);
-        let counts = |(number, table): (&u32, &Arc<_>)| counts_of(*number, table).lost();
-        let lost = tables.iter().map(counts).sum();
-        let untold = lost - self.told_lost.swap(lost, Relaxed);
+        let counts = tables
+            .iter()
+            .map(|(number, table)| counts_of(*number, table));
+        let [before, after] = total_lost(counts);
+        drop(tables);
+        let mut untold = after - self.told_after_store.swap(after, Relaxed);
+        if gone {
+            untold += before - self.told_store_failed.swap(before, Relaxed);
+        }
         self.state.swept_rows_lost.fetch_add(untold, Relaxed);
     }
 
@@ -435,6 +446,16 @@ impl Peer {
     }
 }
 
+/// The rows lost before they were stored, and after.
+fn total_lost(tables: impl Iterator<Item = TableDelta>) -> [u64; 2] {
+    tables.fold([0, 0], |[before, after], table| {
+        [
+            before.saturating_add(table.lost_store_failed),
+            after.saturating_add(table.lost_after_store),
+        ]
+    })
+}
+
 fn counts_of(number: u32, table: &TableCounts) -> TableDelta {
     let counts = table.snapshot();
     TableDelta {
@@ -468,7 +489,7 @@ mod tests {
 
     /// Has a sender send one row, which is lost, and then go or break the protocol, before it
     /// is told anything. Returns how many rows the writer then counts itself.
-    async fn untold(breaks_off: bool) -> u64 {
+    async fn untold(kind: FailureKind, breaks_off: bool) -> u64 {
         let own = RunCounts::new(producer(RUN), Some(HostLog::new()));
         let state = Arc::new(WriterState::new(Arc::new(own)));
         let (sender, mut receiver) = queue(10, 1000);
@@ -507,7 +528,7 @@ mod tests {
         }
         let mut batch = Vec::new();
         assert_eq!(receiver.take(&mut batch, 1).await, 1);
-        batch[0].lose(&state);
+        batch[0].table.fail(kind, 1);
         assert_eq!(state.files().swept_rows_lost, 0);
         if breaks_off {
             write_frame(&mut peer, &hello()).await.unwrap();
@@ -520,9 +541,41 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_stored_row_whose_loss_a_sender_does_not_take_in_is_the_writers() {
+        let own = Arc::new(RunCounts::new(producer(RUN), None));
+        let (progress, changes) = watch::channel(Stage::Open);
+        let desk = Desk {
+            queue: queue(1, 1).0,
+            state: Arc::new(WriterState::new(own)),
+            max_row_size: 1,
+            progress: changes.clone(),
+            flush: Arc::default(),
+            runs: Arc::default(),
+        };
+        let peer = Arc::new(Peer::new(RunCounts::new(producer(OTHER), None), &desk).unwrap());
+        let definition = TableDefinition::time_series("ops", "events", vec![]);
+        let definition = definition.checked().unwrap().to_json_text();
+        let (namespace, name) = ("ops".to_owned(), "events".to_owned());
+        peer.declare(0, namespace, name, &definition).unwrap();
+        let table = Arc::clone(&lock(&peer.tables)[&0]);
+        table.fail(FailureKind::StoreFailed, 1);
+        table.fail(FailureKind::AfterStore, 2);
+        // It is there, and its socket is full.
+        let (writer, _sender) = UnixStream::pair().unwrap();
+        while writer.try_write(&[0; 4096]).is_ok() {}
+        progress.send_modify(|_| {});
+        let told = tell(writer.into_split().1, Arc::clone(&peer), changes).await;
+        assert_eq!(told.unwrap_err().kind(), InvalidData);
+        assert_eq!(desk.state.files().swept_rows_lost, 2);
+        assert_eq!(peer.run.phase(), crate::counts::Phase::Ended);
+    }
+
+    #[tokio::test]
     async fn a_loss_that_a_gone_sender_was_not_told_of_is_the_writers() {
-        assert_eq!(untold(false).await, 1);
-        // This one is still there, and counts what it was not told of itself.
-        assert_eq!(untold(true).await, 0);
+        assert_eq!(untold(FailureKind::StoreFailed, false).await, 1);
+        assert_eq!(untold(FailureKind::AfterStore, false).await, 1);
+        // This one is still there, and counts the rows that it does not know to be stored.
+        assert_eq!(untold(FailureKind::StoreFailed, true).await, 0);
+        assert_eq!(untold(FailureKind::AfterStore, true).await, 1);
     }
 }

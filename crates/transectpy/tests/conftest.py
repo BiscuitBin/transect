@@ -4,17 +4,18 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
 import pytest
 from done_harness import CI, SIGN_OFF, Scale, with_limits
 from receiver import Receiver
-from support import Event, Org, OrgProject, Setting, SettingKey
+from support import PATIENT, Event, Org, OrgProject, Setting, SettingKey
 from transectpy import Config, Confluence, Fake
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from pathlib import Path
 
     from transectpy import FakeRun, KeyedTable, Scope, Table
 
@@ -46,8 +47,8 @@ def scale(request: pytest.FixtureRequest) -> Scale:
 
 @pytest.fixture
 def confluence() -> Confluence:
-    """Give a confluence of the test's own, with the default limits."""
-    return Confluence()
+    """Give a confluence of the test's own, with the default limits and a patient end."""
+    return Confluence(PATIENT)
 
 
 @pytest.fixture
@@ -88,9 +89,13 @@ def fake(confluence: Confluence) -> Iterator[FakeRun]:
 
 
 @pytest.fixture
-def root(tmp_path: Path) -> Path:
-    """Name a root folder that does not exist yet."""
-    return tmp_path / "transect"
+def root() -> Iterator[Path]:
+    """Name a root folder that does not exist yet.
+
+    Its path is short, wherever pytest has its own: a socket in it has a short limit.
+    """
+    with TemporaryDirectory(prefix="tr-", dir="/tmp") as directory:
+        yield Path(directory) / "transect"
 
 
 @pytest.fixture

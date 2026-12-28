@@ -41,7 +41,7 @@ kept every row in memory, would hand its own trouble to the host.
 A production run starts one thread, `transect`. In the writer, one task on that thread takes the rows
 from the queue. It alone owns the open database file, the list of closed files and the state of the
 push. Nothing else touches them, so no lock guards them. DuckDB's calls block, so they run beside
-that thread, one at a time, on up to four short-lived threads named `transect-blocking`. Those also
+that thread, one at a time, on up to four short-lived threads named `transect-block`. Those also
 read files for a push, and end after 10 seconds without work. Timers, sockets and the push go on
 meanwhile.
 
@@ -55,8 +55,10 @@ The Python package adds a second thread, `transectpy-log`, which gives the clien
 ## Files and pushes
 
 Rows go into a DuckDB file in the root folder. After five minutes or 25 MiB the file is closed and
-never written again, and the next batch opens a new one. A closed file is what the receiver gets,
-whole. Because its bytes no longer change, a push can be repeated safely when its answer was lost.
+never written again, and the next batch opens a new one. A file with 64 MiB of large values closes
+too: they may take little space on disk, but going on with it would take too much memory. A closed
+file is what the receiver gets, whole. Because its bytes no longer change, a push can be repeated
+safely when its answer was lost.
 
 The writer pushes one file at a time, the oldest first, and deletes it once the receiver has confirmed
 or refused it. After any other answer, or none, it waits and tries again. Files that cannot leave

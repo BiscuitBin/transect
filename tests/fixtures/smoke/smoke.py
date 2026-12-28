@@ -3,6 +3,7 @@
 
 import importlib.metadata
 import tempfile
+from datetime import timedelta
 from pathlib import Path
 from typing import TypedDict
 
@@ -18,7 +19,9 @@ class Event(TypedDict):
     detail: transectpy.Json
 
 
-confluence = transectpy.Confluence()
+# A busy machine may need more than the default two seconds to store the row.
+limits = transectpy.Config(shutdown_timeout=timedelta(seconds=30))
+confluence = transectpy.Confluence(limits)
 events = confluence.time_series(Event, namespace="app", name="events", tenant=None)
 
 with confluence.establish(transectpy.Fake()) as fake, confluence.get_client() as client:

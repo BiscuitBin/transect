@@ -28,8 +28,15 @@ pub(crate) struct ClosedFile {
     pub(crate) rows: RowCounts,
 }
 
+/// The most memory that an open file takes.
+pub(super) const MEMORY: &str = "128MiB";
+
+/// The same while a log is replayed. That needs more than writing the log did, so with the
+/// same limit a file that had reached it could never be closed.
+const REPLAY_MEMORY: &str = "1GiB";
+
 /// Opens a file with one thread, a memory limit, and nothing from outside it.
-pub(super) fn connect(path: &Path, mode: AccessMode) -> duckdb::Result<Connection> {
+pub(super) fn connect(path: &Path, mode: AccessMode, memory: &str) -> duckdb::Result<Connection> {
     // No such folder is made: `DuckDB` finds no extension there, and may load none.
     let extensions = path.with_added_extension("extensions");
     let config = Config::default()
@@ -37,7 +44,7 @@ pub(super) fn connect(path: &Path, mode: AccessMode) -> duckdb::Result<Connectio
         .threads(1)?
         // A pool of its own, four for each CPU by default.
         .with("async_threads", "0")?
-        .max_memory("128MiB")?
+        .max_memory(memory)?
         .enable_autoload_extension(false)?
         .with("autoinstall_known_extensions", "false")?
         .with("extension_directory", extensions.to_string_lossy())?
@@ -106,7 +113,7 @@ fn replay_log(path: &Path) -> Result<(), StoreError> {
     if !has_log(path)? {
         return Ok(());
     }
-    checkpoint_and_close(connect(path, AccessMode::ReadWrite)?)?;
+    checkpoint_and_close(connect(path, AccessMode::ReadWrite, REPLAY_MEMORY)?)?;
     // A log cut off in its first entry holds nothing, and `DuckDB` leaves it there.
     delete_logs(path)?;
     Ok(())
@@ -114,7 +121,7 @@ fn replay_log(path: &Path) -> Result<(), StoreError> {
 
 fn read_rows(path: &Path, run_id: Uuid, file_number: u64) -> Result<RowCounts, StoreError> {
     // Not a byte of a closed file may change.
-    let db = connect(path, AccessMode::ReadOnly)?;
+    let db = connect(path, AccessMode::ReadOnly, MEMORY)?;
     let made: bool = db.query_row("SELECT count(*) > 0 FROM duckdb_tables()", [], |found| {
         found.get(0)
     })?;

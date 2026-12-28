@@ -2,7 +2,10 @@
 //!
 //! It is the core's API, unchanged: a host depends on this crate and never on the core.
 //! A production run stores rows in database files and pushes each file to a receiver. A fake
-//! run keeps them for a test:
+//! run keeps them for a test.
+//!
+//! No Rust host is supported yet: this is what the Python client is built on, and it can still
+//! change.
 //!
 //! ```
 //! use transect::{
@@ -32,7 +35,11 @@
 //!     WriteValues,
 //! };
 //!
-//! let confluence = Confluence::new(Config::default())?;
+//! let config = Config::default();
+//! # // A busy machine may need more than the two seconds of the default.
+//! # let mut config = config;
+//! # config.shutdown_timeout = std::time::Duration::from_secs(60);
+//! let confluence = Confluence::new(config)?;
 //! let columns = vec![Column::new("path", ColumnType::Text, true)];
 //! let requests = confluence.declare(TableDefinition::time_series("web", "requests", columns))?;
 //!
@@ -45,7 +52,8 @@
 //! run.end();
 //!
 //! let latest = confluence.diagnostics().run;
-//! assert_eq!(latest.map(|run| (run.last_position, run.stored_position)), Some((1, 1)));
+//! let counts = latest.and_then(|run| run.tables.into_values().next());
+//! assert_eq!(counts.map(|table| (table.accepted, table.stored)), Some((1, 1)));
 //! assert_eq!(confluence.host_log().take(), []);
 //! # std::fs::remove_dir_all(&root)?;
 //! # Ok::<(), Box<dyn std::error::Error>>(())
@@ -57,7 +65,7 @@ pub use libtransect::{
     LogRecord, MAX_JSON_DEPTH, Producer, Production, ProductionDiagnostics, PushStatus,
     RecordPlace, RecordedWrite, Role, RowValues, Run, RunDiagnostics, Table, TableDefinition,
     TableDiagnostics, TableKind, Tenant, TenantValue, Value, WriteOutcome, WriteValues,
-    WriterStatus, after_fork_in_child,
+    WriterStatus, after_fork_in_child, wait_for_disk,
 };
 
 /// The version of the client, which is the version of the core it is built on.

@@ -48,7 +48,8 @@ enum Event {
     Pushed(Answer),
     /// A sender wants its rows stored now.
     Flush,
-    /// This many rows were added to the batch: none only from a closed and empty queue.
+    /// This many rows were added to the batch, before others that are there already: none only
+    /// from a closed and empty queue.
     Taken(usize),
 }
 
@@ -163,7 +164,6 @@ impl Consumer {
         let file_due = self.open.as_ref().and_then(|file| file.due);
         let dues = [self.batch.due, file_due, self.push_due()];
         let due = dues.into_iter().flatten().min();
-        let room = self.batch.room();
         let flush = self.connections.flush_asked();
         tokio::select! {
             biased;
@@ -174,7 +174,7 @@ impl Consumer {
             () = sleep_until(due.unwrap_or_else(Instant::now)), if due.is_some() => Event::Due,
             answer = self.pusher.ended() => Event::Pushed(answer),
             () = flush => Event::Flush,
-            taken = self.work.queue.take(&mut self.batch.rows, room),
+            taken = self.work.queue.take(&mut self.batch.rows, 1),
                 if self.intake != Intake::Drained =>
             {
                 Event::Taken(taken)
@@ -207,7 +207,7 @@ impl Consumer {
             // Its rows are on the queue or in the batch by now.
             Event::Flush => self.flushing = true,
             Event::Taken(0) => self.intake = Intake::Drained,
-            Event::Taken(taken) => self.batch.added(*taken, Instant::now()),
+            Event::Taken(taken) => self.batch.fill(*taken, &mut self.work.queue),
         }
     }
 
@@ -240,7 +240,7 @@ impl Consumer {
         let (mut file, stored) = answer.inspect_err(|_| lose())?;
         state.store_answered(stored.is_ok());
         match stored {
-            Ok(stored) => file.record(&rows, stored, self.config.file_max_age),
+            Ok(()) => file.record(&rows, self.config.file_max_age),
             Err(_) => lose(),
         }
         self.open = Some(file);
@@ -282,16 +282,19 @@ impl Consumer {
         self.open.as_ref().map_or(0, |file| file.size)
     }
 
-    /// Closes, recovers or deletes files, and tries again those that failed before.
+    /// Closes, recovers or deletes files, and tries again those that failed before. Past the
+    /// run's limit it begins with no other file: the rest are the next writer's.
     async fn settle(&mut self, mut files: Vec<DataFile>) -> Result<(), JoinError> {
         files.extend(self.files.take_unsettled());
         let state = Arc::clone(&self.work.state);
+        let stopping = self.work.stopping.clone();
         let step = move |root: &Root| {
             let settle = |mut file: DataFile| {
                 let settled = file.settle(root, &state);
                 (file, settled)
             };
-            files.into_iter().map(settle).collect::<Vec<_>>()
+            let files = files.into_iter().take_while(|_| !stopping.is_over());
+            files.map(settle).collect::<Vec<_>>()
         };
         for (file, settled) in blocking(&self.root, step).await? {
             self.files.take_in(file, settled, &self.work.state);

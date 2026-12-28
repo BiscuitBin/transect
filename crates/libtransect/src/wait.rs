@@ -20,6 +20,12 @@ impl Stopping {
         self.0.borrow().is_some()
     }
 
+    /// Whether the run's limit has passed, so that nobody waits for its work any more.
+    pub(crate) fn is_over(&self) -> bool {
+        let limit = *self.0.borrow();
+        limit.is_some_and(|limit| limit <= Instant::now())
+    }
+
     /// Waits until the run is asked to end, and returns its limit. Without a host that
     /// could still ask, it waits for ever.
     pub(crate) async fn asked(&mut self) -> Option<Instant> {

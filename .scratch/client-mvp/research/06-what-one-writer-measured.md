@@ -2,7 +2,7 @@
 
 - **Question:** what does one writer on a root (decision 0014) gain and cost, in files, bytes, transactions, throughput, threads and memory, and what happens at a change of writer, at an end and at a start with leftovers.
 - **Who ran it:** the build of decision 0014, on 2026-12-27.
-- **What this file is:** the build's own record of its figures. Sections 1 to 10 describe the client as it is built, at commit `cf96da3`, whose code `a562846` restored. Sections 11 to 13 describe a trial that was taken out, and two other ways that were only tried by hand.
+- **What this file is:** the build's own record of its figures. Sections 1 to 10 describe the client as it is built, at commit `cf96da3`, whose code `a562846` restored. Sections 11 to 13 describe a trial that was taken out, and two other ways that were only tried by hand. Section 14 is the proof at the end of the build, on 2026-12-28.
 - **How far to trust it:** one machine, synthetic rows and a receiver on the loopback interface. Each section names its number of runs where it was more than one. No real application's rows were measured, and nothing ran on macOS. The programs and their raw output were scratch and are not kept, so a figure can be repeated only from its description here. Nothing here is a decision.
 
 Taken on a shared 4-CPU x86_64 Linux virtual machine (Intel Xeon, 2.10 GHz, 16 GB, kernel 6.18).
@@ -61,8 +61,10 @@ numbers and the statuses compress worse. Small rows, 8 writing processes, one fi
 
 - Break-even is between 100,000 and 200,000 small rows from each process in one file's life. At
   the default age of 5 minutes that is roughly 330 to 670 rows a second from each of 8 processes.
-- Bytes a row: 8.6 in a file of 1.56 million rows from 8 runs, 2.8 in a file of 1.6 million rows
-  from one run.
+- Bytes a row: 8.6 in a file of 1.56 million rows from 8 runs, 2.8 to 3.4 in a file of 1.6 million
+  rows from one run. Five files of one run, made again with the client as reviewed at the end of the
+  build, were 4,468,736 bytes twice and 4,730,880 three times (2.8 and 3.0 a row). The 3.4 is the
+  "before" of section 12's first table, 5,517,312 bytes, from another set of runs.
 - What sorting would give, tried on that 8-run file (13,381,632 bytes) by copying its table:
   copied in the same order 10,498,048; each 4,096 rows sorted by run and position 10,235,904; the
   whole file sorted by run and position **3,682,304**. So sorting each batch does not help, and
@@ -111,6 +113,27 @@ thread ends after 10 s without work. The second blocking thread comes while a st
 In the payload run the receiver took 1.5 s for each push, so the closed files passed
 `run_disk_limit` (100 MiB) and 1,152 rows were deleted and counted in `lost_after_store`.
 
+### Large values that compress well
+
+Measured by hand with Python `duckdb` 2.0.1 and the store's own settings and statements, one
+thread and a 128 MiB memory limit. The rows were a few texts, repeated, so that the file stayed at
+about 1 MiB. The last column says who measured: the review that found the defect, or the change that
+fixed it. The figures of the review alone were not measured a second time:
+
+| Rows | What failed, and when | Measured by |
+| --- | --- | --- |
+| Time series, 240 KiB each | The checkpoint after the commit that brought 223 MiB of values. The commit itself was durable. | The fix |
+| Time series, 128 KiB each | The same, at 448 MiB (the fix) and at 240 MiB (the review). | Both |
+| Time series, 64 KiB or less | Nothing, in 7,500 rows or more. | The review |
+| Keyed, 240 KiB each | Replacing a slot, with 105 MiB of values in the table. | The review |
+| Keyed, 100 KiB each | The same, with 93 MiB. | The review |
+| Keyed, 32 KiB each | Nothing, in 30 batches (7,500 rows). | The review |
+
+The fix opened the two time series files again. With 128 MiB both failed again. With 192 MiB
+(240 KiB rows) or 256 MiB (128 KiB rows) every row was there. So the client closes a file at 64 MiB
+of values in rows larger than 8 KiB, and replays a log with up to 1 GiB. Both limits were chosen with
+room to spare, not measured as the best ones.
+
 ## 4. An ordinary change of writer, beside 8 busy tasks
 
 Nine processes on one root, default limits (`shutdown_timeout` 2 s). The writer's block ends
@@ -135,6 +158,23 @@ changes for each row. "Received" is the count of rows in the receiver's files at
   seen in a second run that counted by role.
 - "As fast as it can" has no pause at all and refuses 95% of its writes also between changes
   (60.8 of 63.8 million), so its refusals say nothing about the change.
+
+**Large rows, written as fast as they can.** Measured on 2026-12-28 with the release wheel. The receiver was
+down and `final_push` was off. A writer that writes nothing ends its block after 3 s, while
+senders write equal rows for 6 s without a pause. Then all of them end at the same time.
+
+| Senders and bytes of a row | Runs | Writer's end, s | `lost_store_failed` | `lost_shutdown` |
+| --- | --- | --- | --- | --- |
+| 2, 20,000 | 5 | 0.51 to 0.62 | 0 | 0 |
+| 2, 200,000 | 3 | 0.74 to 0.75 | 0 | 0 |
+| 8, 20,000 | 3 | 0.80 to 1.09 | 0 | see below |
+| 8, 200,000 | 3 | 1.31 to 1.43 | 0 | see below |
+
+So the change itself cost no row. A review had seen `lost_store_failed` with 2 senders and rows of
+20,000 bytes; that did not come again, also not in 3 runs of a dev build (1.21 to 1.38 s).
+With 8 senders that end at the same time, 6 of them did not get their last rows to a writer
+within their own 2 s, in every run. Each counted what it still held (2,934 to 3,354 rows of 20,000
+bytes, or 335 of 200,000) as `lost_shutdown`. In the dev build one of the 2 senders did.
 
 A full queue without a change of writer was seen while the done check was built, with its burst: nine
 processes write 5,000 rows each as fast as they can, with a queue of 500 rows. In 5 of 12 such bursts
@@ -236,13 +276,44 @@ covered four functions that changed last in the core: 9 mutants, 6 caught, 1 sur
 in three mutants that the filter does not name, and the survivor is one of those. `longer_than` has
 only one mutant, which does not compile, so mutation testing says nothing about it.
 
-Survivors by module (none fixed):
+Survivors by module:
 
 | Module | Mutant | What it means |
 | --- | --- | --- |
-| `connections.rs:424` | `table` left out of a `TableDelta` in `Peer::news` | Nearly the same behaviour: line 424 is in the empty delta that the news is compared with, and not in the one that is sent. With table 0 there, the writer also sends deltas of 0 for the other tables, which add nothing |
-| `files.rs:130` | `&&` to `\|\|` in `DataFile::store` | A small gap in the Rust tests: no test says that the file stays open when a batch fails and the store still answers |
-| `files.rs:214` | the arm for a file that closed well, in `DataFile::close` | Nearly the same behaviour: the file is opened again and its rows are counted again |
+| `connections.rs:435` (424 then) | `table` left out of a `TableDelta` in `Peer::news` | Nearly the same behaviour: the line is in the empty delta that the news is compared with, and not in the one that is sent. With table 0 there, the writer also sends deltas of 0 for the other tables, which add nothing |
+| `files.rs:130` then | `&&` to `\|\|` in `DataFile::store` | The line has changed since, and the mutants of the new one are caught. `a_failed_batch_is_counted_and_the_next_is_stored` now also says that the file stays open when a batch fails and the store still answers |
+| `files.rs:230` (214 then) | the arm for a file that closed well, in `DataFile::close` | Nearly the same behaviour: the file is opened again and its rows are counted again |
+
+### One module at a time
+
+At the end of the build, on 2026-12-27 and 28, `just mutants -f <file>` ran for each of these with
+nothing else on the machine, each run stopped after 45 minutes at most, and further runs for what was
+left. A test run was given up after 100 s, or 150 s in the first run. Every mutant of the first five
+files was tried; of `files.rs` only those of `FileName::parse` and of `store`, `add`, `record` and
+`close` in `DataFile`. Each run began with 9 to 11 minutes of building.
+
+Later on 2026-12-28 `DataFile::record` took over the counting of rows from the store. The nine mutants
+of `store`, `add`, `record` and `close` were then tried again on the new code, with the three of
+`Store::store` and `Store::answers`. The nine had the same results as before, so the row of `files.rs`
+stands.
+
+| Module | Mutants | Caught by a failing test | Not over in time | Do not compile | Survived |
+| --- | --- | --- | --- | --- | --- |
+| `consumer.rs` | 43 | 18 | 24 | 1 | 0 |
+| `runtime.rs` | 8 | 0 | 7 | 1 | 0 |
+| `sender.rs` | 10 | 2 | 7 | 1 | 0 |
+| `sender_in_flight.rs` | 25 | 16 | 7 | 2 | 0 |
+| `connections.rs` | 46 | 22 | 19 | 4 | 1 |
+| `files.rs`, in part | 12 | 6 | 3 | 2 | 1 |
+| `store.rs`, in part | 3 | 3 | 0 | 0 | 0 |
+
+- **The two survivors are those of the table above** that change nearly nothing.
+- **`sender_in_flight.rs` had two more at first**, `>` to `>=` at the size of the largest row (line 52)
+  and at the size of a full frame (line 71). A test now has a row and a frame of exactly those sizes.
+- **One mutant was judged by hand.** `connections.rs:435` survived one run and was caught in the next, by
+  `a_run_has_one_thread_of_its_own`. That was the test's fault: a new thread has the name of the one that
+  started it until it takes its own, so the test could count two. It waits for one now.
+- **The machine never had more than 6 GiB in use,** looked at every 5 s.
 
 A mutant of `row.rs:154` (`fits_column` always false) made a test take 13.9 GB and the kernel
 killed it. The rest of the run went on.
@@ -473,7 +544,7 @@ file and apart in the sorted one: 140,000 rows of two runs with equal texts of 1
 25 MiB, with its rows in the order they were stored. The trial was taken out because it trades
 requests for bytes (a shared file closed at about 400,000 small rows), made one busy run beside
 a slow one worse in both, and gained nothing for rows whose payload outweighs their headers
-(the 1 KB payload file below is the same size sorted or mixed). The choice is the maintainer's.
+(the last table of this section). The choice is the maintainer's.
 
 Measured by hand with Python `duckdb` 2.0.1, one thread and a 128 MiB memory limit, on the
 mixed file of section 11 (1,568,768 small rows of 8 runs, 13,119,488 bytes), on an idle
@@ -509,3 +580,60 @@ quiet application pushes, and a block of 32 KiB or less makes a file of small ro
 large. Large payloads are written more slowly with smaller blocks. The plan leaves the block
 size to the build (`.scratch/client-mvp/CONTEXT.md`); the build kept the default. Not built,
 and the writer's throughput and memory with another block size were not measured.
+
+**Rows with a payload, mixed and in run order.** The first trial's two sizes were not kept, so this
+was measured again, once, by hand with Python `duckdb` 2.0.1: 60,000 rows of 8 runs with the
+client's header columns, a number and 1,024 bytes each, stored in batches of 4,096. Mixed means
+pieces of 1 to 64 rows from one run after another, and sorted means by run and position.
+
+| Payload | Mixed | Sorted |
+| --- | --- | --- |
+| Random bytes | 63,975,424 | 63,975,424 |
+| One of 500 repetitive texts | 1,060,864 | 1,323,008 |
+
+So such rows lose nothing by lying mixed. The second file is almost all fixed bytes, and says
+only that a payload that DuckDB compresses away does not change this.
+
+## 14. The proof at the end of the build
+
+Run on 2026-12-28, on the same machine, on commit `7b9fd16` with the last review's fixes on top. No
+code of the client changed between these runs and the end of that work.
+
+**The done check at sign-off size**, which decision 0013 asks for once: `just py-test --sign-off`, with
+the dev build. Its last line was `279 passed in 789.67s (0:13:09)`. The check compares every row; a
+plugin beside it wrote down the totals that it compared. "Received" is the rows in the files that
+the test receiver stored.
+
+| Case | Written | Received | Counted as refused or lost | Answers |
+| --- | --- | --- | --- | --- |
+| 1 No loss | 600,003 series, 299,997 keyed | 600,003 and 189 | 0 | 1 x 201 |
+| 2 Burst | 900,000 | 146,058 | 753,942 queue full | 1 x 201 |
+| 2 Burst into a limit of 1 microsecond | 900,002 | 94,228 | 825,634: 677,747 queue full, 147,887 shutdown | 2 x 201 |
+| 3 Killed task, the 8 others | 750,000 | 750,000 | 0 | 1 x 201 |
+| 3 The killed one | at most 62,000 | 17,455 | nobody counts; it had seen 5,288 stored | |
+| 4 Down, slow, a lost confirmation | 900,000 | 900,000 | 0 | 9 x 201, 1 x 200 |
+| 4 A block ends within its limit, down | 900 | 900 | 0 | 1 x 201 |
+| 4 The same, slow | 900 | 900 | 0 | 1 x 201, 1 x 200 |
+| 4 A refused file of the writer's own | 900,000 | 793,504 | 106,496 after store | 8 x 201, 1 x 422 |
+| 4 A refused file that was left behind | 299,997 | 189,405 | 110,592 swept | 2 x 201, 1 x 422 |
+| 4 Always 413, then taken | 1,199,997 | 1,199,997 | 0 | 7 x 413, 12 x 201 |
+| 5 The limit of a writer | 900,000 | 372,192 | 527,808 after store | 4 x 201 |
+| 5 The limit of a root | 299,997 | 193,789 | 106,208 swept | 2 x 201 |
+| 5 A push holds its file | 900,000 | 475,734 | 424,266 after store | 5 x 201 |
+| 6 A writer that ends while tasks run | 581,200 series, 290,600 keyed | 581,200 and 504 | 0 | 5 x 201 |
+| 7 A killed writer, the 8 tasks | 849,800 | 842,746 | 7,054 store failed | 3 x 201 |
+| 7 The killed writer | at most 5,000 | 4,000 | nobody counts; it had seen 4,000 stored | |
+
+For the series tables, received and counted add up to written, but for the killed processes and the burst into
+1 microsecond. There 19,860 rows arrived that their runs had counted as lost: too high, never too
+low. A keyed table keeps one row for each slot in a file, so few of its rows arrive. All of them were
+stored.
+
+**The real receiver**, `transect-firth` at `a2c2eb5`, with the release wheel: a parent and six tasks
+on one root, with files of 2 seconds. A proxy dropped the first confirmation. The parent ended its block
+while the tasks wrote on, one of them became the writer and was killed with `SIGKILL`, and another took
+over and recovered its files.
+
+- 8 files were stored, from 9 requests: 8 x 201, and 200 for the one repeat.
+- 162,000 rows were written, 158,691 stored and received, and 3,309 counted as `lost_store_failed`. The
+  rows that did not arrive are exactly as many as were counted. None came twice.

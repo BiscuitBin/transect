@@ -16,6 +16,7 @@ __all__ = [
     "Run",
     "Table",
     "after_fork_in_child",
+    "before_exit",
     "check_config",
 ]
 
@@ -74,3 +75,4 @@ class HostLog:
 
 def check_config(config: Config) -> None: ...
 def after_fork_in_child() -> None: ...
+def before_exit() -> None: ...

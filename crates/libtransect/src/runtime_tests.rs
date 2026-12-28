@@ -11,7 +11,8 @@ use super::{BLOCKING_THREADS, make_runtime, start_in};
 use crate::{
     Attribution, Client, Column, ColumnType, Config, Confluence, FailureKind, FileDiagnostics,
     HostLog, LogRecord, Producer, Production, Role, Run, RunDiagnostics, Table, TableDefinition,
-    TableDiagnostics, Tenant, TenantValue, Value, WriteOutcome, WriteValues, WriterStatus,
+    TableDiagnostics, TableKind, Tenant, TenantValue, Value, WriteOutcome, WriteValues,
+    WriterStatus,
     counts::TableCounts,
     files::{Faults, Root, Step},
     row::Prepared,
@@ -21,6 +22,7 @@ use crate::{
         RUN, Receiver, Request, Scratch, abort_in_child, ask, child_directory, confirm, reader,
         row as stored_row, run_in_child, table_of, text,
     },
+    wait_for_disk,
 };
 use std::{
     collections::BTreeMap,
@@ -199,6 +201,47 @@ fn ask_pushed(request: &Request, sql: &str) -> String {
 // ------------------------------------------------------------- storing ---
 
 #[test]
+fn large_values_cost_no_row_however_well_they_compress() {
+    let key = vec![Column::new("thread", ColumnType::Integer, true)];
+    let note = vec![Column::new("note", ColumnType::Text, false)];
+    let keyed = TableDefinition::keyed_state("ops", "events", key, note);
+    // Few texts compress best, and many in one batch take the most memory.
+    for (definition, size, texts, keys, rows) in [
+        (definition("events"), 240 * 1024, 7_i64, 1_i64, 1000_i64),
+        (keyed.clone(), 240 * 1024, 7, 700, 1000),
+        (keyed, 1024 * 1024, 180, 60, 180),
+    ] {
+        let scratch = Scratch::new();
+        let config = Config {
+            max_row_size: size + 1024,
+            ..patient()
+        };
+        let host = Host::declaring(definition, scratch.path(), config);
+        let run = host.establish();
+        for number in 0..rows {
+            let part = format!("{}: value; ", number.rem_euclid(texts));
+            let thread = Value::Integer(number.rem_euclid(keys));
+            let note = text(&part.chars().cycle().take(size).collect::<String>());
+            let (key, note) = ([("thread".to_owned(), thread)], [("note".to_owned(), note)]);
+            let values = || match host.events.definition.kind {
+                TableKind::KeyedState => WriteValues::Keyed {
+                    key: key.clone().into(),
+                    values: note.clone().into(),
+                },
+                _ => WriteValues::Row(key.iter().chain(&note).cloned().collect()),
+            };
+            while host.client.write(&host.events, values(), None) != WriteOutcome::Accepted {
+                thread::sleep(Duration::from_millis(5));
+            }
+        }
+        run.end();
+        let written = u64::try_from(rows).unwrap();
+        assert_eq!(host.events().stored, written, "{:?}", host.events());
+        assert!(files(&scratch).len() > 1);
+    }
+}
+
+#[test]
 fn rows_of_every_thread_are_stored_with_their_tables_and_their_run() {
     const THREADS: i64 = 4;
     const ROWS: usize = 1500;
@@ -367,31 +410,37 @@ fn a_run_without_rows_makes_no_file() {
 fn a_failed_batch_is_counted_and_the_next_is_stored() {
     let scratch = Scratch::new();
     let host = Host::new(scratch.path(), patient());
-    let mut failures = 2;
-    let run = host.establish_with(move |step| match step {
-        Step::Store(_) if failures > 0 => {
-            failures -= 1;
-            Err(true)
+    let mut batches = 0;
+    let run = host.establish_with(move |step| {
+        batches += i32::from(matches!(step, Step::Store(_)));
+        match (step, batches) {
+            (Step::Store(_), 1 | 2 | 4) => Err(true),
+            _ => Ok(()),
         }
-        _ => Ok(()),
     });
-    for lost in 1..=2 {
+    let fail = |lost| {
         assert_eq!(host.write(), WriteOutcome::Accepted);
         eventually(|| host.failed(FailureKind::StoreFailed) == lost);
         eventually(|| host.status() == WriterStatus::Failing);
+    };
+    for lost in 1..=2 {
+        fail(lost);
         eventually(|| host.latest().stored_position == lost);
     }
     host.write_and_store();
     eventually(|| host.status() == WriterStatus::Running);
+    // The store still answers, so the file stays open and takes the next batch too.
+    fail(3);
+    host.write_and_store();
     run.end();
     let counts = host.events();
-    assert_eq!((counts.accepted, counts.stored), (3, 1));
-    assert_eq!(counts.failed(FailureKind::StoreFailed), 2);
+    assert_eq!((counts.accepted, counts.stored), (5, 2));
+    assert_eq!(counts.failed(FailureKind::StoreFailed), 3);
     assert_eq!(counts.failed(FailureKind::Shutdown), 0);
-    assert_eq!((files(&scratch).len(), rows_on_disk(&scratch)), (1, 1));
+    assert_eq!((files(&scratch).len(), rows_on_disk(&scratch)), (1, 2));
     let expected = [
         "transect: ops.events: store_failed (onset: 1)",
-        "transect: ops.events: store_failed (total: 2)",
+        "transect: ops.events: store_failed (total: 3)",
     ];
     assert_eq!(host.messages(), expected);
 }
@@ -697,10 +746,10 @@ fn a_stalled_store_holds_up_neither_the_end_nor_a_new_writer_for_ever() {
     assert_eq!(last.failed(FailureKind::StoreFailed), 0);
 
     // The file is still being written, so nobody may open it.
+    assert!(!Root::prepare(scratch.path()).unwrap().try_lock());
     let next = Host::new(scratch.path(), patient());
     let next_run = next.establish();
     assert_eq!(next.write(), WriteOutcome::Accepted);
-    thread::sleep(Duration::from_millis(100));
     assert_eq!((next.role(), next.events().queued_now), (Role::Electing, 1));
     go.send(()).unwrap();
     eventually(|| next.role() == Role::Writer);
@@ -709,6 +758,44 @@ fn a_stalled_store_holds_up_neither_the_end_nor_a_new_writer_for_ever() {
     // The late batch was stored although it had been counted as lost.
     assert_eq!((files(&scratch).len(), rows_on_disk(&scratch)), (2, 3));
     assert_eq!(host.events(), last);
+}
+
+#[test]
+fn a_process_can_wait_for_the_one_file_that_was_in_hand_at_the_limit() {
+    // In a process of its own, because the runs of other tests are at work too.
+    let Some(folder) = child_directory() else {
+        let scratch = Scratch::new();
+        let test =
+            "runtime::tests::a_process_can_wait_for_the_one_file_that_was_in_hand_at_the_limit";
+        let child = run_in_child(test, scratch.path());
+        let said = String::from_utf8_lossy(&child.stdout);
+        assert!(said.contains("1 passed"), "{said}");
+        return;
+    };
+    // A new writer deletes each of these.
+    let left = [1, 2, 3].map(|number| folder.join(format!("{RUN}.{number:08}.duckdb")));
+    for file in &left {
+        fs::write(file, "none").unwrap();
+    }
+    let short = Config {
+        shutdown_timeout: Duration::from_millis(100),
+        ..Config::default()
+    };
+    let (go, gone) = mpsc::channel::<()>();
+    let (tell, told) = mpsc::channel();
+    let run = Host::new(&folder, short).establish_with(move |step| {
+        if step == Step::Delete {
+            tell.send(()).ok();
+            gone.recv().ok();
+        }
+        Ok(())
+    });
+    told.recv_timeout(LONG).unwrap();
+    run.end();
+    assert!(!wait_for_disk(Duration::from_millis(20)));
+    drop(go);
+    assert!(wait_for_disk(LONG));
+    assert_eq!(left.iter().filter(|file| file.exists()).count(), 2);
 }
 
 #[test]
@@ -808,9 +895,9 @@ fn a_run_has_one_thread_of_its_own() {
     for _ in 0..5 {
         host.write_and_store();
     }
-    if let Some(threads) = client_threads() {
-        assert_eq!(threads.get("transect"), Some(&1));
-    }
+    // A thread has the name of the one that started it until it takes its own.
+    let has_one = |threads: BTreeMap<_, _>| threads.get("transect") == Some(&1);
+    eventually(|| client_threads().is_none_or(has_one));
     run.end();
 }
 

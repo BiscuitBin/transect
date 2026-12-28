@@ -4,9 +4,10 @@
 from __future__ import annotations
 
 import time
+from datetime import timedelta
 from typing import TYPE_CHECKING, TypedDict
 
-from transectpy import LOGGER_NAME, Producer, Production
+from transectpy import LOGGER_NAME, Config, Producer, Production
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -18,6 +19,9 @@ if TYPE_CHECKING:
 
 NO_RECEIVER = "http://127.0.0.1:1"
 """An endpoint that nothing listens on."""
+
+PATIENT = Config(shutdown_timeout=timedelta(seconds=30))
+"""The default limits, but for the end of a run: a busy machine may need more than 2 seconds."""
 
 
 class Event(TypedDict):

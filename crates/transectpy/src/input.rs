@@ -245,7 +245,8 @@ struct JsonReader<'py> {
     /// The values that are done, each container's last value first.
     done: Vec<Json>,
     depth: usize,
-    /// How many more values it may hold.
+    /// How many more values and characters of text it may hold, all together: each takes a
+    /// byte at least.
     left: usize,
     /// Whether every part so far is json. A part that is not leaves a null in its place, and
     /// the count goes on, so that the outcome does not hang on the order of the parts.
@@ -253,7 +254,7 @@ struct JsonReader<'py> {
 }
 
 impl<'py> JsonReader<'py> {
-    /// Does one step. There is none after a container that holds too many values.
+    /// Does one step. There is none after a part that holds too much.
     fn step(&mut self, step: Step<'py>) -> Option<()> {
         match step {
             Step::Read(given) => self.read(&given)?,
@@ -268,13 +269,14 @@ impl<'py> JsonReader<'py> {
     }
 
     fn read(&mut self, given: &Bound<'py, PyAny>) -> Option<()> {
-        // A container is counted before its items are copied, which takes time and memory.
+        // Each part is counted before it is copied, which takes time and memory.
         if let Ok(list) = given.cast::<PyList>() {
             self.left = self.left.checked_sub(list.len())?;
             self.open(Step::CloseList(list.len()), list.iter().collect());
         } else if let Ok(dict) = given.cast::<PyDict>() {
             self.left = self.left.checked_sub(dict.len())?;
             let (keys, values): (Vec<_>, Vec<_>) = dict.iter().unzip();
+            keys.iter().try_for_each(|key| self.count_text(key))?;
             let keys = keys.iter().map(|key| {
                 let key = text(key);
                 self.fits &= key.is_some();
@@ -283,10 +285,20 @@ impl<'py> JsonReader<'py> {
             let close = Step::CloseDict(keys.collect());
             self.open(close, values);
         } else {
+            self.count_text(given)?;
             let value = scalar(given);
             self.fits &= value.is_some();
             self.done.push(value.unwrap_or(Json::Null));
         }
+        Some(())
+    }
+
+    fn count_text(&mut self, given: &Bound<'py, PyAny>) -> Option<()> {
+        let length = given
+            .cast::<PyString>()
+            .ok()
+            .and_then(|text| text.len().ok());
+        self.left = self.left.checked_sub(length.unwrap_or_default())?;
         Some(())
     }
 
@@ -324,7 +336,8 @@ fn scalar(given: &Bound<'_, PyAny>) -> Option<Json> {
         .or_else(|| text(given).map(Json::Text))
 }
 
-/// The text of a json value. One that holds more than `limit` values is not read to its end.
+/// The text of a json value. One that holds more than `limit` values and characters of text is
+/// not read to its end.
 fn json(given: &Bound<'_, PyAny>, limit: usize) -> Option<JsonText> {
     let mut reader = JsonReader {
         steps: vec![Step::Read(given.clone())],

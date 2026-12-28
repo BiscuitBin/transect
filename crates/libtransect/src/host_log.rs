@@ -14,6 +14,9 @@ use uuid::Uuid;
 /// then one for each file that is lost.
 const CAPACITY: usize = 1024;
 
+/// The characters kept of a reason that another process or the receiver gave.
+const REASON_LENGTH: usize = 200;
+
 /// A kind of loss a table counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[non_exhaustive]
@@ -177,6 +180,14 @@ pub enum LogRecord {
 }
 
 impl LogRecord {
+    /// A reason that another process or the receiver gave, as a record may show it. Without
+    /// control characters it cannot pass for a line of the host's own log, nor change a
+    /// terminal.
+    pub(crate) fn one_line(reason: &str) -> String {
+        let shown = |c: char| if c.is_control() { ' ' } else { c };
+        reason.chars().take(REASON_LENGTH).map(shown).collect()
+    }
+
     /// The kind of record, as a stable name.
     #[must_use]
     pub const fn event(&self) -> &'static str {

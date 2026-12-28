@@ -153,7 +153,9 @@ pub(crate) struct Scratch(PathBuf);
 
 impl Scratch {
     pub(crate) fn new() -> Self {
-        let path = env::temp_dir().join(format!("transect-test-{}", Uuid::now_v7()));
+        // Short, and not where the environment says: a socket in it has a short limit.
+        let (_, random) = Uuid::now_v7().as_u64_pair();
+        let path = Path::new("/tmp").join(format!("tt-{random:x}"));
         fs::create_dir(&path).unwrap();
         Self(path)
     }

@@ -16,7 +16,7 @@ Where everything lives. Paths are relative to the repository root.
 | --- | --- |
 | `crates/libtransect/` | The core crate, with every behaviour. [Architecture](../explanation/architecture.md) says what its modules do. The `*_tests.rs` files beside them are unit tests. `benches/version.rs` is the divan benchmark, which measures `version()` only. |
 | `crates/transect/` | The Rust client API crate. `src/lib.rs` re-exports the core's API. |
-| `crates/transectpy/` | The PyO3 binding crate (`src/`), its maturin manifest (`pyproject.toml`), the Python package under `python/transectpy/` (with the hand-written stubs `_transectpy.pyi`, the public API, and `_bridge.pyi`, the private module), and the Python tests under `tests/`: the test receiver is `receiver.py`, and the done check is `test_done.py`, `test_done_faults.py` and the `done_*.py` files. |
+| `crates/transectpy/` | The PyO3 binding crate (`src/`), its maturin manifest (`pyproject.toml`), the Python package under `python/transectpy/` (with the hand-written stubs `_transectpy.pyi`, the public API, and `_bridge.pyi`, the private module), and the Python tests under `tests/`: the test receiver is `receiver.py`, and the done check is `test_done.py`, `test_done_faults.py` and the `done_*.py` files. `test_how_to.py` runs the examples of [Use the Python client](../how-to/use-the-python-client.md). |
 | `fuzz/` | The fuzz crate, outside the workspace, with its own `Cargo.lock` and the `frames` and `definitions` targets. |
 | `scripts/` | `initialize.sh`, `version_check.py` and `check_agents.py`. |
 | `tests/` | The scripts' tests (`tests/scripts/`), the lint and type-check positive-control fixtures (`tests/fixtures/py-lint-violation/`) and the installed-wheel smoke (`tests/fixtures/smoke/`). |

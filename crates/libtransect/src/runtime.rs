@@ -1,6 +1,8 @@
 //! The one thread of a production run, and what the run is on its root folder. Nobody
 //! configures that: the run that has the root's lock is the writer.
 
+/// The other end of what [`start`] begins: a run can outlast the host's wait for its thread.
+pub(crate) use crate::files::wait_until_idle;
 use crate::{
     Config, Role,
     consumer::{Consumer, consume},
@@ -44,7 +46,7 @@ fn make_runtime() -> io::Result<Runtime> {
         .enable_io()
         .enable_time()
         .max_blocking_threads(BLOCKING_THREADS)
-        .thread_name("transect-blocking")
+        .thread_name("transect-block")
         .build()
 }
 

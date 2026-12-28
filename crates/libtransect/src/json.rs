@@ -112,20 +112,26 @@ fn write_value<'a>(
 
 fn write_text(f: &mut fmt::Formatter<'_>, text: &str) -> fmt::Result {
     f.write_str("\"")?;
-    for character in text.chars() {
-        match character {
-            '"' => f.write_str("\\\"")?,
-            '\\' => f.write_str("\\\\")?,
-            '\u{8}' => f.write_str("\\b")?,
-            '\u{c}' => f.write_str("\\f")?,
-            '\n' => f.write_str("\\n")?,
-            '\r' => f.write_str("\\r")?,
-            '\t' => f.write_str("\\t")?,
-            '\0'..='\u{1f}' => write!(f, "\\u{:04x}", u32::from(character))?,
-            _ => write!(f, "{character}")?,
+    // Whole pieces, because a text can be long: only the last character of one is escaped.
+    for piece in text.split_inclusive(is_escaped) {
+        f.write_str(piece.strip_suffix(is_escaped).unwrap_or(piece))?;
+        match piece.chars().next_back() {
+            Some('"') => f.write_str("\\\"")?,
+            Some('\\') => f.write_str("\\\\")?,
+            Some('\u{8}') => f.write_str("\\b")?,
+            Some('\u{c}') => f.write_str("\\f")?,
+            Some('\n') => f.write_str("\\n")?,
+            Some('\r') => f.write_str("\\r")?,
+            Some('\t') => f.write_str("\\t")?,
+            Some(other @ '\0'..='\u{1f}') => write!(f, "\\u{:04x}", u32::from(other))?,
+            _ => (),
         }
     }
     f.write_str("\"")
+}
+
+const fn is_escaped(character: char) -> bool {
+    matches!(character, '"' | '\\' | '\0'..='\u{1f}')
 }
 
 /// A json value as the text that is stored, and whose bytes count towards the row.
@@ -147,10 +153,10 @@ impl JsonText {
         fits(value).then(|| Self(value.to_string()))
     }
 
-    /// Stands for the text of a value that holds more than `limit` other values. Such a text
-    /// is longer than `limit` bytes, so a host that knows it need not read the value to its
-    /// end: its parts may be shared, and have no end of them. With
-    /// [`Client::max_row_size`](crate::Client::max_row_size) for the limit, the write is
+    /// Stands for the text of a value that holds more than `limit` other values and characters
+    /// of text, all together. Such a text is longer than `limit` bytes, so a host that knows it
+    /// need not read the value to its end: its parts may be shared, and have no end of them.
+    /// With [`Client::max_row_size`](crate::Client::max_row_size) for the limit, the write is
     /// refused as oversize, unless something else in it does not fit.
     ///
     /// ```

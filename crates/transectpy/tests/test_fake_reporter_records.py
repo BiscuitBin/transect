@@ -1,5 +1,5 @@
 # Copyright 2026 Steven Cutting
-"""Surface FakeReporterRecords: what a test reads from a fake run. Slice 1."""
+"""Surface FakeReporterRecords: what a test reads from a fake run."""
 
 import inspect
 

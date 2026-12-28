@@ -1,5 +1,5 @@
 # Copyright 2026 Steven Cutting
-"""Surface HostLog: what the client writes to the host's logs. Slices 5, 6 and 8."""
+"""Surface HostLog: what the client writes to the host's logs."""
 
 import logging
 import socket
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 from receiver import Receiver
-from support import Event, Org, offline, online, run_of, transect_records, until
+from support import Event, Org, offline, online, run_of, stored, transect_records, until
 from transectpy import LOGGER_NAME, ClientClosedError, Config, Confluence, Fake, Table
 
 
@@ -106,6 +106,7 @@ def test_failed_pushes_get_one_record_at_the_first_and_one_total(
     reporter = offline(root, final_push=True)
     with confluence.establish(reporter), confluence.get_client() as client:
         client.write(plain, {"name": "n", "size": 1})
+        until(lambda: stored(confluence))
     # The end took its whole limit, so its last record can come just after the block.
     until(lambda: len(transect_records(caplog)) == len(["onset", "total"]))
     pushes = [r for r in transect_records(caplog) if r["transect_event"] == "failed_push"]
@@ -341,6 +342,7 @@ def test_a_handler_that_blocks_holds_neither_a_write_nor_the_end(
                 assert entered.wait(10)
                 client.write(tables[1], {"name": "n"})  # type: ignore[call-overload]  # pyright: ignore[reportArgumentType, reportCallIssue]
                 assert timedelta(seconds=time.monotonic() - start) < timedelta(seconds=2.5)
+            until(lambda: stored(confluence))
             start = time.monotonic()
         assert timedelta(seconds=time.monotonic() - start) < timedelta(seconds=1.3)
         release.set()

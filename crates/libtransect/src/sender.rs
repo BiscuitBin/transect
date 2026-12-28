@@ -30,7 +30,7 @@ pub(crate) async fn connect(socket: &Path, work: &Work) -> Option<UnixStream> {
         Ok(Some(ToSender::Welcome)) => return Some(writer),
         Ok(Some(ToSender::Refuse { reason })) => {
             let state = &work.state;
-            state.connection_broken(format!("the writer refused this run: {reason}"));
+            state.connection_broken(&format!("the writer refused this run: {reason}"));
         }
         _ => {}
     }

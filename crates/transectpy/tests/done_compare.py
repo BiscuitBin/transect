@@ -68,13 +68,15 @@ def compare(
     """Check every row received, and that each run counted the rows of it that are missing.
 
     ``swept`` holds the rows of files that a later writer lost, when their runs had ended and
-    counted nothing any more. With ``at_most`` a run may have counted more: a row can be stored
-    and its run not hear of it. Gives the missing rows too, of time series: a replaced value is
-    not one. Nobody counts the rows of a killed process, so all that is asked of it is every
-    row it saw stored.
+    counted nothing any more: the writers must have counted as many. With ``at_most`` a run may
+    have counted more: a row can be stored and its run not hear of it. Gives the missing rows
+    too, of time series: a replaced value is not one. Nobody counts the rows of a killed process,
+    so all that is asked of it is every row it saw stored.
     """
     received = Received(files, reports)
     missing: Total = {}
+    said = [r.snapshot["swept_rows_lost"] or 0 for r in reports if not r.killed]
+    assert at_most or sum(said) == sum(map(len, (swept or {}).values()))
     for report in reports:
         seen = set(range(1, report.acknowledged + 1))
         if report.killed:
@@ -94,6 +96,9 @@ def compare(
             absent = wrote - received.numbers[report.run_id, table]
             if table == "job_state":
                 continue
+            done = counters["stored"] + counters["lost_store_failed"] + counters["lost_shutdown"]
+            assert at_most or counters["accepted"] == done
+            assert counters["purged"] + counters["lost_after_store"] <= counters["stored"]
             if absent:
                 missing[report.run_id, table] = absent
             counted = report.counted(table) + len((swept or {}).get((report.run_id, table), ()))

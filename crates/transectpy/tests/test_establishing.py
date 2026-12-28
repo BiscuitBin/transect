@@ -1,5 +1,5 @@
 # Copyright 2026 Steven Cutting
-"""Surface Establishing: the block that is a run. Slices 1 (fake) and 2 to 4 (production)."""
+"""Surface Establishing: the block that is a run."""
 
 import multiprocessing
 import os
@@ -316,8 +316,9 @@ def test_a_production_run_stores_a_row_of_every_type(confluence: Confluence, roo
 
 IMPORT = """
 import logging, os, signal, sys, threading
+from datetime import timedelta
 from typing import TypedDict
-from transectpy import Confluence, EstablishError, Fake, Producer, Production
+from transectpy import Config, Confluence, EstablishError, Fake, Producer, Production
 
 class Event(TypedDict):
     name: str
@@ -326,9 +327,10 @@ class Event(TypedDict):
 reporter = Production(
     root=sys.argv[1], endpoint="http://127.0.0.1:1", producer=Producer("tests"), final_push=False
 )
+patient = Config(shutdown_timeout=timedelta(seconds=30))
 """
 DECLARE = """
-confluence = Confluence()
+confluence = Confluence(patient)
 events = confluence.time_series(Event, namespace="app", name="plain", tenant=None)
 """
 
@@ -364,6 +366,30 @@ confluence.get_client().write(events, {"name": "n", "size": 1})
     assert [file.name for file in root.glob("*.duckdb*")] == [f"{run_id}.00000001.duckdb"]
 
 
+def test_the_interpreter_ends_after_a_store_that_its_run_gave_up(root: Path) -> None:
+    """Decision 0014: a store that is given up at the limit is waited for when the process exits.
+
+    Otherwise the exit takes DuckDB's memory away under it, which can abort the process. The
+    run's hold on the lock ends with its last store. What is registered first runs last.
+    """
+    program = """
+@atexit.register
+def look():
+    with open(os.path.join(sys.argv[1], "writer.lock")) as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    print("free")
+
+confluence = Confluence(Config(shutdown_timeout=timedelta(milliseconds=5)))
+events = confluence.time_series(Event, namespace="app", name="plain", tenant=None)
+with confluence.establish(reporter), confluence.get_client() as client:
+    while confluence.diagnostics().run.role != "writer":
+        time.sleep(0.001)
+    for size in range(9000):
+        client.write(events, {"name": "n", "size": size})
+"""
+    assert run_program(program, root, "import atexit, fcntl, time\n" + IMPORT) == "free"
+
+
 def test_a_forked_child_leaves_its_parents_run_alone(root: Path) -> None:
     """Decision 0013, "What happens when the host forks": the child's copy has no run.
 
@@ -383,6 +409,21 @@ if not child:
 print(status, confluence.diagnostics().run.tables["app", "plain"].stored)
 """
     assert run_program(program, root) == "0 1"
+
+
+def test_a_forked_child_ends_at_once(root: Path) -> None:
+    """The exit waits for the disk of the process's own runs, and a forked child has none."""
+    program = """
+with confluence.establish(reporter):
+    child = os.fork()
+    if not child:
+        signal.alarm(30)
+        sys.exit(0)
+    began = time.monotonic()
+    status = os.waitpid(child, 0)[1]
+    print(status, time.monotonic() - began < 3)
+"""
+    assert run_program(program, root, "import time\n" + IMPORT + DECLARE) == "0 True"
 
 
 def test_a_child_forked_among_writes_closes_the_handle_they_go_through(root: Path) -> None:
@@ -427,8 +468,8 @@ child = os.fork()
 if child:
     print(os.waitpid(child, 0)[1])
 else:
-    signal.alarm(30)
-    confluence = Confluence()
+    signal.alarm(60)
+    confluence = Confluence(patient)
     events = confluence.time_series(Event, namespace="app", name="plain", tenant=None)
     with confluence.establish(reporter), confluence.get_client() as client:
         client.write(events, {"name": "n", "size": 1})

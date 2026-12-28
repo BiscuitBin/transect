@@ -23,7 +23,7 @@ max_suppression_ratio = 0.05
 [suppression]
 pin_headroom = 0.10
 
-# On with no `[[architecture.pattern]]` table: there are no modules to bound yet. The
+# On with no `[[architecture.pattern]]` table: no boundary between modules is decided. The
 # first boundary rule adds its table and a fixture that breaks it once, which
 # `just metrics` must see fail.
 [architecture]

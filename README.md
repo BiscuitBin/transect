@@ -21,9 +21,10 @@ them stores and pushes for all.
 
 [Use the Python client](docs/how-to/use-the-python-client.md) shows how, and
 [How the client works](docs/explanation/how-the-client-works.md) says what happens inside.
-[Decision 0013](docs/decisions/0013-client-mvp.md) and
-[decision 0014](docs/decisions/0014-one-writer-for-every-process.md) say what was adopted. What the
-maintainer has still to decide is on the
+[Decision 0013](docs/decisions/0013-client-mvp.md) says what the maintainer adopted.
+[Decision 0014](docs/decisions/0014-one-writer-for-every-process.md) was written by the build, in the
+maintainer's absence and on their direction. Its other choices wait for the maintainer to confirm
+them, and it lists them, the weightiest first. The questions still open are on the
 [open-decisions register](docs/project/open-decisions.md) and in the specification under
 `docs/specs/`.
 

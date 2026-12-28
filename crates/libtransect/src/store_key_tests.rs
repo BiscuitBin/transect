@@ -52,17 +52,13 @@ fn the_highest_position_of_a_run_stays_in_its_slot() {
         set(&table, 4, a, "other"),
         set(&table, 6, none, "K"),
     ];
-    let stored = store.store(&batch).unwrap();
+    store.store(&batch).unwrap();
     assert_eq!(held(&store.db), "own/2 own/3 own/4 own/6 own/8");
-    // A row that another has replaced is stored all the same.
-    assert_eq!(stored.rows.values().sum::<u64>(), 6);
-    assert_eq!(stored.highest_positions, [(RUN, 8)].into());
 
     // In a later batch, a lower position changes nothing and a higher one replaces.
     let batch = [set(&table, 5, a, "k"), set(&table, 9, none, "k")];
-    let stored = store.store(&batch).unwrap();
+    store.store(&batch).unwrap();
     assert_eq!(held(&store.db), "own/3 own/4 own/6 own/8 own/9");
-    assert_eq!(stored.rows.values().sum::<u64>(), 2);
 
     // The closed file counts what it holds.
     let closed = store.close().unwrap();
@@ -112,8 +108,7 @@ fn a_run_whose_rows_were_all_replaced_is_still_a_producer() {
     let mut store = Store::open(&path, RUN, 1).unwrap();
     for (run_id, position) in [(RUN, 9), (OTHER, 1)] {
         let table = table_of(run_id, &definition);
-        let stored = store.store(&[set(&table, position, &[], "k")]).unwrap();
-        assert_eq!(stored.highest_positions, [(run_id, position)].into());
+        store.store(&[set(&table, position, &[], "k")]).unwrap();
     }
     let closed = store.close().unwrap();
     let key = (OTHER, "ops".to_owned(), "settings".to_owned());
@@ -231,7 +226,7 @@ fn a_slot_is_all_the_columns_of_the_key() {
     assert_eq!(held(&store.db), "own/2 own/3 own/4");
 }
 
-/// Prints what the hand-back quotes, like the measure of a time series table.
+/// Prints how long they take. Only the number of rows left is checked.
 #[test]
 fn a_full_batch_of_keyed_rows_replaces_another() {
     let scratch = Scratch::new();

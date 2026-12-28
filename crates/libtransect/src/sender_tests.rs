@@ -222,6 +222,27 @@ async fn a_run_declares_each_table_once_and_counts_what_it_is_told() {
 }
 
 #[tokio::test]
+async fn news_of_a_loss_alone_is_not_the_time_of_a_store() {
+    let (setup, mut work) = setup();
+    let listener = listen(&setup);
+    write(&setup, &[0], 1);
+    let writer = async {
+        let mut writer = Writer::accept(&listener).await;
+        writer.declared(0, "first").await;
+        assert_eq!(writer.rows().await, [(0, 1)]);
+        let failed = TableDelta {
+            lost_store_failed: 1,
+            ..stored(0, 0)
+        };
+        writer.acknowledge(0, vec![failed]).await;
+        until(|| setup.latest().stored_position == 1).await;
+        assert_eq!(setup.latest().last_store_at, None);
+    };
+    let socket = socket_of(&setup);
+    together(send_on(&socket, &mut work), writer).await;
+}
+
+#[tokio::test]
 async fn the_end_of_a_run_sends_what_is_left_and_waits_for_the_answer() {
     let (setup, mut work) = setup();
     let (listener, socket) = (listen(&setup), socket_of(&setup));
@@ -424,19 +445,23 @@ async fn rows_are_sent_in_frames_of_so_many() {
 async fn rows_are_sent_in_frames_of_so_many_bytes() {
     let (setup, mut work) = setup();
     let listener = listen(&setup);
-    write(&setup, &[0; 3], 3 * MIB);
+    // Two of these fill a frame to the last byte. A row of this table is taken to have 56
+    // bytes beside its values.
+    write(&setup, &[0; 3], 4 * MIB - 56);
     write(&setup, &[0], 9 * MIB);
     // No frame can hold this one, and the others do not suffer for it.
     write(&setup, &[0], 17 * MIB);
+    // The largest that is sent.
+    write(&setup, &[0], 16 * MIB - 56);
     write(&setup, &[0; 2], 1);
     let writer = async {
         let mut writer = Writer::accept(&listener).await;
         writer.declared(0, "first").await;
         let mut sizes = Vec::new();
-        for _ in 0..4 {
+        for _ in 0..5 {
             sizes.push(writer.rows().await.len());
         }
-        assert_eq!(sizes, [2, 1, 1, 2]);
+        assert_eq!(sizes, [2, 1, 1, 1, 2]);
         assert_eq!(setup.lost(), [1, 0]);
     };
     let socket = socket_of(&setup);

@@ -104,6 +104,16 @@ def test_the_check_can_fail(tmp_path: Path, root: Path, receiver: Receiver, scal
         change(changed, statement)
         with pytest.raises(AssertionError, match=found):
             compare([changed, *others], reports)
+    parent.snapshot["swept_rows_lost"] += 1
+    with pytest.raises(AssertionError):
+        compare(files, reports)
+    parent.snapshot["swept_rows_lost"] = 0
+    compare(files, reports)
+    task.table("heartbeat")["purged"] += scale.rows
+    with pytest.raises(AssertionError):
+        compare(files, reports)
+    task.table("heartbeat")["purged"] -= scale.rows
+    compare(files, reports)
     task.table("heartbeat")["lost_shutdown"] += 1
     compare(files, reports, at_most=True)
     with pytest.raises(AssertionError):

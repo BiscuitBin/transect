@@ -167,13 +167,18 @@ python serve.py /var/lib/shop/transect http://127.0.0.1:8080
 - **Establish** makes the folder if it is missing. It raises `EstablishError` if the folder cannot
   be used, if its path is too long for a socket in it, or if a setting is malformed. It does not
   contact the receiver. If that is down, rows are stored and the push is tried again.
+- **The folder** gets the permissions that your process gives by default, and so do its files. Whoever
+  can read it can read the rows, and can hold its lock, so that no run stores anything. Make it
+  yourself, open only to the processes that share it, if the machine has other users.
 - **`run.id`** is in every row of the run. Add it to your own log events to join the two.
 - **The end of the block** stores what is queued and pushes the files. It takes at most
   `shutdown_timeout`, 2 seconds by default. With a receiver that is down it takes all of that.
   Files that are left stay in the folder, for the next run there.
+- **The exit of Python** can wait up to five seconds more, for a write to the disk that was still
+  running at that limit.
 - **Signals.** Transect installs no handler. Without one of yours, Python dies of `SIGTERM` and the
-  rows in memory are lost. Under Kubernetes, keep `shutdown_timeout` well below the pod's grace
-  period.
+  rows in memory are lost. Under Kubernetes, keep `shutdown_timeout` and those five
+  seconds well below the pod's grace period.
 
 `Producer` also takes `process`, the role of this process, and `parent_run_id`. The host name and
 the process id are detected. `host=None` and `include_pid=False` leave them out. With
@@ -206,7 +211,7 @@ with confluence.establish(Production(root=root, endpoint=endpoint, producer=prod
     handle("/")
     for each in tasks:
         each.wait()
-print(report())
+sys.stdout.write(report() + "\n")  # In one piece: the processes share this output.
 ```
 
 ```python
@@ -222,7 +227,7 @@ root, endpoint, parent = sys.argv[1:]
 producer = Producer("shop", process="task", parent_run_id=parent)
 with confluence.establish(Production(root=root, endpoint=endpoint, producer=producer)):
     handle("/task")
-print(report())
+sys.stdout.write(report() + "\n")  # In one piece: the processes share this output.
 ```
 
 Both use the `report.py` of the next section. With a receiver at that address,
@@ -245,9 +250,14 @@ while a run finds out which it is. It is `None` in a fake run.
 
 **When the writer ends,** another run on the root takes its place and pushes what it left.
 
-- An ordinary end of the block loses no row of the others. Until the old writer lets the folder go,
-  their rows wait, each in its own process. If a queue fills up in that time, it refuses new rows and
-  counts them. With a receiver that is down, that can last the writer's whole `shutdown_timeout`.
+- An ordinary end of the block loses no row of the others, if the writer can store all that they had
+  sent within its `shutdown_timeout`. What it cannot store by then their runs count as
+  `lost_store_failed`. A longer `shutdown_timeout` gives it more time.
+- A process whose own block ends before it has found a new writer counts the rows that still wait in
+  it as `lost_shutdown`. That can happen when busy processes all end at about the same time.
+- Until the old writer lets the folder go, the rows of the others wait, each in its own process. If a
+  queue fills up in that time, it refuses new rows and counts them. With much to store, or with a
+  receiver that is down, that can last the writer's whole `shutdown_timeout`.
 - If the writer is killed, each sender counts the rows it had sent and that were not acknowledged as
   `lost_store_failed`. Rows are never sent twice. The writer's own rows in memory are lost and nobody
   counts them. Its files are recovered and pushed by the next writer.
@@ -320,11 +330,16 @@ def report() -> str:
 | `lost_shutdown` | were still waiting when the end of the block reached its limit. |
 | `lost_after_store` | were in a file that the receiver refused, that was damaged, or that a disk limit removed. |
 
-A count of lost rows can be too high and never too low, except for what a killed process held in
-memory. A row that was stored just before its writer died still arrives.
+A count of lost rows can be too high and never too low, with two exceptions: what a killed process
+held in memory, and what a writer tells a sender in the instant in which the sender's run ends. A row
+that was stored just before its writer died still arrives. A run that lost its connection and came
+back to the same writer can count one row twice: as `lost_store_failed`, and then as `purged` or
+`lost_after_store` with its file.
 
 The run also has:
 
+- `queued_now` and `queued_bytes`, which say how full its queue is. The writer's holds the rows of
+  senders too, which do not show in the `queued_now` of its tables;
 - `last_position`, `stored_position` and `confirmed_position`, which say how far its rows have got;
 - `data_writer_status` and, in the writer, `push_status`, each `failing` while the last attempt failed;
 - `swept_rows_lost`, in the writer only: lost rows of other runs, which no counter of those runs
@@ -400,7 +415,7 @@ bytes. Nothing is read from the environment.
 | --- | --- | --- |
 | `queue_capacity`, `queue_byte_limit` | 10,000 rows, 64 MiB | What waits in one run. A write that finds no room is refused. |
 | `max_row_size` | 256 KiB | The values of one row. |
-| `file_max_age`, `file_max_size` | 5 minutes, 25 MiB | When a file is closed and can be pushed. The age varies by up to 20%. |
+| `file_max_age`, `file_max_size` | 5 minutes, 25 MiB | When a file is closed and can be pushed. The age varies by up to 20%. A file with 64 MiB of values in rows larger than 8 KiB closes too, however small it is. |
 | `push_timeout` | 30 seconds | One push. |
 | `retry_initial_wait`, `retry_max_wait` | 1 second, 60 seconds | The longest random wait after a failed push. It starts at the first and doubles to the second. |
 | `shutdown_timeout` | 2 seconds | The end of the block. |

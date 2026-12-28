@@ -1,5 +1,5 @@
 # Copyright 2026 Steven Cutting
-"""Surface FileMaintenance: pushing, deleting, leftovers and the disk limits. Slices 3 to 7."""
+"""Surface FileMaintenance: pushing, deleting, leftovers and the disk limits."""
 
 import secrets
 import time

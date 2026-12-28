@@ -15,7 +15,8 @@ Renovate proposes every version bump in this repository; nothing merges automati
 
 | Pin | Where | Arrives |
 | --- | --- | --- |
-| Crates | `Cargo.lock`, `fuzz/Cargo.lock`, ranges in the manifests | Grouped, one pull request, opened without approval once a release is seven days old; lockfile-only within the caret ranges. |
+| Crates, except `duckdb` | `Cargo.lock`, `fuzz/Cargo.lock`, ranges in the manifests | Grouped, one pull request, opened without approval once a release is seven days old; lockfile-only within the caret ranges. |
+| DuckDB | the `duckdb` crate's range and `Cargo.lock`, and `python-duckdb` in `pyproject.toml` together | Held for dashboard approval. No gate compares the two: check that both name one DuckDB release (the crate's 1.20001.0 is DuckDB 2.0.1). The core also reads the text of two kinds of DuckDB's errors, as said below. |
 | GitHub Actions | SHA and version comment in every workflow and the setup action | Grouped, opened without approval after seven days. |
 | Rust toolchain | `rust-toolchain.toml` channel, `rust-version` in both manifests | Held for dashboard approval: a toolchain moves the lint set. |
 | pixi tools | `pyproject.toml` exact pins (including maturin and uv) | Held for dashboard approval; the app relocks `pixi.lock`. |
@@ -29,6 +30,15 @@ Renovate proposes every version bump in this repository; nothing merges automati
 
 The `setup-python` floor input moves by hand; the tooling interpreter moves only within
 3.14, and lychee's revision and its two `LYCHEE_VERSION` arguments move together. A vulnerability fix skips the approval hold.
+
+## DuckDB's error messages
+
+`crates/libtransect/src/store_error.rs` decides two things from the words of the bundled DuckDB:
+`is_durable`, whether a commit that failed is in the file all the same, and `names_damage`, whether a
+file is damaged. If a new release words them otherwise, stored rows can count as lost, or a damaged file
+can be kept. `a_commit_that_is_too_large_to_checkpoint_is_stored_all_the_same` and
+`damage_is_recognised_wherever_it_is` in `store_tests.rs` guard them, and run in `just test`. Before
+you take an update of DuckDB, see that both pass, and never change them only to fit the new words.
 
 ## Taking an update
 

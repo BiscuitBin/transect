@@ -3,7 +3,7 @@
 use crate::{
     TableDefinition,
     counts::{TableCounts, WriterState},
-    queue::Row,
+    queue::{QueueReceiver, Row},
 };
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use tokio::time::Instant;
@@ -15,9 +15,6 @@ const BYTES: usize = 8 * 1024 * 1024;
 /// How long a batch waits for rows of other threads and processes to share its commit,
 /// which is what costs the most.
 const WAIT: Duration = Duration::from_millis(100);
-/// The rows taken from the queue at once: few, because a batch looks at its bytes only
-/// after them.
-const TAKEN_AT_ONCE: usize = 64;
 
 /// Rows on their way from the queue to the store, in the order they were taken.
 #[derive(Debug, Default)]
@@ -29,13 +26,19 @@ pub(crate) struct Batch {
 }
 
 impl Batch {
-    /// How many rows may be added now. Never 0 in a batch that is not full.
-    pub(crate) fn room(&self) -> usize {
-        ROWS.saturating_sub(self.rows.len()).min(TAKEN_AT_ONCE)
+    /// Adds what is on the queue already until it is full, once its last rows were taken
+    /// from there. Only its last row can pass its bytes.
+    pub(crate) fn fill(&mut self, taken: usize, queue: &mut QueueReceiver) {
+        let now = Instant::now();
+        self.added(taken, now);
+        let before = self.rows.len();
+        let left = BYTES.saturating_sub(self.bytes);
+        queue.fill(&mut self.rows, ROWS, left);
+        self.added(self.rows.len().saturating_sub(before), now);
     }
 
     /// Notes that its last rows were added just now.
-    pub(crate) fn added(&mut self, taken: usize, now: Instant) {
+    fn added(&mut self, taken: usize, now: Instant) {
         let sizes = self.rows.iter().rev().take(taken).map(|row| row.size);
         self.bytes = sizes.fold(self.bytes, usize::saturating_add);
         self.due = self.due.or(Some(now + WAIT));
@@ -93,6 +96,7 @@ mod tests {
     use crate::{
         Column, ColumnType, FailureKind, HostLog, LogPhase,
         counts::RunCounts,
+        queue::queue,
         support::{OTHER, RUN, producer, row, table_of},
     };
 
@@ -131,13 +135,39 @@ mod tests {
     fn a_batch_is_due_when_it_is_full_of_rows_or_of_bytes() {
         let now = Instant::now();
         let mut rows = batch(std::iter::repeat_n(0, ROWS - 1), now);
-        assert_eq!(rows.room(), 1);
         assert!(!rows.is_due(now, false));
         rows.rows.extend(batch([0], now).rows);
         assert!(rows.is_due(now, false));
-        assert_eq!(Batch::default().room(), TAKEN_AT_ONCE);
         assert!(!batch([BYTES - 1], now).is_due(now, false));
         assert!(batch([BYTES - 1, 1], now).is_due(now, false));
+    }
+
+    /// What a batch takes from a queue that holds this many rows of one size.
+    async fn filled(size: usize, rows: usize) -> Batch {
+        let (sender, mut receiver) = queue(rows, 3 * BYTES);
+        for row in batch(std::iter::repeat_n(size, rows), Instant::now()).rows {
+            sender.send(row).await;
+        }
+        let mut batch = Batch::default();
+        let taken = receiver.take(&mut batch.rows, 1).await;
+        batch.fill(taken, &mut receiver);
+        batch
+    }
+
+    #[tokio::test]
+    async fn a_batch_takes_what_is_there_until_it_is_full() {
+        const MIB: usize = 1024 * 1024;
+        for (size, rows, expected) in [
+            (MIB, 20, 8),
+            // Only its last row passes the bytes.
+            (MIB - 1, 20, 9),
+            (0, ROWS + 1, ROWS),
+        ] {
+            let batch = filled(size, rows).await;
+            assert_eq!((batch.rows.len(), batch.bytes), (expected, expected * size));
+            assert!(batch.is_due(Instant::now(), false));
+        }
+        assert_eq!(filled(MIB, 3).await.rows.len(), 3);
     }
 
     #[test]

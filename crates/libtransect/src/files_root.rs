@@ -5,7 +5,12 @@ use std::{
     io,
     os::unix::net::SocketAddr,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering::SeqCst},
+    },
+    thread,
+    time::{Duration, Instant},
 };
 use tokio::task::{JoinError, spawn_blocking};
 use uuid::Uuid;
@@ -16,12 +21,46 @@ const LOCK: &str = "writer.lock";
 /// replaces it.
 const SOCKET: &str = "writer.sock";
 
+/// The runs of this process that may still be at work in their root folders.
+static AT_WORK: AtomicUsize = AtomicUsize::new(0);
+
+/// Counts one run in [`AT_WORK`].
+#[derive(Debug)]
+struct AtWork;
+
+impl AtWork {
+    fn begin() -> Self {
+        AT_WORK.fetch_add(1, SeqCst);
+        Self
+    }
+}
+
+impl Drop for AtWork {
+    fn drop(&mut self) {
+        AT_WORK.fetch_sub(1, SeqCst);
+    }
+}
+
+/// Waits at most `limit` until no run of this process has a hold on a root folder, and so none
+/// is inside `DuckDB`. Returns whether that came about.
+pub(crate) fn wait_until_idle(limit: Duration) -> bool {
+    let start = Instant::now();
+    while AT_WORK.load(SeqCst) > 0 {
+        if start.elapsed() >= limit {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(2));
+    }
+    true
+}
+
 /// A run's hold on its root folder. Once it has the lock, every clone holds it: the lock
 /// is free when the last one is gone.
 #[derive(Clone, Debug)]
 pub(crate) struct Root {
     pub(crate) folder: PathBuf,
-    lock: Arc<File>,
+    /// The lock is let go before the run stops counting as at work.
+    lock: Arc<(File, AtWork)>,
     #[cfg(test)]
     pub(crate) faults: Faults,
 }
@@ -43,7 +82,7 @@ impl Root {
     /// Whether the lock is this run's now. It excludes another run of the same process too,
     /// because it is on the open file.
     pub(crate) fn try_lock(&self) -> bool {
-        self.lock.try_lock().is_ok()
+        self.lock.0.try_lock().is_ok()
     }
 }
 
@@ -85,7 +124,7 @@ fn open(folder: &Path) -> io::Result<Root> {
     fs::remove_file(check)?;
     Ok(Root {
         folder,
-        lock: Arc::new(lock),
+        lock: Arc::new((lock, AtWork::begin())),
         #[cfg(test)]
         faults: Faults::default(),
     })
@@ -244,7 +283,7 @@ mod tests {
         assert!(!told.recv().unwrap());
         in_time(move || {
             while !next.try_lock() {
-                std::thread::yield_now();
+                thread::yield_now();
             }
         });
     }

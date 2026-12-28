@@ -3,7 +3,9 @@ name: Mutants
 # Mutation testing is a report, not a gate: a mutant that survives is a
 # finding for a person, and the run grows with the core. So this is never a
 # required check, never in ci.yml's `ci-ok` needs, and never on a pull
-# request. A red run means a mutant survived; the artefact says which.
+# request. A whole run takes hours, so this tries mutants in random order until
+# its limit, which makes every run red: the artefact says what was tried and
+# what survived.
 
 on:
   schedule:
@@ -35,9 +37,15 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-key: mutants
-      - run: just mutants
-      # Unless cancelled, so a run that found a surviving mutant (exit 2)
-      # still leaves its report. Four weeks, to compare a month of runs.
+      # The step's own limit, below the job's: a job that reaches its limit is
+      # cancelled, and would leave no report. DuckDB is compiled first and takes
+      # about half of it, so a run tries a handful of mutants, or on a slow
+      # runner none.
+      - run: just mutants --shuffle
+        timeout-minutes: 20
+      # Unless cancelled, so a run that found a surviving mutant (exit 2), or
+      # was stopped at the limit above, still leaves its report. Four weeks, to
+      # compare a month of runs.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

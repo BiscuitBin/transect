@@ -8,6 +8,7 @@ is ignored where it says so, and every other difference is a ``LayoutError``.
 from __future__ import annotations
 
 import json
+import re
 from typing import TYPE_CHECKING, Any, TypedDict
 
 import duckdb
@@ -132,6 +133,24 @@ def _definition(text: str) -> _Definition:
     return definition
 
 
+def _is_compact(text: str) -> bool:
+    """Say whether a value is JSON with the keys of each object sorted and no space around."""
+
+    def in_order(pairs: list[tuple[str, object]]) -> None:
+        keys = [key for key, _ in pairs]
+        if keys != sorted(set(keys)):
+            raise ValueError
+
+    def refuse(_: str) -> None:
+        raise ValueError
+
+    try:
+        json.loads(text, object_pairs_hook=in_order, parse_constant=refuse)
+    except ValueError:
+        return False
+    return not re.search(r"\s", re.sub(r'"(?:[^"\\]|\\.)*"', "", text))
+
+
 def _check_table(
     database: duckdb.DuckDBPyConnection,
     table: tuple[str, str],
@@ -146,6 +165,14 @@ def _check_table(
     required = [column["name"] for column in definition["columns"] if column["required"]]
     for broken, condition in _broken_rows([*_EVERY_ROW, *required], levels):
         _expect_none(database, f"{table}: {broken}", f"FROM {_named(table)} WHERE {condition}")
+    found = database.execute(f"SELECT count(*) FROM {_named(table)}").fetchone()  # noqa: S608 -- names of the file, quoted.
+    _expect(found != (0,), f"{table} is listed and has no row")
+    for column in definition["columns"]:
+        if column["type"] == "json":
+            name = _quoted(column["name"])
+            values = database.execute(f"SELECT {name} FROM {_named(table)} WHERE {name} NOT NULL")  # noqa: S608 -- the same.
+            wrong = next((text for (text,) in values.fetchall() if not _is_compact(text)), None)
+            _expect(wrong is None, f"{table} has a json value of another form: {wrong}")
     if definition["key"]:
         slot = _list(["_transect_attribution", *levels, *definition["key"]])
         _expect_none(

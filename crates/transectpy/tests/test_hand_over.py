@@ -1,5 +1,5 @@
 # Copyright 2026 Steven Cutting
-"""Surface HandOver: what a push carries, and its three kinds of answer. Slices 3 and 6."""
+"""Surface HandOver: what a push carries, and its three kinds of answer."""
 
 import os
 import socket
@@ -12,7 +12,7 @@ from typing import TypedDict
 from duckdb_files import closed_files
 from duckdb_files import rows as rows_of
 from receiver import Receiver
-from support import Event, Setting, SettingKey, online, run_of, stored, until
+from support import PATIENT, Event, Setting, SettingKey, online, run_of, stored, until
 from transectpy import Component, Config, Confluence, Json, Producer, Production, Table
 
 PARENT_RUN = "0192f3a0-9100-7a00-8001-2b4c6d8e0f10"
@@ -35,6 +35,7 @@ def quick() -> tuple[Confluence, Table[Event, None]]:
     """
     confluence = Confluence(
         Config(
+            shutdown_timeout=timedelta(seconds=30),
             file_max_age=timedelta(milliseconds=200),
             retry_initial_wait=timedelta(milliseconds=10),
             retry_max_wait=timedelta(milliseconds=50),
@@ -205,7 +206,7 @@ def test_values_at_their_edges_arrive_as_written(
 
 def test_two_runs_that_write_one_slot_leave_one_row(root: Path, receiver: Receiver) -> None:
     """Decision 0014: the later run's row stays, and both runs stay among the producers."""
-    first, second = Confluence(), Confluence()
+    first, second = Confluence(PATIENT), Confluence(PATIENT)
     tables = [
         c.keyed_state(SettingKey, Setting, namespace="app", name="settings", tenant=None)
         for c in (first, second)

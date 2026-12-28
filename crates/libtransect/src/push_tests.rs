@@ -39,10 +39,15 @@ async fn a_push_is_one_whole_put_below_the_endpoints_path() {
         let pushed = destination(&endpoint, Duration::MAX).push(RUN, 7, &path);
         assert_eq!(pushed.await, Answer::Confirmed);
     }
+    // The other endpoints have an address: this one has a name to look up.
+    let named = receiver.endpoint.replace("127.0.0.1", "localhost");
+    let pushed = destination(&named, Duration::MAX).push(RUN, 7, &path);
+    assert_eq!(pushed.await, Answer::Confirmed);
     let requests = receiver.requests();
+    assert_eq!(requests[4].header("host"), named.strip_prefix("http://"));
     let paths: Vec<_> = requests.iter().map(|push| push.path.as_str()).collect();
     let below = |base| format!("{base}/v1/runs/{RUN}/files/7");
-    assert_eq!(paths, ["", "", "/a/b", "/a/b"].map(below));
+    assert_eq!(paths, ["", "", "/a/b", "/a/b", ""].map(below));
     let first = &requests[0];
     assert_eq!(first.method, "PUT");
     assert_eq!(
@@ -101,6 +106,9 @@ fn a_reason_is_cut_and_may_be_missing() {
     };
     let long = format!(r#", "reason": "{}""#, "ß".repeat(300));
     assert_eq!(refusal(&long), Answer::Refused("ß".repeat(200)));
+    // The host's log shows it, and a receiver must not write lines of its own there.
+    let forged = refusal(r#", "reason": "no\n12:00 CRITICAL \u001b[2J""#);
+    assert_eq!(forged, Answer::Refused("no 12:00 CRITICAL  [2J".to_owned()));
     let none = Answer::Refused("it gave no reason".to_owned());
     assert_eq!(refusal(""), none);
 }

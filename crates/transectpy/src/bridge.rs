@@ -15,7 +15,7 @@ use std::{
     sync::{Mutex, PoisonError},
     time::Duration,
 };
-use transect::{Error, FakeRecords, Production, WriteValues, after_fork_in_child};
+use transect::{Error, FakeRecords, Production, WriteValues, after_fork_in_child, wait_for_disk};
 
 create_exception!(
     transectpy,
@@ -40,6 +40,11 @@ create_exception!(
 /// for each record and at the end of its run, so this only has to be long.
 const LOG_WAIT: Duration = Duration::from_hours(1);
 
+/// How long the exit of the process may wait for a store call that a run gave up at its limit.
+/// One batch or one file is left by then, which takes a fraction of a second. A disk that hangs
+/// for ever must not keep the process.
+const EXIT_WAIT: Duration = Duration::from_secs(5);
+
 fn exception(error: &Error) -> PyErr {
     let message = error.to_string();
     match *error {
@@ -60,6 +65,14 @@ fn check_config(config: &Bound<'_, PyAny>) -> PyResult<()> {
 #[pyfunction(name = "after_fork_in_child")]
 fn forked() {
     after_fork_in_child();
+}
+
+/// For the exit of the interpreter, once every run has ended: the process must not go while
+/// a thread is still inside `DuckDB`.
+#[pyfunction]
+fn before_exit(py: Python<'_>) {
+    // Past the limit the process ends all the same.
+    let _ = py.detach(|| wait_for_disk(EXIT_WAIT));
 }
 
 #[pyclass(frozen, module = "transectpy._bridge")]
@@ -230,5 +243,6 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Run>()?;
     module.add_class::<HostLog>()?;
     module.add_function(wrap_pyfunction!(check_config, module)?)?;
+    module.add_function(wrap_pyfunction!(before_exit, module)?)?;
     module.add_function(wrap_pyfunction!(forked, module)?)
 }

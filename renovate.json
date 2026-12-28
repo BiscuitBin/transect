@@ -62,6 +62,19 @@
       "allowedVersions": "/^3\\.14\\./"
     },
     {
+      "description": "DuckDB: the duckdb crate, which bundles it, and python-duckdb, with which the tests read what the client writes, one pull request, so that the two stay on one DuckDB release. After the crates and pixi rules, so that it takes the crate out of the group that opens by itself. Held for dashboard approval, because a new DuckDB can write another storage format; a vulnerability-fix pull request skips that approval.",
+      "matchManagers": [
+        "cargo",
+        "pixi"
+      ],
+      "matchDepNames": [
+        "duckdb",
+        "python-duckdb"
+      ],
+      "groupName": "duckdb",
+      "dependencyDashboardApproval": true
+    },
+    {
       "description": "python-version inputs of setup-python are manual: 3.11 is the abi3 floor (decision 0007), not a version to bump.",
       "matchManagers": [
         "github-actions"

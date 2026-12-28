@@ -255,9 +255,11 @@ def _establish_production(core: _bridge.Confluence, reporter: Production) -> _br
 
 
 @cache
-def _handle_forks() -> None:
-    """Tell the client about each fork from now on, once in a process."""
+def _handle_process() -> None:
+    """Tell the client about each fork from now on and about the exit, once in a process."""
     os.register_at_fork(after_in_child=_bridge.after_fork_in_child)
+    # Before any run registers its own end, and so called after them all.
+    atexit.register(_bridge.before_exit)
 
 
 @final
@@ -268,7 +270,7 @@ class Confluence:
         """Make a confluence with these limits, or with the defaults."""
         self._state = _State(Config() if config is None else config)
         self._tables: dict[tuple[str, str], object] = {}
-        _handle_forks()
+        _handle_process()
 
     def _declare(
         self,

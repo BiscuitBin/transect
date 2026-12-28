@@ -15,8 +15,10 @@ use std::{
 };
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-/// The version of everything in this file. A writer refuses a sender with another one, so
-/// `Hello` keeps its place and its first field in every version.
+/// The version of everything in this file. A writer refuses a sender with another one, and
+/// reads the whole `Hello` to find out: so in every version `Hello` stays the first message of
+/// `ToWriter` and `Refuse` the second of `ToSender`, each with the layout it has now,
+/// `ProducerInfo` included.
 pub(crate) const PROTOCOL: u32 = 1;
 
 /// The largest frame either side reads or writes.
@@ -79,13 +81,6 @@ pub(crate) struct TableDelta {
     pub(crate) lost_store_failed: u64,
     pub(crate) lost_after_store: u64,
     pub(crate) purged: u64,
-}
-
-impl TableDelta {
-    /// The rows lost in either way.
-    pub(crate) const fn lost(&self) -> u64 {
-        self.lost_store_failed.saturating_add(self.lost_after_store)
-    }
 }
 
 /// One row, whose table is the one declared under this number.

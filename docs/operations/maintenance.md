@@ -16,7 +16,7 @@ blocked merge.
 | --- | --- | --- | --- |
 | `audit.yml` | Every pull request, Mondays 06:00 UTC, on demand | `just audit`: RustSec advisories for the workspace and the fuzz crate, and yanked releases. | An advisory or a yanked release affects `Cargo.lock` or `fuzz/Cargo.lock`. |
 | `fuzz.yml` | Mondays 07:00 UTC, on demand | `just fuzz <target> 300` for each fuzz target, five minutes each. | A crash; the failing input is uploaded as the `fuzz-<target>` artefact for 28 days. |
-| `mutants.yml` | Mondays 07:00 UTC, on demand | `just mutants` over `libtransect` and `transect`. | A mutant survived, and the `mutants` artefact (28 days) says which; or the run stopped at its 30-minute limit. Every run of today's core does, and what to do about it is [open](../project/open-decisions.md). |
+| `mutants.yml` | Mondays 07:00 UTC, on demand | `just mutants --shuffle` over `libtransect` and `transect`, for 20 minutes: a random sample, because a whole run takes hours. | Nothing by itself: every run stops at that limit, and so is red. The `mutants` artefact (28 days) says what was tried and what survived. How to cover the core is [open](../project/open-decisions.md). |
 | `pages.yml` | Every push to `main`, on demand | `just site`, the API reference built by `just doc` with a root index, uploaded as the Pages artefact. | The site did not build. |
 
 All four use the shared setup action, SHA-pinned actions, read-only default permissions,
@@ -44,7 +44,9 @@ gh workflow run pages.yml --ref main
   not apply.
 - **Fuzz crash:** replay the downloaded input with `just fuzz-replay <target> <file>`,
   fix the crash in the core, and add a regression test.
-- **Surviving mutant:** add the test that kills it.
+- **Surviving mutant:** add the test that kills it, delete the code that it shows to be
+  unneeded, or leave it if it changes nothing that anyone can see. `just mutants -f <file>`
+  tries one file: about ten minutes of building, and then one to three minutes a mutant.
 
 ## Related pages
 

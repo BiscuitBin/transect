@@ -1,9 +1,9 @@
 # Copyright 2026 Steven Cutting
-"""Surface Storing: the data writer and its database files. Slice 2 onwards.
+"""Surface Storing: the data writer and its database files.
 
 What a failed store, a file that stops working or a dead data writer does cannot be made
-to happen on demand from Python. Those rules are tested in Rust, in the core's test rig
-with scripted events and a fake store, and are not repeated here.
+to happen on demand from Python. Those rules are tested in Rust, where the core's tests can
+make a step of the store fail, and are not repeated here.
 """
 
 import fcntl
@@ -83,6 +83,7 @@ def test_positions_only_increase_across_a_runs_files(root: Path) -> None:
     writes = 60_000
     confluence = Confluence(
         Config(
+            shutdown_timeout=timedelta(seconds=30),
             file_max_size=1_048_576,
             queue_capacity=writes,
             retry_initial_wait=timedelta(milliseconds=10),
@@ -111,6 +112,7 @@ def test_a_file_closes_on_age(root: Path) -> None:
     """FileClosing: after file_max_age from its first stored row, spread by up to 20%."""
     confluence = Confluence(
         Config(
+            shutdown_timeout=timedelta(seconds=30),
             file_max_age=timedelta(milliseconds=200),
             retry_initial_wait=timedelta(milliseconds=10),
             retry_max_wait=timedelta(milliseconds=50),

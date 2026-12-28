@@ -111,7 +111,8 @@ Annotation      Column type  A value fits when it is
 ``Json``        json         what the alias names, with ``None`` only inside another
 ==============  ===========  =========================================================
 
-An instant is cut to the microsecond. A ``Json`` value is up to 128 levels deep.
+An instant is cut to the microsecond. A ``Json`` value is up to 128 levels deep. An
+``int`` in it is within 64 bits, signed, and a ``float`` in it is finite.
 
 ``NotRequired[T]`` makes a column optional. ``T | None`` without it is refused when the
 table is declared. Nothing is converted: a write with a value that does not fit is
@@ -450,8 +451,9 @@ class Client(Generic[_HandleT_co]):
     ``Confluence.get_client`` makes it. It binds a tenant and holds no rows. Its
     parameter is the ``TypedDict`` of the tenant it was opened with, or ``None``: a
     function that takes a handle says ``Client[OrgProject]``, or ``Client[object]`` for
-    any handle. It is a block, and works only inside it. Use a handle only in the thread or
-    task that opened it: this is documented and not checked (``OneThreadOrTaskPerHandle``).
+    any handle. It is a block: once that has ended, a write through the handle is discarded
+    and raises. Use a handle only in the thread or task that opened it: this is documented
+    and not checked (``OneThreadOrTaskPerHandle``).
     """
 
     def __enter__(self) -> Client[_HandleT_co]: ...
@@ -502,11 +504,11 @@ class Client(Generic[_HandleT_co]):
         3. Establish is ending: ``discarded_closing``.
         4. ``table`` is not a table of this handle's confluence: ``discarded_foreign_table``.
         5. A row that does not fit its table, a row that is not a ``dict``, the wrong number
-            of ``dict``s for the table's kind, or a tenant that is no mapping:
-            ``rejected_invalid``.
+            of ``dict``s for the table's kind, or, for a table that declares levels, a
+            tenant that is no mapping: ``rejected_invalid``.
         6. More than ``Config.max_row_size`` bytes of values: ``rejected_oversize``. A
-            ``Json`` value that holds more than that number of values is too large whatever
-            they are, and is not read to its end.
+            ``Json`` value that holds more than that number of values and characters of text,
+            all together, is too large whatever they are, and is not read to its end.
         7. The run's own thread has died: ``discarded_writer_stopped``.
         8. This run's queue has no room for the row: ``rejected_queue_full``. The rows
             that wait in it are kept.
@@ -515,7 +517,8 @@ class Client(Generic[_HandleT_co]):
         An accepted row is ``attributed`` when the tenant in force gives every level its
         table declares, ``unattributed`` when a level is missing, and ``untenanted`` for a
         tenant-free table. A level named on the write that the table does not declare is
-        dropped and counted in ``tenant_dropped``.
+        dropped and counted in ``tenant_dropped``. So is a tenant that is no mapping, for a
+        tenant-free table.
 
         Besides ``ClientClosedError``, only Python itself raises: ``TypeError`` for a
         keyword this method does not have. A call with no argument at all is counted in
@@ -629,13 +632,17 @@ class RunDiagnostics:
     """The highest position of this run's rows in a file that a receiver confirmed. A run
     that sends its rows hears it from the writer."""
     oldest_queued_age: Final[timedelta | None]
+    """Of the rows that this run accepted. In the writer it says nothing of those of senders."""
     last_store_at: Final[datetime | None]
     last_push_at: Final[datetime | None]
     push_status: Final[PushStatus | None]
     push_failures: Final[int | None]
     queued_now: Final[int | None]
+    """Rows waiting in this run's queue. In the writer that is one queue for all: the
+    rows of senders count here, and not in the writer's tables."""
     queue_capacity: Final[int | None]
     queued_bytes: Final[int | None]
+    """The bytes of their values."""
     queue_byte_limit: Final[int | None]
     data_writer_status: Final[WriterStatus | None]
     local_database_size: Final[int | None]

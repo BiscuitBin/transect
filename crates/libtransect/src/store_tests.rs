@@ -55,14 +55,9 @@ fn a_batch_holds_rows_of_several_runs_and_tables() {
         event(&own_second, 2),
         event(&own, 3),
     ];
-    let stored = store.store(&batch).unwrap();
-    let expected = [(RUN, "first", 2), (RUN, "second", 1), (OTHER, "first", 1)];
-    assert_eq!(stored.rows, counted(expected));
-    assert_eq!(stored.highest_positions, [(RUN, 3), (OTHER, 7)].into());
-    let stored = store.store(&[event(&own, 4)]).unwrap();
-    assert_eq!(stored.rows, counted([(RUN, "first", 1)]));
-    assert_eq!(stored.highest_positions, [(RUN, 4)].into());
-    assert_eq!(store.store(&[]).unwrap(), Stored::default());
+    store.store(&batch).unwrap();
+    store.store(&[event(&own, 4)]).unwrap();
+    store.store(&[]).unwrap();
 
     let closed = store.close().unwrap();
     let expected = [(RUN, "first", 3), (RUN, "second", 1), (OTHER, "first", 1)];
@@ -138,6 +133,38 @@ fn a_store_that_no_longer_answers_says_so_and_keeps_its_earlier_batches() {
     assert!(!error.is_damage(), "{error}");
     let closed = recover(&path, RUN, 1).unwrap();
     assert_eq!(closed.rows, counted([(RUN, "first", 1)]));
+}
+
+#[test]
+fn a_commit_that_is_too_large_to_checkpoint_is_stored_all_the_same() {
+    let scratch = Scratch::new();
+    let path = scratch.file("1.duckdb");
+    let mut store = Store::open(&path, RUN, 1).unwrap();
+    let columns = vec![Column::new("note", ColumnType::Text, true)];
+    let table = table_of(RUN, &TableDefinition::time_series("ops", "notes", columns));
+    // They compress so well that the file stays small.
+    let note = |position: u64| {
+        let part = format!("field-{}: value; ", position.rem_euclid(7));
+        row(
+            &table,
+            position,
+            &[],
+            vec![Some(text(&part.repeat(15_000)))],
+        )
+    };
+    let mut positions = 1..=4000;
+    let mut stored = 0;
+    while store.answers() {
+        let batch: Vec<_> = positions.by_ref().take(34).map(note).collect();
+        assert!(!batch.is_empty(), "every checkpoint succeeded");
+        store.store(&batch).unwrap();
+        stored += 34;
+    }
+    // Nothing else is done with this file until it is closed, with more memory.
+    store.close().unwrap_err();
+    let closed = recover(&path, RUN, 1).unwrap();
+    assert_eq!(closed.rows, counted([(RUN, "notes", stored)]));
+    assert_eq!(scratch.names(), ["1.duckdb"]);
 }
 
 // ------------------------------------------------------------- one file ---
@@ -221,7 +248,7 @@ fn every_connection_keeps_to_the_limits() {
     let path = scratch.file("1.duckdb");
     Store::open(&path, RUN, 1).unwrap().close().unwrap();
     for mode in [AccessMode::ReadWrite, AccessMode::ReadOnly] {
-        let db = files::connect(&path, mode).unwrap();
+        let db = files::connect(&path, mode, files::MEMORY).unwrap();
         for (name, expected) in [
             ("threads", "1"),
             ("async_threads", "0"),
@@ -310,7 +337,12 @@ fn a_closed_file_is_counted_while_another_process_reads_it() {
 fn a_file_whose_writer_was_killed_while_making_it_has_no_rows() {
     if let Some(directory) = child_directory() {
         let _made = Store::open(&directory.join("1.duckdb"), RUN, 1).unwrap();
-        let db = files::connect(&directory.join("2.duckdb"), AccessMode::ReadWrite).unwrap();
+        let db = files::connect(
+            &directory.join("2.duckdb"),
+            AccessMode::ReadWrite,
+            files::MEMORY,
+        )
+        .unwrap();
         db.execute_batch("BEGIN; CREATE SCHEMA transect; CREATE TABLE transect.file (n BIGINT)")
             .unwrap();
         std::process::abort();
@@ -395,7 +427,7 @@ fn a_file_that_is_not_what_its_name_says_is_damaged() {
     ] {
         delete(&path).unwrap();
         make();
-        let db = files::connect(&path, AccessMode::ReadWrite).unwrap();
+        let db = files::connect(&path, AccessMode::ReadWrite, files::MEMORY).unwrap();
         db.execute_batch(change).unwrap();
         db.close().unwrap();
         let error = recover(&path, RUN, 1).unwrap_err();
@@ -446,7 +478,8 @@ fn damage_is_recognised_wherever_it_is() {
 
 // ------------------------------------------------------------- measures ---
 
-/// Prints what the hand-back quotes. The times depend on the machine, so none is checked.
+/// Prints how long the rows take and how large their file is. That depends on the machine, so
+/// only the number of rows is checked.
 #[test]
 fn a_file_takes_a_hundred_thousand_rows() {
     let scratch = Scratch::new();

@@ -22,14 +22,6 @@ use uuid::Uuid;
 /// The rows of a batch by their table's namespace and name, with its definition.
 type Groups<'a> = BTreeMap<(&'a str, &'a str), (&'a TableDefinition, Vec<&'a Row>)>;
 
-/// What a stored batch held. A keyed row that another has replaced counts too.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Stored {
-    pub(crate) rows: RowCounts,
-    /// The highest position of each run in the batch.
-    pub(crate) highest_positions: BTreeMap<Uuid, u64>,
-}
-
 /// The one open database file.
 #[derive(Debug)]
 pub(crate) struct Store {
@@ -51,7 +43,7 @@ impl Store {
     }
 
     fn make(path: &Path, run_id: Uuid, file_number: u64) -> Result<Self, StoreError> {
-        let mut db = files::connect(path, AccessMode::ReadWrite)?;
+        let mut db = files::connect(path, AccessMode::ReadWrite, files::MEMORY)?;
         layout::create_file(&mut db, run_id, file_number)?;
         Ok(Self {
             db,
@@ -62,19 +54,9 @@ impl Store {
     }
 
     /// Stores a batch in one transaction, or nothing of it. All rows of one table must
-    /// have the same definition: this is not checked.
-    pub(crate) fn store(&mut self, batch: &[Row]) -> Result<Stored, StoreError> {
-        self.write(batch)?;
-        Ok(count(batch))
-    }
-
-    /// Whether it can still be used after a failed batch. If not, its file must be closed
-    /// and recovered.
-    pub(crate) fn answers(&self) -> bool {
-        self.db.execute_batch("SELECT 1").is_ok()
-    }
-
-    fn write(&mut self, batch: &[Row]) -> duckdb::Result<()> {
+    /// have the same definition: this is not checked. It can be stored and leave a store that
+    /// does not answer.
+    pub(crate) fn store(&mut self, batch: &[Row]) -> Result<(), StoreError> {
         let groups = by_table(batch);
         let producers = new_producers(batch, &self.runs);
         // An error drops the transaction, which rolls it back.
@@ -85,12 +67,20 @@ impl Store {
         groups
             .values()
             .try_for_each(|(table, rows)| store_table(&transaction, table, rows, &self.tables))?;
-        transaction.commit()?;
+        transaction
+            .commit()
+            .or_else(|error| error::is_durable(&error).then_some(()).ok_or(error))?;
         self.runs.extend(producers.into_keys());
         let tables = groups.into_keys();
         self.tables
             .extend(tables.map(|(namespace, name)| (namespace.to_owned(), name.to_owned())));
         Ok(())
+    }
+
+    /// Whether it can still be used after a batch. If not, its file must be closed
+    /// and recovered.
+    pub(crate) fn answers(&self) -> bool {
+        self.db.execute_batch("SELECT 1").is_ok()
     }
 
     /// The bytes on disk of the file and its log.
@@ -153,20 +143,6 @@ fn store_table(
         TableKind::KeyedState => layout::replace_slots(db, table, rows),
         _ => layout::add_rows(db, table, rows),
     }
-}
-
-fn count(batch: &[Row]) -> Stored {
-    let mut stored = Stored::default();
-    for row in batch {
-        let table = &row.table.definition;
-        let run_id = row.table.run.producer.run_id;
-        let key = (run_id, table.namespace.clone(), table.name.clone());
-        let rows = stored.rows.entry(key).or_default();
-        *rows = rows.saturating_add(1);
-        let highest = stored.highest_positions.entry(run_id).or_default();
-        *highest = row.position.max(*highest);
-    }
-    stored
 }
 
 #[cfg(test)]

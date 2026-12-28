@@ -46,6 +46,13 @@ them. Their figures come from `.scratch/client-mvp/research/06-what-one-writer-m
 - **Why a store or a push failed.** Whether the host is told. No adopted log record or counter
   carries the reason of a failed store or a failed push, so it is shown nowhere. The records
   of a refused file, an unreadable file and a broken connection do give theirs. Blocks: nothing.
+- **A file that is kept.** Whether the host is told of a file that could not be opened for a reason
+  that may pass, such as too little memory. It is tried again and stays on disk, its rows count as
+  stored, and no record or counter shows it. Blocks: nothing.
+- **Permissions in the root folder.** Whether the client makes its folder and files private to the
+  user. They get the process's defaults, so with the usual ones other users of the machine can read
+  the rows, and can hold the lock, so that no run stores anything. Private files would stop runs of
+  several users from sharing a root. Blocks: nothing.
 - **The order of rows in a shared file.** Whether the rows of several runs are put in run order
   before their file is pushed, and how. They lie in the order they were stored, which compresses
   worse. Several equally busy processes that each wrote 400,000 small rows or more, as fast as they
@@ -104,11 +111,37 @@ Open points about the toolchain, the gates and the release.
   has come due: the client counts rows, positions and bytes. Its code adds, subtracts and
   multiplies those with the `checked_` and `saturating_` methods and with atomics, whose
   additions wrap. There are a handful of exceptions, and no rule holds it to that. Blocks: nothing.
+- **CI's time limits.** How long each job may take now that DuckDB is compiled from source. One
+  build of it took 7 to 13 minutes on a machine with four CPUs, and a cold `just check` makes five. The
+  limits are older than that, and none was changed:
+
+  | Job | Limit, minutes | Cold builds of DuckDB |
+  | --- | --- | --- |
+  | `check` in `ci.yml` | 30 | 5 |
+  | `rust` in `ci.yml`, on Linux | 30 | 3 |
+  | `python` in `ci.yml` | 30 | 2 |
+  | `coverage` in `ci.yml` | 20 | 1 |
+  | `build` in `pages.yml` | 15 | 1 |
+  | `verify` in `release-crates.yml` | 45 | 5 or more |
+  | `publish` in `release-crates.yml` | 30 | 2 |
+  | `linux` and `macos` in `release-pypi.yml` | 45 | 1 each |
+  | `fuzz` in `fuzz.yml` | 30 | 1 for each target, and 5 minutes of fuzzing |
+
+  By these figures `check` and `verify` cannot fit, and `rust`, `python` and `publish` may not. The cargo cache is
+  saved only by a run on `main` that succeeds, so a job that reaches its limit leaves the next
+  one as cold. None of these has run on the client since DuckDB was added. Blocks: a green `ci-ok`, which is the
+  one check that a merge should require, and the first release.
+- **The wiring of the Python package.** Whether the native module holds only the private handles, and
+  the public stub moves to `__init__.pyi`. Today `src/lib.rs` also puts the public names, which are
+  written in Python, into the native module, so that the stub `_transectpy.pyi` describes it. The
+  other form was estimated to save about 15 lines of Rust and one list of names. It would change
+  `AGENTS.md`, which calls that stub canonical, decision 0013 and the release workflow. Blocks: nothing.
 - **Mutation testing at the core's size.** How the weekly report covers the core. A whole
   run of `just mutants` would take roughly 18 hours: one was stopped after 90 minutes with 63 of 877
-  mutants tried. The scheduled workflow stops after 30 minutes, so it cannot finish. Building
-  DuckDB alone took about 11 minutes on the build's own machine. Blocks: nothing; the run is a
-  report and not a gate.
+  mutants tried. The scheduled workflow tries mutants in random order for 20 minutes, and building
+  DuckDB alone took 9 to 11 minutes on the build's own machine, so it covers a handful each week at
+  most. Run by hand, `just mutants -f <file>` covers one module in half an hour to two hours.
+  Blocks: nothing; the run is a report and not a gate.
 - **Free-threaded wheels.** Whether the release workflow also builds `cp314t` wheels for
   free-threaded Python, which the stable ABI does not cover. Blocks: nothing; the abi3
   wheels serve every supported CPython.

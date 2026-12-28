@@ -10,14 +10,21 @@ from contextlib import closing
 from http import HTTPStatus
 from http.client import HTTPConnection, RemoteDisconnected
 from pathlib import Path
+from typing import TypedDict
 
 import pytest
 from duckdb_files import change, closed_files
 from receiver import Receiver
 from support import Event, Org, OrgProject, Setting, SettingKey, offline
-from transectpy import Confluence, KeyedTable, Scope, Table
+from transectpy import Confluence, Json, KeyedTable, Scope, Table
 
 FORMAT = "application/vnd.transect.duckdb; version=1"
+
+
+class Doc(TypedDict):
+    """A row with a json column."""
+
+    doc: Json
 
 
 @pytest.fixture
@@ -28,7 +35,8 @@ def file(
     org_project: Scope[OrgProject],
     root: Path,
 ) -> Path:
-    """Give a closed file that the client wrote: two events and two settings."""
+    """Give a closed file that the client wrote: two events, two settings and a document."""
+    docs = confluence.time_series(Doc, namespace="app", name="docs", tenant=None)
     with (
         confluence.establish(offline(root)),
         confluence.get_client(org_project, {"org": "o", "project": "p"}) as client,
@@ -37,6 +45,7 @@ def file(
         client.write(events, {"name": "n", "size": 2}, tenant={"org": "o", "project": ""})
         client.write(settings, {"key": "theme"}, {"value": "dark"})
         client.write(settings, {"key": "font"}, {"value": "mono"})
+        client.write(docs, {"doc": {"b": [1e300, ' \\" '], "a": {}, "é": None}})
     (written,) = closed_files(root)
     return written
 
@@ -186,6 +195,12 @@ def test_a_body_that_ends_short_is_not_a_push(receiver: Receiver, file: Path) ->
         "UPDATE app.events SET _transect_attribution = 'attributed'",
         "UPDATE app.events SET _transect_attribution = 'unattributed'",
         "UPDATE app.settings SET key = 'theme'",
+        "DELETE FROM app.events",
+        "UPDATE app.docs SET doc = 'none'",
+        "UPDATE app.docs SET doc = 'NaN'",
+        "UPDATE app.docs SET doc = '[1, 2]'",
+        """UPDATE app.docs SET doc = '{"b":1,"a":2}'""",
+        """UPDATE app.docs SET doc = '{"a":1,"a":2}'""",
     ],
 )
 def test_a_file_that_breaks_the_layout_is_not_stored(

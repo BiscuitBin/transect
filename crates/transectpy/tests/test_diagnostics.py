@@ -1,5 +1,5 @@
 # Copyright 2026 Steven Cutting
-"""Surface Diagnostics: the confluence-wide part of the snapshot. Slice 1."""
+"""Surface Diagnostics: the confluence-wide part of the snapshot."""
 
 import transectpy
 from support import Event
@@ -39,6 +39,17 @@ def test_a_snapshot_does_not_change_after_it_is_taken(
         client.write(plain, {"name": "n", "size": 1})
     assert before.discarded_not_established == 0
     assert confluence.diagnostics().discarded_not_established == 1
+
+
+def test_what_the_client_tells_can_be_put_in_a_set(
+    confluence: Confluence, plain: Table[Event, None]
+) -> None:
+    """Each object equals only itself, as the stub's plain classes say."""
+    with confluence.establish(Fake()) as run, confluence.get_client() as client:
+        client.write(plain, {"name": "n", "size": 1})
+    first, second = confluence.diagnostics(), confluence.diagnostics()
+    told = {first, second, first.run, second.run, *run.recorded_writes}
+    assert len(told) == len([first, second, first.run, second.run, *run.recorded_writes])
 
 
 def test_there_is_no_other_channel() -> None:

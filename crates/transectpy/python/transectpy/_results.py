@@ -40,7 +40,7 @@ def make(cls: type[_T], fields: Mapping[str, object]) -> _T:
 
 
 @final
-@dataclass(frozen=True, init=False, match_args=False)
+@dataclass(frozen=True, eq=False, init=False, match_args=False)
 class RecordedWrite:
     """What a fake reporter keeps for one write."""
 
@@ -110,7 +110,7 @@ class TableDiagnostics:
 
 
 @final
-@dataclass(frozen=True, init=False, match_args=False)
+@dataclass(frozen=True, eq=False, init=False, match_args=False)
 class RunDiagnostics:
     """The latest run, while it is in force and after it ends."""
 
@@ -136,7 +136,7 @@ class RunDiagnostics:
 
 
 @final
-@dataclass(frozen=True, init=False, match_args=False)
+@dataclass(frozen=True, eq=False, init=False, match_args=False)
 class Diagnostics:
     """A snapshot of what the client reports about itself."""
 

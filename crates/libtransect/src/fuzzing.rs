@@ -11,8 +11,10 @@ use std::{
     task::{Context, Poll, Waker},
 };
 
-/// Reads bytes as the writer reads what a sender says, up to the first thing that is wrong.
-/// The tables are declared already, each under its place here. Returns how many rows it takes.
+/// Decodes bytes and checks each row as the writer does, up to the first thing that is wrong.
+/// The tables are declared already, each under its place here. Returns how many rows it checked:
+/// the writer itself takes none of a frame with a wrong one. What it does with the other
+/// messages is not part of this.
 ///
 /// ```
 /// // The length of this frame is over the limit.

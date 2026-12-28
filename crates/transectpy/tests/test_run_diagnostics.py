@@ -1,5 +1,5 @@
 # Copyright 2026 Steven Cutting
-"""Surface RunDiagnostics: the latest run in the snapshot. Slices 1 (fake) and 2 to 3."""
+"""Surface RunDiagnostics: the latest run in the snapshot."""
 
 from pathlib import Path
 

@@ -71,8 +71,8 @@ fn the_files_of_earlier_writers_come_before_this_writers_own() {
 /// Stores one batch in a new file, as the consumer does.
 fn stored(root: &Root, files: &mut Files, rows: &[Row]) -> DataFile {
     let mut file = files.next();
-    if let Ok(stored) = file.store(root, rows) {
-        file.record(rows, stored, Duration::MAX);
+    if file.store(root, rows).is_ok() {
+        file.record(rows, Duration::MAX);
         // No age that this clock can hold.
         assert_eq!(file.due, None);
     }
@@ -111,12 +111,12 @@ fn the_age_of_a_file_runs_from_its_first_rows_and_is_spread() {
     for _ in 0..100 {
         let mut file = Files::new(RUN).next();
         let before = Instant::now();
-        file.record(&[], Stored::default(), age);
+        file.record(&[], age);
         let due = file.due.unwrap();
         assert!((before + age * 4 / 5..=Instant::now() + age * 6 / 5).contains(&due));
         dues.push(due - before);
         // A later batch changes nothing, whatever it draws.
-        file.record(&[], Stored::default(), age);
+        file.record(&[], age);
         assert_eq!(file.due, Some(due));
     }
     // One draw in five or so is this far out on each side.
@@ -129,6 +129,59 @@ fn the_age_of_a_file_runs_from_its_first_rows_and_is_spread() {
     fs::create_dir(file.name.path(&root)).unwrap();
     let failed = file.store(&root, &[row(&table, 1, &[], vec![None])]);
     assert!(failed.is_err());
+    assert!(file.due.is_some_and(|due| due <= Instant::now()));
+}
+
+#[test]
+fn a_file_counts_the_rows_that_were_stored_in_it() {
+    let own = events(RUN);
+    let key = vec![Column::new("key", ColumnType::Text, true)];
+    let definition = TableDefinition::keyed_state("ops", "settings", key, vec![]);
+    let [keyed, other] = [RUN, OTHER].map(|run_id| table_of(run_id, &definition));
+    let rows = |of: &[(&Arc<TableCounts>, u64)]| -> Vec<_> {
+        let rows = of.iter();
+        rows.map(|(table, position)| row(table, *position, &[], vec![None]))
+            .collect()
+    };
+    let mut file = Files::new(RUN).next();
+    // One slot has one row in the file, and each row that was stored in it counts.
+    file.record(
+        &rows(&[(&own, 1), (&own, 4), (&other, 7), (&keyed, 2), (&keyed, 3)]),
+        Duration::MAX,
+    );
+    file.record(&rows(&[(&other, 6), (&own, 5)]), Duration::MAX);
+    let key = |run_id, name: &str| (run_id, "ops".to_owned(), name.to_owned());
+    let expected = [
+        (key(RUN, "events"), 3),
+        (key(RUN, "settings"), 2),
+        (key(OTHER, "settings"), 2),
+    ];
+    assert_eq!(file.rows, expected.into());
+    assert_eq!(file.highest_positions, [(RUN, 5), (OTHER, 7)].into());
+    let stored = [&own, &keyed, &other].map(|table| table.snapshot().stored);
+    assert_eq!(stored, [3, 2, 2]);
+}
+
+#[test]
+fn a_file_is_due_once_it_holds_much_in_large_rows() {
+    let table = events(RUN);
+    let rows = |size: usize, count: usize| -> Vec<_> {
+        let mut rows: Vec<_> = (1..)
+            .take(count)
+            .map(|position| row(&table, position, &[], vec![None]))
+            .collect();
+        for row in &mut rows {
+            row.size = size;
+        }
+        rows
+    };
+    let mib = 1024 * 1024;
+    let mut file = Files::new(RUN).next();
+    // A checkpoint copes with any number of small ones.
+    file.record(&rows(8 * 1024, 20_000), Duration::MAX);
+    file.record(&rows(mib, 63), Duration::MAX);
+    assert_eq!(file.due, None);
+    file.record(&rows(mib, 1), Duration::MAX);
     assert!(file.due.is_some_and(|due| due <= Instant::now()));
 }
 

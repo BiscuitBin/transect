@@ -85,7 +85,9 @@ impl Work {
             self.queue.take(&mut rows, 1).await;
         }
         // Nothing waits once there is a row here that could be dropped.
-        self.queue.fill(&mut rows, ROWS_AT_ONCE, FRAME_BYTES);
+        let first = rows.first().map_or(0, |row| row.size);
+        let left = FRAME_BYTES.saturating_sub(first);
+        self.queue.fill(&mut rows, ROWS_AT_ONCE, left);
         rows
     }
 }
@@ -217,7 +219,7 @@ impl InForce {
             last_store_at: positions.last_store_at,
             production: match &*self.reporter {
                 Reporter::Fake(_) => None,
-                Reporter::Production(run) => Some(run.snapshot(positions.queued)),
+                Reporter::Production(run) => Some(run.snapshot()),
             },
             tables: self
                 .tables
@@ -252,9 +254,8 @@ fn name_of(definition: &TableDefinition) -> (String, String) {
 }
 
 impl ProductionRun {
-    fn snapshot(&self, queued: u64) -> ProductionDiagnostics {
+    fn snapshot(&self) -> ProductionDiagnostics {
         let role = self.state.role();
-        let capacity = self.queue.capacity();
         ProductionDiagnostics {
             role,
             writer_status: if self.queue.is_abandoned() {
@@ -264,9 +265,8 @@ impl ProductionRun {
             } else {
                 WriterStatus::Running
             },
-            // A row leaves the channel a moment before it leaves this count.
-            queued_now: queued.min(u64::try_from(capacity).unwrap_or(u64::MAX)),
-            queue_capacity: capacity,
+            queued_now: u64::try_from(self.queue.rows()).unwrap_or(u64::MAX),
+            queue_capacity: self.queue.capacity(),
             queued_bytes: self.queue.bytes(),
             queue_byte_limit: self.queue.byte_limit(),
             files: (role != Role::Sender).then(|| self.state.files()),

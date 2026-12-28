@@ -41,7 +41,8 @@ pub struct RunDiagnostics {
     pub stored_position: u64,
     /// The highest position in a file that a receiver confirmed.
     pub confirmed_position: u64,
-    /// How long the oldest queued row has waited.
+    /// How long the oldest queued row of this run has waited. In a writer that says nothing
+    /// of the rows of senders.
     pub oldest_queued_age: Option<Duration>,
     /// When rows were last stored, in UTC microseconds.
     pub last_store_at: Option<i64>,
@@ -59,11 +60,12 @@ pub struct ProductionDiagnostics {
     pub role: Role,
     /// Whether rows are being stored.
     pub writer_status: WriterStatus,
-    /// Rows waiting in the queue.
+    /// Rows waiting in the queue. In the writer that is one queue for all: the rows of
+    /// senders count here, and not in the writer's tables.
     pub queued_now: u64,
     /// The most rows it holds.
     pub queue_capacity: usize,
-    /// Bytes of values waiting in the queue.
+    /// Bytes of values waiting in the queue, those of senders too.
     pub queued_bytes: usize,
     /// The most bytes it holds.
     pub queue_byte_limit: usize,

@@ -8,12 +8,12 @@ use crate::{
     Config, FailureKind, LogRecord,
     counts::{Phase, TableCounts, WriterState},
     queue::Row,
-    store::{ClosedFile, RowCounts, Store, StoreError, Stored, delete, recover},
+    store::{ClosedFile, RowCounts, Store, StoreError, delete, recover},
     wait::random_share,
 };
 #[cfg(test)]
 pub(crate) use root::{Faults, Step};
-pub(crate) use root::{Root, blocking};
+pub(crate) use root::{Root, blocking, wait_until_idle};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt, fs,
@@ -60,6 +60,13 @@ pub(crate) fn find_files(folder: &Path) -> io::Result<Vec<FileName>> {
     Ok(found)
 }
 
+/// The bytes of a row from which on it is large. `DuckDB` handles up to 2,048 rows of a
+/// column at once: those that are smaller fit in the store's memory, however many there are.
+const LARGE_ROW: usize = 8 * 1024 + 1;
+/// The bytes in large rows with which a file is due to close, however small it is on disk:
+/// with many more the store has too little memory to replace them, or to make a checkpoint.
+const LARGE_BYTES: usize = 64 * 1024 * 1024;
+
 /// One database file, from before it is made until it is gone.
 #[derive(Debug)]
 pub(crate) struct DataFile {
@@ -71,6 +78,8 @@ pub(crate) struct DataFile {
     pub(crate) size: u64,
     /// When it must close: set by its first stored row, or by a store that does not answer.
     pub(crate) due: Option<Instant>,
+    /// The bytes in large rows that were stored in it.
+    large_bytes: usize,
     /// What its loss would cost: the rows stored in it, and once it is closed the rows
     /// that are still in it.
     rows: RowCounts,
@@ -114,6 +123,7 @@ impl DataFile {
             store: None,
             size: 0,
             due: None,
+            large_bytes: 0,
             rows: RowCounts::new(),
             tables: BTreeMap::new(),
             highest_positions: BTreeMap::new(),
@@ -122,18 +132,18 @@ impl DataFile {
         }
     }
 
-    /// Stores a batch, and first makes the file if there is none. After a failure that
-    /// leaves no store that answers, the file is due to close. It blocks.
-    pub(crate) fn store(&mut self, root: &Root, batch: &[Row]) -> Result<Stored, StoreError> {
+    /// Stores a batch, and first makes the file if there is none. If that leaves no store
+    /// that answers, whether the batch is stored or not, the file is due to close. It blocks.
+    pub(crate) fn store(&mut self, root: &Root, batch: &[Row]) -> Result<(), StoreError> {
         let stored = self.add(root, batch);
         let answers = |(store, _): &(Store, Root)| store.answers();
-        if stored.is_err() && !self.store.as_ref().is_some_and(answers) {
+        if !self.store.as_ref().is_some_and(answers) {
             self.due = Some(Instant::now());
         }
         stored
     }
 
-    fn add(&mut self, root: &Root, batch: &[Row]) -> Result<Stored, StoreError> {
+    fn add(&mut self, root: &Root, batch: &[Row]) -> Result<(), StoreError> {
         #[cfg(test)]
         root.faults
             .before(Step::Store(batch.len()))
@@ -154,31 +164,37 @@ impl DataFile {
     }
 
     /// Counts a batch that was stored in it. The first one gives the file its age, spread
-    /// at random so that the writers of many machines do not push at the same moment.
-    pub(crate) fn record(&mut self, batch: &[Row], stored: Stored, max_age: Duration) {
+    /// at random so that the writers of many machines do not push at the same moment. A
+    /// keyed row that another has replaced counts too.
+    pub(crate) fn record(&mut self, batch: &[Row], max_age: Duration) {
         let age = random_share(max_age, 0.8..1.2);
         self.due = self.due.or_else(|| Instant::now().checked_add(age));
-        for row in batch {
-            row.table.store(1);
-            row.table.run.settle(row.position);
+        let sizes = batch.iter().map(|row| row.size);
+        let large = sizes.filter(|size| *size >= LARGE_ROW);
+        self.large_bytes = large.fold(self.large_bytes, usize::saturating_add);
+        if self.large_bytes >= LARGE_BYTES {
+            self.due = Some(Instant::now());
         }
         // Most rows are of the same table as the one before.
         let same_table = |a: &Row, b: &Row| Arc::ptr_eq(&a.table, &b.table);
-        let firsts = batch.chunk_by(same_table).filter_map(<[Row]>::first);
-        for table in firsts.map(|row| &row.table) {
-            table.run.stored_now();
+        for rows in batch.chunk_by(same_table) {
+            let Some(Row { table, .. }) = rows.first() else {
+                continue;
+            };
+            let run_id = table.run.producer.run_id;
             let definition = &table.definition;
             let (namespace, name) = (definition.namespace.clone(), definition.name.clone());
-            let key = (table.run.producer.run_id, namespace, name);
-            self.tables.insert(key, Arc::clone(table));
-        }
-        for (key, rows) in stored.rows {
-            let sum = self.rows.entry(key).or_default();
-            *sum = sum.saturating_add(rows);
-        }
-        for (run_id, position) in stored.highest_positions {
+            let key = (run_id, namespace, name);
+            let sum = self.rows.entry(key.clone()).or_default();
             let highest = self.highest_positions.entry(run_id).or_default();
-            *highest = position.max(*highest);
+            for row in rows {
+                table.store(1);
+                table.run.settle(row.position);
+                *sum = sum.saturating_add(1);
+                *highest = row.position.max(*highest);
+            }
+            table.run.stored_now();
+            self.tables.insert(key, Arc::clone(table));
         }
     }
 

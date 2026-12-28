@@ -1,5 +1,5 @@
 # Copyright 2026 Steven Cutting
-"""Surface Declaring: making a confluence and declaring tables. Slice 1."""
+"""Surface Declaring: making a confluence and declaring tables."""
 
 from collections.abc import Callable
 from datetime import datetime, timedelta

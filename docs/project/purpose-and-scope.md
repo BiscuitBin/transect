@@ -19,7 +19,7 @@ This repository holds Transect's in-application client: the library a host appli
 links or imports. It has three parts, one per crate:
 
 - `libtransect`, the core, which holds every behaviour of the client;
-- `transect`, the Rust client API that Rust hosts use;
+- `transect`, the Rust client API, which the Python client is built on. No Rust host is supported yet;
 - `transectpy`, the Python client, published as the `transectpy` package.
 
 The client's MVP is built. Python hosts declare tables and write rows

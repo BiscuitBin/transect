@@ -58,14 +58,7 @@ pub enum Value {
 
 impl Value {
     /// How many bytes this value adds to the size of its row.
-    ///
-    /// ```
-    /// use libtransect::Value;
-    /// assert_eq!(Value::Integer(1).size(), 8);
-    /// assert_eq!(Value::Text("é".to_owned()).size(), 2);
-    /// ```
-    #[must_use]
-    pub fn size(&self) -> usize {
+    pub(crate) fn size(&self) -> usize {
         match self {
             Self::Boolean(_) => 1,
             Self::Integer(_) | Self::Float(_) | Self::Timestamp(_) => 8,
