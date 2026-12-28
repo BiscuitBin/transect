@@ -1,0 +1,19 @@
+pwd:
+/home/antigravity/work-g2
+
+ls -a:
+.
+..
+cards
+FROZEN.md
+.git
+.gitignore
+logs
+RULES.md
+rust-toolchain.toml
+
+branch:
+repro/g2
+
+commit:
+f37aa1f78ae9dfb39381ca2d29832f8a8e488b28
