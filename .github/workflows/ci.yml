@@ -39,8 +39,12 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # Cache writes are main-only, so every pull-request run builds cold.
-    timeout-minutes: 30
+    # Cache writes are main-only, so a pull-request run builds cold until a run
+    # on main has saved a cache that holds DuckDB. A cold run compiles DuckDB six
+    # times: `clippy` twice (the workspace and fuzz/), `fuzz-build`, `features`,
+    # `coverage` and, optimised, the release wheel. That is an estimated 65 to 85
+    # minutes, and the limit only has to stop a hang.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,9 +57,15 @@ jobs:
       # itself works from a fresh checkout on both platforms. It installs the
       # hook shim into the runner's .git, which is harmless.
       - run: just initialize
+      # A cold run writes more than a gigabyte for each build of DuckDB, and no
+      # run has yet reached the last of them: say how much room there is, here
+      # and after the gate, so that a full disk is seen for what it is.
+      - run: df -h .
       # The whole gate: the recipes pyproject.toml lists, the worktree
       # snapshotted between each, then check-clean.
       - run: just check
+      - if: always()
+        run: df -h .
       # `just check` compares against a baseline taken after initialize, so
       # this proves absolutely that the checkout is clean, as every job does.
       - run: just check-clean
@@ -71,7 +81,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # A cold run on Linux compiles DuckDB four times, in `clippy` (twice),
+    # `fuzz-build` and `features`: an estimated 45 minutes. macOS compiles it
+    # once, in `test`, and took 14.
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -120,7 +133,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # A cold run compiles DuckDB twice, once optimised for the release wheel. On
+    # Linux it took 23 and 29 minutes, and is estimated at 35 on the slowest
+    # runner. macOS took 20.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -187,7 +203,9 @@ jobs:
   coverage:
     name: coverage
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # A cold run compiles DuckDB once and took 10 to 15 minutes.
+    # The slowest of each part together would take about 16.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

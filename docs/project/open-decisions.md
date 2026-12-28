@@ -94,7 +94,9 @@ them. Their figures come from `.scratch/client-mvp/research/06-what-one-writer-m
   the MVP done.
 - **What was never run.** Whether the client holds on arm64 macOS, on aarch64 Linux and on a plain
   `wolfi-base`, and whether another DuckDB version leaves a closed file as it is. Decision 0013 asks
-  for all four, and the build had only x86_64 glibc Linux and one version. The release workflow has
+  for all four, and the build had only x86_64 glibc Linux and one version. In CI, `just test` and
+  `just py-test` have since passed on arm64 macOS once, in run 52224186325, after failing there in
+  four earlier runs. The done check was not run there at its full size. The release workflow has
   not run since DuckDB was added. Blocks: calling the MVP done, and the first release.
 
 Decision 0013 adopts the client's MVP. What it leaves open about the client's behaviour is
@@ -111,26 +113,59 @@ Open points about the toolchain, the gates and the release.
   has come due: the client counts rows, positions and bytes. Its code adds, subtracts and
   multiplies those with the `checked_` and `saturating_` methods and with atomics, whose
   additions wrap. There are a handful of exceptions, and no rule holds it to that. Blocks: nothing.
-- **CI's time limits.** How long each job may take now that DuckDB is compiled from source. One
-  build of it took 7 to 13 minutes on a machine with four CPUs, and a cold `just check` makes five. The
-  limits are older than that, and none was changed:
+- **CI's time limits.** Whether a cold run may take as long as it does now that DuckDB is compiled
+  from source, or its build should be made cheaper. In five runs on the client's pull request, jobs
+  were cancelled at the limit of the time, 30 minutes: `check` on both systems and `rust` on Linux
+  in all five, and `python` on Linux in the last two. Tests also failed in the first four, and none
+  in the fifth. Limits that a cold run did not fit, or barely fitted, were then raised to about one
+  and a half times its length:
 
-  | Job | Limit, minutes | Cold builds of DuckDB |
+  | Job | Limit, minutes | Before | Cold builds of DuckDB | A cold run, minutes |
+  | --- | --- | --- | --- | --- |
+  | `check` in `ci.yml` | 120 | 30 | 6 | 65 to 85, estimated |
+  | `rust` in `ci.yml` | 70 | 30 | 4 on Linux, 1 on macOS | 45 on Linux, estimated; 14 on macOS |
+  | `python` in `ci.yml` | 60 | 30 | 2 | 23 and 29 on Linux, and 35 estimated on the slowest runner; 20 on macOS |
+  | `coverage` in `ci.yml` | 25 | 20 | 1 | 10 to 15 |
+  | `build` in `pages.yml` | 25 | 15 | 1 | 9 to 14, estimated |
+  | `verify` in `release-crates.yml` | 150 | 45 | 7 | 80 to 95, estimated |
+  | `publish` in `release-crates.yml` | 30 | 30 | 1 | 15 to 20, estimated |
+  | `linux` and `macos` in `release-pypi.yml` | 45 | 45 | 1 each | 25 and 13, estimated |
+  | `fuzz` in `fuzz.yml` | 35 | 30 | 1 for each target | 16 to 22 with 5 of fuzzing, estimated |
+
+  The times without "estimated" were measured in those five runs, and depend on the runner:
+
+  | A build that compiles DuckDB | Linux, minutes | macOS, minutes |
   | --- | --- | --- |
-  | `check` in `ci.yml` | 30 | 5 |
-  | `rust` in `ci.yml`, on Linux | 30 | 3 |
-  | `python` in `ci.yml` | 30 | 2 |
-  | `coverage` in `ci.yml` | 20 | 1 |
-  | `build` in `pages.yml` | 15 | 1 |
-  | `verify` in `release-crates.yml` | 45 | 5 or more |
-  | `publish` in `release-crates.yml` | 30 | 2 |
-  | `linux` and `macos` in `release-pypi.yml` | 45 | 1 each |
-  | `fuzz` in `fuzz.yml` | 30 | 1 for each target, and 5 minutes of fuzzing |
+  | For `just clippy`, `just features`, `just test` or `just py-test` | 5.5 to 9.4 | 4.1 to 9.4 |
+  | For `just coverage` | 7.4 to 11.5 | not run |
+  | For `just fuzz-build` | 8.0 to 11.6 | 15.3 and 16.6 |
+  | For the release wheel | 13.6 and 16.2 | 10.2 |
 
-  By these figures `check` and `verify` cannot fit, and `rust`, `python` and `publish` may not. The cargo cache is
-  saved only by a run on `main` that succeeds, so a job that reaches its limit leaves the next
-  one as cold. None of these has run on the client since DuckDB was added. Blocks: a green `ci-ok`, which is the
-  one check that a merge should require, and the first release.
+  Two more release builds on Linux were cancelled unfinished, one of them 17 minutes into its step,
+  so the estimates allow 20. Why `just fuzz-build` is so slow on macOS is not proven. `cargo-fuzz`
+  is an x86_64 program there and runs under Rosetta 2, which may be the reason.
+
+  `pages.yml`, `fuzz.yml`, `mutants.yml` and the two release workflows have not run on the client
+  since DuckDB was added. The build that packaging a crate makes was never timed: it compiles DuckDB
+  with debug information, because a packaged crate does not carry the workspace's profile. That one
+  build serves both crates was seen with two small stand-in crates, not with DuckDB.
+
+  The cargo cache is saved only by a run on `main` that succeeds. So a pull request builds cold
+  until `main` has saved one that holds DuckDB. `verify` does too, until a dry run started from
+  `main` has saved its own. `publish` and `release-pypi.yml` have no cache. Two points are open:
+
+  - Whether a cold run of this length is acceptable. The kinds of remedy are a compiler cache, a
+    prebuilt library and fewer separate builds; none was tried.
+  - Whether the caches of all jobs together fit in what GitHub allows one repository. Each job on
+    each system keeps its own, with its own builds of DuckDB. Their size was not measured. If they
+    do not fit, some jobs build cold on every run.
+
+  Whether a cold `check` fits on the runner's disk is not known either: each build of DuckDB writes
+  more than a gigabyte, and no run has reached the last of the six. The job prints the free space
+  before and after the gate.
+
+  Blocks: nothing by itself, if the limits hold. No run has yet finished under them, and a green
+  `ci-ok`, the one check that a merge should require, needs one.
 - **The wiring of the Python package.** Whether the native module holds only the private handles, and
   the public stub moves to `__init__.pyi`. Today `src/lib.rs` also puts the public names, which are
   written in Python, into the native module, so that the stub `_transectpy.pyi` describes it. The
