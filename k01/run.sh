@@ -50,3 +50,4 @@ done
 
 run_one "05_diag_d2" diag-d2 --trials 100 --window-ms 200
 run_one "06_diag_d3" diag-d3 --run 1 --trials 300 --window-ms 35 --extended-count 3 --extended-ms 2000
+run_one "07_diag_d4_reverse" diag-d4-reverse --trials 200 --timeout-ms 40 --outer-window-ms 500

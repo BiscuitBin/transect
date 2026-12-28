@@ -1498,6 +1498,77 @@ async fn run_controls() -> bool {
     all_ok
 }
 
+async fn run_diag_d4_reverse(trials: usize, timeout_ms: u64, outer_window_ms: u64) {
+    let peer_timeout = Duration::from_millis(timeout_ms);
+    let outer_window = Duration::from_millis(outer_window_ms);
+
+    let mut both_ans = 0usize;
+    let mut a1_ans_a2_to = 0usize;
+    let mut a2_ans_a1_to = 0usize;
+    let mut both_to = 0usize;
+    let mut other = 0usize;
+    let mut later_ans = 0usize;
+    let mut leaks = 0usize;
+
+    println!(
+        "SECTION diag_d4_part_c_reverse_spawn trials={trials} peer_timeout_ms={timeout_ms} outer_window_ms={outer_window_ms} worker_threads={WORKER_THREADS} mpsc_cap={MPSC_CAPACITY}"
+    );
+    let suite_start = Instant::now();
+
+    for trial in 0..trials {
+        let (tx1, rx1) = mpsc::channel::<Msg>(MPSC_CAPACITY);
+        let (tx2, rx2) = mpsc::channel::<Msg>(MPSC_CAPACITY);
+        let tok1 = Arc::new(());
+        let tok2 = Arc::new(());
+        let handler_barrier = Arc::new(Barrier::new(2));
+
+        // Reversed spawn order: Actor 2 spawned before Actor 1.
+        let a2 = tokio::spawn(run_actor(
+            2,
+            rx2,
+            tx1.clone(),
+            Some(Arc::clone(&handler_barrier)),
+            Some(peer_timeout),
+            Arc::clone(&tok2),
+        ));
+        let a1 = tokio::spawn(run_actor(
+            1,
+            rx1,
+            tx2.clone(),
+            Some(Arc::clone(&handler_barrier)),
+            Some(peer_timeout),
+            Arc::clone(&tok1),
+        ));
+
+        // Reversed trigger-task spawn order: pass (&tx2, &tx1) so tx2's trigger task spawns first.
+        let obs = run_trigger_pair_observation(&tx2, &tx1, outer_window, None).await;
+        // Map back to (o1 = Actor 1, o2 = Actor 2).
+        let o2 = obs.base_o1;
+        let o1 = obs.base_o2;
+
+        match (o1, o2) {
+            (SlotOutcome::Answered, SlotOutcome::Answered) => both_ans += 1,
+            (SlotOutcome::Answered, SlotOutcome::PeerTimeout) => a1_ans_a2_to += 1,
+            (SlotOutcome::PeerTimeout, SlotOutcome::Answered) => a2_ans_a1_to += 1,
+            (SlotOutcome::PeerTimeout, SlotOutcome::PeerTimeout) => both_to += 1,
+            _ => other += 1,
+        }
+
+        let target_tx = if trial % 2 == 0 { &tx1 } else { &tx2 };
+        let (later_outcome, _) = send_single_trigger(target_tx, outer_window).await;
+        if later_outcome == SlotOutcome::Answered {
+            later_ans += 1;
+        }
+        leaks += stop_and_verify_actors(tx1, tx2, a1, a2, tok1, tok2).await;
+    }
+
+    let wall_s = suite_start.elapsed().as_secs_f64();
+    println!(
+        "SUMMARY diag_d4_reverse trials={trials} both_answered={both_ans} one_answer_one_timeout={} (a1_ans={a1_ans_a2_to} a2_ans={a2_ans_a1_to}) both_timeout={both_to} other={other} later_answered={later_ans} actor_leaks={leaks} wall_s={wall_s:.3}",
+        a1_ans_a2_to + a2_ans_a1_to
+    );
+}
+
 fn parse_flag_u64(args: &[String], flag: &str, default: u64) -> u64 {
     args.windows(2)
         .find(|w| w[0] == flag)
@@ -1518,7 +1589,9 @@ fn parse_flag_str<'a>(args: &'a [String], flag: &str, default: &'a str) -> &'a s
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().collect();
     let Some(cmd) = args.get(1).map(String::as_str) else {
-        eprintln!("Usage: k01 <controls|part-a|part-b|part-c|diag-d2|diag-d3> [flags]");
+        eprintln!(
+            "Usage: k01 <controls|part-a|part-b|part-c|diag-d2|diag-d3|diag-d4-reverse> [flags]"
+        );
         return ExitCode::from(2);
     };
 
@@ -1596,6 +1669,13 @@ fn main() -> ExitCode {
                 extended_ms,
                 true,
             ));
+            ExitCode::SUCCESS
+        }
+        "diag-d4-reverse" => {
+            let trials = parse_flag_u64(&args, "--trials", 200) as usize;
+            let timeout_ms = parse_flag_u64(&args, "--timeout-ms", 40);
+            let outer_window_ms = parse_flag_u64(&args, "--outer-window-ms", 500);
+            rt.block_on(run_diag_d4_reverse(trials, timeout_ms, outer_window_ms));
             ExitCode::SUCCESS
         }
         other => {
