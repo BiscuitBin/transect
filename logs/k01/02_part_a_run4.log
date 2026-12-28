@@ -1,0 +1,24 @@
+=== LOG HEADER ===
+command: ./k01/target/debug/k01 part-a --run 4 --trials 2000 --window-ms 35 --extended-count 3 --extended-ms 2000
+commit: b57a424842569f3cb252c3f4c491477dafbc190f (dirty)
+date_utc: 2026-12-28T23:16:26Z
+date_local: Mon Dec 28 11:16:26 PM UTC 2026
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cpu_cores: 4
+memory: 15.64 GiB (16394876 kB)
+load_average_start: 0.17 0.12 0.06 1/102 12026
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT ===
+SECTION part_a run=4 trials=2000 window_ms=35 extended_count=3 extended_ms=2000 worker_threads=2 mpsc_cap=4 pre_ping_ready=false
+EXTENDED part_a run=4 trial=0 base=(window_expired,window_expired) base_ms=36.334 ext=(window_expired,window_expired) ext_ms=2001.101 mailbox_depth=(1,1) recovered=false
+EXTENDED part_a run=4 trial=4 base=(window_expired,window_expired) base_ms=36.421 ext=(window_expired,window_expired) ext_ms=2002.172 mailbox_depth=(1,1) recovered=false
+EXTENDED part_a run=4 trial=6 base=(window_expired,window_expired) base_ms=36.606 ext=(window_expired,window_expired) ext_ms=2001.567 mailbox_depth=(1,1) recovered=false
+SUMMARY part_a run=4 trials=2000 window_ms=35 both=673 one=0 (a1_only=0 a2_only=0) neither=1327 other_errors=0 mailbox_1_1_on_neither=1327 mailbox_other_on_neither=0 extended_checked=3 extended_recovered=0 sender_anomalies=0 actor_leaks=0 wall_s=54.960
+SUMMARY_AFTER_EXT part_a run=4 both=673 one=0 neither=1327 other_errors=0
+LATENCY part_a run=4 both_completed_last_reply: n=673 min_ms=0.033 median_ms=0.088 p95_ms=0.172 p99_ms=0.290 max_ms=0.432
+LATENCY part_a run=4 trigger_barrier_skew: n=2000 min_ms=0.000 median_ms=0.032 p95_ms=0.068 p99_ms=0.113 max_ms=2.461
+=== LOG FOOTER ===
+exit_code: 0
+load_average_end: 0.07 0.09 0.06 1/100 12062
+date_utc_end: 2026-12-28T23:17:21Z

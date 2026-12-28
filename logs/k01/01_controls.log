@@ -1,0 +1,24 @@
+=== LOG HEADER ===
+command: ./k01/target/debug/k01 controls
+commit: b57a424842569f3cb252c3f4c491477dafbc190f (dirty)
+date_utc: 2026-12-28T23:12:50Z
+date_local: Mon Dec 28 11:12:50 PM UTC 2026
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cpu_cores: 4
+memory: 15.64 GiB (16394876 kB)
+load_average_start: 0.20 0.12 0.06 1/100 9722
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT ===
+SECTION controls worker_threads=2 mpsc_cap=4
+CONTROL N1a_acyclic_no_barrier pass=true trials=200 both=200 one=0 neither=0 leaks=0 last_reply: n=200 min_ms=0.034 median_ms=0.070 p95_ms=0.117 p99_ms=0.141 max_ms=0.334
+CONTROL N1b_acyclic_barrier_timeout pass=true trials=200 both_ans=200 timeouts=0 incomplete=0 later_ans=200 leaks=0 last_reply: n=200 min_ms=0.056 median_ms=0.108 p95_ms=0.171 p99_ms=0.204 max_ms=0.296 later_trigger: n=200 min_ms=0.045 median_ms=0.089 p95_ms=0.120 p99_ms=0.158 max_ms=0.201
+CONTROL P1_deliberate_mutual_hang pass=true trials=50 neither=50 other=0 ext_trials=2 ext_neither=2 leaks=0 base_window: n=50 min_ms=35.519 median_ms=36.417 p95_ms=36.569 p99_ms=36.595 max_ms=36.595 ext_5s_window: n=2 min_ms=5001.359 median_ms=5001.420 p95_ms=5001.481 p99_ms=5001.481 max_ms=5001.481
+CONTROL P2_deliberate_asymmetric_hang pass=true trials=50 one_a1_only=50 other=0 leaks=0
+CONTROL P3a_deliberate_double_timeout pass=true trials=50 both_timeout=50 other=0 leaks=0 last_reply: n=50 min_ms=40.604 median_ms=41.511 p95_ms=41.824 p99_ms=43.305 max_ms=43.305
+CONTROL P3b_mixed_15ms_answer_40ms_timeout pass=true trials=50 a1_ans_a2_to=50 other=0 leaks=0 a1_answer: n=50 min_ms=15.486 median_ms=16.469 p95_ms=16.660 p99_ms=16.834 max_ms=16.834 a2_timeout: n=50 min_ms=40.578 median_ms=41.691 p95_ms=42.123 p99_ms=42.238 max_ms=42.238
+CONTROLS_ALL_PASSED=true
+=== LOG FOOTER ===
+exit_code: 0
+load_average_end: 0.14 0.11 0.06 1/99 9770
+date_utc_end: 2026-12-28T23:13:08Z
