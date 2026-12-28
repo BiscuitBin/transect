@@ -1,0 +1,18 @@
+=== LOG HEADER ===
+command: ./k01/target/debug/k01 diag-d4-reverse --trials 200 --timeout-ms 40 --outer-window-ms 500
+commit: a33124e39c51e07604b37be7a3a374a03667150f (dirty)
+date_utc: 2026-12-28T23:22:58Z
+date_local: Mon Dec 28 11:22:58 PM UTC 2026
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cpu_cores: 4
+memory: 15.64 GiB (16394876 kB)
+load_average_start: 0.10 0.07 0.05 1/98 21043
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT ===
+SECTION diag_d4_part_c_reverse_spawn trials=200 peer_timeout_ms=40 outer_window_ms=500 worker_threads=2 mpsc_cap=4
+SUMMARY diag_d4_reverse trials=200 both_answered=0 one_answer_one_timeout=197 (a1_ans=68 a2_ans=129) both_timeout=3 other=0 later_answered=200 actor_leaks=0 wall_s=8.382
+=== LOG FOOTER ===
+exit_code: 0
+load_average_end: 0.08 0.07 0.05 1/98 21056
+date_utc_end: 2026-12-28T23:23:07Z
