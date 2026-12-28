@@ -14,14 +14,14 @@ Each range covers ten runs per machine: five with the prompt's command and five 
 |---|---|---|---|
 | 1. A bounded channel keeps upstream enqueue under 1 ms while DuckDB flushes and checkpoints | **Held, within a limit** | `send()` p99 0.0007–0.0061 ms while a `FORCE CHECKPOINT` took 791–949 ms | `send()` p99 0.0021–0.0041 ms while a `FORCE CHECKPOINT` took 230–321 ms |
 | 1, the limit: the channel must have room for everything that arrives during the pause | **Demonstrated** | capacity 16: the channel filled and one `send()` blocked 959–1,033 ms | capacity 16: the channel filled and one `send()` blocked 241–299 ms |
-| 2a. Coalescing gives more than 5x over per-batch commits (positional appender) | **Partly: it depends on what a commit costs** | 8.46x–9.75x | 2.94x–3.24x with DuckDB's default `fsync_mode`; 15.63x–17.41x with `fsync_mode = FULL` |
+| 2a. Coalescing gives more than 5x over per-batch commits (positional appender) | **Partly: it depends on what a commit costs** | 8.46x–9.75x | 2.94x–3.24x with DuckDB's default `fsync_mode` in the ten committed runs (3.21x–5.78x in five later scratch runs under heavy machine load, see macOS section 5); 15.63x–17.41x with `fsync_mode = FULL` |
 | 2a, same question for the Arrow SQL `BY NAME` backend | **Not held on either machine as a rule** | 4.48x–5.14x (above 5x in one run of ten) | 1.86x–2.10x |
 | 2b. An explicit `flush()` catches constraint violations, the bad batch goes to a dead-letter file, valid batches are kept | **Held for the cases tested** | all assertions pass in all ten runs | all assertions pass in all ten runs |
 
 What qualifies each verdict:
 
 - **Hypothesis 1** was tested with one finite pause. Sustained arrival faster than the writer drains was not tested.
-- **Hypothesis 2a** turns on the cost of a commit. On macOS, DuckDB's default `fsync_mode = STANDARD` does not call `F_FULLFSYNC` (read: `duckdb/src/common/local_file_system.cpp`, `LocalFileSystem::FileSync`), a per-batch commit takes about 0.5 ms (measured, local macOS), and coalescing saves little. With `fsync_mode = FULL` the same commit takes about 4 ms and the gain passes 15x. On the Linux guest a commit takes about 9 ms in either mode.
+- **Hypothesis 2a** turns on the cost of a commit. On macOS, DuckDB's default `fsync_mode = STANDARD` does not call `F_FULLFSYNC` (read: `duckdb/src/common/local_file_system.cpp`, `LocalFileSystem::FileSync`), a per-batch commit takes about 0.5 ms (measured, local macOS), and coalescing saves little. That holds for the runs listed in this file, on a lightly loaded machine: in five later scratch runs under heavy load from other sessions the same commit slowed to as much as 1.34 ms and the gain reached 5.78x (measured, local macOS; macOS section 5). With `fsync_mode = FULL` the same commit takes about 4 ms and the gain passes 15x. On the Linux guest a commit takes about 9 ms in either mode.
 - **Hypothesis 2b**: the error is not always raised by `flush()`. In a window above the appender's 204,800-row auto-flush point, with the bad batch before that point, `append_record_batch` raises it (measured on both machines). An appender dropped without `flush()` loses a bad batch silently: `tx.commit()` returns `Ok(())` and no rows are stored (measured on both machines).
 - The tested cases are flat `Int64` and `Utf8` columns, `CHECK` and `NOT NULL` violations, one to three bad batches per window, one writer, and a fresh dead-letter directory. See **Untested Limitations** for what the writer does not handle.
 
@@ -245,21 +245,33 @@ Identical to the Linux matrix in every run: the same failure stages (`Flush` for
 |---|---|---|
 | Per-batch commit, `STANDARD` (flush p50) | 7.99–9.43 ms | 0.48–0.55 ms |
 | Per-batch commit, `FULL` (flush p50) | 7.97–9.28 ms | 4.09–4.99 ms |
-| Coalesced appender gain, `STANDARD` | 8.46x–9.75x | 2.94x–3.24x |
+| Coalesced appender gain, `STANDARD` | 8.46x–9.75x | 2.94x–3.24x (3.21x–5.78x in five scratch runs under heavy load, section 5) |
 | Coalesced appender gain, `FULL` | 8.24x–10.16x | 15.63x–17.41x |
 | Coalesced Arrow SQL gain over uncoalesced appender | 4.48x–5.14x | 1.86x–2.10x |
 | Coalesced appender over coalesced Arrow SQL | 1.89x–2.05x | 1.50x–1.72x |
 | `FORCE CHECKPOINT` of about 32 MB | 791–949 ms | 230–321 ms |
 | `send()` p99 with room in the channel | 0.0007–0.0061 ms | 0.0021–0.0041 ms |
 
-- **The gain from coalescing follows the cost of one commit.** Read from the bundled DuckDB source (`duckdb/src/common/local_file_system.cpp`, `LocalFileSystem::FileSync`; `FsyncModeSetting` in `duckdb/src/include/duckdb/main/settings.hpp`): `fsync_mode` defaults to `STANDARD`, and `F_FULLFSYNC` is called only when it is `FULL`. The source comment there says that on macOS `fsync()` does not guarantee durability past a power failure and `F_FULLFSYNC` is required for that. Measured here: switching to `FULL` raises the per-batch commit from about 0.5 ms to about 4 ms and the coalescing gain from about 3x to about 16x. On Linux the two modes measure the same, consistent with `F_FULLFSYNC` not existing there.
+- **The gain from coalescing follows the cost of one commit.** Read from the bundled DuckDB source (`duckdb/src/common/local_file_system.cpp`, `LocalFileSystem::FileSync`; `FsyncModeSetting` in `duckdb/src/include/duckdb/main/settings.hpp`): `fsync_mode` defaults to `STANDARD`, and `F_FULLFSYNC` is called only when it is `FULL`. The source comment there says that on macOS `fsync()` does not guarantee durability past a power failure and `F_FULLFSYNC` is required for that. Measured here, in the ten committed runs: switching to `FULL` raises the per-batch commit from about 0.5 ms to about 4 ms and the coalescing gain from about 3x to about 16x. Heavy load from other sessions also raises the default-mode commit cost, and the gain with it (section 5). On Linux the two modes measure the same, consistent with `F_FULLFSYNC` not existing there.
 - **Not measured:** whether a default-mode commit on macOS survives power loss. The statement above about durability is DuckDB's own source comment, not a test.
 - **The test passes on both machines either way**, because the prompt's benchmark test asserts row accuracy and prints the speed-up without asserting a bound.
 - **The 20 ms pause the prompt asks for** is met on both machines by the checkpoint alone (230 ms at the least).
 
 ### 5. Figures from earlier commits, for the spread
 
-Measured (local macOS) at earlier commits; these logs are in the manager's scratch directory and are not committed. The coalesced appender gain on `STANDARD` was 3.13x–4.20x at `3982283` (five runs) and 3.16x–3.25x at `7adf335` (three runs). On `FULL` it was 11.49x–13.22x at `3982283` and 16.63x–18.24x at `7adf335`. Before the shared lock serialised the tests (`6c5e884`, eleven runs) the `STANDARD` gain ranged 3.23x–4.78x. The `STANDARD` gain never reached 5x in any macOS run at any commit; the `FULL` gain never fell below 11x.
+Measured (local macOS) at earlier commits; these logs are in the manager's scratch directory and are not committed. The coalesced appender gain on `STANDARD` was 3.13x–4.20x at `3982283` (five runs) and 3.16x–3.25x at `7adf335` (three runs). On `FULL` it was 11.49x–13.22x at `3982283` and 16.63x–18.24x at `7adf335`. Before the shared lock serialised the tests (`6c5e884`, eleven runs) the `STANDARD` gain ranged 3.23x–4.78x. In the macOS runs listed in this file (the ten at `d088df2`, the one at `a6c79f8`, and the earlier-commit runs named in this paragraph), the `STANDARD` gain stayed below 5x, 4.78x at the highest, and the `FULL` gain stayed above 11x. That is a statement about those runs only. Where the load was recorded for them (the ten at `d088df2`), the one-minute load average was 4 before and 21 after. It does not hold under sustained heavier load, as the next paragraph shows.
+
+**Under heavy load the `STANDARD` gain passed 5x.** Measured (local macOS) on 2026-12-18 in a scratch copy of `7adf335` built in its own `target/` directory, for collector request `p5-duckdb-sink-01`; the logs are in the manager's scratch directory and are not committed. The benchmark itself was unmodified. Five runs of `cargo test --release --locked -- --nocapture`, while other prototype sessions were building on the same machine:
+
+| Run | Load average at start (1 min) | `STANDARD` per-batch appender (rows/s) | Its flush p50 | `STANDARD` coalesced appender (rows/s) | Gain |
+|---|---:|---:|---:|---:|---:|
+| 1 | 25.66 | 1,596,289 | 0.57 ms | 5,118,722 | 3.21x |
+| 2 | 22.95 | 1,149,764 | 0.73 ms | 5,276,214 | 4.59x |
+| 3 | 21.14 | 833,934 | 0.89 ms | 4,469,935 | 5.36x |
+| 4 | 23.95 | 541,734 | 1.32 ms | 2,802,765 | 5.17x |
+| 5 | 24.46 | 579,912 | 1.34 ms | 3,349,511 | 5.78x |
+
+The per-batch commit slowed from 0.57 ms to 1.34 ms across the five runs and the gain rose with it, above 5x in three of the five. This fits the reading in section 4, that the gain follows what one commit costs. It also means the 2.94x–3.24x range above describes this machine when lightly loaded, not a ceiling for macOS at the default sync mode. In the same five runs the `FULL` gain was 11.73x–17.64x.
 
 ### 6. Backlog experiment on the coalescing deadline (review point D)
 
