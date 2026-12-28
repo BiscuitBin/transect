@@ -59,7 +59,7 @@ Original hypothesis:
 
 **Overall verdict (manager-measured, local macOS, 5 full runs at `460bfdf`):** crash isolation under `SIGKILL`, 64-byte alignment and consumer-side zero-copy with automatic `munmap` **held** on 5/5 runs for both transports, and the `>1 GB/s` claim **held** in 40 of 40 benchmark cells (lowest `1,528.7 MB/s`) on a shared machine. The prompt's "seal/read-only protect" requirement **does not hold on macOS**: there is no write seal, and a test shows a producer changing bytes the consumer has already mapped. Details in `## Local macOS results`.
 
-**Across both machines:** the hypothesis **partly held**. Both transports survived an abrupt `SIGKILL` of a producer without hanging, corrupting state or dropping survivors' batches, on both machines, in every run. Both exceeded 1 GB/s in 40 of 40 benchmark cells in the Mac's five final runs and in 37 of 40 in the Linux VM's five runs, where three of the eight cells each had one run below 1 GB/s (`755.6`, `902.9` and `931.7 MB/s`). Per-batch shared-memory fd passing did not beat the framed stream: the framed stream was faster in 20 of 20 like-for-like pairs (same run, read mode and batch size) on the Mac and in 18 of 20 on the Linux VM, 9 of 10 at each batch size.
+**Across both machines:** the hypothesis **partly held**. Both transports survived an abrupt `SIGKILL` of a producer without hanging, corrupting state or dropping survivors' batches, on both machines, in every run. Both exceeded 1 GB/s in 40 of 40 benchmark cells in the Mac's five final runs and in 37 of 40 in the Linux VM's five runs, where three of the eight cells each had one run below 1 GB/s (`755.6`, `902.9` and `931.7 MB/s`). As built, per-batch shared-memory fd passing did not beat the framed stream: the framed stream was faster in 20 of 20 like-for-like pairs (same run, read mode and batch size) on the Mac and in 18 of 20 on the Linux VM, 9 of 10 at each batch size. "As built" is a 4 MiB stream buffer requested for `framed_stream` (effective `4,194,304` bytes on the Mac, `8,388,608` on the Linux VM) against a 32 KiB socket requested for the fd passing (`32,768` and `65,536`). The ordering does not survive matched buffers: with both sockets at 32 KiB on the Mac, fd passing was faster, by about 1.5x at 64 KiB and 2.8x at 1 MiB on medians (measured, local macOS, scratch copy of `460bfdf`; see "The same benchmark with other `framed_stream` socket buffers" under `## Local macOS results`). Matched buffers were not run on Linux.
 
 ### Functional Verdicts (Crash Isolation, Alignment, Consumer Zero-Copy & Producer Copies)
 
@@ -89,6 +89,8 @@ Every Linux number below is **builder-measured, remote Linux VM** across the 5 f
 ### Key Architectural Finding: `framed_stream` vs. per-batch `scm_rights_shm`
 
 On this remote Linux x86_64 4-vCPU KVM VM (builder-measured across 5 full runs at `33621cc`), **per-batch anonymous `memfd` + `SCM_RIGHTS` does not beat framed `SOCK_STREAM` at 64 KiB**, and is comparable to or slower than `framed_stream` on un-preempted 1 MiB runs:
+
+- **Qualification added by the manager:** every comparison in this subsection is as built, with an effective `SO_SNDBUF`/`SO_RCVBUF` of `8,388,608` bytes for `framed_stream` against `65,536` for `scm_rights_shm` on this VM (the prototype requests 4 MiB and 32 KiB, and Linux doubles both). Matched buffers were not run on Linux. On macOS, with both sockets at 32 KiB, the ordering reversed and fd passing was faster (measured, local macOS; see "The same benchmark with other `framed_stream` socket buffers" under `## Local macOS results`). Read "does not beat" and "outperforms" below as true for these buffer sizes, not of the two transports in general.
 
 - **At 64 KiB (16,384 batches = 1 GiB)**: `framed_stream` outperforms `scm_rights_shm` on peak/typical throughput and on like-for-like cross-process `transit` p50 latency in both `page_probe` (`25.77 – 388.45 µs` vs. `51.16 – 727.51 µs`) and `full_read` (`31.47 – 56.81 µs` vs. `919.99 – 1,610.29 µs`). *Inference (unmeasured here)*: per-batch `memfd_create` + `F_ADD_SEALS` + `SCM_RIGHTS` + `F_GET_SEALS` + `mmap` + lazy page faults + `munmap` likely costs more per 64 KiB batch than streaming 64 KiB over a UDS socket, and because `scm_rights_shm` queues many lightweight 36-byte control messages ahead of the consumer, queueing delay also inflates `transit` p50.
 - **At 1 MiB (1,024 batches = 1 GiB)**: Both transports achieve multi-GB/s throughput on un-preempted runs in both `page_probe` (`framed_stream` `3,550.4 – 4,260.6 MB/s`, `transit` p50 `270.75 – 311.72 µs`; `scm_rights_shm` `902.9 – 3,277.5 MB/s`, `transit` p50 `321.59 – 374.01 µs`) and `full_read` (`framed_stream` `931.7 – 5,570.7 MB/s`, `transit` p50 `250.69 – 355.78 µs`; `scm_rights_shm` `1,677.4 – 3,474.6 MB/s`, `transit` p50 `429.26 – 500.10 µs`). *Inference (unmeasured here)*: the occasional multi-millisecond p99 spikes (`3.2 – 4.5 ms`) and single-run dips below 1 GB/s on both transports likely reflect hypervisor vCPU preemption on this shared 4-vCPU KVM VM rather than deterministic protocol bottlenecks.
@@ -560,9 +562,44 @@ Runs 4 and 5 were slower than runs 1 to 3 in several cells, run 5 markedly: some
 
 ### What the macOS numbers say
 
-- **`framed_stream` was the faster transport here.** In the five final runs it beat `scm_rights_shm` in 20 of 20 like-for-like pairs (same run, read mode and batch size), by 1.1x to 3.4x. Across all fifteen saved runs it won 56 of 60 pairs; the 4 it lost were all 1 MiB pairs in the fourth or fifth run of a set, the worst at 0.73x. Shared-memory fd passing did not buy throughput on this machine at these batch sizes. On macOS the producer copies twice (encode into a `Vec`, then copy into the mapping) and each batch costs `shm_open`, `ftruncate`, a second `shm_open`, `shm_unlink`, two `mmap` and two `munmap` calls (read from the code; the cost of each call was not measured).
+- **As built, `framed_stream` was the faster transport here.** In the five final runs it beat `scm_rights_shm` in 20 of 20 like-for-like pairs (same run, read mode and batch size), by 1.1x to 3.4x. Across all fifteen saved runs it won 56 of 60 pairs; the 4 it lost were all 1 MiB pairs in the fourth or fifth run of a set, the worst at 0.73x. As built, shared-memory fd passing did not buy throughput on this machine at these batch sizes. "As built" is a 4 MiB stream buffer for `framed_stream` (effective `4,194,304` bytes) against a 32 KiB socket for the fd passing (`32,768`): a 128-fold difference that the prototype chose. With both at 32 KiB the result reverses and fd passing is faster; the next subsection has the figures. On macOS the producer copies twice (encode into a `Vec`, then copy into the mapping) and each batch costs `shm_open`, `ftruncate`, a second `shm_open`, `shm_unlink`, two `mmap` and two `munmap` calls (read from the code; the cost of each call was not measured).
 - **`scm_rights_shm` latency has a long tail.** At 64 KiB in `page_probe` its `transit` p50 was 20 to 23 µs while its p99 was 0.9 to 12 ms; `framed_stream`'s p99 in the same cells was 32 to 262 µs. Inferred, not measured: batches queue behind one another on the control socket, because back-pressure counts 36-byte messages and not Arrow bytes.
 - **Reading every value cost little here.** `full_read` and `page_probe` throughput overlap for both transports.
+
+### The same benchmark with other `framed_stream` socket buffers
+
+Added after the review, at the collector's request. **Measured (local macOS)**, in scratch copies of code commit `460bfdf` outside the worktree, each with its own build directory. Not committed code: each copy differs from `460bfdf` by one line, the list of sizes `framed_stream` requests (`BULK_SOCKBUF_SIZES` in `src/socket_util.rs`). `scm_rights_shm` is unchanged in every copy and keeps its 32 KiB request. Benchmark test only (`cargo test --release --test p2_uds_ipc test_throughput_benchmark -- --nocapture`). The 1-minute load average at the start of the runs was 9.29, 9.29, 11.67 (OS default), 10.62, 10.62, 10.62 (32 KiB) and 10.75 to 11.72 (4 MiB); other sessions shared the machine.
+
+`framed_stream`, by the buffer it asks for:
+
+| `framed_stream` buffer | Effective `SO_SNDBUF` and `SO_RCVBUF`, bytes | Read mode | Batch | Runs | Throughput MB/s, min / median / max | Runs >= 1 GB/s |
+| --- | --- | --- | --- | --- | --- | --- |
+| OS default, no request | 8,192 | `page_probe` | 64 KiB | 3 | 1,076.9 / 1,099.4 / 1,184.6 | 3/3 |
+| OS default, no request | 8,192 | `page_probe` | 1,024 KiB | 3 | 1,232.9 / 1,238.3 / 1,263.1 | 3/3 |
+| OS default, no request | 8,192 | `full_read` | 64 KiB | 3 | 858.7 / 1,141.2 / 1,191.9 | 2/3 |
+| OS default, no request | 8,192 | `full_read` | 1,024 KiB | 3 | 1,086.2 / 1,255.9 / 1,263.9 | 3/3 |
+| 32 KiB requested | 32,768 | `page_probe` | 64 KiB | 3 | 3,615.2 / 3,656.2 / 3,720.4 | 3/3 |
+| 32 KiB requested | 32,768 | `page_probe` | 1,024 KiB | 3 | 4,008.6 / 4,146.7 / 4,166.4 | 3/3 |
+| 32 KiB requested | 32,768 | `full_read` | 64 KiB | 3 | 3,720.6 / 3,737.5 / 3,764.3 | 3/3 |
+| 32 KiB requested | 32,768 | `full_read` | 1,024 KiB | 3 | 4,146.7 / 4,222.8 / 4,236.3 | 3/3 |
+| 4 MiB requested (as built) | 4,194,304 | `page_probe` | 64 KiB | 6 | 11,135.3 / 12,520.1 / 12,607.1 | 6/6 |
+| 4 MiB requested (as built) | 4,194,304 | `page_probe` | 1,024 KiB | 6 | 17,125.4 / 19,247.7 / 20,075.4 | 6/6 |
+| 4 MiB requested (as built) | 4,194,304 | `full_read` | 64 KiB | 6 | 11,288.9 / 12,033.5 / 12,421.2 | 6/6 |
+| 4 MiB requested (as built) | 4,194,304 | `full_read` | 1,024 KiB | 6 | 17,376.3 / 19,224.8 / 19,650.2 | 6/6 |
+
+`scm_rights_shm` in the same twelve runs (effective `SO_SNDBUF` and `SO_RCVBUF` 32,768 bytes), and its median against each `framed_stream` median above:
+
+| Read mode | Batch | Runs | Throughput MB/s, min / median / max | Against framed at 32 KiB | Against framed at OS default | Against framed at 4 MiB |
+| --- | --- | --- | --- | --- | --- | --- |
+| `page_probe` | 64 KiB | 12 | 4,761.9 / 5,375.8 / 5,751.1 | 1.5x | 4.9x | 0.4x |
+| `page_probe` | 1,024 KiB | 12 | 7,422.3 / 11,810.3 / 12,341.4 | 2.8x | 9.5x | 0.6x |
+| `full_read` | 64 KiB | 12 | 3,341.3 / 5,426.8 / 5,873.3 | 1.5x | 4.8x | 0.5x |
+| `full_read` | 1,024 KiB | 12 | 3,577.4 / 12,013.6 / 12,903.9 | 2.8x | 9.6x | 0.6x |
+
+- **With matched 32 KiB buffers, fd passing was the faster transport**: about 1.5x at 64 KiB and 2.8x at 1 MiB on medians. With the 4 MiB stream buffer the prototype requests, the framed stream was faster, as the tables above this subsection show. Both statements are true of this machine; which one applies depends on the buffer.
+- **Why the two transports respond differently (read from the code):** `framed_stream` carries every payload byte through the socket, so its throughput follows the socket buffer. `scm_rights_shm` carries 36 bytes per batch, so a small buffer costs it little.
+- **The `>1 GB/s` verdict for `framed_stream` on macOS is also for the 4 MiB request.** At 32 KiB every cell stayed above 1 GB/s (3,615.2 MB/s lowest). At the OS default of 8,192 bytes it was marginal: 11 of 12 cells at or above 1 GB/s, the lowest 858.7 MB/s.
+- **Not run:** `scm_rights_shm` at the OS default, either transport with matched buffers on Linux, and any buffer size between 32 KiB and 4 MiB.
 
 ### SIGKILL on macOS
 
@@ -836,4 +873,5 @@ The product crates (`crates/libtransect`, `crates/transect`, `crates/transectpy`
 - **Slow consumer / memory back-pressure on `scm_rights_shm`**: Because `scm_rights_shm` back-pressure counts 36-byte control messages (and kernel fd accounting) rather than Arrow payload bytes, a slow or stalled consumer can accumulate many large in-flight shared-memory objects up to the control socket's message limit. Slow-consumer memory pressure and application-level byte budgets were not tested.
 - **Multi-producer throughput and fresh (non-reused) benchmark batches**: `test_throughput_benchmark` runs a single producer re-sending one pre-built `RecordBatch` (hot in producer caches, with fresh per-batch metadata) to an immediately draining consumer. Contended multi-producer throughput and freshly constructed/cold-cache batches were not tested.
 - **Bare-metal Linux latency stability**: This remote Linux host is a 4-vCPU KVM VM. *Inference (unmeasured here)*: the multi-millisecond p99 spikes (`3.2 – 4.5 ms`) and single-run throughput dips observed on both transports likely reflect hypervisor vCPU preemption rather than deterministic protocol bottlenecks and should be re-checked on bare metal if tail latency is decision-critical.
+- **Matched socket buffers on Linux**: the Linux comparison of the two transports was made only as built (`8,388,608` against `65,536` bytes effective). On macOS the ordering reversed at matched 32 KiB buffers, so the Linux ordering at matched buffers is unknown.
 - **Multi-MiB batches (>1 MiB) and pooled shared memory**: Out of scope for this prototype, which tested per-batch anonymous shm at 64 KiB and 1 MiB only.
