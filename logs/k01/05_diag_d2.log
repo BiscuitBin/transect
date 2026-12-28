@@ -1,0 +1,19 @@
+=== LOG HEADER ===
+command: ./k01/target/debug/k01 diag-d2 --trials 100 --window-ms 200
+commit: a020d43325f16a4400d9facaa5a4b19ba2f6a24a (dirty)
+date_utc: 2026-12-28T23:20:50Z
+date_local: Mon Dec 28 11:20:50 PM UTC 2026
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cpu_cores: 4
+memory: 15.64 GiB (16394876 kB)
+load_average_start: 0.07 0.07 0.05 1/99 17603
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT ===
+SECTION diag_d2_wide_window_and_phase trials=100 window_ms=200 worker_threads=2 mpsc_cap=4
+SUMMARY diag_d2 trials=100 window_ms=200 both=34 one=0 (a1_only=0 a2_only=0) neither=66 other_errors=0 on_neither_both_awaiting_peer=66 on_neither_other_phases=0 mailbox_1_1_on_neither=66 mailbox_other_on_neither=0 sender_anomalies=0 actor_leaks=0 wall_s=13.331
+LATENCY diag_d2 both_completed_last_reply: n=34 min_ms=0.049 median_ms=0.092 p95_ms=0.302 p99_ms=0.359 max_ms=0.359
+=== LOG FOOTER ===
+exit_code: 0
+load_average_end: 0.05 0.06 0.05 1/99 17633
+date_utc_end: 2026-12-28T23:21:03Z

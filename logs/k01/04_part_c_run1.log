@@ -1,0 +1,24 @@
+=== LOG HEADER ===
+command: ./k01/target/debug/k01 part-c --run 1 --trials 200 --timeout-ms 40 --outer-window-ms 500
+commit: a020d43325f16a4400d9facaa5a4b19ba2f6a24a (dirty)
+date_utc: 2026-12-28T23:20:02Z
+date_local: Mon Dec 28 11:20:02 PM UTC 2026
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cpu_cores: 4
+memory: 15.64 GiB (16394876 kB)
+load_average_start: 0.15 0.08 0.05 1/99 15945
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT ===
+SECTION part_c run=1 trials=200 peer_timeout_ms=40 outer_window_ms=500 worker_threads=2 mpsc_cap=4
+SUMMARY part_c run=1 trials=200 peer_timeout_ms=40 outer_window_ms=500 both_completed_any=200 one_completed_any=0 neither_completed=0 other_combinations=0 | breakdown: both_answered=0 one_answer_one_timeout=195 (a1_ans=126 a2_ans=69) both_timeout=5 | answers_only_counts: both_ans=0 one_ans=195 zero_ans=5 | sender_anomalies=0 actor_leaks=0 wall_s=8.388
+LATER_TRIGGER part_c run=1 trials=200 answered=200 peer_timeout=0 other_error=0 window_expired=0 | to_a1_ans=100 to_a1_other=0 to_a2_ans=100 to_a2_other=0 | after_1ans_1to_ans=195 after_1ans_1to_other=0 after_2to_ans=5 after_2to_other=0
+LATENCY part_c run=1 triggers_to_last_reply_any: n=200 min_ms=40.489 median_ms=41.602 p95_ms=41.838 p99_ms=41.982 max_ms=42.063
+LATENCY part_c run=1 triggers_to_last_normal_answer: n=195 min_ms=40.489 median_ms=41.597 p95_ms=41.832 p99_ms=42.002 max_ms=42.060
+LATENCY part_c run=1 triggers_to_first_reply_any: n=200 min_ms=40.487 median_ms=41.601 p95_ms=41.835 p99_ms=41.975 max_ms=42.060
+LATENCY part_c run=1 abs_gap_between_two_replies: n=200 min_ms=0.001 median_ms=0.002 p95_ms=0.007 p99_ms=0.009 max_ms=0.017
+LATENCY part_c run=1 later_trigger_reply: n=200 min_ms=0.135 median_ms=0.190 p95_ms=0.275 p99_ms=0.379 max_ms=0.430
+=== LOG FOOTER ===
+exit_code: 0
+load_average_end: 0.14 0.08 0.05 1/99 15958
+date_utc_end: 2026-12-28T23:20:10Z
