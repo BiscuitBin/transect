@@ -225,7 +225,7 @@ fn print_alloc_line(prefix: &str, rows: usize, snap: &AllocSnapshot) {
     let tot_alloc_bytes = snap.total_alloc_bytes();
     let realloc_delta = snap.realloc_new_bytes as i64 - snap.realloc_old_bytes as i64;
     println!(
-        "{prefix} rows={rows} alloc_per_row={:.6} alloc_zeroed_per_row={:.6} realloc_per_row={:.6} alloc_bytes_per_row={:.3} realloc_new_bytes_per_row={:.3} realloc_delta_bytes_per_row={:.3} tot_allocs={tot_allocs} tot_reallocs={} tot_deallocs={} tot_alloc_bytes={tot_alloc_bytes} tot_realloc_new_bytes={} tot_realloc_old_bytes={} hist=[{}]",
+        "{prefix} rows={rows} alloc_per_row={:.6} alloc_zeroed_per_row={:.6} realloc_per_row={:.6} alloc_bytes_per_row={:.3} realloc_new_bytes_per_row={:.3} realloc_delta_bytes_per_row={:.3} tot_allocs={tot_allocs} tot_reallocs={} tot_deallocs={} tot_alloc_bytes={tot_alloc_bytes} tot_realloc_new_bytes={} tot_realloc_old_bytes={} tot_dealloc_bytes={} hist=[{}]",
         tot_allocs as f64 / r,
         snap.alloc_zeroed_calls as f64 / r,
         snap.realloc_calls as f64 / r,
@@ -236,6 +236,7 @@ fn print_alloc_line(prefix: &str, rows: usize, snap: &AllocSnapshot) {
         snap.dealloc_calls,
         snap.realloc_new_bytes,
         snap.realloc_old_bytes,
+        snap.dealloc_bytes,
         snap.hist_summary()
     );
 }
