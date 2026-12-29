@@ -1,0 +1,81 @@
+command: ./k02/target/debug/k02 part-c
+commit: 70fed7c03eee57946868e5705632965748e6ee70
+datetime_utc: 2026-12-29T00:32:08Z
+datetime_local: 2026-12-29 00:32:08 UTC
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cores: 4
+memory: MemTotal: 16394876 kB; MemAvailable: 15728140 kB; 
+load_average_start: 0.16 0.10 0.11 1/96 24173
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+--- BEGIN OUTPUT ---
+=== k02 PART C: Worker idle (40 panics/run x 30 runs x 2 runtimes, Permanent) ===
+--- PART_C_current_thread ---
+  PART_C_current_thread run=01: worker_first=14/40 session_first=26 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=02: worker_first=25/40 session_first=15 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=03: worker_first=26/40 session_first=14 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=04: worker_first=15/40 session_first=25 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=05: worker_first=20/40 session_first=20 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=06: worker_first=16/40 session_first=24 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=07: worker_first=22/40 session_first=18 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=08: worker_first=15/40 session_first=25 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=09: worker_first=16/40 session_first=24 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=10: worker_first=16/40 session_first=24 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=11: worker_first=17/40 session_first=23 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=12: worker_first=20/40 session_first=20 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=13: worker_first=15/40 session_first=25 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=14: worker_first=15/40 session_first=25 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=15: worker_first=22/40 session_first=18 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=16: worker_first=17/40 session_first=23 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=17: worker_first=19/40 session_first=21 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=18: worker_first=14/40 session_first=26 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=19: worker_first=14/40 session_first=26 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=20: worker_first=16/40 session_first=24 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=21: worker_first=19/40 session_first=21 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=22: worker_first=20/40 session_first=20 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=23: worker_first=12/40 session_first=28 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=24: worker_first=14/40 session_first=26 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=25: worker_first=17/40 session_first=23 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=26: worker_first=20/40 session_first=20 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=27: worker_first=16/40 session_first=24 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=28: worker_first=20/40 session_first=20 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=29: worker_first=17/40 session_first=23 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_current_thread run=30: worker_first=16/40 session_first=24 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+SUMMARY PART_C_current_thread: worker_first_per_run=[min=12 median=16.500 max=26] | pooled_worker_first=525/1200 (43.75%) | pooled_session_first=675/1200 | unknown=0 | conn_restarts=0 | extra_restarts=0 | timeouts=0
+--- PART_C_multi_thread_2 ---
+  PART_C_multi_thread_2 run=01: worker_first=24/40 session_first=16 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=02: worker_first=21/40 session_first=19 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=03: worker_first=18/40 session_first=22 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=04: worker_first=23/40 session_first=17 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=05: worker_first=19/40 session_first=21 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=06: worker_first=27/40 session_first=13 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=07: worker_first=24/40 session_first=16 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=08: worker_first=20/40 session_first=20 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=09: worker_first=25/40 session_first=15 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=10: worker_first=24/40 session_first=16 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=11: worker_first=23/40 session_first=17 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=12: worker_first=21/40 session_first=19 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=13: worker_first=24/40 session_first=16 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=14: worker_first=22/40 session_first=18 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=15: worker_first=24/40 session_first=16 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=16: worker_first=20/40 session_first=20 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=17: worker_first=24/40 session_first=16 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=18: worker_first=29/40 session_first=11 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=19: worker_first=23/40 session_first=17 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=20: worker_first=22/40 session_first=18 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=21: worker_first=21/40 session_first=19 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=22: worker_first=22/40 session_first=18 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=23: worker_first=26/40 session_first=14 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=24: worker_first=28/40 session_first=12 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=25: worker_first=22/40 session_first=18 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=26: worker_first=23/40 session_first=17 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=27: worker_first=29/40 session_first=11 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=28: worker_first=28/40 session_first=12 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=29: worker_first=24/40 session_first=16 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+  PART_C_multi_thread_2 run=30: worker_first=21/40 session_first=19 unknown=0 conn_restarts=0 extra_restarts=0 timeouts=0
+SUMMARY PART_C_multi_thread_2: worker_first_per_run=[min=18 median=23.000 max=29] | pooled_worker_first=701/1200 (58.42%) | pooled_session_first=499/1200 | unknown=0 | conn_restarts=0 | extra_restarts=0 | timeouts=0
+k02_done elapsed_s=1.012 intentional_panics_suppressed=2400
+--- END OUTPUT ---
+exit_code: 0
+load_average_end: 0.16 0.10 0.11 1/96 24247
+datetime_utc_end: 2026-12-29T00:32:09Z

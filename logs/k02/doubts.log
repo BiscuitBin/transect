@@ -1,0 +1,129 @@
+command: ./k02/target/debug/k02 doubts
+commit: 70fed7c03eee57946868e5705632965748e6ee70
+datetime_utc: 2026-12-29T00:32:21Z
+datetime_local: 2026-12-29 00:32:21 UTC
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cores: 4
+memory: MemTotal: 16394876 kB; MemAvailable: 15738820 kB; 
+load_average_start: 0.13 0.10 0.11 1/96 24794
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+--- BEGIN OUTPUT ---
+=== k02 DOUBT CHECKS ===
+  DOUBT_enqueue_with_wrapper_PART_A_Permanent_multi_thread_2 exec=1: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_enqueue_with_wrapper_PART_A_Permanent_multi_thread_2 exec=2: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_enqueue_with_wrapper_PART_A_Permanent_multi_thread_2 exec=3: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_enqueue_with_wrapper_PART_A_Permanent_multi_thread_2 exec=4: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_enqueue_with_wrapper_PART_A_Permanent_multi_thread_2 exec=5: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+SUMMARY DOUBT_enqueue_with_wrapper_PART_A_Permanent_multi_thread_2: both_new_gen=0/5 (total=5, setup_faults=0) | ask_to_both_ms=[N/A] | release_to_both_ms=[N/A] | conn_answered=5/5 (conn_restarted=0/5) | sup_answered=5/5 | sess_gen>=2=0/5 | work_gen>=2=0/5
+DIAG DOUBT_enqueue_with_wrapper_PART_A_Permanent_multi_thread_2: sess_ping_after={"Timeout": 5} | work_ping_after={"Timeout": 5} | worker_ask_outcome={"StillBlocked": 5}
+  DOUBT_enqueue_with_wrapper_PART_A_Transient_multi_thread_2 exec=1: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_enqueue_with_wrapper_PART_A_Transient_multi_thread_2 exec=2: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_enqueue_with_wrapper_PART_A_Transient_multi_thread_2 exec=3: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_enqueue_with_wrapper_PART_A_Transient_multi_thread_2 exec=4: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_enqueue_with_wrapper_PART_A_Transient_multi_thread_2 exec=5: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+SUMMARY DOUBT_enqueue_with_wrapper_PART_A_Transient_multi_thread_2: both_new_gen=0/5 (total=5, setup_faults=0) | ask_to_both_ms=[N/A] | release_to_both_ms=[N/A] | conn_answered=5/5 (conn_restarted=0/5) | sup_answered=5/5 | sess_gen>=2=0/5 | work_gen>=2=0/5
+DIAG DOUBT_enqueue_with_wrapper_PART_A_Transient_multi_thread_2: sess_ping_after={"Timeout": 5} | work_ping_after={"Timeout": 5} | worker_ask_outcome={"StillBlocked": 5}
+  DOUBT_enqueue_with_wrapper_PART_A_Permanent_current_thread exec=1: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_enqueue_with_wrapper_PART_A_Permanent_current_thread exec=2: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_enqueue_with_wrapper_PART_A_Permanent_current_thread exec=3: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_enqueue_with_wrapper_PART_A_Permanent_current_thread exec=4: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_enqueue_with_wrapper_PART_A_Permanent_current_thread exec=5: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+SUMMARY DOUBT_enqueue_with_wrapper_PART_A_Permanent_current_thread: both_new_gen=0/5 (total=5, setup_faults=0) | ask_to_both_ms=[N/A] | release_to_both_ms=[N/A] | conn_answered=5/5 (conn_restarted=0/5) | sup_answered=5/5 | sess_gen>=2=0/5 | work_gen>=2=0/5
+DIAG DOUBT_enqueue_with_wrapper_PART_A_Permanent_current_thread: sess_ping_after={"Timeout": 5} | work_ping_after={"Timeout": 5} | worker_ask_outcome={"StillBlocked": 5}
+  DOUBT_enqueue_with_wrapper_PART_A_Transient_current_thread exec=1: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_enqueue_with_wrapper_PART_A_Transient_current_thread exec=2: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_enqueue_with_wrapper_PART_A_Transient_current_thread exec=3: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_enqueue_with_wrapper_PART_A_Transient_current_thread exec=4: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_enqueue_with_wrapper_PART_A_Transient_current_thread exec=5: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+SUMMARY DOUBT_enqueue_with_wrapper_PART_A_Transient_current_thread: both_new_gen=0/5 (total=5, setup_faults=0) | ask_to_both_ms=[N/A] | release_to_both_ms=[N/A] | conn_answered=5/5 (conn_restarted=0/5) | sup_answered=5/5 | sess_gen>=2=0/5 | work_gen>=2=0/5
+DIAG DOUBT_enqueue_with_wrapper_PART_A_Transient_current_thread: sess_ping_after={"Timeout": 5} | work_ping_after={"Timeout": 5} | worker_ask_outcome={"StillBlocked": 5}
+  DOUBT_enqueue_with_wrapper_PART_B_Permanent_multi_thread_2 exec=1: fault=false both_new_gen=true ask_to_both=Some("253.117") rel_to_both=Some("253.029") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_enqueue_with_wrapper_PART_B_Permanent_multi_thread_2 exec=2: fault=false both_new_gen=true ask_to_both=Some("252.609") rel_to_both=Some("252.536") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_enqueue_with_wrapper_PART_B_Permanent_multi_thread_2 exec=3: fault=false both_new_gen=true ask_to_both=Some("252.841") rel_to_both=Some("252.580") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_enqueue_with_wrapper_PART_B_Permanent_multi_thread_2 exec=4: fault=false both_new_gen=true ask_to_both=Some("251.662") rel_to_both=Some("251.588") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_enqueue_with_wrapper_PART_B_Permanent_multi_thread_2 exec=5: fault=false both_new_gen=true ask_to_both=Some("252.556") rel_to_both=Some("252.433") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+SUMMARY DOUBT_enqueue_with_wrapper_PART_B_Permanent_multi_thread_2: both_new_gen=5/5 (total=5, setup_faults=0) | ask_to_both_ms=[min=251.662 median=252.609 max=253.117] | release_to_both_ms=[min=251.588 median=252.536 max=253.029] | conn_answered=5/5 (conn_restarted=0/5) | sup_answered=5/5 | sess_gen>=2=5/5 | work_gen>=2=5/5
+DIAG DOUBT_enqueue_with_wrapper_PART_B_Permanent_multi_thread_2: sess_ping_after={"Ok(2)": 5} | work_ping_after={"Ok(2)": 5} | worker_ask_outcome={"Err(Timeout)": 5}
+  DOUBT_enqueue_with_wrapper_PART_B_Transient_multi_thread_2 exec=1: fault=false both_new_gen=true ask_to_both=Some("252.761") rel_to_both=Some("252.682") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_enqueue_with_wrapper_PART_B_Transient_multi_thread_2 exec=2: fault=false both_new_gen=true ask_to_both=Some("251.973") rel_to_both=Some("251.762") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_enqueue_with_wrapper_PART_B_Transient_multi_thread_2 exec=3: fault=false both_new_gen=true ask_to_both=Some("251.654") rel_to_both=Some("251.584") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_enqueue_with_wrapper_PART_B_Transient_multi_thread_2 exec=4: fault=false both_new_gen=true ask_to_both=Some("252.078") rel_to_both=Some("251.836") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_enqueue_with_wrapper_PART_B_Transient_multi_thread_2 exec=5: fault=false both_new_gen=true ask_to_both=Some("252.585") rel_to_both=Some("252.494") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+SUMMARY DOUBT_enqueue_with_wrapper_PART_B_Transient_multi_thread_2: both_new_gen=5/5 (total=5, setup_faults=0) | ask_to_both_ms=[min=251.654 median=252.078 max=252.761] | release_to_both_ms=[min=251.584 median=251.836 max=252.682] | conn_answered=5/5 (conn_restarted=0/5) | sup_answered=5/5 | sess_gen>=2=5/5 | work_gen>=2=5/5
+DIAG DOUBT_enqueue_with_wrapper_PART_B_Transient_multi_thread_2: sess_ping_after={"Ok(2)": 5} | work_ping_after={"Ok(2)": 5} | worker_ask_outcome={"Err(Timeout)": 5}
+  DOUBT_enqueue_with_wrapper_PART_B_Permanent_current_thread exec=1: fault=false both_new_gen=true ask_to_both=Some("251.343") rel_to_both=Some("251.320") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_enqueue_with_wrapper_PART_B_Permanent_current_thread exec=2: fault=false both_new_gen=true ask_to_both=Some("252.353") rel_to_both=Some("252.330") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_enqueue_with_wrapper_PART_B_Permanent_current_thread exec=3: fault=false both_new_gen=true ask_to_both=Some("252.255") rel_to_both=Some("252.230") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_enqueue_with_wrapper_PART_B_Permanent_current_thread exec=4: fault=false both_new_gen=true ask_to_both=Some("252.308") rel_to_both=Some("252.285") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_enqueue_with_wrapper_PART_B_Permanent_current_thread exec=5: fault=false both_new_gen=true ask_to_both=Some("252.417") rel_to_both=Some("252.394") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+SUMMARY DOUBT_enqueue_with_wrapper_PART_B_Permanent_current_thread: both_new_gen=5/5 (total=5, setup_faults=0) | ask_to_both_ms=[min=251.343 median=252.308 max=252.417] | release_to_both_ms=[min=251.320 median=252.285 max=252.394] | conn_answered=5/5 (conn_restarted=0/5) | sup_answered=5/5 | sess_gen>=2=5/5 | work_gen>=2=5/5
+DIAG DOUBT_enqueue_with_wrapper_PART_B_Permanent_current_thread: sess_ping_after={"Ok(2)": 5} | work_ping_after={"Ok(2)": 5} | worker_ask_outcome={"Err(Timeout)": 5}
+  DOUBT_enqueue_with_wrapper_PART_B_Transient_current_thread exec=1: fault=false both_new_gen=true ask_to_both=Some("251.395") rel_to_both=Some("251.369") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_enqueue_with_wrapper_PART_B_Transient_current_thread exec=2: fault=false both_new_gen=true ask_to_both=Some("252.220") rel_to_both=Some("252.192") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_enqueue_with_wrapper_PART_B_Transient_current_thread exec=3: fault=false both_new_gen=true ask_to_both=Some("252.302") rel_to_both=Some("252.275") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_enqueue_with_wrapper_PART_B_Transient_current_thread exec=4: fault=false both_new_gen=true ask_to_both=Some("252.184") rel_to_both=Some("252.142") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_enqueue_with_wrapper_PART_B_Transient_current_thread exec=5: fault=false both_new_gen=true ask_to_both=Some("252.263") rel_to_both=Some("252.241") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+SUMMARY DOUBT_enqueue_with_wrapper_PART_B_Transient_current_thread: both_new_gen=5/5 (total=5, setup_faults=0) | ask_to_both_ms=[min=251.395 median=252.220 max=252.302] | release_to_both_ms=[min=251.369 median=252.192 max=252.275] | conn_answered=5/5 (conn_restarted=0/5) | sup_answered=5/5 | sess_gen>=2=5/5 | work_gen>=2=5/5
+DIAG DOUBT_enqueue_with_wrapper_PART_B_Transient_current_thread: sess_ping_after={"Ok(2)": 5} | work_ping_after={"Ok(2)": 5} | worker_ask_outcome={"Err(Timeout)": 5}
+  DOUBT_send_direct_PART_A_Permanent_multi_thread_2 exec=1: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_send_direct_PART_A_Permanent_multi_thread_2 exec=2: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_send_direct_PART_A_Permanent_multi_thread_2 exec=3: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_send_direct_PART_A_Permanent_multi_thread_2 exec=4: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_send_direct_PART_A_Permanent_multi_thread_2 exec=5: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+SUMMARY DOUBT_send_direct_PART_A_Permanent_multi_thread_2: both_new_gen=0/5 (total=5, setup_faults=0) | ask_to_both_ms=[N/A] | release_to_both_ms=[N/A] | conn_answered=5/5 (conn_restarted=0/5) | sup_answered=5/5 | sess_gen>=2=0/5 | work_gen>=2=0/5
+DIAG DOUBT_send_direct_PART_A_Permanent_multi_thread_2: sess_ping_after={"Timeout": 5} | work_ping_after={"Timeout": 5} | worker_ask_outcome={"StillBlocked": 5}
+  DOUBT_send_direct_PART_A_Transient_multi_thread_2 exec=1: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_send_direct_PART_A_Transient_multi_thread_2 exec=2: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_send_direct_PART_A_Transient_multi_thread_2 exec=3: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_send_direct_PART_A_Transient_multi_thread_2 exec=4: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_send_direct_PART_A_Transient_multi_thread_2 exec=5: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+SUMMARY DOUBT_send_direct_PART_A_Transient_multi_thread_2: both_new_gen=0/5 (total=5, setup_faults=0) | ask_to_both_ms=[N/A] | release_to_both_ms=[N/A] | conn_answered=5/5 (conn_restarted=0/5) | sup_answered=5/5 | sess_gen>=2=0/5 | work_gen>=2=0/5
+DIAG DOUBT_send_direct_PART_A_Transient_multi_thread_2: sess_ping_after={"Timeout": 5} | work_ping_after={"Timeout": 5} | worker_ask_outcome={"StillBlocked": 5}
+  DOUBT_send_direct_PART_A_Permanent_current_thread exec=1: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_send_direct_PART_A_Permanent_current_thread exec=2: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_send_direct_PART_A_Permanent_current_thread exec=3: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_send_direct_PART_A_Permanent_current_thread exec=4: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_send_direct_PART_A_Permanent_current_thread exec=5: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+SUMMARY DOUBT_send_direct_PART_A_Permanent_current_thread: both_new_gen=0/5 (total=5, setup_faults=0) | ask_to_both_ms=[N/A] | release_to_both_ms=[N/A] | conn_answered=5/5 (conn_restarted=0/5) | sup_answered=5/5 | sess_gen>=2=0/5 | work_gen>=2=0/5
+DIAG DOUBT_send_direct_PART_A_Permanent_current_thread: sess_ping_after={"Timeout": 5} | work_ping_after={"Timeout": 5} | worker_ask_outcome={"StillBlocked": 5}
+  DOUBT_send_direct_PART_A_Transient_current_thread exec=1: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_send_direct_PART_A_Transient_current_thread exec=2: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_send_direct_PART_A_Transient_current_thread exec=3: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_send_direct_PART_A_Transient_current_thread exec=4: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+  DOUBT_send_direct_PART_A_Transient_current_thread exec=5: fault=false both_new_gen=false ask_to_both=None rel_to_both=None conn=Ok(1) sup=true sess_gen=1 work_gen=1 worker_ask=StillBlocked
+SUMMARY DOUBT_send_direct_PART_A_Transient_current_thread: both_new_gen=0/5 (total=5, setup_faults=0) | ask_to_both_ms=[N/A] | release_to_both_ms=[N/A] | conn_answered=5/5 (conn_restarted=0/5) | sup_answered=5/5 | sess_gen>=2=0/5 | work_gen>=2=0/5
+DIAG DOUBT_send_direct_PART_A_Transient_current_thread: sess_ping_after={"Timeout": 5} | work_ping_after={"Timeout": 5} | worker_ask_outcome={"StillBlocked": 5}
+  DOUBT_send_direct_PART_B_Permanent_multi_thread_2 exec=1: fault=false both_new_gen=true ask_to_both=Some("252.540") rel_to_both=Some("241.131") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_send_direct_PART_B_Permanent_multi_thread_2 exec=2: fault=false both_new_gen=true ask_to_both=Some("251.983") rel_to_both=Some("240.638") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_send_direct_PART_B_Permanent_multi_thread_2 exec=3: fault=false both_new_gen=true ask_to_both=Some("252.130") rel_to_both=Some("240.648") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_send_direct_PART_B_Permanent_multi_thread_2 exec=4: fault=false both_new_gen=true ask_to_both=Some("252.168") rel_to_both=Some("240.865") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_send_direct_PART_B_Permanent_multi_thread_2 exec=5: fault=false both_new_gen=true ask_to_both=Some("252.077") rel_to_both=Some("240.623") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+SUMMARY DOUBT_send_direct_PART_B_Permanent_multi_thread_2: both_new_gen=5/5 (total=5, setup_faults=0) | ask_to_both_ms=[min=251.983 median=252.130 max=252.540] | release_to_both_ms=[min=240.623 median=240.648 max=241.131] | conn_answered=5/5 (conn_restarted=0/5) | sup_answered=5/5 | sess_gen>=2=5/5 | work_gen>=2=5/5
+DIAG DOUBT_send_direct_PART_B_Permanent_multi_thread_2: sess_ping_after={"Ok(2)": 5} | work_ping_after={"Ok(2)": 5} | worker_ask_outcome={"Err(Timeout)": 5}
+  DOUBT_send_direct_PART_B_Transient_multi_thread_2 exec=1: fault=false both_new_gen=true ask_to_both=Some("251.933") rel_to_both=Some("240.608") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_send_direct_PART_B_Transient_multi_thread_2 exec=2: fault=false both_new_gen=true ask_to_both=Some("252.339") rel_to_both=Some("240.883") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_send_direct_PART_B_Transient_multi_thread_2 exec=3: fault=false both_new_gen=true ask_to_both=Some("252.060") rel_to_both=Some("240.606") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_send_direct_PART_B_Transient_multi_thread_2 exec=4: fault=false both_new_gen=true ask_to_both=Some("252.040") rel_to_both=Some("240.691") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_send_direct_PART_B_Transient_multi_thread_2 exec=5: fault=false both_new_gen=true ask_to_both=Some("252.105") rel_to_both=Some("240.759") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+SUMMARY DOUBT_send_direct_PART_B_Transient_multi_thread_2: both_new_gen=5/5 (total=5, setup_faults=0) | ask_to_both_ms=[min=251.933 median=252.060 max=252.339] | release_to_both_ms=[min=240.606 median=240.691 max=240.883] | conn_answered=5/5 (conn_restarted=0/5) | sup_answered=5/5 | sess_gen>=2=5/5 | work_gen>=2=5/5
+DIAG DOUBT_send_direct_PART_B_Transient_multi_thread_2: sess_ping_after={"Ok(2)": 5} | work_ping_after={"Ok(2)": 5} | worker_ask_outcome={"Err(Timeout)": 5}
+  DOUBT_send_direct_PART_B_Permanent_current_thread exec=1: fault=false both_new_gen=true ask_to_both=Some("251.884") rel_to_both=Some("240.578") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_send_direct_PART_B_Permanent_current_thread exec=2: fault=false both_new_gen=true ask_to_both=Some("251.598") rel_to_both=Some("240.299") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_send_direct_PART_B_Permanent_current_thread exec=3: fault=false both_new_gen=true ask_to_both=Some("251.768") rel_to_both=Some("240.542") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_send_direct_PART_B_Permanent_current_thread exec=4: fault=false both_new_gen=true ask_to_both=Some("251.836") rel_to_both=Some("240.568") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_send_direct_PART_B_Permanent_current_thread exec=5: fault=false both_new_gen=true ask_to_both=Some("251.774") rel_to_both=Some("240.526") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+SUMMARY DOUBT_send_direct_PART_B_Permanent_current_thread: both_new_gen=5/5 (total=5, setup_faults=0) | ask_to_both_ms=[min=251.598 median=251.774 max=251.884] | release_to_both_ms=[min=240.299 median=240.542 max=240.578] | conn_answered=5/5 (conn_restarted=0/5) | sup_answered=5/5 | sess_gen>=2=5/5 | work_gen>=2=5/5
+DIAG DOUBT_send_direct_PART_B_Permanent_current_thread: sess_ping_after={"Ok(2)": 5} | work_ping_after={"Ok(2)": 5} | worker_ask_outcome={"Err(Timeout)": 5}
+  DOUBT_send_direct_PART_B_Transient_current_thread exec=1: fault=false both_new_gen=true ask_to_both=Some("251.693") rel_to_both=Some("240.380") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_send_direct_PART_B_Transient_current_thread exec=2: fault=false both_new_gen=true ask_to_both=Some("251.384") rel_to_both=Some("240.134") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_send_direct_PART_B_Transient_current_thread exec=3: fault=false both_new_gen=true ask_to_both=Some("251.543") rel_to_both=Some("240.357") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_send_direct_PART_B_Transient_current_thread exec=4: fault=false both_new_gen=true ask_to_both=Some("252.131") rel_to_both=Some("240.857") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+  DOUBT_send_direct_PART_B_Transient_current_thread exec=5: fault=false both_new_gen=true ask_to_both=Some("251.856") rel_to_both=Some("240.542") conn=Ok(1) sup=true sess_gen=2 work_gen=2 worker_ask=Err(Timeout)
+SUMMARY DOUBT_send_direct_PART_B_Transient_current_thread: both_new_gen=5/5 (total=5, setup_faults=0) | ask_to_both_ms=[min=251.384 median=251.693 max=252.131] | release_to_both_ms=[min=240.134 median=240.380 max=240.857] | conn_answered=5/5 (conn_restarted=0/5) | sup_answered=5/5 | sess_gen>=2=5/5 | work_gen>=2=5/5
+DIAG DOUBT_send_direct_PART_B_Transient_current_thread: sess_ping_after={"Ok(2)": 5} | work_ping_after={"Ok(2)": 5} | worker_ask_outcome={"Err(Timeout)": 5}
+k02_done elapsed_s=52.610 intentional_panics_suppressed=80
+--- END OUTPUT ---
+exit_code: 0
+load_average_end: 0.05 0.08 0.10 1/96 25032
+datetime_utc_end: 2026-12-29T00:33:13Z

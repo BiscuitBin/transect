@@ -1,0 +1,64 @@
+command: ./k02/target/debug/k02 controls
+commit: 70fed7c03eee57946868e5705632965748e6ee70
+datetime_utc: 2026-12-29T00:24:20Z
+datetime_local: 2026-12-29 00:24:20 UTC
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cores: 4
+memory: MemTotal: 16394876 kB; MemAvailable: 15739700 kB; 
+load_average_start: 0.73 0.37 0.18 1/98 19709
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+--- BEGIN OUTPUT ---
+=== k02 CONTROLS ===
+--- Control 1: No-panic & mailbox ordering (5 execs, multi_thread_2, Permanent) ---
+  [control-order-check] session_message_order=["RecordOrder", "WorkFromWorker"]
+  ctrl1 exec=1: both_new_gen=false sess_gen=1 work_gen=1 conn_gen=1 worker_ask=Ok(gen=1) sup=true
+  [control-order-check] session_message_order=["RecordOrder", "WorkFromWorker"]
+  ctrl1 exec=2: both_new_gen=false sess_gen=1 work_gen=1 conn_gen=1 worker_ask=Ok(gen=1) sup=true
+  [control-order-check] session_message_order=["RecordOrder", "WorkFromWorker"]
+  ctrl1 exec=3: both_new_gen=false sess_gen=1 work_gen=1 conn_gen=1 worker_ask=Ok(gen=1) sup=true
+  [control-order-check] session_message_order=["RecordOrder", "WorkFromWorker"]
+  ctrl1 exec=4: both_new_gen=false sess_gen=1 work_gen=1 conn_gen=1 worker_ask=Ok(gen=1) sup=true
+  [control-order-check] session_message_order=["RecordOrder", "WorkFromWorker"]
+  ctrl1 exec=5: both_new_gen=false sess_gen=1 work_gen=1 conn_gen=1 worker_ask=Ok(gen=1) sup=true
+SUMMARY CTRL1_NO_PANIC: both_new_gen=0/5 (total=5, setup_faults=0) | ask_to_both_ms=[N/A] | release_to_both_ms=[N/A] | conn_answered=5/5 (conn_restarted=0/5) | sup_answered=5/5 | sess_gen>=2=0/5 | work_gen>=2=0/5
+DIAG CTRL1_NO_PANIC: sess_ping_after={"Ok(1)": 5} | work_ping_after={"Ok(1)": 5} | worker_ask_outcome={"Ok(gen=1)": 5}
+--- Control 2: RestartPolicy::Never non-recovery (5 execs, multi_thread_2) ---
+  ctrl2 exec=1: both_new_gen=false sess_gen=1 work_gen=1 conn=Err(ActorNotRunning) sup=false worker_ask=Err(ActorNotRunning)
+  ctrl2 exec=2: both_new_gen=false sess_gen=1 work_gen=1 conn=Err(ActorNotRunning) sup=false worker_ask=Err(ActorNotRunning)
+  ctrl2 exec=3: both_new_gen=false sess_gen=1 work_gen=1 conn=Err(ActorNotRunning) sup=false worker_ask=Err(ActorNotRunning)
+  ctrl2 exec=4: both_new_gen=false sess_gen=1 work_gen=1 conn=Err(ActorNotRunning) sup=false worker_ask=Err(ActorNotRunning)
+  ctrl2 exec=5: both_new_gen=false sess_gen=1 work_gen=1 conn=Err(ActorNotRunning) sup=false worker_ask=Err(ActorNotRunning)
+SUMMARY CTRL2_POLICY_NEVER: both_new_gen=0/5 (total=5, setup_faults=0) | ask_to_both_ms=[N/A] | release_to_both_ms=[N/A] | conn_answered=0/5 (conn_restarted=0/5) | sup_answered=0/5 | sess_gen>=2=0/5 | work_gen>=2=0/5
+DIAG CTRL2_POLICY_NEVER: sess_ping_after={"Err(ActorNotRunning)": 5} | work_ping_after={"Err(ActorNotRunning)": 5} | worker_ask_outcome={"Err(ActorNotRunning)": 5}
+--- Control 3: OneForOne + 100ms delayed Worker panic (5 execs, multi_thread_2) ---
+  ctrl3 exec=1: both_new_gen=true elapsed_ms=101.716 conn_ok=true sup_ok=true
+  ctrl3 exec=2: both_new_gen=true elapsed_ms=101.920 conn_ok=true sup_ok=true
+  ctrl3 exec=3: both_new_gen=true elapsed_ms=102.014 conn_ok=true sup_ok=true
+  ctrl3 exec=4: both_new_gen=true elapsed_ms=101.743 conn_ok=true sup_ok=true
+  ctrl3 exec=5: both_new_gen=true elapsed_ms=101.960 conn_ok=true sup_ok=true
+SUMMARY CTRL3_ONE_FOR_ONE_DELAYED: both_new_gen=5/5 | elapsed_ms=[min=101.716 median=101.920 max=102.014]
+--- Control 4: Part B setup-fault detector (300ms delay > 250ms timeout, 5 execs) ---
+  ctrl4 exec=1: setup_fault=true panic_after_ask_ms=Some(301.831428) worker_ask=Err(Timeout) ask_elapsed_ms=Some(250.92047)
+  ctrl4 exec=2: setup_fault=true panic_after_ask_ms=Some(301.70311399999997) worker_ask=Err(Timeout) ask_elapsed_ms=Some(251.88318999999998)
+  ctrl4 exec=3: setup_fault=true panic_after_ask_ms=Some(301.779603) worker_ask=Err(Timeout) ask_elapsed_ms=Some(250.820555)
+  ctrl4 exec=4: setup_fault=true panic_after_ask_ms=Some(302.174529) worker_ask=Err(Timeout) ask_elapsed_ms=Some(251.93875100000002)
+  ctrl4 exec=5: setup_fault=true panic_after_ask_ms=Some(301.77999500000004) worker_ask=Err(Timeout) ask_elapsed_ms=Some(251.81247499999998)
+SUMMARY CTRL4_SETUP_FAULT_DETECTOR: setup_faults=5/5
+--- Control 5: Directional first_starter detector (5 Session-first + 5 Worker-first) ---
+  ctrl5 session_leads=true exec=1: first_starter=1 (1=Session,2=Worker)
+  ctrl5 session_leads=true exec=2: first_starter=1 (1=Session,2=Worker)
+  ctrl5 session_leads=true exec=3: first_starter=1 (1=Session,2=Worker)
+  ctrl5 session_leads=true exec=4: first_starter=1 (1=Session,2=Worker)
+  ctrl5 session_leads=true exec=5: first_starter=1 (1=Session,2=Worker)
+  ctrl5 session_leads=false exec=1: first_starter=2 (1=Session,2=Worker)
+  ctrl5 session_leads=false exec=2: first_starter=2 (1=Session,2=Worker)
+  ctrl5 session_leads=false exec=3: first_starter=2 (1=Session,2=Worker)
+  ctrl5 session_leads=false exec=4: first_starter=2 (1=Session,2=Worker)
+  ctrl5 session_leads=false exec=5: first_starter=2 (1=Session,2=Worker)
+SUMMARY CTRL5_ORDER_DETECTOR: session_leads_recorded_session=5/5 | worker_leads_recorded_worker=5/5
+k02_done elapsed_s=6.871 intentional_panics_suppressed=40
+--- END OUTPUT ---
+exit_code: 0
+load_average_end: 0.62 0.35 0.18 1/98 19783
+datetime_utc_end: 2026-12-29T00:24:27Z
