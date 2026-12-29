@@ -1,0 +1,12 @@
+[workspace]
+
+[package]
+name = "k15"
+version = "0.1.0"
+edition = "2024"
+
+[profile.dev]
+panic = "unwind"
+
+[dependencies]
+tokio = { version = "=1.54.2", features = ["full"] }
