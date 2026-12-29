@@ -595,6 +595,22 @@ fn build_str_last_row(str_len: usize) -> Vec<u8> {
 
 fn run_part_b() {
     println!("=== PART B: FROM CACHE ===");
+    // Warm up CPU frequency (P-state / turbo) before timing cache-hot microbenchmarks.
+    {
+        let mut w_acc: u64 = 1;
+        let wt0 = Instant::now();
+        while wt0.elapsed() < Duration::from_millis(500) {
+            for _ in 0..100_000 {
+                w_acc = w_acc.wrapping_mul(6364136223846793005).wrapping_add(1);
+            }
+            black_box(w_acc);
+        }
+        println!(
+            "part_b_cpu_warmup: elapsed_ms={:.2} chk={}",
+            wt0.elapsed().as_secs_f64() * 1000.0,
+            black_box(w_acc)
+        );
+    }
     let runs = 10usize;
     let target_i64: i64 = 0x1234_5678_9abc_def0;
 

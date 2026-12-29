@@ -1,0 +1,75 @@
+=== RUN HEADER ===
+command: ./k17/target/release/k17 --only-extra-dram
+commit: a427ea86af776210840faaea670b015bbe8fadb6
+date_utc: 2026-12-29T00:20:38Z
+date_local: Tue Dec 29 12:20:38 AM UTC 2026
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz
+cores: 4
+memory: 16393864 kB
+load_average_start: 0.19 0.07 0.02 1/97 8963
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT ===
+=== PART C DOUBT CHECK: LARGER WORKING SETS (L3 vs DRAM) ===
+part_c_512m_meta: rows=2497074 row_bytes=215 total_bytes=536870910 mib=512.000 passes=6 steps_per_pass=200000
+part_c_512m_full_i64: pass=1 steps=200000 elapsed_ns=60762098 ns_per_read=303.8105 end_idx=2319902
+part_c_512m_full_i64: pass=2 steps=200000 elapsed_ns=57533690 ns_per_read=287.6685 end_idx=73490
+part_c_512m_full_i64: pass=3 steps=200000 elapsed_ns=56858432 ns_per_read=284.2922 end_idx=1784002
+part_c_512m_full_i64: pass=4 steps=200000 elapsed_ns=56919065 ns_per_read=284.5953 end_idx=1367427
+part_c_512m_full_i64: pass=5 steps=200000 elapsed_ns=56905945 ns_per_read=284.5297 end_idx=856020
+part_c_512m_full_i64: pass=6 steps=200000 elapsed_ns=56767226 ns_per_read=283.8361 end_idx=1518096
+part_c_512m_full_i64_summary: min=283.8361 median=284.5625 max=303.8105
+part_c_512m_full_str34: pass=1 steps=200000 elapsed_ns=85124075 ns_per_read=425.6204 end_idx=2319902 tail_xor=10
+part_c_512m_full_str34: pass=2 steps=200000 elapsed_ns=83449244 ns_per_read=417.2462 end_idx=73490 tail_xor=7
+part_c_512m_full_str34: pass=3 steps=200000 elapsed_ns=80184217 ns_per_read=400.9211 end_idx=1784002 tail_xor=8
+part_c_512m_full_str34: pass=4 steps=200000 elapsed_ns=80139882 ns_per_read=400.6994 end_idx=1367427 tail_xor=90
+part_c_512m_full_str34: pass=5 steps=200000 elapsed_ns=82901243 ns_per_read=414.5062 end_idx=856020 tail_xor=7
+part_c_512m_full_str34: pass=6 steps=200000 elapsed_ns=90003289 ns_per_read=450.0164 end_idx=1518096 tail_xor=81
+part_c_512m_full_str34_summary: min=400.6994 median=415.8762 max=450.0164
+part_c_512m_bare_i64: pass=1 steps=200000 elapsed_ns=56189146 ns_per_read=280.9457 end_idx=2319902
+part_c_512m_bare_i64: pass=2 steps=200000 elapsed_ns=55685138 ns_per_read=278.4257 end_idx=73490
+part_c_512m_bare_i64: pass=3 steps=200000 elapsed_ns=54966014 ns_per_read=274.8301 end_idx=1784002
+part_c_512m_bare_i64: pass=4 steps=200000 elapsed_ns=55036345 ns_per_read=275.1817 end_idx=1367427
+part_c_512m_bare_i64: pass=5 steps=200000 elapsed_ns=54847156 ns_per_read=274.2358 end_idx=856020
+part_c_512m_bare_i64: pass=6 steps=200000 elapsed_ns=55264175 ns_per_read=276.3209 end_idx=1518096
+part_c_512m_bare_i64_summary: min=274.2358 median=275.7513 max=280.9457
+part_c_512m_bare_str34: pass=1 steps=200000 elapsed_ns=58423061 ns_per_read=292.1153 end_idx=2319902
+part_c_512m_bare_str34: pass=2 steps=200000 elapsed_ns=58126110 ns_per_read=290.6306 end_idx=73490
+part_c_512m_bare_str34: pass=3 steps=200000 elapsed_ns=57655532 ns_per_read=288.2777 end_idx=1784002
+part_c_512m_bare_str34: pass=4 steps=200000 elapsed_ns=58128109 ns_per_read=290.6405 end_idx=1367427
+part_c_512m_bare_str34: pass=5 steps=200000 elapsed_ns=58283682 ns_per_read=291.4184 end_idx=856020
+part_c_512m_bare_str34: pass=6 steps=200000 elapsed_ns=58319148 ns_per_read=291.5957 end_idx=1518096
+part_c_512m_bare_str34_summary: min=288.2777 median=291.0295 max=292.1153
+part_c_1024m_meta: rows=4994148 row_bytes=215 total_bytes=1073741820 mib=1024.000 passes=6 steps_per_pass=200000
+part_c_1024m_full_i64: pass=1 steps=200000 elapsed_ns=73680877 ns_per_read=368.4044 end_idx=2075935
+part_c_1024m_full_i64: pass=2 steps=200000 elapsed_ns=68936909 ns_per_read=344.6845 end_idx=1177538
+part_c_1024m_full_i64: pass=3 steps=200000 elapsed_ns=72884589 ns_per_read=364.4229 end_idx=1247419
+part_c_1024m_full_i64: pass=4 steps=200000 elapsed_ns=62418126 ns_per_read=312.0906 end_idx=686612
+part_c_1024m_full_i64: pass=5 steps=200000 elapsed_ns=64980023 ns_per_read=324.9001 end_idx=2756303
+part_c_1024m_full_i64: pass=6 steps=200000 elapsed_ns=65383694 ns_per_read=326.9185 end_idx=4700487
+part_c_1024m_full_i64_summary: min=312.0906 median=335.8015 max=368.4044
+part_c_1024m_full_str34: pass=1 steps=200000 elapsed_ns=92096028 ns_per_read=460.4801 end_idx=2075935 tail_xor=80
+part_c_1024m_full_str34: pass=2 steps=200000 elapsed_ns=99794016 ns_per_read=498.9701 end_idx=1177538 tail_xor=93
+part_c_1024m_full_str34: pass=3 steps=200000 elapsed_ns=98248282 ns_per_read=491.2414 end_idx=1247419 tail_xor=12
+part_c_1024m_full_str34: pass=4 steps=200000 elapsed_ns=98677247 ns_per_read=493.3862 end_idx=686612 tail_xor=0
+part_c_1024m_full_str34: pass=5 steps=200000 elapsed_ns=100295916 ns_per_read=501.4796 end_idx=2756303 tail_xor=87
+part_c_1024m_full_str34: pass=6 steps=200000 elapsed_ns=98422561 ns_per_read=492.1128 end_idx=4700487 tail_xor=89
+part_c_1024m_full_str34_summary: min=460.4801 median=492.7495 max=501.4796
+part_c_1024m_bare_i64: pass=1 steps=200000 elapsed_ns=57792126 ns_per_read=288.9606 end_idx=2075935
+part_c_1024m_bare_i64: pass=2 steps=200000 elapsed_ns=59464442 ns_per_read=297.3222 end_idx=1177538
+part_c_1024m_bare_i64: pass=3 steps=200000 elapsed_ns=57019015 ns_per_read=285.0951 end_idx=1247419
+part_c_1024m_bare_i64: pass=4 steps=200000 elapsed_ns=60295293 ns_per_read=301.4765 end_idx=686612
+part_c_1024m_bare_i64: pass=5 steps=200000 elapsed_ns=58548656 ns_per_read=292.7433 end_idx=2756303
+part_c_1024m_bare_i64: pass=6 steps=200000 elapsed_ns=65570538 ns_per_read=327.8527 end_idx=4700487
+part_c_1024m_bare_i64_summary: min=285.0951 median=295.0327 max=327.8527
+part_c_1024m_bare_str34: pass=1 steps=200000 elapsed_ns=65615194 ns_per_read=328.0760 end_idx=2075935
+part_c_1024m_bare_str34: pass=2 steps=200000 elapsed_ns=69414339 ns_per_read=347.0717 end_idx=1177538
+part_c_1024m_bare_str34: pass=3 steps=200000 elapsed_ns=66945954 ns_per_read=334.7298 end_idx=1247419
+part_c_1024m_bare_str34: pass=4 steps=200000 elapsed_ns=68988429 ns_per_read=344.9421 end_idx=686612
+part_c_1024m_bare_str34: pass=5 steps=200000 elapsed_ns=66859874 ns_per_read=334.2994 end_idx=2756303
+part_c_1024m_bare_str34: pass=6 steps=200000 elapsed_ns=65171740 ns_per_read=325.8587 end_idx=4700487
+part_c_1024m_bare_str34_summary: min=325.8587 median=334.5146 max=347.0717
+=== RUN FOOTER ===
+exit_code: 0
+load_average_end: 0.32 0.10 0.03 1/97 8983
+date_utc_end: 2026-12-29T00:20:47Z
