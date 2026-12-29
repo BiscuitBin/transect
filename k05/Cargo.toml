@@ -1,0 +1,13 @@
+[workspace]
+
+[package]
+name = "k05"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+duckdb = { version = "=1.20001.0", features = ["bundled", "appender-arrow", "vtab-arrow"] }
+crossbeam-channel = "=0.5.17"
+
+[profile.release]
+opt-level = 3
