@@ -1,0 +1,29 @@
+command: ./k11/target/debug/k11 all
+commit: 9fe6c26a134782b6d8dae3100e1a85937e0b217c
+datetime_utc: 2026-12-29T00:33:35Z
+datetime_local: 2026-12-29 00:33:35 UTC
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cores: 4
+memory: MemTotal: 16394876 kB; MemAvailable: 15736352 kB; 
+load_average_start: 0.04 0.07 0.09 1/96 27094
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+--- BEGIN OUTPUT ---
+=== k11 CONTROLS ===
+SUMMARY CTRL1_SKIP_TRACKER_WAIT: trials=20 | wait_returned=[sub1=20/20, root=20/20] | all_sent_final=0/20 (sub1_sent=0/20, non_panic_3=0/20) | count_eq_completed=0/20 (non_panic_3=0/20) | dropped_work_trials=0/20 (dropped_items=0) | other_subtree_affected=0/20 | mid_work_at_cancel=[sub1=20/20, root=20/20, either=20/20] | w0_panicked=0/20 w0_last_step=20/20 shutdown_showed_panic=0/20 | busy_spinners=0 | elapsed_s=0.354
+SUMMARY CTRL2_ABORT_MID_WORK: trials=20 | wait_returned=[sub1=20/20, root=20/20] | all_sent_final=0/20 (sub1_sent=0/20, non_panic_3=20/20) | count_eq_completed=0/20 (non_panic_3=20/20) | dropped_work_trials=20/20 (dropped_items=20) | other_subtree_affected=0/20 | mid_work_at_cancel=[sub1=20/20, root=20/20, either=20/20] | w0_panicked=0/20 w0_last_step=0/20 shutdown_showed_panic=0/20 | busy_spinners=0 | elapsed_s=0.466
+SUMMARY CTRL3_CANCEL_ROOT_FOR_SUB1: trials=20 | wait_returned=[sub1=20/20, root=20/20] | all_sent_final=20/20 (sub1_sent=20/20, non_panic_3=20/20) | count_eq_completed=20/20 (non_panic_3=20/20) | dropped_work_trials=0/20 (dropped_items=0) | other_subtree_affected=20/20 | mid_work_at_cancel=[sub1=20/20, root=0/20, either=20/20] | w0_panicked=0/20 w0_last_step=20/20 shutdown_showed_panic=0/20 | busy_spinners=0 | elapsed_s=0.244
+=== k11 PART A: Work outside select! ===
+SUMMARY PART_A_IDLE: trials=200 | wait_returned=[sub1=200/200, root=200/200] | all_sent_final=200/200 (sub1_sent=200/200, non_panic_3=200/200) | count_eq_completed=200/200 (non_panic_3=200/200) | dropped_work_trials=0/200 (dropped_items=0) | other_subtree_affected=0/200 | mid_work_at_cancel=[sub1=149/200, root=175/200, either=182/200] | w0_panicked=0/200 w0_last_step=200/200 shutdown_showed_panic=0/200 | busy_spinners=0 | elapsed_s=4.629
+SUMMARY PART_A_BUSY: trials=200 | wait_returned=[sub1=200/200, root=200/200] | all_sent_final=200/200 (sub1_sent=200/200, non_panic_3=200/200) | count_eq_completed=200/200 (non_panic_3=200/200) | dropped_work_trials=0/200 (dropped_items=0) | other_subtree_affected=0/200 | mid_work_at_cancel=[sub1=143/200, root=174/200, either=181/200] | w0_panicked=0/200 w0_last_step=200/200 shutdown_showed_panic=0/200 | busy_spinners=8 spinner_iters=1775611904 | elapsed_s=6.189
+=== k11 PART B: Work inside select! beside cancellation ===
+SUMMARY PART_B_IDLE: trials=200 | wait_returned=[sub1=200/200, root=200/200] | all_sent_final=200/200 (sub1_sent=200/200, non_panic_3=200/200) | count_eq_completed=200/200 (non_panic_3=200/200) | dropped_work_trials=177/200 (dropped_items=622) | other_subtree_affected=0/200 | mid_work_at_cancel=[sub1=147/200, root=169/200, either=178/200] | w0_panicked=0/200 w0_last_step=200/200 shutdown_showed_panic=0/200 | busy_spinners=0 | elapsed_s=4.018
+SUMMARY PART_B_BUSY: trials=200 | wait_returned=[sub1=200/200, root=200/200] | all_sent_final=200/200 (sub1_sent=200/200, non_panic_3=200/200) | count_eq_completed=200/200 (non_panic_3=200/200) | dropped_work_trials=186/200 (dropped_items=539) | other_subtree_affected=0/200 | mid_work_at_cancel=[sub1=145/200, root=183/200, either=186/200] | w0_panicked=0/200 w0_last_step=200/200 shutdown_showed_panic=0/200 | busy_spinners=8 spinner_iters=1222185984 | elapsed_s=4.251
+=== k11 PART C: One worker panics before shutdown ===
+SUMMARY PART_C_IDLE: trials=200 | wait_returned=[sub1=200/200, root=200/200] | all_sent_final=0/200 (sub1_sent=0/200, non_panic_3=200/200) | count_eq_completed=0/200 (non_panic_3=200/200) | dropped_work_trials=0/200 (dropped_items=0) | other_subtree_affected=0/200 | mid_work_at_cancel=[sub1=173/200, root=166/200, either=191/200] | w0_panicked=200/200 w0_last_step=0/200 shutdown_showed_panic=0/200 | busy_spinners=0 | elapsed_s=6.215
+SUMMARY PART_C_BUSY: trials=200 | wait_returned=[sub1=200/200, root=200/200] | all_sent_final=0/200 (sub1_sent=0/200, non_panic_3=200/200) | count_eq_completed=0/200 (non_panic_3=200/200) | dropped_work_trials=0/200 (dropped_items=0) | other_subtree_affected=0/200 | mid_work_at_cancel=[sub1=174/200, root=170/200, either=193/200] | w0_panicked=200/200 w0_last_step=0/200 shutdown_showed_panic=0/200 | busy_spinners=8 spinner_iters=2361802752 | elapsed_s=8.180
+k11_done elapsed_s=34.546 intentional_panics_suppressed=400
+--- END OUTPUT ---
+exit_code: 0
+load_average_end: 1.20 0.34 0.18 1/96 27198
+datetime_utc_end: 2026-12-29T00:34:10Z

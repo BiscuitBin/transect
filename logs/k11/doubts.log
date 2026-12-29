@@ -1,0 +1,20 @@
+command: ./k11/target/debug/k11 doubts
+commit: 9fe6c26a134782b6d8dae3100e1a85937e0b217c
+datetime_utc: 2026-12-29T00:34:29Z
+datetime_local: 2026-12-29 00:34:29 UTC
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cores: 4
+memory: MemTotal: 16394876 kB; MemAvailable: 15747704 kB; 
+load_average_start: 0.98 0.35 0.18 1/96 28722
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+--- BEGIN OUTPUT ---
+=== k11 DOUBT CHECKS ===
+SUMMARY DOUBT1_PART_A_NO_LAST_SLEEP_IDLE: trials=50 | wait_returned=[sub1=50/50, root=50/50] | all_sent_final=50/50 (sub1_sent=50/50, non_panic_3=50/50) | count_eq_completed=50/50 (non_panic_3=50/50) | dropped_work_trials=0/50 (dropped_items=0) | other_subtree_affected=0/50 | mid_work_at_cancel=[sub1=36/50, root=43/50, either=44/50] | w0_panicked=0/50 w0_last_step=50/50 shutdown_showed_panic=0/50 | busy_spinners=0 | elapsed_s=1.079
+SUMMARY DOUBT1_PART_A_NO_LAST_SLEEP_BUSY: trials=50 | wait_returned=[sub1=50/50, root=50/50] | all_sent_final=50/50 (sub1_sent=50/50, non_panic_3=50/50) | count_eq_completed=50/50 (non_panic_3=50/50) | dropped_work_trials=0/50 (dropped_items=0) | other_subtree_affected=0/50 | mid_work_at_cancel=[sub1=35/50, root=46/50, either=47/50] | w0_panicked=0/50 w0_last_step=50/50 shutdown_showed_panic=0/50 | busy_spinners=8 spinner_iters=384821248 | elapsed_s=1.358
+SUMMARY DOUBT2_PART_C_MID_WORK_PANIC_IDLE: trials=50 | wait_returned=[sub1=50/50, root=50/50] | all_sent_final=0/50 (sub1_sent=0/50, non_panic_3=50/50) | count_eq_completed=0/50 (non_panic_3=50/50) | dropped_work_trials=50/50 (dropped_items=50) | other_subtree_affected=0/50 | mid_work_at_cancel=[sub1=42/50, root=40/50, either=45/50] | w0_panicked=50/50 w0_last_step=0/50 shutdown_showed_panic=0/50 | busy_spinners=0 | elapsed_s=1.553
+k11_done elapsed_s=3.990 intentional_panics_suppressed=50
+--- END OUTPUT ---
+exit_code: 0
+load_average_end: 1.54 0.48 0.23 1/96 28750
+datetime_utc_end: 2026-12-29T00:34:33Z
