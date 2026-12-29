@@ -338,7 +338,7 @@ fn run_single_measurement(
     db_path: &Path,
     batches_template: &[RecordBatch],
     mode: CommitMode,
-    fsync_full: bool,
+    fsync_mode_override: Option<&str>,
     extra_commit_delay: Option<Duration>,
     expected_rows: usize,
     expected_distinct_tags: i64,
@@ -360,9 +360,9 @@ fn run_single_measurement(
     )
     .expect("CREATE TABLE failed");
 
-    if fsync_full {
-        conn.execute_batch("SET fsync_mode = 'FULL'")
-            .expect("SET fsync_mode = 'FULL' failed");
+    if let Some(m) = fsync_mode_override {
+        conn.execute_batch(&format!("SET fsync_mode = '{m}'"))
+            .expect("SET fsync_mode failed");
     }
 
     let fsync_setting: String = conn
@@ -597,7 +597,7 @@ fn dump_duckdb_sync_settings(work_dir: &Path) {
 fn run_paired_series(
     tag: &str,
     runs: usize,
-    fsync_full: bool,
+    fsync_mode_override: Option<&str>,
     batches: &[RecordBatch],
     work_dir: &Path,
 ) {
@@ -619,7 +619,7 @@ fn run_paired_series(
                 &db_pb,
                 batches,
                 CommitMode::PerBatch,
-                fsync_full,
+                fsync_mode_override,
                 None,
                 TOTAL_ROWS,
                 256,
@@ -632,7 +632,7 @@ fn run_paired_series(
                 &db_g,
                 batches,
                 CommitMode::Gathered,
-                fsync_full,
+                fsync_mode_override,
                 None,
                 TOTAL_ROWS,
                 256,
@@ -646,7 +646,7 @@ fn run_paired_series(
                 &db_g,
                 batches,
                 CommitMode::Gathered,
-                fsync_full,
+                fsync_mode_override,
                 None,
                 TOTAL_ROWS,
                 256,
@@ -659,7 +659,7 @@ fn run_paired_series(
                 &db_pb,
                 batches,
                 CommitMode::PerBatch,
-                fsync_full,
+                fsync_mode_override,
                 None,
                 TOTAL_ROWS,
                 256,
@@ -707,7 +707,7 @@ fn run_controls(batches_full: &[RecordBatch], work_dir: &Path) {
             &db1,
             batches_full,
             CommitMode::Gathered,
-            false,
+            None,
             None,
             TOTAL_ROWS,
             256,
@@ -718,7 +718,7 @@ fn run_controls(batches_full: &[RecordBatch], work_dir: &Path) {
             &db2,
             batches_full,
             CommitMode::Gathered,
-            false,
+            None,
             None,
             TOTAL_ROWS,
             256,
@@ -742,7 +742,7 @@ fn run_controls(batches_full: &[RecordBatch], work_dir: &Path) {
             &db_pb,
             mini_batches,
             CommitMode::PerBatch,
-            false,
+            None,
             Some(Duration::from_millis(2)),
             mini_rows,
             256,
@@ -752,7 +752,7 @@ fn run_controls(batches_full: &[RecordBatch], work_dir: &Path) {
             &db_g,
             mini_batches,
             CommitMode::Gathered,
-            false,
+            None,
             Some(Duration::from_millis(2)),
             mini_rows,
             256,
@@ -791,6 +791,7 @@ fn main() {
     let mut runs_b: usize = 5;
     let mut runs_c: usize = 5;
     let mut runs_a_post: usize = 5;
+    let mut doubt_fsync_none: usize = 0;
 
     let mut i = 1;
     while i < args.len() {
@@ -811,6 +812,10 @@ fn main() {
                 i += 1;
                 runs_a_post = args[i].parse().expect("invalid --runs-a-post");
             }
+            "--doubt-fsync-none" => {
+                i += 1;
+                doubt_fsync_none = args[i].parse().expect("invalid --doubt-fsync-none");
+            }
             other => {
                 eprintln!("Unknown arg: {other}");
                 std::process::exit(2);
@@ -825,7 +830,7 @@ fn main() {
         .unwrap_or(4);
 
     println!(
-        "CONFIG batches={NUM_BATCHES} rows_per_batch={ROWS_PER_BATCH} total_rows={TOTAL_ROWS} channel_cap={CHANNEL_CAP} gather_rows={GATHER_ROW_LIMIT} gather_ms={} cores={n_cores} disk_load_procs={DISK_LOAD_PROCESSES} disk_load_file_mib={} runs_a={runs_a} runs_b={runs_b} runs_c={runs_c} runs_a_post={runs_a_post} work_dir={}",
+        "CONFIG batches={NUM_BATCHES} rows_per_batch={ROWS_PER_BATCH} total_rows={TOTAL_ROWS} channel_cap={CHANNEL_CAP} gather_rows={GATHER_ROW_LIMIT} gather_ms={} cores={n_cores} disk_load_procs={DISK_LOAD_PROCESSES} disk_load_file_mib={} runs_a={runs_a} runs_b={runs_b} runs_c={runs_c} runs_a_post={runs_a_post} doubt_fsync_none={doubt_fsync_none} work_dir={}",
         GATHER_TIME_LIMIT.as_millis(),
         DISK_LOAD_FILE_BYTES / (1024 * 1024),
         work_dir.path.display()
@@ -842,13 +847,19 @@ fn main() {
         t_build.elapsed().as_secs_f64() * 1000.0
     );
 
+    if doubt_fsync_none > 0 {
+        println!("=== DOUBT CHECK (SET fsync_mode = 'NONE') ===");
+        run_paired_series("DOUBT_FSYNC_NONE", doubt_fsync_none, Some("NONE"), &batches, &work_dir.path);
+        return;
+    }
+
     run_controls(&batches, &work_dir.path);
 
     println!("=== PART A (default DuckDB settings) ===");
-    run_paired_series("PART_A", runs_a, false, &batches, &work_dir.path);
+    run_paired_series("PART_A", runs_a, None, &batches, &work_dir.path);
 
     println!("=== PART B (SET fsync_mode = 'FULL') ===");
-    run_paired_series("PART_B", runs_b, true, &batches, &work_dir.path);
+    run_paired_series("PART_B", runs_b, Some("FULL"), &batches, &work_dir.path);
 
     println!("=== PART C (default settings under CPU + 4 disk-sync load processes) ===");
     {
@@ -857,7 +868,7 @@ fn main() {
             "PART_C_LOAD_STARTED cpu_threads={n_cores} disk_procs={DISK_LOAD_PROCESSES} load_now=\"{}\"",
             read_load_average()
         );
-        run_paired_series("PART_C", runs_c, false, &batches, &work_dir.path);
+        run_paired_series("PART_C", runs_c, None, &batches, &work_dir.path);
         load.stop();
         println!(
             "PART_C_LOAD_STOPPED load_now=\"{}\"",
@@ -866,5 +877,5 @@ fn main() {
     }
 
     println!("=== PART A POST-C (immediately after stopping Part C load) ===");
-    run_paired_series("PART_A_POST_C", runs_a_post, false, &batches, &work_dir.path);
+    run_paired_series("PART_A_POST_C", runs_a_post, None, &batches, &work_dir.path);
 }
