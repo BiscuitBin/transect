@@ -1,0 +1,17 @@
+=== pwd ===
+/home/antigravity/work-g7
+=== ls -a ===
+.
+..
+cards
+FROZEN.md
+.git
+.gitignore
+logs
+RULES.md
+rust-toolchain.toml
+=== branch ===
+repro/g7
+=== commit ===
+2194a58490761c9564897e2d2b03476d604f53d2
+2194a58 Cards and rules for g7
