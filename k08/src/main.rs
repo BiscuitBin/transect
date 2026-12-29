@@ -53,6 +53,7 @@ struct TrialOutcome {
     old_handle_tell_reached_gen: Option<usize>,
     new_handle_probe: String,
     signal_note: String,
+    sample_ask_err: Option<String>,
 }
 
 #[derive(Debug)]
@@ -63,6 +64,18 @@ enum MsgSendOutcome {
     TellOk,
     TellErr(String),
 }
+
+fn first_ask_err(outcomes: &HashMap<usize, MsgSendOutcome>) -> Option<String> {
+    for &(id, is_ask) in &WAITING_IDS {
+        if is_ask {
+            if let Some(MsgSendOutcome::AskErr(e)) = outcomes.get(&id) {
+                return Some(e.clone());
+            }
+        }
+    }
+    None
+}
+
 
 fn classify_waiting(
     handled: &[(usize, usize)],
@@ -223,14 +236,15 @@ fn summarize_trials(label: &str, trials: &[TrialOutcome]) {
         n * WAITING_IDS.len()
     );
     println!(
-        "  SAMPLE {label} trial=1: state_before={} state_after={:?} old_handle_ask=\"{}\" old_handle_tell_send=\"{}\" old_handle_tell_reached={:?} new_handle_probe=\"{}\" signal=\"{}\"",
+        "  SAMPLE {label} trial=1: state_before={} state_after={:?} old_handle_ask=\"{}\" old_handle_tell_send=\"{}\" old_handle_tell_reached={:?} new_handle_probe=\"{}\" signal=\"{}\" sample_ask_err={:?}",
         sample.state_before,
         sample.state_after,
         sample.old_handle_ask,
         sample.old_handle_tell_send,
         sample.old_handle_tell_reached_gen,
         sample.new_handle_probe,
-        sample.signal_note
+        sample.signal_note,
+        sample.sample_ask_err
     );
     for (idx, t) in trials.iter().enumerate() {
         if !t.anomalies.is_empty() {
@@ -780,6 +794,7 @@ fn run_k1_trial(policy: RestartPolicy, do_panic: bool) -> TrialOutcome {
             old_handle_tell_reached_gen,
             new_handle_probe,
             signal_note: format!("queued_before_release={q_after}"),
+            sample_ask_err: first_ask_err(&outcomes),
         }
     });
     rt.shutdown_timeout(Duration::from_millis(50));
@@ -978,6 +993,7 @@ fn run_k2_trial(policy: RestartPolicy, queue_before_panic: bool) -> TrialOutcome
             old_handle_tell_reached_gen,
             new_handle_probe,
             signal_note,
+            sample_ask_err: first_ask_err(&outcomes),
         }
     });
     rt.shutdown_timeout(Duration::from_millis(50));
@@ -1394,6 +1410,7 @@ fn run_r_trial(do_panic: bool) -> TrialOutcome {
             old_handle_tell_reached_gen,
             new_handle_probe,
             signal_note: format!("registered_name={name}"),
+            sample_ask_err: first_ask_err(&outcomes),
         }
     });
     rt.shutdown_timeout(Duration::from_millis(50));
@@ -1835,6 +1852,7 @@ async fn run_tokio_panic_step(
         old_handle_tell_reached_gen,
         new_handle_probe,
         signal_note: format!("is_closed={}", tx.is_closed()),
+        sample_ask_err: first_ask_err(&outcomes),
     }
 }
 
@@ -1998,6 +2016,7 @@ fn run_controls() {
                 old_handle_tell_reached_gen: None,
                 new_handle_probe: "dropped".to_string(),
                 signal_note: "explicit_rx_drop".to_string(),
+                sample_ask_err: first_ask_err(&outcomes),
             }
         });
         rt.shutdown_timeout(Duration::from_millis(50));
@@ -2094,17 +2113,42 @@ fn install_filtered_panic_hook() {
     }));
 }
 
-fn main() {
-    install_filtered_panic_hook();
+fn run_doubt_checks() {
+    println!("=== K08 DOUBT CHECKS ===");
+    println!("-- Doubt check 1: Inspect exact waiting-ask error variants (5 trials each) --");
+    let k2a_t: Vec<_> = (0..5)
+        .map(|_| run_k2_trial(RestartPolicy::Transient, false))
+        .collect();
+    summarize_trials("doubt_K2_after_Transient_5", &k2a_t);
 
+    let r5: Vec<_> = (0..5).map(|_| run_r_trial(true)).collect();
+    summarize_trials("doubt_R_mailbox_5", &r5);
+
+    let mut tn1_5 = Vec::with_capacity(5);
+    for _ in 0..5 {
+        let (_nth, next_p, _) = run_t_limit_trial();
+        tn1_5.push(next_p);
+    }
+    summarize_trials("doubt_T_Nplus1_panic4_5", &tn1_5);
+
+    println!("-- Doubt check 2: Part R latency (120 crashes) with default (unfiltered) panic hook --");
+    run_r_latency(120, false, "doubt_R_latency_default_panic_hook_120");
+}
+
+fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mode = args.first().map(String::as_str).unwrap_or("--all");
+
+    if mode != "--doubt-checks" {
+        install_filtered_panic_hook();
+    }
 
     match mode {
         "--controls" => run_controls(),
         "--part-k" => run_part_k(),
         "--part-r" => run_part_r(),
         "--part-t" => run_part_t(),
+        "--doubt-checks" => run_doubt_checks(),
         "--all" => {
             run_controls();
             run_part_k();
@@ -2113,7 +2157,7 @@ fn main() {
         }
         other => {
             eprintln!("Unknown argument: {other}");
-            eprintln!("Usage: k08 [--all | --controls | --part-k | --part-r | --part-t]");
+            eprintln!("Usage: k08 [--all | --controls | --part-k | --part-r | --part-t | --doubt-checks]");
             std::process::exit(2);
         }
     }
