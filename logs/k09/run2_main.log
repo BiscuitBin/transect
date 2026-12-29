@@ -1,0 +1,211 @@
+=== RUN HEADER ===
+command: ./k09/target/release/k09 
+commit: 8185072cef7da32c93559b6f4c887b69bf4d9694 (clean)
+datetime_utc: 2026-12-29T00:29:30Z
+datetime_local: 2026-12-29T00:29:30+0000
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz
+cores: 4
+memory: total=15Gi used=690Mi free=13Gi available=14Gi
+load_average_start: 0.59 0.74 0.43 1/96 30668
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT ===
+=== PART A: ALLOCATIONS & BUFFER LOCATIONS ===
+BATCH_INFO rows=32768 cols=3 ipc_stream_len=1311304 expected_col_bytes=1310724
+CONTROL_A1_EMPTY calls=0 bytes=0 PASS
+CONTROL_A2_DELIBERATE_1MIB calls=1 bytes=1048576 net_live=1048576 PASS
+CONTROL_A3_COPY_BUF col=0(i) buf=0 ptr=0x7f7fd30c4080 len=262144 mod64=0 mod8=0 offset_in_sample=outside inside=false
+CONTROL_A3_COPY_BUF col=1(f) buf=0 ptr=0x7f7fd3104080 len=262144 mod64=0 mod8=0 offset_in_sample=outside inside=false
+CONTROL_A3_COPY_BUF col=2(s) buf=0 ptr=0x7f7fd3144080 len=131076 mod64=0 mod8=0 offset_in_sample=outside inside=false
+CONTROL_A3_COPY_BUF col=2(s) buf=1 ptr=0x7f7fd31640c0 len=655360 mod64=0 mod8=0 offset_in_sample=outside inside=false
+CONTROL_A3_COPY_DECODE calls=29 bytes=1313307 net_live=1311595 stream_len=1311304 inside=0/4 PASS
+CONTROL_A4_MISALIGNED offset=13 stream_addr=0x7f7fd02340d5 mod8=5 err="Invalid argument error: Misaligned buffers[0] in array of type Int64, offset from expected alignment of 8 by 3" PASS
+PART_A_TRIAL_0_BUF col=0(i) buf=0 ptr=0x7f7fd0234300 len=262144 mod64=0 mod8=0 offset_in_sample=568 inside=true
+PART_A_TRIAL_0_BUF col=1(f) buf=0 ptr=0x7f7fd0274300 len=262144 mod64=0 mod8=0 offset_in_sample=262712 inside=true
+PART_A_TRIAL_0_BUF col=2(s) buf=0 ptr=0x7f7fd02b4300 len=131076 mod64=0 mod8=0 offset_in_sample=524856 inside=true
+PART_A_TRIAL_0_BUF col=2(s) buf=1 ptr=0x7f7fd02d4340 len=655360 mod64=0 mod8=0 offset_in_sample=655992 inside=true
+PART_A trial=0 sample_start=0x7f7fd02340c8 sample_mod64=8 pad=43 stream_offset=56 stream_addr=0x7f7fd0234100 stream_mod64=0 stream_len=1311304 total_alloc_calls=22 alloc_calls=22 alloc_zeroed_calls=0 realloc_calls=0 total_alloc_bytes=1563 alloc_bytes=1563 alloc_zeroed_bytes=0 realloc_new_bytes=0 dealloc_calls=7 dealloc_bytes=624 net_live_bytes=939 buffers_inside=4/4 ratio_pct=0.1192
+PART_A_TRIAL_1_BUF col=0(i) buf=0 ptr=0x7f7fd0234300 len=262144 mod64=0 mod8=0 offset_in_sample=568 inside=true
+PART_A_TRIAL_1_BUF col=1(f) buf=0 ptr=0x7f7fd0274300 len=262144 mod64=0 mod8=0 offset_in_sample=262712 inside=true
+PART_A_TRIAL_1_BUF col=2(s) buf=0 ptr=0x7f7fd02b4300 len=131076 mod64=0 mod8=0 offset_in_sample=524856 inside=true
+PART_A_TRIAL_1_BUF col=2(s) buf=1 ptr=0x7f7fd02d4340 len=655360 mod64=0 mod8=0 offset_in_sample=655992 inside=true
+PART_A trial=1 sample_start=0x7f7fd02340c8 sample_mod64=8 pad=43 stream_offset=56 stream_addr=0x7f7fd0234100 stream_mod64=0 stream_len=1311304 total_alloc_calls=22 alloc_calls=22 alloc_zeroed_calls=0 realloc_calls=0 total_alloc_bytes=1563 alloc_bytes=1563 alloc_zeroed_bytes=0 realloc_new_bytes=0 dealloc_calls=7 dealloc_bytes=624 net_live_bytes=939 buffers_inside=4/4 ratio_pct=0.1192
+PART_A_TRIAL_2_BUF col=0(i) buf=0 ptr=0x7f7fd0234300 len=262144 mod64=0 mod8=0 offset_in_sample=568 inside=true
+PART_A_TRIAL_2_BUF col=1(f) buf=0 ptr=0x7f7fd0274300 len=262144 mod64=0 mod8=0 offset_in_sample=262712 inside=true
+PART_A_TRIAL_2_BUF col=2(s) buf=0 ptr=0x7f7fd02b4300 len=131076 mod64=0 mod8=0 offset_in_sample=524856 inside=true
+PART_A_TRIAL_2_BUF col=2(s) buf=1 ptr=0x7f7fd02d4340 len=655360 mod64=0 mod8=0 offset_in_sample=655992 inside=true
+PART_A trial=2 sample_start=0x7f7fd02340c8 sample_mod64=8 pad=43 stream_offset=56 stream_addr=0x7f7fd0234100 stream_mod64=0 stream_len=1311304 total_alloc_calls=22 alloc_calls=22 alloc_zeroed_calls=0 realloc_calls=0 total_alloc_bytes=1563 alloc_bytes=1563 alloc_zeroed_bytes=0 realloc_new_bytes=0 dealloc_calls=7 dealloc_bytes=624 net_live_bytes=939 buffers_inside=4/4 ratio_pct=0.1192
+PART_A_TRIAL_3_BUF col=0(i) buf=0 ptr=0x7f7fd0234300 len=262144 mod64=0 mod8=0 offset_in_sample=568 inside=true
+PART_A_TRIAL_3_BUF col=1(f) buf=0 ptr=0x7f7fd0274300 len=262144 mod64=0 mod8=0 offset_in_sample=262712 inside=true
+PART_A_TRIAL_3_BUF col=2(s) buf=0 ptr=0x7f7fd02b4300 len=131076 mod64=0 mod8=0 offset_in_sample=524856 inside=true
+PART_A_TRIAL_3_BUF col=2(s) buf=1 ptr=0x7f7fd02d4340 len=655360 mod64=0 mod8=0 offset_in_sample=655992 inside=true
+PART_A trial=3 sample_start=0x7f7fd02340c8 sample_mod64=8 pad=43 stream_offset=56 stream_addr=0x7f7fd0234100 stream_mod64=0 stream_len=1311304 total_alloc_calls=22 alloc_calls=22 alloc_zeroed_calls=0 realloc_calls=0 total_alloc_bytes=1563 alloc_bytes=1563 alloc_zeroed_bytes=0 realloc_new_bytes=0 dealloc_calls=7 dealloc_bytes=624 net_live_bytes=939 buffers_inside=4/4 ratio_pct=0.1192
+PART_A_TRIAL_4_BUF col=0(i) buf=0 ptr=0x7f7fd0234300 len=262144 mod64=0 mod8=0 offset_in_sample=568 inside=true
+PART_A_TRIAL_4_BUF col=1(f) buf=0 ptr=0x7f7fd0274300 len=262144 mod64=0 mod8=0 offset_in_sample=262712 inside=true
+PART_A_TRIAL_4_BUF col=2(s) buf=0 ptr=0x7f7fd02b4300 len=131076 mod64=0 mod8=0 offset_in_sample=524856 inside=true
+PART_A_TRIAL_4_BUF col=2(s) buf=1 ptr=0x7f7fd02d4340 len=655360 mod64=0 mod8=0 offset_in_sample=655992 inside=true
+PART_A trial=4 sample_start=0x7f7fd02340c8 sample_mod64=8 pad=43 stream_offset=56 stream_addr=0x7f7fd0234100 stream_mod64=0 stream_len=1311304 total_alloc_calls=22 alloc_calls=22 alloc_zeroed_calls=0 realloc_calls=0 total_alloc_bytes=1563 alloc_bytes=1563 alloc_zeroed_bytes=0 realloc_new_bytes=0 dealloc_calls=7 dealloc_bytes=624 net_live_bytes=939 buffers_inside=4/4 ratio_pct=0.1192
+DOUBT_A5_ALIGN8_BUF col=0(i) buf=0 ptr=0x7f7fd02342d8 len=262144 mod64=24 mod8=0 offset_in_sample=528 inside=true
+DOUBT_A5_ALIGN8_BUF col=1(f) buf=0 ptr=0x7f7fd02742d8 len=262144 mod64=24 mod8=0 offset_in_sample=262672 inside=true
+DOUBT_A5_ALIGN8_BUF col=2(s) buf=0 ptr=0x7f7fd02b42d8 len=131076 mod64=24 mod8=0 offset_in_sample=524816 inside=true
+DOUBT_A5_ALIGN8_BUF col=2(s) buf=1 ptr=0x7f7fd02d4318 len=655360 mod64=24 mod8=0 offset_in_sample=655952 inside=true
+DOUBT_A5_ALIGN8 pad=3 stream_offset=16 stream_mod64=24 stream_mod8=0 calls=22 bytes=1563 net_live=939 inside=4/4
+DOUBT_A6_PREBUILT_DECODER calls=22 bytes=1563 net_live=939
+=== PART B: SLOT PAYLOAD ADDRESSES MOD 64 ===
+PART_B case=max_4096_default inst=0 max_payload=4096 align_opt=None slot=0 addr=0x7f7fd31c10c8 mod64=8 mod8=0
+PART_B case=max_4096_default inst=0 max_payload=4096 align_opt=None slot=1 addr=0x7f7fd31c2108 mod64=8 mod8=0
+PART_B case=max_4096_default inst=0 max_payload=4096 align_opt=None slot=2 addr=0x7f7fd31c3148 mod64=8 mod8=0
+PART_B case=max_4096_default inst=0 max_payload=4096 align_opt=None slot=3 addr=0x7f7fd31c4188 mod64=8 mod8=0
+PART_B case=max_4096_default inst=0 max_payload=4096 align_opt=None slot=4 addr=0x7f7fd31c51c8 mod64=8 mod8=0
+PART_B case=max_4096_default inst=0 max_payload=4096 align_opt=None slot=5 addr=0x7f7fd31c6208 mod64=8 mod8=0
+PART_B case=max_4096_default inst=0 max_payload=4096 align_opt=None slot=6 addr=0x7f7fd31c7248 mod64=8 mod8=0
+PART_B case=max_4096_default inst=0 max_payload=4096 align_opt=None slot=7 addr=0x7f7fd31c8288 mod64=8 mod8=0
+PART_B case=max_4096_default inst=0 max_payload=4096 align_opt=None slot=8 addr=0x7f7fd31c92c8 mod64=8 mod8=0
+PART_B case=max_4096_default inst=0 max_payload=4096 align_opt=None slot=9 addr=0x7f7fd31ca308 mod64=8 mod8=0
+PART_B case=max_4096_default inst=0 max_payload=4096 align_opt=None slot=10 addr=0x7f7fd31cb348 mod64=8 mod8=0
+PART_B case=max_4096_default inst=0 max_payload=4096 align_opt=None slot=11 addr=0x7f7fd31cc388 mod64=8 mod8=0
+PART_B case=max_4096_default inst=0 max_payload=4096 align_opt=None slot=12 addr=0x7f7fd31cd3c8 mod64=8 mod8=0
+PART_B case=max_4096_default inst=0 max_payload=4096 align_opt=None slot=13 addr=0x7f7fd31ce408 mod64=8 mod8=0
+PART_B case=max_4096_default inst=0 max_payload=4096 align_opt=None slot=14 addr=0x7f7fd31cf448 mod64=8 mod8=0
+PART_B case=max_4096_default inst=0 max_payload=4096 align_opt=None slot=15 addr=0x7f7fd31d0488 mod64=8 mod8=0
+PART_B_SUMMARY case=max_4096_default inst=0 max_payload=4096 align_opt=None distinct_slots=16/16 remainders_mod64=[8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8] unique_mod64=[8] sorted_slot_strides=[4160, 4160, 4160, 4160, 4160, 4160, 4160, 4160, 4160, 4160, 4160, 4160, 4160, 4160, 4160]
+PART_B case=max_batch_exact_default inst=0 max_payload=1311381 align_opt=None slot=0 addr=0x7f7fcda300c8 mod64=8 mod8=0
+PART_B case=max_batch_exact_default inst=0 max_payload=1311381 align_opt=None slot=1 addr=0x7f7fcdb703a0 mod64=32 mod8=0
+PART_B case=max_batch_exact_default inst=0 max_payload=1311381 align_opt=None slot=2 addr=0x7f7fcdcb0678 mod64=56 mod8=0
+PART_B case=max_batch_exact_default inst=0 max_payload=1311381 align_opt=None slot=3 addr=0x7f7fcddf0950 mod64=16 mod8=0
+PART_B case=max_batch_exact_default inst=0 max_payload=1311381 align_opt=None slot=4 addr=0x7f7fcdf30c28 mod64=40 mod8=0
+PART_B case=max_batch_exact_default inst=0 max_payload=1311381 align_opt=None slot=5 addr=0x7f7fce070f00 mod64=0 mod8=0
+PART_B case=max_batch_exact_default inst=0 max_payload=1311381 align_opt=None slot=6 addr=0x7f7fce1b11d8 mod64=24 mod8=0
+PART_B case=max_batch_exact_default inst=0 max_payload=1311381 align_opt=None slot=7 addr=0x7f7fce2f14b0 mod64=48 mod8=0
+PART_B case=max_batch_exact_default inst=0 max_payload=1311381 align_opt=None slot=8 addr=0x7f7fce431788 mod64=8 mod8=0
+PART_B case=max_batch_exact_default inst=0 max_payload=1311381 align_opt=None slot=9 addr=0x7f7fce571a60 mod64=32 mod8=0
+PART_B case=max_batch_exact_default inst=0 max_payload=1311381 align_opt=None slot=10 addr=0x7f7fce6b1d38 mod64=56 mod8=0
+PART_B case=max_batch_exact_default inst=0 max_payload=1311381 align_opt=None slot=11 addr=0x7f7fce7f2010 mod64=16 mod8=0
+PART_B case=max_batch_exact_default inst=0 max_payload=1311381 align_opt=None slot=12 addr=0x7f7fce9322e8 mod64=40 mod8=0
+PART_B case=max_batch_exact_default inst=0 max_payload=1311381 align_opt=None slot=13 addr=0x7f7fcea725c0 mod64=0 mod8=0
+PART_B case=max_batch_exact_default inst=0 max_payload=1311381 align_opt=None slot=14 addr=0x7f7fcebb2898 mod64=24 mod8=0
+PART_B case=max_batch_exact_default inst=0 max_payload=1311381 align_opt=None slot=15 addr=0x7f7fcecf2b70 mod64=48 mod8=0
+PART_B_SUMMARY case=max_batch_exact_default inst=0 max_payload=1311381 align_opt=None distinct_slots=16/16 remainders_mod64=[8, 32, 56, 16, 40, 0, 24, 48, 8, 32, 56, 16, 40, 0, 24, 48] unique_mod64=[0, 8, 16, 24, 32, 40, 48, 56] sorted_slot_strides=[1311448, 1311448, 1311448, 1311448, 1311448, 1311448, 1311448, 1311448, 1311448, 1311448, 1311448, 1311448, 1311448, 1311448, 1311448]
+PART_B case=max_2mib_default inst=0 max_payload=2097152 align_opt=None slot=0 addr=0x7f7fca8ba0c8 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=0 max_payload=2097152 align_opt=None slot=1 addr=0x7f7fcaaba108 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=0 max_payload=2097152 align_opt=None slot=2 addr=0x7f7fcacba148 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=0 max_payload=2097152 align_opt=None slot=3 addr=0x7f7fcaeba188 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=0 max_payload=2097152 align_opt=None slot=4 addr=0x7f7fcb0ba1c8 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=0 max_payload=2097152 align_opt=None slot=5 addr=0x7f7fcb2ba208 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=0 max_payload=2097152 align_opt=None slot=6 addr=0x7f7fcb4ba248 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=0 max_payload=2097152 align_opt=None slot=7 addr=0x7f7fcb6ba288 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=0 max_payload=2097152 align_opt=None slot=8 addr=0x7f7fcb8ba2c8 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=0 max_payload=2097152 align_opt=None slot=9 addr=0x7f7fcbaba308 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=0 max_payload=2097152 align_opt=None slot=10 addr=0x7f7fcbcba348 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=0 max_payload=2097152 align_opt=None slot=11 addr=0x7f7fcbeba388 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=0 max_payload=2097152 align_opt=None slot=12 addr=0x7f7fcc0ba3c8 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=0 max_payload=2097152 align_opt=None slot=13 addr=0x7f7fcc2ba408 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=0 max_payload=2097152 align_opt=None slot=14 addr=0x7f7fcc4ba448 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=0 max_payload=2097152 align_opt=None slot=15 addr=0x7f7fcc6ba488 mod64=8 mod8=0
+PART_B_SUMMARY case=max_2mib_default inst=0 max_payload=2097152 align_opt=None distinct_slots=16/16 remainders_mod64=[8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8] unique_mod64=[8] sorted_slot_strides=[2097216, 2097216, 2097216, 2097216, 2097216, 2097216, 2097216, 2097216, 2097216, 2097216, 2097216, 2097216, 2097216, 2097216, 2097216]
+PART_B case=max_4096_default inst=1 max_payload=4096 align_opt=None slot=0 addr=0x7f7fd31c10c8 mod64=8 mod8=0
+PART_B case=max_4096_default inst=1 max_payload=4096 align_opt=None slot=1 addr=0x7f7fd31c2108 mod64=8 mod8=0
+PART_B case=max_4096_default inst=1 max_payload=4096 align_opt=None slot=2 addr=0x7f7fd31c3148 mod64=8 mod8=0
+PART_B case=max_4096_default inst=1 max_payload=4096 align_opt=None slot=3 addr=0x7f7fd31c4188 mod64=8 mod8=0
+PART_B case=max_4096_default inst=1 max_payload=4096 align_opt=None slot=4 addr=0x7f7fd31c51c8 mod64=8 mod8=0
+PART_B case=max_4096_default inst=1 max_payload=4096 align_opt=None slot=5 addr=0x7f7fd31c6208 mod64=8 mod8=0
+PART_B case=max_4096_default inst=1 max_payload=4096 align_opt=None slot=6 addr=0x7f7fd31c7248 mod64=8 mod8=0
+PART_B case=max_4096_default inst=1 max_payload=4096 align_opt=None slot=7 addr=0x7f7fd31c8288 mod64=8 mod8=0
+PART_B case=max_4096_default inst=1 max_payload=4096 align_opt=None slot=8 addr=0x7f7fd31c92c8 mod64=8 mod8=0
+PART_B case=max_4096_default inst=1 max_payload=4096 align_opt=None slot=9 addr=0x7f7fd31ca308 mod64=8 mod8=0
+PART_B case=max_4096_default inst=1 max_payload=4096 align_opt=None slot=10 addr=0x7f7fd31cb348 mod64=8 mod8=0
+PART_B case=max_4096_default inst=1 max_payload=4096 align_opt=None slot=11 addr=0x7f7fd31cc388 mod64=8 mod8=0
+PART_B case=max_4096_default inst=1 max_payload=4096 align_opt=None slot=12 addr=0x7f7fd31cd3c8 mod64=8 mod8=0
+PART_B case=max_4096_default inst=1 max_payload=4096 align_opt=None slot=13 addr=0x7f7fd31ce408 mod64=8 mod8=0
+PART_B case=max_4096_default inst=1 max_payload=4096 align_opt=None slot=14 addr=0x7f7fd31cf448 mod64=8 mod8=0
+PART_B case=max_4096_default inst=1 max_payload=4096 align_opt=None slot=15 addr=0x7f7fd31d0488 mod64=8 mod8=0
+PART_B_SUMMARY case=max_4096_default inst=1 max_payload=4096 align_opt=None distinct_slots=16/16 remainders_mod64=[8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8] unique_mod64=[8] sorted_slot_strides=[4160, 4160, 4160, 4160, 4160, 4160, 4160, 4160, 4160, 4160, 4160, 4160, 4160, 4160, 4160]
+PART_B case=max_batch_exact_default inst=1 max_payload=1311381 align_opt=None slot=0 addr=0x7f7fcda300c8 mod64=8 mod8=0
+PART_B case=max_batch_exact_default inst=1 max_payload=1311381 align_opt=None slot=1 addr=0x7f7fcdb703a0 mod64=32 mod8=0
+PART_B case=max_batch_exact_default inst=1 max_payload=1311381 align_opt=None slot=2 addr=0x7f7fcdcb0678 mod64=56 mod8=0
+PART_B case=max_batch_exact_default inst=1 max_payload=1311381 align_opt=None slot=3 addr=0x7f7fcddf0950 mod64=16 mod8=0
+PART_B case=max_batch_exact_default inst=1 max_payload=1311381 align_opt=None slot=4 addr=0x7f7fcdf30c28 mod64=40 mod8=0
+PART_B case=max_batch_exact_default inst=1 max_payload=1311381 align_opt=None slot=5 addr=0x7f7fce070f00 mod64=0 mod8=0
+PART_B case=max_batch_exact_default inst=1 max_payload=1311381 align_opt=None slot=6 addr=0x7f7fce1b11d8 mod64=24 mod8=0
+PART_B case=max_batch_exact_default inst=1 max_payload=1311381 align_opt=None slot=7 addr=0x7f7fce2f14b0 mod64=48 mod8=0
+PART_B case=max_batch_exact_default inst=1 max_payload=1311381 align_opt=None slot=8 addr=0x7f7fce431788 mod64=8 mod8=0
+PART_B case=max_batch_exact_default inst=1 max_payload=1311381 align_opt=None slot=9 addr=0x7f7fce571a60 mod64=32 mod8=0
+PART_B case=max_batch_exact_default inst=1 max_payload=1311381 align_opt=None slot=10 addr=0x7f7fce6b1d38 mod64=56 mod8=0
+PART_B case=max_batch_exact_default inst=1 max_payload=1311381 align_opt=None slot=11 addr=0x7f7fce7f2010 mod64=16 mod8=0
+PART_B case=max_batch_exact_default inst=1 max_payload=1311381 align_opt=None slot=12 addr=0x7f7fce9322e8 mod64=40 mod8=0
+PART_B case=max_batch_exact_default inst=1 max_payload=1311381 align_opt=None slot=13 addr=0x7f7fcea725c0 mod64=0 mod8=0
+PART_B case=max_batch_exact_default inst=1 max_payload=1311381 align_opt=None slot=14 addr=0x7f7fcebb2898 mod64=24 mod8=0
+PART_B case=max_batch_exact_default inst=1 max_payload=1311381 align_opt=None slot=15 addr=0x7f7fcecf2b70 mod64=48 mod8=0
+PART_B_SUMMARY case=max_batch_exact_default inst=1 max_payload=1311381 align_opt=None distinct_slots=16/16 remainders_mod64=[8, 32, 56, 16, 40, 0, 24, 48, 8, 32, 56, 16, 40, 0, 24, 48] unique_mod64=[0, 8, 16, 24, 32, 40, 48, 56] sorted_slot_strides=[1311448, 1311448, 1311448, 1311448, 1311448, 1311448, 1311448, 1311448, 1311448, 1311448, 1311448, 1311448, 1311448, 1311448, 1311448]
+PART_B case=max_2mib_default inst=1 max_payload=2097152 align_opt=None slot=0 addr=0x7f7fca8ba0c8 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=1 max_payload=2097152 align_opt=None slot=1 addr=0x7f7fcaaba108 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=1 max_payload=2097152 align_opt=None slot=2 addr=0x7f7fcacba148 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=1 max_payload=2097152 align_opt=None slot=3 addr=0x7f7fcaeba188 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=1 max_payload=2097152 align_opt=None slot=4 addr=0x7f7fcb0ba1c8 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=1 max_payload=2097152 align_opt=None slot=5 addr=0x7f7fcb2ba208 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=1 max_payload=2097152 align_opt=None slot=6 addr=0x7f7fcb4ba248 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=1 max_payload=2097152 align_opt=None slot=7 addr=0x7f7fcb6ba288 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=1 max_payload=2097152 align_opt=None slot=8 addr=0x7f7fcb8ba2c8 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=1 max_payload=2097152 align_opt=None slot=9 addr=0x7f7fcbaba308 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=1 max_payload=2097152 align_opt=None slot=10 addr=0x7f7fcbcba348 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=1 max_payload=2097152 align_opt=None slot=11 addr=0x7f7fcbeba388 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=1 max_payload=2097152 align_opt=None slot=12 addr=0x7f7fcc0ba3c8 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=1 max_payload=2097152 align_opt=None slot=13 addr=0x7f7fcc2ba408 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=1 max_payload=2097152 align_opt=None slot=14 addr=0x7f7fcc4ba448 mod64=8 mod8=0
+PART_B case=max_2mib_default inst=1 max_payload=2097152 align_opt=None slot=15 addr=0x7f7fcc6ba488 mod64=8 mod8=0
+PART_B_SUMMARY case=max_2mib_default inst=1 max_payload=2097152 align_opt=None distinct_slots=16/16 remainders_mod64=[8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8] unique_mod64=[8] sorted_slot_strides=[2097216, 2097216, 2097216, 2097216, 2097216, 2097216, 2097216, 2097216, 2097216, 2097216, 2097216, 2097216, 2097216, 2097216, 2097216]
+PART_B case=max_4096_align64 inst=0 max_payload=4096 align_opt=Some(64) slot=0 addr=0x7f7fd1c3a100 mod64=0 mod8=0
+PART_B case=max_4096_align64 inst=0 max_payload=4096 align_opt=Some(64) slot=1 addr=0x7f7fd1c7a140 mod64=0 mod8=0
+PART_B case=max_4096_align64 inst=0 max_payload=4096 align_opt=Some(64) slot=2 addr=0x7f7fd1cba180 mod64=0 mod8=0
+PART_B case=max_4096_align64 inst=0 max_payload=4096 align_opt=Some(64) slot=3 addr=0x7f7fd1cfa1c0 mod64=0 mod8=0
+PART_B case=max_4096_align64 inst=0 max_payload=4096 align_opt=Some(64) slot=4 addr=0x7f7fd1d3a200 mod64=0 mod8=0
+PART_B case=max_4096_align64 inst=0 max_payload=4096 align_opt=Some(64) slot=5 addr=0x7f7fd1d7a240 mod64=0 mod8=0
+PART_B case=max_4096_align64 inst=0 max_payload=4096 align_opt=Some(64) slot=6 addr=0x7f7fd1dba280 mod64=0 mod8=0
+PART_B case=max_4096_align64 inst=0 max_payload=4096 align_opt=Some(64) slot=7 addr=0x7f7fd1dfa2c0 mod64=0 mod8=0
+PART_B case=max_4096_align64 inst=0 max_payload=4096 align_opt=Some(64) slot=8 addr=0x7f7fd1e3a300 mod64=0 mod8=0
+PART_B case=max_4096_align64 inst=0 max_payload=4096 align_opt=Some(64) slot=9 addr=0x7f7fd1e7a340 mod64=0 mod8=0
+PART_B case=max_4096_align64 inst=0 max_payload=4096 align_opt=Some(64) slot=10 addr=0x7f7fd1eba380 mod64=0 mod8=0
+PART_B case=max_4096_align64 inst=0 max_payload=4096 align_opt=Some(64) slot=11 addr=0x7f7fd1efa3c0 mod64=0 mod8=0
+PART_B case=max_4096_align64 inst=0 max_payload=4096 align_opt=Some(64) slot=12 addr=0x7f7fd1f3a400 mod64=0 mod8=0
+PART_B case=max_4096_align64 inst=0 max_payload=4096 align_opt=Some(64) slot=13 addr=0x7f7fd1f7a440 mod64=0 mod8=0
+PART_B case=max_4096_align64 inst=0 max_payload=4096 align_opt=Some(64) slot=14 addr=0x7f7fd1fba480 mod64=0 mod8=0
+PART_B case=max_4096_align64 inst=0 max_payload=4096 align_opt=Some(64) slot=15 addr=0x7f7fd1ffa4c0 mod64=0 mod8=0
+PART_B_SUMMARY case=max_4096_align64 inst=0 max_payload=4096 align_opt=Some(64) distinct_slots=16/16 remainders_mod64=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] unique_mod64=[0] sorted_slot_strides=[262208, 262208, 262208, 262208, 262208, 262208, 262208, 262208, 262208, 262208, 262208, 262208, 262208, 262208, 262208]
+PART_B case=max_128_align64 inst=0 max_payload=128 align_opt=Some(64) slot=0 addr=0x7f7fd317f100 mod64=0 mod8=0
+PART_B case=max_128_align64 inst=0 max_payload=128 align_opt=Some(64) slot=1 addr=0x7f7fd3181140 mod64=0 mod8=0
+PART_B case=max_128_align64 inst=0 max_payload=128 align_opt=Some(64) slot=2 addr=0x7f7fd3183180 mod64=0 mod8=0
+PART_B case=max_128_align64 inst=0 max_payload=128 align_opt=Some(64) slot=3 addr=0x7f7fd31851c0 mod64=0 mod8=0
+PART_B case=max_128_align64 inst=0 max_payload=128 align_opt=Some(64) slot=4 addr=0x7f7fd3187200 mod64=0 mod8=0
+PART_B case=max_128_align64 inst=0 max_payload=128 align_opt=Some(64) slot=5 addr=0x7f7fd3189240 mod64=0 mod8=0
+PART_B case=max_128_align64 inst=0 max_payload=128 align_opt=Some(64) slot=6 addr=0x7f7fd318b280 mod64=0 mod8=0
+PART_B case=max_128_align64 inst=0 max_payload=128 align_opt=Some(64) slot=7 addr=0x7f7fd318d2c0 mod64=0 mod8=0
+PART_B case=max_128_align64 inst=0 max_payload=128 align_opt=Some(64) slot=8 addr=0x7f7fd318f300 mod64=0 mod8=0
+PART_B case=max_128_align64 inst=0 max_payload=128 align_opt=Some(64) slot=9 addr=0x7f7fd3191340 mod64=0 mod8=0
+PART_B case=max_128_align64 inst=0 max_payload=128 align_opt=Some(64) slot=10 addr=0x7f7fd3193380 mod64=0 mod8=0
+PART_B case=max_128_align64 inst=0 max_payload=128 align_opt=Some(64) slot=11 addr=0x7f7fd31953c0 mod64=0 mod8=0
+PART_B case=max_128_align64 inst=0 max_payload=128 align_opt=Some(64) slot=12 addr=0x7f7fd3197400 mod64=0 mod8=0
+PART_B case=max_128_align64 inst=0 max_payload=128 align_opt=Some(64) slot=13 addr=0x7f7fd3199440 mod64=0 mod8=0
+PART_B case=max_128_align64 inst=0 max_payload=128 align_opt=Some(64) slot=14 addr=0x7f7fd319b480 mod64=0 mod8=0
+PART_B case=max_128_align64 inst=0 max_payload=128 align_opt=Some(64) slot=15 addr=0x7f7fd319d4c0 mod64=0 mod8=0
+PART_B_SUMMARY case=max_128_align64 inst=0 max_payload=128 align_opt=Some(64) distinct_slots=16/16 remainders_mod64=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] unique_mod64=[0] sorted_slot_strides=[8256, 8256, 8256, 8256, 8256, 8256, 8256, 8256, 8256, 8256, 8256, 8256, 8256, 8256, 8256]
+=== PART C: POOL EXHAUSTION & SLOT RETURN ===
+PART_C_CONFIG mode=control_raw_samples run=0 pool_override=3 worst_case_pool=7 history_size=0 sub_max_buffer=2 sub_max_borrowed=4 pub_max_loaned=1 safe_overflow=false allocation_strategy=Static max_slice=1311381
+PART_C_CONTROL_RAW run=0 held_before_fail=3 loan_err_debug=OutOfMemory loan_err_display="LoanError::OutOfMemory"
+PART_C_CONTROL_RAW_AFTER_DROP run=0 next_loan_ok=true err=None
+PART_C_CONFIG mode=decoded_batches_static run=0 pool_override=3 worst_case_pool=7 history_size=0 sub_max_buffer=2 sub_max_borrowed=4 pub_max_loaned=1 safe_overflow=false allocation_strategy=Static max_slice=1311381
+PART_C_EXHAUST mode=decoded_batches_static run=0 held_batches=3 loan_err_debug=OutOfMemory loan_err_display="LoanError::OutOfMemory"
+PART_C_CLONE_CONTROL mode=decoded_batches_static run=0 loan_while_clone_held_ok=false err=Some(OutOfMemory)
+PART_C_RECOVERY mode=decoded_batches_static run=0 next_loan_ok=true end_to_end_reused_verified=true
+PART_C_CONFIG mode=decoded_batches_static run=1 pool_override=3 worst_case_pool=7 history_size=0 sub_max_buffer=2 sub_max_borrowed=4 pub_max_loaned=1 safe_overflow=false allocation_strategy=Static max_slice=1311381
+PART_C_EXHAUST mode=decoded_batches_static run=1 held_batches=3 loan_err_debug=OutOfMemory loan_err_display="LoanError::OutOfMemory"
+PART_C_CLONE_CONTROL mode=decoded_batches_static run=1 loan_while_clone_held_ok=false err=Some(OutOfMemory)
+PART_C_RECOVERY mode=decoded_batches_static run=1 next_loan_ok=true end_to_end_reused_verified=true
+PART_C_CONFIG mode=decoded_batches_static run=2 pool_override=3 worst_case_pool=7 history_size=0 sub_max_buffer=2 sub_max_borrowed=4 pub_max_loaned=1 safe_overflow=false allocation_strategy=Static max_slice=1311381
+PART_C_EXHAUST mode=decoded_batches_static run=2 held_batches=3 loan_err_debug=OutOfMemory loan_err_display="LoanError::OutOfMemory"
+PART_C_CLONE_CONTROL mode=decoded_batches_static run=2 loan_while_clone_held_ok=false err=Some(OutOfMemory)
+PART_C_RECOVERY mode=decoded_batches_static run=2 next_loan_ok=true end_to_end_reused_verified=true
+PART_C_CONFIG mode=doubt_decoded_batches_power_of_two run=0 pool_override=3 worst_case_pool=7 history_size=0 sub_max_buffer=2 sub_max_borrowed=4 pub_max_loaned=1 safe_overflow=false allocation_strategy=PowerOfTwo max_slice=1311381
+PART_C_SUBSCRIBER_LIMIT mode=doubt_decoded_batches_power_of_two run=0 loans_succeeded=5 held_batches=4 recv_err_debug=ExceedsMaxBorrows recv_err_display="ReceiveError::ExceedsMaxBorrows"
+=== RUN FOOTER ===
+exit_code: 0
+load_average_end: 0.59 0.74 0.43 1/96 30679
