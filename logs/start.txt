@@ -1,0 +1,16 @@
+=== pwd ===
+/home/antigravity/work-g9
+=== ls -a ===
+.
+..
+cards
+FROZEN.md
+.git
+.gitignore
+logs
+RULES.md
+rust-toolchain.toml
+=== branch ===
+repro/g9
+=== commit ===
+8657e9d812502d5a2d28a5f66151070c2e223872
