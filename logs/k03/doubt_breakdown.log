@@ -1,0 +1,41 @@
+=== RUN HEADER ===
+command: ./k03/target/release/k03 --diag-breakdown
+commit: 80f065c7a8fb0739d3e380c0098ac5814e4ef632
+date_utc: 2026-12-29T01:01:16Z
+date_local: Tue Dec 29 01:01:16 AM UTC 2026
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz
+cores: 4
+memory: 16393864 kB
+load_average_start: 1.29 1.68 2.24 1/96 49977
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT ===
+=== DIAG BREAKDOWN (100,000 ROWS) ===
+diag_st_rkyv: enc_ms=29.338 dec_only_ms=5.063 dec_plus_arrow_ms=13.573
+diag_st_duckdb_batch_only: elapsed_ms=887.445 rows_per_sec=112682.99
+diag_st_postcard: enc_ms=47.438 dec_only_ms=11.530 dec_plus_arrow_ms=19.135
+diag_st_duckdb_row_only: elapsed_ms=1930.350 rows_per_sec=51804.07
+diag_mt_no_db: cell=rkyv_row run=1 elapsed_ms=411.772 rows_per_sec=242852.96
+diag_mt_no_db: cell=rkyv_row run=2 elapsed_ms=706.356 rows_per_sec=141571.60
+diag_mt_no_db: cell=rkyv_row run=3 elapsed_ms=185.172 rows_per_sec=540038.14
+diag_mt_no_db: cell=rkyv_row run=4 elapsed_ms=180.431 rows_per_sec=554229.80
+diag_mt_no_db: cell=rkyv_row run=5 elapsed_ms=185.821 rows_per_sec=538152.92
+diag_mt_no_db: cell=rkyv_batch run=1 elapsed_ms=410.979 rows_per_sec=243321.65
+diag_mt_no_db: cell=rkyv_batch run=2 elapsed_ms=410.655 rows_per_sec=243513.56
+diag_mt_no_db: cell=rkyv_batch run=3 elapsed_ms=749.606 rows_per_sec=133403.46
+diag_mt_no_db: cell=rkyv_batch run=4 elapsed_ms=592.661 rows_per_sec=168730.60
+diag_mt_no_db: cell=rkyv_batch run=5 elapsed_ms=293.505 rows_per_sec=340709.92
+diag_mt_no_db: cell=postcard_row run=1 elapsed_ms=807.799 rows_per_sec=123793.24
+diag_mt_no_db: cell=postcard_row run=2 elapsed_ms=453.124 rows_per_sec=220690.03
+diag_mt_no_db: cell=postcard_row run=3 elapsed_ms=689.496 rows_per_sec=145033.46
+diag_mt_no_db: cell=postcard_row run=4 elapsed_ms=839.040 rows_per_sec=119183.81
+diag_mt_no_db: cell=postcard_row run=5 elapsed_ms=768.367 rows_per_sec=130146.08
+diag_mt_no_db: cell=postcard_batch run=1 elapsed_ms=692.615 rows_per_sec=144380.32
+diag_mt_no_db: cell=postcard_batch run=2 elapsed_ms=998.316 rows_per_sec=100168.64
+diag_mt_no_db: cell=postcard_batch run=3 elapsed_ms=1028.028 rows_per_sec=97273.58
+diag_mt_no_db: cell=postcard_batch run=4 elapsed_ms=1130.618 rows_per_sec=88447.18
+diag_mt_no_db: cell=postcard_batch run=5 elapsed_ms=748.516 rows_per_sec=133597.76
+=== RUN FOOTER ===
+exit_code: 0
+load_average_end: 1.57 1.71 2.24 1/96 50116
+date_utc_end: 2026-12-29T01:01:33Z

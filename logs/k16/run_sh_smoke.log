@@ -1,0 +1,117 @@
+=== RUN HEADER ===
+command: /home/antigravity/work-g8/k16/target/release/k16 --runs-a 1
+commit: 80f065c7a8fb0739d3e380c0098ac5814e4ef632
+date_utc: 2026-12-29T01:02:20Z
+date_local: Tue Dec 29 01:02:20 AM UTC 2026
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz
+cores: 4
+memory: 16393864 kB
+load_average_start: 0.82 1.49 2.14 1/97 51641
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT ===
+=== PART A: THROUGHPUT ===
+part_a_meta: rows=100000 batch_size=50000 runs=1 mean_encoded_bytes=140.514
+control_a_pos_whole_row_check: rejected=true row_count_after=10 all_cols_len_10=true err="type mismatch for column 'status': expected Int64, got Utf8"
+control_a_neg_decode_only: run=1 elapsed_ms=49.358 rows_per_sec=2026020.71
+control_a_neg_decode_only: run=2 elapsed_ms=47.594 rows_per_sec=2101105.98
+control_a_neg_decode_only: run=3 elapsed_ms=47.610 rows_per_sec=2100408.25
+control_a_neg_decode_only: run=4 elapsed_ms=47.642 rows_per_sec=2098989.79
+control_a_neg_decode_only: run=5 elapsed_ms=48.635 rows_per_sec=2056139.64
+control_a_neg_decode_only_summary: min=2026020.71 q1=2056139.64 median=2098989.79 q3=2100408.25 max=2101105.98 iqr=44268.61
+part_a_run: run=1 elapsed_ms=183.022 rows_per_sec=546383.18 verified_rows=100000
+part_a_summary: runs=1 min=546383.18 q1=546383.18 median=546383.18 q3=546383.18 max=546383.18 iqr=0.00 mean_encoded_bytes=140.514
+=== PART B: WIDTH SCALING ===
+control_b_neg_n4_dense: N=4 pattern=all_dense run=1 row0_us=11.63 intake_ns_per_row=153.93 finish_ns_per_row=1.87 total_ns_per_row=155.80 alloc_bytes=262528 logical_bytes=160032
+control_b_neg_n4_dense: N=4 pattern=all_dense run=2 row0_us=2.78 intake_ns_per_row=112.63 finish_ns_per_row=0.31 total_ns_per_row=112.94 alloc_bytes=262528 logical_bytes=160032
+control_b_neg_n4_dense: N=4 pattern=all_dense run=3 row0_us=1.51 intake_ns_per_row=116.39 finish_ns_per_row=0.23 total_ns_per_row=116.62 alloc_bytes=262528 logical_bytes=160032
+control_b_neg_n4_dense: N=4 pattern=all_dense run=4 row0_us=1.50 intake_ns_per_row=112.40 finish_ns_per_row=0.16 total_ns_per_row=112.56 alloc_bytes=262528 logical_bytes=160032
+control_b_neg_n4_dense: N=4 pattern=all_dense run=5 row0_us=1.21 intake_ns_per_row=114.31 finish_ns_per_row=0.23 total_ns_per_row=114.54 alloc_bytes=262528 logical_bytes=160032
+control_b_neg_n4_dense_summary: N=4 pattern=all_dense intake_med=114.31 intake_min=112.40 intake_max=153.93 finish_med=0.23 finish_min=0.16 finish_max=1.87 total_med=114.54 total_min=112.56 total_max=155.80 alloc_bytes=262528 logical_bytes=160032
+control_b_pos_all_dense: N=10 pattern=all_dense run=1 row0_us=21.21 intake_ns_per_row=322.31 finish_ns_per_row=1.88 total_ns_per_row=324.19 alloc_bytes=656320 logical_bytes=400080
+control_b_pos_all_dense: N=10 pattern=all_dense run=2 row0_us=7.67 intake_ns_per_row=297.28 finish_ns_per_row=1.51 total_ns_per_row=298.79 alloc_bytes=656320 logical_bytes=400080
+control_b_pos_all_dense: N=10 pattern=all_dense run=3 row0_us=6.60 intake_ns_per_row=430.06 finish_ns_per_row=1.96 total_ns_per_row=432.02 alloc_bytes=656320 logical_bytes=400080
+control_b_pos_all_dense: N=10 pattern=all_dense run=4 row0_us=8.07 intake_ns_per_row=283.62 finish_ns_per_row=1.64 total_ns_per_row=285.26 alloc_bytes=656320 logical_bytes=400080
+control_b_pos_all_dense: N=10 pattern=all_dense run=5 row0_us=5.57 intake_ns_per_row=277.76 finish_ns_per_row=0.94 total_ns_per_row=278.70 alloc_bytes=656320 logical_bytes=400080
+control_b_pos_all_dense_summary: N=10 pattern=all_dense intake_med=297.28 intake_min=277.76 intake_max=430.06 finish_med=1.64 finish_min=0.94 finish_max=1.96 total_med=298.79 total_min=278.70 total_max=432.02 alloc_bytes=656320 logical_bytes=400080
+control_b_pos_all_dense: N=100 pattern=all_dense run=1 row0_us=59.38 intake_ns_per_row=3251.06 finish_ns_per_row=8.83 total_ns_per_row=3259.90 alloc_bytes=6563200 logical_bytes=4000800
+control_b_pos_all_dense: N=100 pattern=all_dense run=2 row0_us=50.27 intake_ns_per_row=3099.85 finish_ns_per_row=10.58 total_ns_per_row=3110.44 alloc_bytes=6563200 logical_bytes=4000800
+control_b_pos_all_dense: N=100 pattern=all_dense run=3 row0_us=50.55 intake_ns_per_row=2982.38 finish_ns_per_row=8.82 total_ns_per_row=2991.20 alloc_bytes=6563200 logical_bytes=4000800
+control_b_pos_all_dense: N=100 pattern=all_dense run=4 row0_us=45.74 intake_ns_per_row=3180.11 finish_ns_per_row=9.15 total_ns_per_row=3189.27 alloc_bytes=6563200 logical_bytes=4000800
+control_b_pos_all_dense: N=100 pattern=all_dense run=5 row0_us=49.14 intake_ns_per_row=3289.70 finish_ns_per_row=10.48 total_ns_per_row=3300.18 alloc_bytes=6563200 logical_bytes=4000800
+control_b_pos_all_dense_summary: N=100 pattern=all_dense intake_med=3180.11 intake_min=2982.38 intake_max=3289.70 finish_med=9.15 finish_min=8.82 finish_max=10.58 total_med=3189.27 total_min=2991.20 total_max=3300.18 alloc_bytes=6563200 logical_bytes=4000800
+control_b_pos_all_dense: N=1000 pattern=all_dense run=1 row0_us=2723.63 intake_ns_per_row=47621.40 finish_ns_per_row=82.30 total_ns_per_row=47703.70 alloc_bytes=65632000 logical_bytes=40008000
+control_b_pos_all_dense: N=1000 pattern=all_dense run=2 row0_us=2162.58 intake_ns_per_row=46477.35 finish_ns_per_row=74.19 total_ns_per_row=46551.54 alloc_bytes=65632000 logical_bytes=40008000
+control_b_pos_all_dense: N=1000 pattern=all_dense run=3 row0_us=2030.04 intake_ns_per_row=47970.35 finish_ns_per_row=67.15 total_ns_per_row=48037.50 alloc_bytes=65632000 logical_bytes=40008000
+control_b_pos_all_dense: N=1000 pattern=all_dense run=4 row0_us=2284.35 intake_ns_per_row=51426.91 finish_ns_per_row=84.08 total_ns_per_row=51510.99 alloc_bytes=65632000 logical_bytes=40008000
+control_b_pos_all_dense: N=1000 pattern=all_dense run=5 row0_us=2909.87 intake_ns_per_row=46037.25 finish_ns_per_row=77.99 total_ns_per_row=46115.24 alloc_bytes=65632000 logical_bytes=40008000
+control_b_pos_all_dense_summary: N=1000 pattern=all_dense intake_med=47621.40 intake_min=46037.25 intake_max=51426.91 finish_med=77.99 finish_min=67.15 finish_max=84.08 total_med=47703.70 total_min=46115.24 total_max=51510.99 alloc_bytes=65632000 logical_bytes=40008000
+part_b: N=10 pattern=same4 run=1 row0_us=12.17 intake_ns_per_row=124.53 finish_ns_per_row=7.25 total_ns_per_row=131.78 alloc_bytes=506992 logical_bytes=403836
+part_b: N=10 pattern=same4 run=2 row0_us=5.70 intake_ns_per_row=123.05 finish_ns_per_row=3.27 total_ns_per_row=126.32 alloc_bytes=506992 logical_bytes=403836
+part_b: N=10 pattern=same4 run=3 row0_us=4.79 intake_ns_per_row=109.37 finish_ns_per_row=1.92 total_ns_per_row=111.30 alloc_bytes=506992 logical_bytes=403836
+part_b: N=10 pattern=same4 run=4 row0_us=3.16 intake_ns_per_row=106.09 finish_ns_per_row=1.97 total_ns_per_row=108.06 alloc_bytes=506992 logical_bytes=403836
+part_b: N=10 pattern=same4 run=5 row0_us=3.68 intake_ns_per_row=101.63 finish_ns_per_row=1.68 total_ns_per_row=103.30 alloc_bytes=506992 logical_bytes=403836
+part_b_summary: N=10 pattern=same4 intake_med=109.37 intake_min=101.63 intake_max=124.53 finish_med=1.97 finish_min=1.68 finish_max=7.25 total_med=111.30 total_min=103.30 total_max=131.78 alloc_bytes=506992 logical_bytes=403836
+part_b: N=10 pattern=rand4 run=1 row0_us=3.67 intake_ns_per_row=162.61 finish_ns_per_row=1.14 total_ns_per_row=163.75 alloc_bytes=666560 logical_bytes=406340
+part_b: N=10 pattern=rand4 run=2 row0_us=4.40 intake_ns_per_row=168.64 finish_ns_per_row=0.96 total_ns_per_row=169.60 alloc_bytes=666560 logical_bytes=406340
+part_b: N=10 pattern=rand4 run=3 row0_us=4.49 intake_ns_per_row=154.82 finish_ns_per_row=0.77 total_ns_per_row=155.59 alloc_bytes=666560 logical_bytes=406340
+part_b: N=10 pattern=rand4 run=4 row0_us=3.72 intake_ns_per_row=157.94 finish_ns_per_row=0.97 total_ns_per_row=158.91 alloc_bytes=666560 logical_bytes=406340
+part_b: N=10 pattern=rand4 run=5 row0_us=4.24 intake_ns_per_row=156.89 finish_ns_per_row=0.79 total_ns_per_row=157.68 alloc_bytes=666560 logical_bytes=406340
+part_b_summary: N=10 pattern=rand4 intake_med=157.94 intake_min=154.82 intake_max=168.64 finish_med=0.96 finish_min=0.77 finish_max=1.14 total_med=158.91 total_min=155.59 total_max=169.60 alloc_bytes=666560 logical_bytes=406340
+part_b: N=100 pattern=same4 run=1 row0_us=37.16 intake_ns_per_row=114.50 finish_ns_per_row=172.76 total_ns_per_row=287.26 alloc_bytes=4173952 logical_bytes=4060896
+part_b: N=100 pattern=same4 run=2 row0_us=40.62 intake_ns_per_row=125.98 finish_ns_per_row=96.41 total_ns_per_row=222.39 alloc_bytes=4173952 logical_bytes=4060896
+part_b: N=100 pattern=same4 run=3 row0_us=34.10 intake_ns_per_row=129.51 finish_ns_per_row=528.17 total_ns_per_row=657.69 alloc_bytes=4173952 logical_bytes=4060896
+part_b: N=100 pattern=same4 run=4 row0_us=44.40 intake_ns_per_row=133.19 finish_ns_per_row=72.17 total_ns_per_row=205.36 alloc_bytes=4173952 logical_bytes=4060896
+part_b: N=100 pattern=same4 run=5 row0_us=36.13 intake_ns_per_row=128.23 finish_ns_per_row=62.15 total_ns_per_row=190.38 alloc_bytes=4173952 logical_bytes=4060896
+part_b_summary: N=100 pattern=same4 intake_med=128.23 intake_min=114.50 intake_max=133.19 finish_med=96.41 finish_min=62.15 finish_max=528.17 total_med=222.39 total_min=190.38 total_max=657.69 alloc_bytes=4173952 logical_bytes=4060896
+part_b: N=100 pattern=rand4 run=1 row0_us=32.08 intake_ns_per_row=376.29 finish_ns_per_row=12.13 total_ns_per_row=388.42 alloc_bytes=6665600 logical_bytes=4063400
+part_b: N=100 pattern=rand4 run=2 row0_us=39.42 intake_ns_per_row=358.95 finish_ns_per_row=19.37 total_ns_per_row=378.33 alloc_bytes=6665600 logical_bytes=4063400
+part_b: N=100 pattern=rand4 run=3 row0_us=37.27 intake_ns_per_row=328.27 finish_ns_per_row=9.89 total_ns_per_row=338.16 alloc_bytes=6665600 logical_bytes=4063400
+part_b: N=100 pattern=rand4 run=4 row0_us=37.88 intake_ns_per_row=328.14 finish_ns_per_row=10.25 total_ns_per_row=338.39 alloc_bytes=6665600 logical_bytes=4063400
+part_b: N=100 pattern=rand4 run=5 row0_us=36.90 intake_ns_per_row=385.63 finish_ns_per_row=10.04 total_ns_per_row=395.68 alloc_bytes=6665600 logical_bytes=4063400
+part_b_summary: N=100 pattern=rand4 intake_med=358.95 intake_min=328.14 intake_max=385.63 finish_med=10.25 finish_min=9.89 finish_max=19.37 total_med=378.33 total_min=338.16 total_max=395.68 alloc_bytes=6665600 logical_bytes=4063400
+part_b: N=1000 pattern=same4 run=1 row0_us=360.59 intake_ns_per_row=171.81 finish_ns_per_row=1975.65 total_ns_per_row=2147.46 alloc_bytes=40843552 logical_bytes=40631496
+part_b: N=1000 pattern=same4 run=2 row0_us=363.36 intake_ns_per_row=124.54 finish_ns_per_row=1650.09 total_ns_per_row=1774.64 alloc_bytes=40843552 logical_bytes=40631496
+part_b: N=1000 pattern=same4 run=3 row0_us=373.06 intake_ns_per_row=126.26 finish_ns_per_row=1592.18 total_ns_per_row=1718.44 alloc_bytes=40843552 logical_bytes=40631496
+part_b: N=1000 pattern=same4 run=4 row0_us=346.46 intake_ns_per_row=130.39 finish_ns_per_row=1545.27 total_ns_per_row=1675.66 alloc_bytes=40843552 logical_bytes=40631496
+part_b: N=1000 pattern=same4 run=5 row0_us=381.18 intake_ns_per_row=178.49 finish_ns_per_row=1681.64 total_ns_per_row=1860.12 alloc_bytes=40843552 logical_bytes=40631496
+part_b_summary: N=1000 pattern=same4 intake_med=130.39 intake_min=124.54 intake_max=178.49 finish_med=1650.09 finish_min=1545.27 finish_max=1975.65 total_med=1774.64 total_min=1675.66 total_max=2147.46 alloc_bytes=40843552 logical_bytes=40631496
+part_b: N=1000 pattern=rand4 run=1 row0_us=284.30 intake_ns_per_row=4709.77 finish_ns_per_row=319.55 total_ns_per_row=5029.33 alloc_bytes=66682800 logical_bytes=40634000
+part_b: N=1000 pattern=rand4 run=2 row0_us=413.99 intake_ns_per_row=4559.30 finish_ns_per_row=321.01 total_ns_per_row=4880.31 alloc_bytes=66682800 logical_bytes=40634000
+part_b: N=1000 pattern=rand4 run=3 row0_us=383.74 intake_ns_per_row=4426.95 finish_ns_per_row=305.59 total_ns_per_row=4732.53 alloc_bytes=66682800 logical_bytes=40634000
+part_b: N=1000 pattern=rand4 run=4 row0_us=373.56 intake_ns_per_row=4387.92 finish_ns_per_row=292.45 total_ns_per_row=4680.37 alloc_bytes=66682800 logical_bytes=40634000
+part_b: N=1000 pattern=rand4 run=5 row0_us=399.74 intake_ns_per_row=5049.45 finish_ns_per_row=336.73 total_ns_per_row=5386.18 alloc_bytes=66682800 logical_bytes=40634000
+part_b_summary: N=1000 pattern=rand4 intake_med=4559.30 intake_min=4387.92 intake_max=5049.45 finish_med=319.55 finish_min=292.45 finish_max=336.73 total_med=4880.31 total_min=4680.37 total_max=5386.18 alloc_bytes=66682800 logical_bytes=40634000
+part_b: N=10000 pattern=same4 run=1 row0_us=14566.81 intake_ns_per_row=132.99 finish_ns_per_row=43593.28 total_ns_per_row=43726.28 alloc_bytes=407539552 logical_bytes=406337496
+part_b: N=10000 pattern=same4 run=2 row0_us=9786.44 intake_ns_per_row=132.95 finish_ns_per_row=34703.08 total_ns_per_row=34836.03 alloc_bytes=407539552 logical_bytes=406337496
+part_b: N=10000 pattern=same4 run=3 row0_us=10887.64 intake_ns_per_row=145.65 finish_ns_per_row=34793.51 total_ns_per_row=34939.16 alloc_bytes=407539552 logical_bytes=406337496
+part_b: N=10000 pattern=same4 run=4 row0_us=8632.11 intake_ns_per_row=145.47 finish_ns_per_row=34643.72 total_ns_per_row=34789.19 alloc_bytes=407539552 logical_bytes=406337496
+part_b: N=10000 pattern=same4 run=5 row0_us=16411.17 intake_ns_per_row=146.46 finish_ns_per_row=38003.66 total_ns_per_row=38150.11 alloc_bytes=407539552 logical_bytes=406337496
+part_b_summary: N=10000 pattern=same4 intake_med=145.47 intake_min=132.95 intake_max=146.46 finish_med=34793.51 finish_min=34643.72 finish_max=43593.28 total_med=34939.16 total_min=34789.19 total_max=43726.28 alloc_bytes=407539552 logical_bytes=406337496
+part_b: N=10000 pattern=rand4 run=1 row0_us=9205.93 intake_ns_per_row=35959.22 finish_ns_per_row=26634.62 total_ns_per_row=62593.84 alloc_bytes=567882696 logical_bytes=406340000
+part_b: N=10000 pattern=rand4 run=2 row0_us=7018.39 intake_ns_per_row=29355.30 finish_ns_per_row=23675.17 total_ns_per_row=53030.47 alloc_bytes=567882696 logical_bytes=406340000
+part_b: N=10000 pattern=rand4 run=3 row0_us=6945.90 intake_ns_per_row=31226.99 finish_ns_per_row=24892.04 total_ns_per_row=56119.04 alloc_bytes=567882696 logical_bytes=406340000
+part_b: N=10000 pattern=rand4 run=4 row0_us=7486.94 intake_ns_per_row=29630.82 finish_ns_per_row=24008.59 total_ns_per_row=53639.41 alloc_bytes=567882696 logical_bytes=406340000
+part_b: N=10000 pattern=rand4 run=5 row0_us=7385.84 intake_ns_per_row=29359.78 finish_ns_per_row=24089.02 total_ns_per_row=53448.80 alloc_bytes=567882696 logical_bytes=406340000
+part_b_summary: N=10000 pattern=rand4 intake_med=29630.82 intake_min=29355.30 intake_max=35959.22 finish_med=24089.02 finish_min=23675.17 finish_max=26634.62 total_med=53639.41 total_min=53030.47 total_max=62593.84 alloc_bytes=567882696 logical_bytes=406340000
+=== PART C: ONE BAD VALUE (SMALLINT OVERFLOW) ===
+control_c_neg_all_valid: run=1 rows=1000 bad_idx=None mode=tx_rollback pre=0 count_after=1000 post_tx=[Ok(())] checkpoint=Ok(()) result=[Ok(1000)]
+control_c_neg_all_valid: run=1 rows=50000 bad_idx=None mode=tx_rollback pre=0 count_after=50000 post_tx=[Ok(())] checkpoint=Ok(()) result=[Ok(50000)]
+control_c_pos_bad_row0: run=1 rows=1000 bad_idx=Some(0) mode=tx_rollback pre=0 count_after=0 post_tx=[rollback=Ok(())] checkpoint=Ok(()) result=[Err(Conversion Error: Type INT64 with value 100000 can't be cast because the value is out of range for the destination type INT16 when casting from source column val)]
+control_c_pos_bad_row0: run=1 rows=50000 bad_idx=Some(0) mode=tx_rollback pre=0 count_after=0 post_tx=[rollback=Ok(())] checkpoint=Ok(()) result=[Err(Conversion Error: Type INT64 with value 100000 can't be cast because the value is out of range for the destination type INT16 when casting from source column val)]
+part_c_main: run=1 rows=1000 bad_idx=Some(999) mode=tx_rollback pre=0 count_after=0 post_tx=[rollback=Ok(())] checkpoint=Ok(()) result=[Err(Conversion Error: Type INT64 with value 100000 can't be cast because the value is out of range for the destination type INT16 when casting from source column val)]
+part_c_main: run=1 rows=50000 bad_idx=Some(49999) mode=tx_rollback pre=0 count_after=0 post_tx=[rollback=Ok(())] checkpoint=Ok(()) result=[Err(Conversion Error: Type INT64 with value 100000 can't be cast because the value is out of range for the destination type INT16 when casting from source column val)]
+part_c_main: run=2 rows=1000 bad_idx=Some(999) mode=tx_rollback pre=0 count_after=0 post_tx=[rollback=Ok(())] checkpoint=Ok(()) result=[Err(Conversion Error: Type INT64 with value 100000 can't be cast because the value is out of range for the destination type INT16 when casting from source column val)]
+part_c_main: run=2 rows=50000 bad_idx=Some(49999) mode=tx_rollback pre=0 count_after=0 post_tx=[rollback=Ok(())] checkpoint=Ok(()) result=[Err(Conversion Error: Type INT64 with value 100000 can't be cast because the value is out of range for the destination type INT16 when casting from source column val)]
+part_c_main: run=3 rows=1000 bad_idx=Some(999) mode=tx_rollback pre=0 count_after=0 post_tx=[rollback=Ok(())] checkpoint=Ok(()) result=[Err(Conversion Error: Type INT64 with value 100000 can't be cast because the value is out of range for the destination type INT16 when casting from source column val)]
+part_c_main: run=3 rows=50000 bad_idx=Some(49999) mode=tx_rollback pre=0 count_after=0 post_tx=[rollback=Ok(())] checkpoint=Ok(()) result=[Err(Conversion Error: Type INT64 with value 100000 can't be cast because the value is out of range for the destination type INT16 when casting from source column val)]
+doubt_c_mid: run=1 rows=50000 bad_idx=Some(25000) mode=tx_rollback pre=0 count_after=0 post_tx=[rollback=Ok(())] checkpoint=Ok(()) result=[Err(Conversion Error: Type INT64 with value 100000 can't be cast because the value is out of range for the destination type INT16 when casting from source column val)]
+doubt_c_try_commit: run=1 rows=1000 bad_idx=Some(999) mode=tx_try_commit pre=0 count_after=0 post_tx=[commit=Ok(())] checkpoint=Ok(()) result=[Err(Conversion Error: Type INT64 with value 100000 can't be cast because the value is out of range for the destination type INT16 when casting from source column val)]
+doubt_c_try_commit: run=1 rows=50000 bad_idx=Some(49999) mode=tx_try_commit pre=0 count_after=0 post_tx=[commit=Ok(())] checkpoint=Ok(()) result=[Err(Conversion Error: Type INT64 with value 100000 can't be cast because the value is out of range for the destination type INT16 when casting from source column val)]
+doubt_c_autocommit: run=1 rows=1000 bad_idx=Some(999) mode=autocommit pre=0 count_after=0 post_tx=[autocommit] checkpoint=Ok(()) result=[Err(Conversion Error: Type INT64 with value 100000 can't be cast because the value is out of range for the destination type INT16 when casting from source column val)]
+doubt_c_autocommit: run=1 rows=50000 bad_idx=Some(49999) mode=autocommit pre=0 count_after=0 post_tx=[autocommit] checkpoint=Ok(()) result=[Err(Conversion Error: Type INT64 with value 100000 can't be cast because the value is out of range for the destination type INT16 when casting from source column val)]
+doubt_c_preexisting: run=1 rows=50000 bad_idx=Some(49999) mode=tx_rollback pre=10 count_after=10 post_tx=[rollback=Ok(())] checkpoint=Ok(()) result=[Err(Conversion Error: Type INT64 with value 100000 can't be cast because the value is out of range for the destination type INT16 when casting from source column val)]
+=== RUN FOOTER ===
+exit_code: 0
+load_average_end: 0.83 1.48 2.14 1/97 51973
+date_utc_end: 2026-12-29T01:02:26Z

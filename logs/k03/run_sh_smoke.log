@@ -1,0 +1,63 @@
+=== RUN HEADER ===
+command: /home/antigravity/work-g8/k03/target/release/k03 --main-rounds 1 --second-rounds 1
+commit: 80f065c7a8fb0739d3e380c0098ac5814e4ef632
+date_utc: 2026-12-29T01:02:26Z
+date_local: Tue Dec 29 01:02:26 AM UTC 2026
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz
+cores: 4
+memory: 16393864 kB
+load_average_start: 0.83 1.48 2.14 1/97 52001
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT ===
+k03_meta: rows=100000 producers=4 channel_cap=16384 main_rounds=1 second_rounds=1 mean_rkyv_bytes=209.55 mean_postcard_bytes=145.46 temp_dir=/tmp
+=== CONTROLS ===
+control_neg_no_db: cell=rkyv_row run=1 elapsed_ms=172.982 rows_per_sec=578096.35
+control_neg_no_db: cell=rkyv_row run=2 elapsed_ms=163.936 rows_per_sec=609994.10
+control_neg_no_db: cell=rkyv_row run=3 elapsed_ms=161.740 rows_per_sec=618275.77
+control_neg_no_db_summary: cell=rkyv_row min=578096.35 median=609994.10 max=618275.77
+control_neg_no_db: cell=rkyv_batch run=1 elapsed_ms=323.286 rows_per_sec=309323.89
+control_neg_no_db: cell=rkyv_batch run=2 elapsed_ms=568.951 rows_per_sec=175761.93
+control_neg_no_db: cell=rkyv_batch run=3 elapsed_ms=610.312 rows_per_sec=163850.54
+control_neg_no_db_summary: cell=rkyv_batch min=163850.54 median=175761.93 max=309323.89
+control_neg_no_db: cell=postcard_row run=1 elapsed_ms=685.830 rows_per_sec=145808.83
+control_neg_no_db: cell=postcard_row run=2 elapsed_ms=537.050 rows_per_sec=186202.24
+control_neg_no_db: cell=postcard_row run=3 elapsed_ms=552.932 rows_per_sec=180853.96
+control_neg_no_db_summary: cell=postcard_row min=145808.83 median=180853.96 max=186202.24
+control_neg_no_db: cell=postcard_batch run=1 elapsed_ms=582.782 rows_per_sec=171590.69
+control_neg_no_db: cell=postcard_batch run=2 elapsed_ms=753.510 rows_per_sec=132712.16
+control_neg_no_db: cell=postcard_batch run=3 elapsed_ms=760.164 rows_per_sec=131550.55
+control_neg_no_db_summary: cell=postcard_batch min=131550.55 median=132712.16 max=171590.69
+control_pos_commit_1x5000: rows=5000 commits=1 elapsed_ms=21.799 rows_per_sec=229365.03 triggers=[rows:5000]
+control_pos_commit_100x50: rows=5000 commits=100 elapsed_ms=811.819 rows_per_sec=6159.01 slowdown=37.24x
+control_pos_paced_timer: rows=4000 elapsed_ms=556.317 commits=3 timer_commits=2 triggers=[timer:2000,timer:1600,eof:400]
+=== SERIES: main (rounds=1) ===
+series_main_round_order: round=1 order=rkyv_row,rkyv_batch,postcard_row,postcard_batch
+series_main_run: round=1 cell=rkyv_row elapsed_ms=2079.985 rows_per_sec=48077.27 commits=2 triggers=[rows:50000,rows:50000] verified=true
+series_main_run: round=1 cell=rkyv_batch elapsed_ms=981.369 rows_per_sec=101898.51 commits=2 triggers=[rows:50000,rows:50000] verified=true
+series_main_run: round=1 cell=postcard_row elapsed_ms=1994.614 rows_per_sec=50135.01 commits=2 triggers=[rows:50000,rows:50000] verified=true
+series_main_run: round=1 cell=postcard_batch elapsed_ms=982.046 rows_per_sec=101828.18 commits=2 triggers=[rows:50000,rows:50000] verified=true
+series_main_round_ratio: round=1 rkyv_batch_over_row=2.1195 postcard_batch_over_row=2.0311
+series_main_summary: cell=rkyv_row runs=1 min=48077.27 q1=48077.27 median=48077.27 q3=48077.27 max=48077.27 iqr=0.00
+series_main_summary: cell=rkyv_batch runs=1 min=101898.51 q1=101898.51 median=101898.51 q3=101898.51 max=101898.51 iqr=0.00
+series_main_summary: cell=postcard_row runs=1 min=50135.01 q1=50135.01 median=50135.01 q3=50135.01 max=50135.01 iqr=0.00
+series_main_summary: cell=postcard_batch runs=1 min=101828.18 q1=101828.18 median=101828.18 q3=101828.18 max=101828.18 iqr=0.00
+series_main_ratio_summary: format=rkyv ratio_of_medians=2.1195 round_ratio_min=2.1195 round_ratio_med=2.1195 round_ratio_max=2.1195 round_ratio_iqr=0.0000
+series_main_ratio_summary: format=postcard ratio_of_medians=2.0311 round_ratio_min=2.0311 round_ratio_med=2.0311 round_ratio_max=2.0311 round_ratio_iqr=0.0000
+=== SERIES: second (rounds=1) ===
+series_second_round_order: round=1 order=rkyv_row,rkyv_batch,postcard_row,postcard_batch
+series_second_run: round=1 cell=rkyv_row elapsed_ms=1924.668 rows_per_sec=51957.02 commits=8 triggers=[timer:12480,timer:12352,timer:11200,timer:11328,timer:11456,timer:12928,timer:24576,eof:3680] verified=true
+series_second_run: round=1 cell=rkyv_batch elapsed_ms=1164.877 rows_per_sec=85845.94 commits=3 triggers=[timer:29504,timer:32576,eof:37920] verified=true
+series_second_run: round=1 cell=postcard_row elapsed_ms=1857.470 rows_per_sec=53836.68 commits=7 triggers=[timer:11648,timer:15424,timer:11840,timer:12224,timer:11520,timer:13440,eof:23904] verified=true
+series_second_run: round=1 cell=postcard_batch elapsed_ms=2033.981 rows_per_sec=49164.66 commits=5 triggers=[timer:25344,timer:17792,timer:18624,timer:16448,eof:21792] verified=true
+series_second_round_ratio: round=1 rkyv_batch_over_row=1.6522 postcard_batch_over_row=0.9132
+series_second_summary: cell=rkyv_row runs=1 min=51957.02 q1=51957.02 median=51957.02 q3=51957.02 max=51957.02 iqr=0.00
+series_second_summary: cell=rkyv_batch runs=1 min=85845.94 q1=85845.94 median=85845.94 q3=85845.94 max=85845.94 iqr=0.00
+series_second_summary: cell=postcard_row runs=1 min=53836.68 q1=53836.68 median=53836.68 q3=53836.68 max=53836.68 iqr=0.00
+series_second_summary: cell=postcard_batch runs=1 min=49164.66 q1=49164.66 median=49164.66 q3=49164.66 max=49164.66 iqr=0.00
+series_second_ratio_summary: format=rkyv ratio_of_medians=1.6522 round_ratio_min=1.6522 round_ratio_med=1.6522 round_ratio_max=1.6522 round_ratio_iqr=0.0000
+series_second_ratio_summary: format=postcard ratio_of_medians=0.9132 round_ratio_min=0.9132 round_ratio_med=0.9132 round_ratio_max=0.9132 round_ratio_iqr=0.0000
+=== RUN FOOTER ===
+exit_code: 0
+load_average_end: 1.27 1.52 2.13 1/97 52335
+date_utc_end: 2026-12-29T01:02:49Z
