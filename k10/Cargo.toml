@@ -1,0 +1,17 @@
+[workspace]
+
+[package]
+name = "k10_ext"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "k10_ext"
+crate-type = ["cdylib"]
+
+[dependencies]
+arrow-array = "=60.2.0"
+arrow-buffer = "=60.2.0"
+arrow-schema = "=60.2.0"
+pyo3 = { version = "=0.30.1", features = ["extension-module"] }
+pyo3-arrow = "=0.21.0"
