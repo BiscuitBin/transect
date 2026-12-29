@@ -1,0 +1,279 @@
+command: ./k15/target/debug/k15 all
+commit: f3367cab182f010b987103419f4f77fd088369bf
+datetime_utc: 2026-12-29T00:34:55Z
+datetime_local: 2026-12-29 00:34:55 UTC
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cores: 4
+memory: MemTotal: 16394876 kB; MemAvailable: 15748936 kB; 
+load_average_start: 1.10 0.44 0.22 1/96 29841
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+--- BEGIN OUTPUT ---
+=== k15 CONTROLS ===
+--- Control 1: 4 callers (< capacity 8), 5 scenarios each ---
+--- CTRL1_4CALLERS_Unbounded (scenarios=5, callers=4, fresh_rt_each=false) ---
+  CTRL1_4CALLERS_Unbounded scenario=01: accepted=4 refused=0 max_acc_ms=Some("44.925") max_ref_ms=None peak_alive=4 end_alive=0 diag_max_admit_ms=Some("0.004")
+  CTRL1_4CALLERS_Unbounded scenario=02: accepted=4 refused=0 max_acc_ms=Some("45.052") max_ref_ms=None peak_alive=4 end_alive=0 diag_max_admit_ms=Some("0.004")
+  CTRL1_4CALLERS_Unbounded scenario=03: accepted=4 refused=0 max_acc_ms=Some("45.402") max_ref_ms=None peak_alive=4 end_alive=0 diag_max_admit_ms=Some("0.004")
+  CTRL1_4CALLERS_Unbounded scenario=04: accepted=4 refused=0 max_acc_ms=Some("44.985") max_ref_ms=None peak_alive=4 end_alive=0 diag_max_admit_ms=Some("0.004")
+  CTRL1_4CALLERS_Unbounded scenario=05: accepted=4 refused=0 max_acc_ms=Some("45.129") max_ref_ms=None peak_alive=4 end_alive=0 diag_max_admit_ms=Some("0.004")
+SUMMARY CTRL1_4CALLERS_Unbounded: scenarios=5 | accepted_tally={4: 5} | longest_accepted_ms=[min=44.925 median=45.052 max=45.402] | longest_refused_ms=[N/A] | highest_peak_alive=4 | peak_alive_tally={4: 5} | diag_longest_admit_ms=[min=0.004 median=0.004 max=0.004]
+--- CTRL1_4CALLERS_Wait (scenarios=5, callers=4, fresh_rt_each=false) ---
+  CTRL1_4CALLERS_Wait scenario=01: accepted=4 refused=0 max_acc_ms=Some("44.987") max_ref_ms=None peak_alive=4 end_alive=0 diag_max_admit_ms=Some("0.007")
+  CTRL1_4CALLERS_Wait scenario=02: accepted=4 refused=0 max_acc_ms=Some("45.177") max_ref_ms=None peak_alive=4 end_alive=0 diag_max_admit_ms=Some("0.040")
+  CTRL1_4CALLERS_Wait scenario=03: accepted=4 refused=0 max_acc_ms=Some("45.363") max_ref_ms=None peak_alive=4 end_alive=0 diag_max_admit_ms=Some("0.007")
+  CTRL1_4CALLERS_Wait scenario=04: accepted=4 refused=0 max_acc_ms=Some("44.361") max_ref_ms=None peak_alive=4 end_alive=0 diag_max_admit_ms=Some("0.007")
+  CTRL1_4CALLERS_Wait scenario=05: accepted=4 refused=0 max_acc_ms=Some("43.343") max_ref_ms=None peak_alive=4 end_alive=0 diag_max_admit_ms=Some("0.006")
+SUMMARY CTRL1_4CALLERS_Wait: scenarios=5 | accepted_tally={4: 5} | longest_accepted_ms=[min=43.343 median=44.987 max=45.363] | longest_refused_ms=[N/A] | highest_peak_alive=4 | peak_alive_tally={4: 5} | diag_longest_admit_ms=[min=0.006 median=0.007 max=0.040]
+--- CTRL1_4CALLERS_Refuse (scenarios=5, callers=4, fresh_rt_each=false) ---
+  CTRL1_4CALLERS_Refuse scenario=01: accepted=4 refused=0 max_acc_ms=Some("45.009") max_ref_ms=None peak_alive=4 end_alive=0 diag_max_admit_ms=Some("0.004")
+  CTRL1_4CALLERS_Refuse scenario=02: accepted=4 refused=0 max_acc_ms=Some("45.021") max_ref_ms=None peak_alive=4 end_alive=0 diag_max_admit_ms=Some("0.004")
+  CTRL1_4CALLERS_Refuse scenario=03: accepted=4 refused=0 max_acc_ms=Some("44.031") max_ref_ms=None peak_alive=4 end_alive=0 diag_max_admit_ms=Some("0.004")
+  CTRL1_4CALLERS_Refuse scenario=04: accepted=4 refused=0 max_acc_ms=Some("45.339") max_ref_ms=None peak_alive=4 end_alive=0 diag_max_admit_ms=Some("0.004")
+  CTRL1_4CALLERS_Refuse scenario=05: accepted=4 refused=0 max_acc_ms=Some("45.443") max_ref_ms=None peak_alive=4 end_alive=0 diag_max_admit_ms=Some("0.004")
+SUMMARY CTRL1_4CALLERS_Refuse: scenarios=5 | accepted_tally={4: 5} | longest_accepted_ms=[min=44.031 median=45.021 max=45.443] | longest_refused_ms=[N/A] | highest_peak_alive=4 | peak_alive_tally={4: 5} | diag_longest_admit_ms=[min=0.004 median=0.004 max=0.004]
+--- CTRL1_4CALLERS_Reserve_25ms (scenarios=5, callers=4, fresh_rt_each=false) ---
+  CTRL1_4CALLERS_Reserve_25ms scenario=01: accepted=4 refused=0 max_acc_ms=Some("44.957") max_ref_ms=None peak_alive=4 end_alive=0 diag_max_admit_ms=Some("0.008")
+  CTRL1_4CALLERS_Reserve_25ms scenario=02: accepted=4 refused=0 max_acc_ms=Some("45.109") max_ref_ms=None peak_alive=4 end_alive=0 diag_max_admit_ms=Some("0.009")
+  CTRL1_4CALLERS_Reserve_25ms scenario=03: accepted=4 refused=0 max_acc_ms=Some("45.062") max_ref_ms=None peak_alive=4 end_alive=0 diag_max_admit_ms=Some("0.009")
+  CTRL1_4CALLERS_Reserve_25ms scenario=04: accepted=4 refused=0 max_acc_ms=Some("45.256") max_ref_ms=None peak_alive=4 end_alive=0 diag_max_admit_ms=Some("0.013")
+  CTRL1_4CALLERS_Reserve_25ms scenario=05: accepted=4 refused=0 max_acc_ms=Some("44.209") max_ref_ms=None peak_alive=4 end_alive=0 diag_max_admit_ms=Some("0.008")
+SUMMARY CTRL1_4CALLERS_Reserve_25ms: scenarios=5 | accepted_tally={4: 5} | longest_accepted_ms=[min=44.209 median=45.062 max=45.256] | longest_refused_ms=[N/A] | highest_peak_alive=4 | peak_alive_tally={4: 5} | diag_longest_admit_ms=[min=0.008 median=0.009 max=0.013]
+--- Control 2: AliveTracker deliberate allocation/drop verification ---
+SUMMARY CTRL2_ALIVE_TRACKER: after_17=(cur=17,peak=17) after_drop5=(cur=12,peak=17) after_all=(cur=0,peak=17)
+--- Control 3: Blocked channel(1) pre-filled, 10 callers (5 scenarios each) ---
+  CTRL3_BLOCKED_REFUSE scenario=1: accepted=0 refused=10 max_ref_ms=Some("0.003") peak_alive=2 cur_before_release=1 end_alive=0
+  CTRL3_BLOCKED_REFUSE scenario=2: accepted=0 refused=10 max_ref_ms=Some("0.002") peak_alive=2 cur_before_release=1 end_alive=0
+  CTRL3_BLOCKED_REFUSE scenario=3: accepted=0 refused=10 max_ref_ms=Some("0.002") peak_alive=2 cur_before_release=1 end_alive=0
+  CTRL3_BLOCKED_REFUSE scenario=4: accepted=0 refused=10 max_ref_ms=Some("0.003") peak_alive=2 cur_before_release=1 end_alive=0
+  CTRL3_BLOCKED_REFUSE scenario=5: accepted=0 refused=10 max_ref_ms=Some("0.002") peak_alive=2 cur_before_release=1 end_alive=0
+SUMMARY CTRL3_BLOCKED_REFUSE: total_accepted=0/50 total_refused=50/50 | longest_refused_ms=[min=0.002 median=0.002 max=0.003] | highest_peak_alive=2 | max_cur_before_release=1
+  CTRL3_BLOCKED_RESERVE_5ms scenario=1: accepted=0 refused=10 max_ref_ms=Some("6.406") peak_alive=1 cur_before_release=1 end_alive=0
+  CTRL3_BLOCKED_RESERVE_5ms scenario=2: accepted=0 refused=10 max_ref_ms=Some("6.292") peak_alive=1 cur_before_release=1 end_alive=0
+  CTRL3_BLOCKED_RESERVE_5ms scenario=3: accepted=0 refused=10 max_ref_ms=Some("6.471") peak_alive=1 cur_before_release=1 end_alive=0
+  CTRL3_BLOCKED_RESERVE_5ms scenario=4: accepted=0 refused=10 max_ref_ms=Some("6.456") peak_alive=1 cur_before_release=1 end_alive=0
+  CTRL3_BLOCKED_RESERVE_5ms scenario=5: accepted=0 refused=10 max_ref_ms=Some("6.278") peak_alive=1 cur_before_release=1 end_alive=0
+SUMMARY CTRL3_BLOCKED_RESERVE_5ms: total_accepted=0/50 total_refused=50/50 | longest_refused_ms=[min=6.278 median=6.406 max=6.471] | highest_peak_alive=1 | max_cur_before_release=1
+=== k15 PART A: 50 callers, 4 ways (30 scenarios each) ===
+--- PART_A_Unbounded (scenarios=30, callers=50, fresh_rt_each=false) ---
+  PART_A_Unbounded scenario=01: accepted=50 refused=0 max_acc_ms=Some("564.192") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.008")
+  PART_A_Unbounded scenario=02: accepted=50 refused=0 max_acc_ms=Some("566.307") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.006")
+  PART_A_Unbounded scenario=03: accepted=50 refused=0 max_acc_ms=Some("559.963") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.012")
+  PART_A_Unbounded scenario=04: accepted=50 refused=0 max_acc_ms=Some("565.417") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.005")
+  PART_A_Unbounded scenario=05: accepted=50 refused=0 max_acc_ms=Some("562.214") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Unbounded scenario=06: accepted=50 refused=0 max_acc_ms=Some("561.310") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.009")
+  PART_A_Unbounded scenario=07: accepted=50 refused=0 max_acc_ms=Some("561.252") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.018")
+  PART_A_Unbounded scenario=08: accepted=50 refused=0 max_acc_ms=Some("561.937") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.019")
+  PART_A_Unbounded scenario=09: accepted=50 refused=0 max_acc_ms=Some("560.778") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Unbounded scenario=10: accepted=50 refused=0 max_acc_ms=Some("560.043") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Unbounded scenario=11: accepted=50 refused=0 max_acc_ms=Some("562.021") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.009")
+  PART_A_Unbounded scenario=12: accepted=50 refused=0 max_acc_ms=Some("562.000") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.030")
+  PART_A_Unbounded scenario=13: accepted=50 refused=0 max_acc_ms=Some("561.518") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Unbounded scenario=14: accepted=50 refused=0 max_acc_ms=Some("560.677") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.007")
+  PART_A_Unbounded scenario=15: accepted=50 refused=0 max_acc_ms=Some("561.238") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.008")
+  PART_A_Unbounded scenario=16: accepted=50 refused=0 max_acc_ms=Some("564.422") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.005")
+  PART_A_Unbounded scenario=17: accepted=50 refused=0 max_acc_ms=Some("559.242") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.005")
+  PART_A_Unbounded scenario=18: accepted=50 refused=0 max_acc_ms=Some("564.200") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Unbounded scenario=19: accepted=50 refused=0 max_acc_ms=Some("560.956") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Unbounded scenario=20: accepted=50 refused=0 max_acc_ms=Some("563.181") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.006")
+  PART_A_Unbounded scenario=21: accepted=50 refused=0 max_acc_ms=Some("560.108") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Unbounded scenario=22: accepted=50 refused=0 max_acc_ms=Some("564.084") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.045")
+  PART_A_Unbounded scenario=23: accepted=50 refused=0 max_acc_ms=Some("560.622") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Unbounded scenario=24: accepted=50 refused=0 max_acc_ms=Some("563.174") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.005")
+  PART_A_Unbounded scenario=25: accepted=50 refused=0 max_acc_ms=Some("563.206") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.033")
+  PART_A_Unbounded scenario=26: accepted=50 refused=0 max_acc_ms=Some("561.738") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.006")
+  PART_A_Unbounded scenario=27: accepted=50 refused=0 max_acc_ms=Some("563.966") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Unbounded scenario=28: accepted=50 refused=0 max_acc_ms=Some("562.486") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Unbounded scenario=29: accepted=50 refused=0 max_acc_ms=Some("563.447") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.006")
+  PART_A_Unbounded scenario=30: accepted=50 refused=0 max_acc_ms=Some("564.585") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("0.004")
+SUMMARY PART_A_Unbounded: scenarios=30 | accepted_tally={50: 30} | longest_accepted_ms=[min=559.242 median=562.010 max=566.307] | longest_refused_ms=[N/A] | highest_peak_alive=50 | peak_alive_tally={50: 30} | diag_longest_admit_ms=[min=0.004 median=0.005 max=0.045]
+--- PART_A_Wait (scenarios=30, callers=50, fresh_rt_each=false) ---
+  PART_A_Wait scenario=01: accepted=50 refused=0 max_acc_ms=Some("561.464") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("459.292")
+  PART_A_Wait scenario=02: accepted=50 refused=0 max_acc_ms=Some("560.848") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("460.814")
+  PART_A_Wait scenario=03: accepted=50 refused=0 max_acc_ms=Some("565.524") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("464.042")
+  PART_A_Wait scenario=04: accepted=50 refused=0 max_acc_ms=Some("560.883") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("459.533")
+  PART_A_Wait scenario=05: accepted=50 refused=0 max_acc_ms=Some("564.935") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("462.302")
+  PART_A_Wait scenario=06: accepted=50 refused=0 max_acc_ms=Some("564.619") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("462.395")
+  PART_A_Wait scenario=07: accepted=50 refused=0 max_acc_ms=Some("565.561") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("463.240")
+  PART_A_Wait scenario=08: accepted=50 refused=0 max_acc_ms=Some("566.732") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("464.764")
+  PART_A_Wait scenario=09: accepted=50 refused=0 max_acc_ms=Some("565.099") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("463.136")
+  PART_A_Wait scenario=10: accepted=50 refused=0 max_acc_ms=Some("565.486") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("463.577")
+  PART_A_Wait scenario=11: accepted=50 refused=0 max_acc_ms=Some("561.519") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("460.380")
+  PART_A_Wait scenario=12: accepted=50 refused=0 max_acc_ms=Some("562.143") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("460.968")
+  PART_A_Wait scenario=13: accepted=50 refused=0 max_acc_ms=Some("568.110") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("465.926")
+  PART_A_Wait scenario=14: accepted=50 refused=0 max_acc_ms=Some("563.065") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("460.290")
+  PART_A_Wait scenario=15: accepted=50 refused=0 max_acc_ms=Some("563.526") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("461.760")
+  PART_A_Wait scenario=16: accepted=50 refused=0 max_acc_ms=Some("562.810") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("462.242")
+  PART_A_Wait scenario=17: accepted=50 refused=0 max_acc_ms=Some("565.832") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("463.944")
+  PART_A_Wait scenario=18: accepted=50 refused=0 max_acc_ms=Some("563.952") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("462.107")
+  PART_A_Wait scenario=19: accepted=50 refused=0 max_acc_ms=Some("566.032") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("463.720")
+  PART_A_Wait scenario=20: accepted=50 refused=0 max_acc_ms=Some("566.197") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("464.051")
+  PART_A_Wait scenario=21: accepted=50 refused=0 max_acc_ms=Some("560.714") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("459.330")
+  PART_A_Wait scenario=22: accepted=50 refused=0 max_acc_ms=Some("564.070") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("462.249")
+  PART_A_Wait scenario=23: accepted=50 refused=0 max_acc_ms=Some("560.303") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("460.828")
+  PART_A_Wait scenario=24: accepted=50 refused=0 max_acc_ms=Some("561.760") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("460.005")
+  PART_A_Wait scenario=25: accepted=50 refused=0 max_acc_ms=Some("566.156") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("464.246")
+  PART_A_Wait scenario=26: accepted=50 refused=0 max_acc_ms=Some("563.564") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("461.918")
+  PART_A_Wait scenario=27: accepted=50 refused=0 max_acc_ms=Some("563.539") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("463.378")
+  PART_A_Wait scenario=28: accepted=50 refused=0 max_acc_ms=Some("566.675") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("465.352")
+  PART_A_Wait scenario=29: accepted=50 refused=0 max_acc_ms=Some("564.193") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("463.349")
+  PART_A_Wait scenario=30: accepted=50 refused=0 max_acc_ms=Some("562.414") max_ref_ms=None peak_alive=50 end_alive=0 diag_max_admit_ms=Some("462.424")
+SUMMARY PART_A_Wait: scenarios=30 | accepted_tally={50: 30} | longest_accepted_ms=[min=560.303 median=564.011 max=568.110] | longest_refused_ms=[N/A] | highest_peak_alive=50 | peak_alive_tally={50: 30} | diag_longest_admit_ms=[min=459.292 median=462.349 max=465.926]
+--- PART_A_Refuse (scenarios=30, callers=50, fresh_rt_each=false) ---
+  PART_A_Refuse scenario=01: accepted=9 refused=41 max_acc_ms=Some("100.959") max_ref_ms=Some("0.001") peak_alive=10 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=02: accepted=9 refused=41 max_acc_ms=Some("101.997") max_ref_ms=Some("0.003") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=03: accepted=9 refused=41 max_acc_ms=Some("101.234") max_ref_ms=Some("0.003") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=04: accepted=9 refused=41 max_acc_ms=Some("101.597") max_ref_ms=Some("0.003") peak_alive=10 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=05: accepted=9 refused=41 max_acc_ms=Some("101.213") max_ref_ms=Some("0.003") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=06: accepted=9 refused=41 max_acc_ms=Some("101.091") max_ref_ms=Some("0.012") peak_alive=10 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=07: accepted=9 refused=41 max_acc_ms=Some("99.736") max_ref_ms=Some("0.003") peak_alive=10 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=08: accepted=9 refused=41 max_acc_ms=Some("100.607") max_ref_ms=Some("0.003") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=09: accepted=9 refused=41 max_acc_ms=Some("101.893") max_ref_ms=Some("0.003") peak_alive=10 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=10: accepted=9 refused=41 max_acc_ms=Some("101.685") max_ref_ms=Some("0.003") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=11: accepted=9 refused=41 max_acc_ms=Some("101.410") max_ref_ms=Some("0.003") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=12: accepted=9 refused=41 max_acc_ms=Some("102.008") max_ref_ms=Some("0.003") peak_alive=10 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=13: accepted=9 refused=41 max_acc_ms=Some("102.539") max_ref_ms=Some("0.004") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=14: accepted=9 refused=41 max_acc_ms=Some("101.351") max_ref_ms=Some("0.003") peak_alive=10 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=15: accepted=9 refused=41 max_acc_ms=Some("100.924") max_ref_ms=Some("0.003") peak_alive=10 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=16: accepted=9 refused=41 max_acc_ms=Some("102.407") max_ref_ms=Some("0.003") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=17: accepted=9 refused=41 max_acc_ms=Some("101.170") max_ref_ms=Some("0.003") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.044")
+  PART_A_Refuse scenario=18: accepted=9 refused=41 max_acc_ms=Some("100.670") max_ref_ms=Some("0.003") peak_alive=10 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=19: accepted=9 refused=41 max_acc_ms=Some("100.901") max_ref_ms=Some("0.003") peak_alive=10 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=20: accepted=9 refused=41 max_acc_ms=Some("101.130") max_ref_ms=Some("0.003") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=21: accepted=9 refused=41 max_acc_ms=Some("101.277") max_ref_ms=Some("0.003") peak_alive=10 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=22: accepted=9 refused=41 max_acc_ms=Some("102.145") max_ref_ms=Some("0.003") peak_alive=10 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=23: accepted=9 refused=41 max_acc_ms=Some("101.567") max_ref_ms=Some("0.003") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=24: accepted=9 refused=41 max_acc_ms=Some("99.524") max_ref_ms=Some("0.003") peak_alive=10 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=25: accepted=9 refused=41 max_acc_ms=Some("100.578") max_ref_ms=Some("0.003") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=26: accepted=9 refused=41 max_acc_ms=Some("101.917") max_ref_ms=Some("0.003") peak_alive=10 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=27: accepted=9 refused=41 max_acc_ms=Some("101.825") max_ref_ms=Some("0.003") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.005")
+  PART_A_Refuse scenario=28: accepted=9 refused=41 max_acc_ms=Some("100.294") max_ref_ms=Some("0.003") peak_alive=10 end_alive=0 diag_max_admit_ms=Some("0.004")
+  PART_A_Refuse scenario=29: accepted=9 refused=41 max_acc_ms=Some("101.409") max_ref_ms=Some("0.003") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.005")
+  PART_A_Refuse scenario=30: accepted=9 refused=41 max_acc_ms=Some("101.997") max_ref_ms=Some("0.002") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.004")
+SUMMARY PART_A_Refuse: scenarios=30 | accepted_tally={9: 30} | longest_accepted_ms=[min=99.524 median=101.314 max=102.539] | longest_refused_ms=[min=0.001 median=0.003 max=0.012] | highest_peak_alive=11 | peak_alive_tally={10: 15, 11: 15} | diag_longest_admit_ms=[min=0.004 median=0.004 max=0.044]
+--- PART_A_Reserve_25ms (scenarios=30, callers=50, fresh_rt_each=false) ---
+  PART_A_Reserve_25ms scenario=01: accepted=11 refused=39 max_acc_ms=Some("124.746") max_ref_ms=Some("26.234") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.738")
+  PART_A_Reserve_25ms scenario=02: accepted=11 refused=39 max_acc_ms=Some("123.097") max_ref_ms=Some("26.919") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.666")
+  PART_A_Reserve_25ms scenario=03: accepted=11 refused=39 max_acc_ms=Some("123.980") max_ref_ms=Some("25.931") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.636")
+  PART_A_Reserve_25ms scenario=04: accepted=11 refused=39 max_acc_ms=Some("121.094") max_ref_ms=Some("26.363") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("21.758")
+  PART_A_Reserve_25ms scenario=05: accepted=11 refused=39 max_acc_ms=Some("124.204") max_ref_ms=Some("26.285") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.833")
+  PART_A_Reserve_25ms scenario=06: accepted=11 refused=39 max_acc_ms=Some("123.145") max_ref_ms=Some("26.367") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("21.866")
+  PART_A_Reserve_25ms scenario=07: accepted=11 refused=39 max_acc_ms=Some("123.645") max_ref_ms=Some("27.220") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("21.898")
+  PART_A_Reserve_25ms scenario=08: accepted=11 refused=39 max_acc_ms=Some("124.070") max_ref_ms=Some("25.945") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.641")
+  PART_A_Reserve_25ms scenario=09: accepted=11 refused=39 max_acc_ms=Some("124.006") max_ref_ms=Some("26.077") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.693")
+  PART_A_Reserve_25ms scenario=10: accepted=11 refused=39 max_acc_ms=Some("125.140") max_ref_ms=Some("26.181") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.874")
+  PART_A_Reserve_25ms scenario=11: accepted=11 refused=39 max_acc_ms=Some("124.516") max_ref_ms=Some("26.220") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.863")
+  PART_A_Reserve_25ms scenario=12: accepted=11 refused=39 max_acc_ms=Some("124.417") max_ref_ms=Some("26.293") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.896")
+  PART_A_Reserve_25ms scenario=13: accepted=11 refused=39 max_acc_ms=Some("124.843") max_ref_ms=Some("25.890") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.639")
+  PART_A_Reserve_25ms scenario=14: accepted=11 refused=39 max_acc_ms=Some("123.766") max_ref_ms=Some("26.044") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("21.801")
+  PART_A_Reserve_25ms scenario=15: accepted=11 refused=39 max_acc_ms=Some("123.467") max_ref_ms=Some("26.025") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.693")
+  PART_A_Reserve_25ms scenario=16: accepted=11 refused=39 max_acc_ms=Some("125.125") max_ref_ms=Some("26.080") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.763")
+  PART_A_Reserve_25ms scenario=17: accepted=11 refused=39 max_acc_ms=Some("125.032") max_ref_ms=Some("26.310") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.979")
+  PART_A_Reserve_25ms scenario=18: accepted=11 refused=39 max_acc_ms=Some("125.328") max_ref_ms=Some("26.061") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.682")
+  PART_A_Reserve_25ms scenario=19: accepted=11 refused=39 max_acc_ms=Some("124.773") max_ref_ms=Some("26.004") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.593")
+  PART_A_Reserve_25ms scenario=20: accepted=11 refused=39 max_acc_ms=Some("124.020") max_ref_ms=Some("26.102") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.773")
+  PART_A_Reserve_25ms scenario=21: accepted=11 refused=39 max_acc_ms=Some("125.020") max_ref_ms=Some("26.171") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.874")
+  PART_A_Reserve_25ms scenario=22: accepted=11 refused=39 max_acc_ms=Some("125.598") max_ref_ms=Some("26.353") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("23.049")
+  PART_A_Reserve_25ms scenario=23: accepted=11 refused=39 max_acc_ms=Some("123.094") max_ref_ms=Some("27.130") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.657")
+  PART_A_Reserve_25ms scenario=24: accepted=11 refused=39 max_acc_ms=Some("124.510") max_ref_ms=Some("26.265") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.761")
+  PART_A_Reserve_25ms scenario=25: accepted=11 refused=39 max_acc_ms=Some("123.425") max_ref_ms=Some("26.093") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.783")
+  PART_A_Reserve_25ms scenario=26: accepted=11 refused=39 max_acc_ms=Some("123.002") max_ref_ms=Some("27.069") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.760")
+  PART_A_Reserve_25ms scenario=27: accepted=11 refused=39 max_acc_ms=Some("123.574") max_ref_ms=Some("26.435") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.003")
+  PART_A_Reserve_25ms scenario=28: accepted=11 refused=39 max_acc_ms=Some("127.861") max_ref_ms=Some("27.132") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.798")
+  PART_A_Reserve_25ms scenario=29: accepted=11 refused=39 max_acc_ms=Some("125.074") max_ref_ms=Some("25.968") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.679")
+  PART_A_Reserve_25ms scenario=30: accepted=11 refused=39 max_acc_ms=Some("124.908") max_ref_ms=Some("26.343") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.751")
+SUMMARY PART_A_Reserve_25ms: scenarios=30 | accepted_tally={11: 30} | longest_accepted_ms=[min=121.094 median=124.310 max=127.861] | longest_refused_ms=[min=25.890 median=26.227 max=27.220] | highest_peak_alive=9 | peak_alive_tally={9: 30} | diag_longest_admit_ms=[min=21.758 median=22.716 max=23.049]
+=== k15 PART B: 50 callers, Reserve with T = 5, 15, 55, 1000 ms (20 scenarios each) ===
+--- PART_B_Reserve_5ms (scenarios=20, callers=50, fresh_rt_each=false) ---
+  PART_B_Reserve_5ms scenario=01: accepted=9 refused=41 max_acc_ms=Some("102.316") max_ref_ms=Some("6.394") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("0.011")
+  PART_B_Reserve_5ms scenario=02: accepted=9 refused=41 max_acc_ms=Some("102.580") max_ref_ms=Some("6.489") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("0.010")
+  PART_B_Reserve_5ms scenario=03: accepted=9 refused=41 max_acc_ms=Some("101.444") max_ref_ms=Some("6.420") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("0.010")
+  PART_B_Reserve_5ms scenario=04: accepted=9 refused=41 max_acc_ms=Some("102.541") max_ref_ms=Some("6.769") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("0.031")
+  PART_B_Reserve_5ms scenario=05: accepted=9 refused=41 max_acc_ms=Some("100.782") max_ref_ms=Some("6.533") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("0.011")
+  PART_B_Reserve_5ms scenario=06: accepted=9 refused=41 max_acc_ms=Some("102.174") max_ref_ms=Some("6.547") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("0.009")
+  PART_B_Reserve_5ms scenario=07: accepted=9 refused=41 max_acc_ms=Some("101.381") max_ref_ms=Some("6.544") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("0.016")
+  PART_B_Reserve_5ms scenario=08: accepted=9 refused=41 max_acc_ms=Some("101.655") max_ref_ms=Some("6.682") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("0.012")
+  PART_B_Reserve_5ms scenario=09: accepted=9 refused=41 max_acc_ms=Some("102.824") max_ref_ms=Some("6.562") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("0.010")
+  PART_B_Reserve_5ms scenario=10: accepted=9 refused=41 max_acc_ms=Some("99.414") max_ref_ms=Some("6.402") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("0.009")
+  PART_B_Reserve_5ms scenario=11: accepted=9 refused=41 max_acc_ms=Some("101.827") max_ref_ms=Some("6.585") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("0.059")
+  PART_B_Reserve_5ms scenario=12: accepted=9 refused=41 max_acc_ms=Some("101.830") max_ref_ms=Some("6.538") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("0.048")
+  PART_B_Reserve_5ms scenario=13: accepted=9 refused=41 max_acc_ms=Some("101.433") max_ref_ms=Some("6.462") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("0.048")
+  PART_B_Reserve_5ms scenario=14: accepted=9 refused=41 max_acc_ms=Some("100.930") max_ref_ms=Some("6.711") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("0.009")
+  PART_B_Reserve_5ms scenario=15: accepted=9 refused=41 max_acc_ms=Some("100.871") max_ref_ms=Some("6.549") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("0.011")
+  PART_B_Reserve_5ms scenario=16: accepted=9 refused=41 max_acc_ms=Some("102.352") max_ref_ms=Some("6.505") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("0.010")
+  PART_B_Reserve_5ms scenario=17: accepted=9 refused=41 max_acc_ms=Some("101.222") max_ref_ms=Some("6.404") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("0.010")
+  PART_B_Reserve_5ms scenario=18: accepted=9 refused=41 max_acc_ms=Some("99.164") max_ref_ms=Some("6.397") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("0.012")
+  PART_B_Reserve_5ms scenario=19: accepted=9 refused=41 max_acc_ms=Some("100.792") max_ref_ms=Some("5.853") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("0.011")
+  PART_B_Reserve_5ms scenario=20: accepted=9 refused=41 max_acc_ms=Some("102.371") max_ref_ms=Some("6.484") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("0.009")
+SUMMARY PART_B_Reserve_5ms: scenarios=20 | accepted_tally={9: 20} | longest_accepted_ms=[min=99.164 median=101.550 max=102.824] | longest_refused_ms=[min=5.853 median=6.519 max=6.769] | highest_peak_alive=9 | peak_alive_tally={9: 20} | diag_longest_admit_ms=[min=0.009 median=0.011 max=0.059]
+--- PART_B_Reserve_15ms (scenarios=20, callers=50, fresh_rt_each=false) ---
+  PART_B_Reserve_15ms scenario=01: accepted=10 refused=40 max_acc_ms=Some("111.571") max_ref_ms=Some("16.751") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("10.420")
+  PART_B_Reserve_15ms scenario=02: accepted=10 refused=40 max_acc_ms=Some("110.952") max_ref_ms=Some("16.611") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("11.367")
+  PART_B_Reserve_15ms scenario=03: accepted=10 refused=40 max_acc_ms=Some("112.265") max_ref_ms=Some("16.722") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("11.371")
+  PART_B_Reserve_15ms scenario=04: accepted=10 refused=40 max_acc_ms=Some("112.823") max_ref_ms=Some("15.853") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("11.639")
+  PART_B_Reserve_15ms scenario=05: accepted=10 refused=40 max_acc_ms=Some("111.789") max_ref_ms=Some("16.810") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("10.424")
+  PART_B_Reserve_15ms scenario=06: accepted=10 refused=40 max_acc_ms=Some("112.107") max_ref_ms=Some("16.884") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("11.488")
+  PART_B_Reserve_15ms scenario=07: accepted=10 refused=40 max_acc_ms=Some("111.874") max_ref_ms=Some("16.987") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("10.482")
+  PART_B_Reserve_15ms scenario=08: accepted=10 refused=40 max_acc_ms=Some("112.153") max_ref_ms=Some("16.041") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("10.602")
+  PART_B_Reserve_15ms scenario=09: accepted=10 refused=40 max_acc_ms=Some("111.185") max_ref_ms=Some("17.027") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("11.675")
+  PART_B_Reserve_15ms scenario=10: accepted=10 refused=40 max_acc_ms=Some("111.877") max_ref_ms=Some("16.988") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("11.609")
+  PART_B_Reserve_15ms scenario=11: accepted=10 refused=40 max_acc_ms=Some("111.410") max_ref_ms=Some("16.998") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("10.480")
+  PART_B_Reserve_15ms scenario=12: accepted=10 refused=40 max_acc_ms=Some("113.349") max_ref_ms=Some("17.039") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("11.623")
+  PART_B_Reserve_15ms scenario=13: accepted=10 refused=40 max_acc_ms=Some("112.263") max_ref_ms=Some("16.929") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("11.463")
+  PART_B_Reserve_15ms scenario=14: accepted=10 refused=40 max_acc_ms=Some("111.084") max_ref_ms=Some("17.210") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("11.646")
+  PART_B_Reserve_15ms scenario=15: accepted=10 refused=40 max_acc_ms=Some("112.873") max_ref_ms=Some("16.106") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("10.549")
+  PART_B_Reserve_15ms scenario=16: accepted=10 refused=40 max_acc_ms=Some("114.356") max_ref_ms=Some("16.247") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("11.693")
+  PART_B_Reserve_15ms scenario=17: accepted=10 refused=40 max_acc_ms=Some("112.006") max_ref_ms=Some("16.048") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("11.694")
+  PART_B_Reserve_15ms scenario=18: accepted=10 refused=40 max_acc_ms=Some("112.642") max_ref_ms=Some("16.896") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("11.565")
+  PART_B_Reserve_15ms scenario=19: accepted=10 refused=40 max_acc_ms=Some("111.663") max_ref_ms=Some("16.991") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("10.557")
+  PART_B_Reserve_15ms scenario=20: accepted=10 refused=40 max_acc_ms=Some("112.745") max_ref_ms=Some("16.848") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("11.513")
+SUMMARY PART_B_Reserve_15ms: scenarios=20 | accepted_tally={10: 20} | longest_accepted_ms=[min=110.952 median=112.056 max=114.356] | longest_refused_ms=[min=15.853 median=16.866 max=17.210] | highest_peak_alive=9 | peak_alive_tally={9: 20} | diag_longest_admit_ms=[min=10.420 median=11.476 max=11.694]
+--- PART_B_Reserve_55ms (scenarios=20, callers=50, fresh_rt_each=false) ---
+  PART_B_Reserve_55ms scenario=01: accepted=14 refused=36 max_acc_ms=Some("155.349") max_ref_ms=Some("57.030") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("54.609")
+  PART_B_Reserve_55ms scenario=02: accepted=14 refused=36 max_acc_ms=Some("157.474") max_ref_ms=Some("56.765") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("56.692")
+  PART_B_Reserve_55ms scenario=03: accepted=14 refused=36 max_acc_ms=Some("156.602") max_ref_ms=Some("56.489") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("55.165")
+  PART_B_Reserve_55ms scenario=04: accepted=13 refused=37 max_acc_ms=Some("147.544") max_ref_ms=Some("55.646") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("45.278")
+  PART_B_Reserve_55ms scenario=05: accepted=14 refused=36 max_acc_ms=Some("157.059") max_ref_ms=Some("55.940") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("55.841")
+  PART_B_Reserve_55ms scenario=06: accepted=14 refused=36 max_acc_ms=Some("157.160") max_ref_ms=Some("56.139") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("56.065")
+  PART_B_Reserve_55ms scenario=07: accepted=14 refused=36 max_acc_ms=Some("158.264") max_ref_ms=Some("56.979") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("56.910")
+  PART_B_Reserve_55ms scenario=08: accepted=14 refused=36 max_acc_ms=Some("158.153") max_ref_ms=Some("56.978") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("56.909")
+  PART_B_Reserve_55ms scenario=09: accepted=14 refused=36 max_acc_ms=Some("155.842") max_ref_ms=Some("57.220") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("55.912")
+  PART_B_Reserve_55ms scenario=10: accepted=14 refused=36 max_acc_ms=Some("157.384") max_ref_ms=Some("56.570") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("55.266")
+  PART_B_Reserve_55ms scenario=11: accepted=13 refused=37 max_acc_ms=Some("147.677") max_ref_ms=Some("56.354") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("45.813")
+  PART_B_Reserve_55ms scenario=12: accepted=14 refused=36 max_acc_ms=Some("157.606") max_ref_ms=Some("56.564") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("56.493")
+  PART_B_Reserve_55ms scenario=13: accepted=14 refused=36 max_acc_ms=Some("158.557") max_ref_ms=Some("56.341") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("56.235")
+  PART_B_Reserve_55ms scenario=14: accepted=14 refused=36 max_acc_ms=Some("159.120") max_ref_ms=Some("56.854") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("56.671")
+  PART_B_Reserve_55ms scenario=15: accepted=14 refused=36 max_acc_ms=Some("157.806") max_ref_ms=Some("57.018") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("56.917")
+  PART_B_Reserve_55ms scenario=16: accepted=14 refused=36 max_acc_ms=Some("159.106") max_ref_ms=Some("57.299") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("57.198")
+  PART_B_Reserve_55ms scenario=17: accepted=14 refused=36 max_acc_ms=Some("156.593") max_ref_ms=Some("57.286") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("57.179")
+  PART_B_Reserve_55ms scenario=18: accepted=14 refused=36 max_acc_ms=Some("156.646") max_ref_ms=Some("56.417") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("56.039")
+  PART_B_Reserve_55ms scenario=19: accepted=13 refused=37 max_acc_ms=Some("146.724") max_ref_ms=Some("56.212") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("45.741")
+  PART_B_Reserve_55ms scenario=20: accepted=14 refused=36 max_acc_ms=Some("157.165") max_ref_ms=Some("57.012") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("55.696")
+SUMMARY PART_B_Reserve_55ms: scenarios=20 | accepted_tally={13: 3, 14: 17} | longest_accepted_ms=[min=146.724 median=157.163 max=159.120] | longest_refused_ms=[min=55.646 median=56.667 max=57.299] | highest_peak_alive=9 | peak_alive_tally={9: 20} | diag_longest_admit_ms=[min=45.278 median=56.052 max=57.198]
+--- PART_B_Reserve_1000ms (scenarios=20, callers=50, fresh_rt_each=false) ---
+  PART_B_Reserve_1000ms scenario=01: accepted=50 refused=0 max_acc_ms=Some("560.842") max_ref_ms=None peak_alive=9 end_alive=0 diag_max_admit_ms=Some("459.909")
+  PART_B_Reserve_1000ms scenario=02: accepted=50 refused=0 max_acc_ms=Some("567.450") max_ref_ms=None peak_alive=9 end_alive=0 diag_max_admit_ms=Some("466.035")
+  PART_B_Reserve_1000ms scenario=03: accepted=50 refused=0 max_acc_ms=Some("564.603") max_ref_ms=None peak_alive=9 end_alive=0 diag_max_admit_ms=Some("462.663")
+  PART_B_Reserve_1000ms scenario=04: accepted=50 refused=0 max_acc_ms=Some("566.809") max_ref_ms=None peak_alive=9 end_alive=0 diag_max_admit_ms=Some("464.573")
+  PART_B_Reserve_1000ms scenario=05: accepted=50 refused=0 max_acc_ms=Some("561.264") max_ref_ms=None peak_alive=9 end_alive=0 diag_max_admit_ms=Some("460.307")
+  PART_B_Reserve_1000ms scenario=06: accepted=50 refused=0 max_acc_ms=Some("557.868") max_ref_ms=None peak_alive=9 end_alive=0 diag_max_admit_ms=Some("458.246")
+  PART_B_Reserve_1000ms scenario=07: accepted=50 refused=0 max_acc_ms=Some("565.783") max_ref_ms=None peak_alive=9 end_alive=0 diag_max_admit_ms=Some("463.991")
+  PART_B_Reserve_1000ms scenario=08: accepted=50 refused=0 max_acc_ms=Some("563.109") max_ref_ms=None peak_alive=9 end_alive=0 diag_max_admit_ms=Some("463.067")
+  PART_B_Reserve_1000ms scenario=09: accepted=50 refused=0 max_acc_ms=Some("562.307") max_ref_ms=None peak_alive=9 end_alive=0 diag_max_admit_ms=Some("460.167")
+  PART_B_Reserve_1000ms scenario=10: accepted=50 refused=0 max_acc_ms=Some("564.375") max_ref_ms=None peak_alive=9 end_alive=0 diag_max_admit_ms=Some("464.069")
+  PART_B_Reserve_1000ms scenario=11: accepted=50 refused=0 max_acc_ms=Some("560.641") max_ref_ms=None peak_alive=9 end_alive=0 diag_max_admit_ms=Some("460.440")
+  PART_B_Reserve_1000ms scenario=12: accepted=50 refused=0 max_acc_ms=Some("566.067") max_ref_ms=None peak_alive=9 end_alive=0 diag_max_admit_ms=Some("464.175")
+  PART_B_Reserve_1000ms scenario=13: accepted=50 refused=0 max_acc_ms=Some("567.956") max_ref_ms=None peak_alive=9 end_alive=0 diag_max_admit_ms=Some("465.991")
+  PART_B_Reserve_1000ms scenario=14: accepted=50 refused=0 max_acc_ms=Some("560.871") max_ref_ms=None peak_alive=9 end_alive=0 diag_max_admit_ms=Some("460.642")
+  PART_B_Reserve_1000ms scenario=15: accepted=50 refused=0 max_acc_ms=Some("563.547") max_ref_ms=None peak_alive=9 end_alive=0 diag_max_admit_ms=Some("461.304")
+  PART_B_Reserve_1000ms scenario=16: accepted=50 refused=0 max_acc_ms=Some("564.066") max_ref_ms=None peak_alive=9 end_alive=0 diag_max_admit_ms=Some("462.886")
+  PART_B_Reserve_1000ms scenario=17: accepted=50 refused=0 max_acc_ms=Some("567.524") max_ref_ms=None peak_alive=9 end_alive=0 diag_max_admit_ms=Some("466.687")
+  PART_B_Reserve_1000ms scenario=18: accepted=50 refused=0 max_acc_ms=Some("564.517") max_ref_ms=None peak_alive=9 end_alive=0 diag_max_admit_ms=Some("462.553")
+  PART_B_Reserve_1000ms scenario=19: accepted=50 refused=0 max_acc_ms=Some("565.673") max_ref_ms=None peak_alive=9 end_alive=0 diag_max_admit_ms=Some("464.530")
+  PART_B_Reserve_1000ms scenario=20: accepted=50 refused=0 max_acc_ms=Some("564.592") max_ref_ms=None peak_alive=9 end_alive=0 diag_max_admit_ms=Some("463.469")
+SUMMARY PART_B_Reserve_1000ms: scenarios=20 | accepted_tally={50: 20} | longest_accepted_ms=[min=557.868 median=564.446 max=567.956] | longest_refused_ms=[N/A] | highest_peak_alive=9 | peak_alive_tally={9: 20} | diag_longest_admit_ms=[min=458.246 median=462.977 max=466.687]
+k15_done elapsed_s=63.611
+--- END OUTPUT ---
+exit_code: 0
+load_average_end: 0.41 0.37 0.21 1/96 30106
+datetime_utc_end: 2026-12-29T00:35:59Z

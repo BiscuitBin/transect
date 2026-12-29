@@ -1,0 +1,41 @@
+command: ./k15/target/debug/k15 doubts
+commit: f3367cab182f010b987103419f4f77fd088369bf
+datetime_utc: 2026-12-29T00:36:31Z
+datetime_local: 2026-12-29 00:36:31 UTC
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cores: 4
+memory: MemTotal: 16394876 kB; MemAvailable: 15739320 kB; 
+load_average_start: 0.31 0.34 0.20 1/97 31633
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+--- BEGIN OUTPUT ---
+=== k15 DOUBT CHECKS: Fresh 4-thread runtime per scenario ===
+--- DOUBT_FRESH_RT_Refuse (scenarios=10, callers=50, fresh_rt_each=true) ---
+  DOUBT_FRESH_RT_Refuse scenario=01: accepted=9 refused=41 max_acc_ms=Some("101.772") max_ref_ms=Some("0.003") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.005")
+  DOUBT_FRESH_RT_Refuse scenario=02: accepted=9 refused=41 max_acc_ms=Some("101.996") max_ref_ms=Some("0.009") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.012")
+  DOUBT_FRESH_RT_Refuse scenario=03: accepted=9 refused=41 max_acc_ms=Some("101.489") max_ref_ms=Some("0.003") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.004")
+  DOUBT_FRESH_RT_Refuse scenario=04: accepted=9 refused=41 max_acc_ms=Some("100.795") max_ref_ms=Some("0.011") peak_alive=10 end_alive=0 diag_max_admit_ms=Some("0.005")
+  DOUBT_FRESH_RT_Refuse scenario=05: accepted=9 refused=41 max_acc_ms=Some("100.958") max_ref_ms=Some("0.003") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.004")
+  DOUBT_FRESH_RT_Refuse scenario=06: accepted=9 refused=41 max_acc_ms=Some("101.819") max_ref_ms=Some("0.004") peak_alive=10 end_alive=0 diag_max_admit_ms=Some("0.004")
+  DOUBT_FRESH_RT_Refuse scenario=07: accepted=9 refused=41 max_acc_ms=Some("99.519") max_ref_ms=Some("0.003") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.005")
+  DOUBT_FRESH_RT_Refuse scenario=08: accepted=9 refused=41 max_acc_ms=Some("100.904") max_ref_ms=Some("0.012") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.046")
+  DOUBT_FRESH_RT_Refuse scenario=09: accepted=9 refused=41 max_acc_ms=Some("100.888") max_ref_ms=Some("0.022") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.004")
+  DOUBT_FRESH_RT_Refuse scenario=10: accepted=9 refused=41 max_acc_ms=Some("101.455") max_ref_ms=Some("0.003") peak_alive=11 end_alive=0 diag_max_admit_ms=Some("0.037")
+SUMMARY DOUBT_FRESH_RT_Refuse: scenarios=10 | accepted_tally={9: 10} | longest_accepted_ms=[min=99.519 median=101.206 max=101.996] | longest_refused_ms=[min=0.003 median=0.004 max=0.022] | highest_peak_alive=11 | peak_alive_tally={10: 2, 11: 8} | diag_longest_admit_ms=[min=0.004 median=0.005 max=0.046]
+--- DOUBT_FRESH_RT_Reserve_25ms (scenarios=10, callers=50, fresh_rt_each=true) ---
+  DOUBT_FRESH_RT_Reserve_25ms scenario=01: accepted=11 refused=39 max_acc_ms=Some("122.700") max_ref_ms=Some("26.980") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.681")
+  DOUBT_FRESH_RT_Reserve_25ms scenario=02: accepted=11 refused=39 max_acc_ms=Some("125.509") max_ref_ms=Some("26.366") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.889")
+  DOUBT_FRESH_RT_Reserve_25ms scenario=03: accepted=11 refused=39 max_acc_ms=Some("123.119") max_ref_ms=Some("26.860") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("21.575")
+  DOUBT_FRESH_RT_Reserve_25ms scenario=04: accepted=11 refused=39 max_acc_ms=Some("122.897") max_ref_ms=Some("27.081") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.658")
+  DOUBT_FRESH_RT_Reserve_25ms scenario=05: accepted=11 refused=39 max_acc_ms=Some("125.409") max_ref_ms=Some("26.359") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.932")
+  DOUBT_FRESH_RT_Reserve_25ms scenario=06: accepted=11 refused=39 max_acc_ms=Some("122.791") max_ref_ms=Some("26.826") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.460")
+  DOUBT_FRESH_RT_Reserve_25ms scenario=07: accepted=11 refused=39 max_acc_ms=Some("125.205") max_ref_ms=Some("26.163") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.696")
+  DOUBT_FRESH_RT_Reserve_25ms scenario=08: accepted=11 refused=39 max_acc_ms=Some("124.432") max_ref_ms=Some("27.231") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.812")
+  DOUBT_FRESH_RT_Reserve_25ms scenario=09: accepted=11 refused=39 max_acc_ms=Some("123.962") max_ref_ms=Some("26.959") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.625")
+  DOUBT_FRESH_RT_Reserve_25ms scenario=10: accepted=11 refused=39 max_acc_ms=Some("124.875") max_ref_ms=Some("26.119") peak_alive=9 end_alive=0 diag_max_admit_ms=Some("22.794")
+SUMMARY DOUBT_FRESH_RT_Reserve_25ms: scenarios=10 | accepted_tally={11: 10} | longest_accepted_ms=[min=122.700 median=124.197 max=125.509] | longest_refused_ms=[min=26.119 median=26.843 max=27.231] | highest_peak_alive=9 | peak_alive_tally={9: 10} | diag_longest_admit_ms=[min=21.575 median=22.688 max=22.932]
+k15_done elapsed_s=2.354
+--- END OUTPUT ---
+exit_code: 0
+load_average_end: 0.31 0.34 0.20 1/97 31727
+datetime_utc_end: 2026-12-29T00:36:34Z
