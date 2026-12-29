@@ -1,0 +1,480 @@
+=== LOG HEADER ===
+command: ./k08/target/debug/k08 --doubt-checks 
+commit: c7c9e57b2ab2e54935754f113b1dad3067652b05 (dirty_files=0)
+date_utc: 2026-12-29T00:41:49Z
+date_local: Tue Dec 29 12:41:49 AM UTC 2026
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+os_detail: Ubuntu 24.04.5 LTS
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cpu_cores: 4
+memory: 15.64 GiB (16394876 kB)
+load_average_before: 0.17 0.32 0.25 1/99 45798
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT BEGIN ===
+=== K08 DOUBT CHECKS ===
+-- Doubt check 1: Inspect exact waiting-ask error variants (5 trials each) --
+
+thread 'tokio-rt-worker' (45800) panicked at src/main.rs:514:1:
+k08 intentional panic
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'tokio-rt-worker' (45803) panicked at src/main.rs:514:1:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45805) panicked at src/main.rs:514:1:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45806) panicked at src/main.rs:514:1:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45808) panicked at src/main.rs:514:1:
+k08 intentional panic
+SUMMARY doubt_K2_after_Transient_5: trials=5 restarted=5/5 total_msgs=30 [old=0 new=0 err=15 vanished=15] asks=[old=0 new=0 err=15 van=0] tells=[old=0 new=0 err=0 van=15] patterns=[((0, 0, 3, 3), 5)] state=[reset0=5 kept42=0 none=0] old_handle=[ask_reached_new=5/5 tell_reached_new=5/5] anomalies=0
+  SAMPLE doubt_K2_after_Transient_5 trial=1: state_before=42 state_after=Some(0) old_handle_ask="Ok(gen=2)" old_handle_tell_send="Ok(())" old_handle_tell_reached=Some(2) new_handle_probe="Ok(gen=2, same_id=true, same_chan=true)" signal="K2_after: queued 0->1 observed via MailboxSender::capacity() (alive_after_sig=true, q_after_6msgs=7)" sample_ask_err=Some("ActorNotRunning")
+
+thread 'tokio-rt-worker' (45810) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45813) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45815) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45817) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45819) panicked at src/main.rs:1119:17:
+k08 intentional panic
+SUMMARY doubt_R_mailbox_5: trials=5 restarted=5/5 total_msgs=30 [old=0 new=0 err=15 vanished=15] asks=[old=0 new=0 err=15 van=0] tells=[old=0 new=0 err=0 van=15] patterns=[((0, 0, 3, 3), 5)] state=[reset0=5 kept42=0 none=0] old_handle=[ask_reached_new=0/5 tell_reached_new=0/5] anomalies=0
+  SAMPLE doubt_R_mailbox_5 trial=1: state_before=42 state_after=Some(0) old_handle_ask="MessagingErr(Messaging failed to enqueue the message to the specified actor, the actor is likely terminated)" old_handle_tell_send="MessagingErr(Messaging failed to enqueue the message to the specified actor, the actor is likely terminated)" old_handle_tell_reached=None new_handle_probe="where_is_new_id=true reg_ping=Ok(gen=2)" signal="registered_name=k08-ractor-worker-0" sample_ask_err=Some("SenderError(oneshot_dropped)")
+
+thread 'tokio-rt-worker' (45821) panicked at src/main.rs:1586:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45820) panicked at src/main.rs:1586:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45820) panicked at src/main.rs:1586:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45820) panicked at src/main.rs:1586:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45822) panicked at src/main.rs:1586:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45823) panicked at src/main.rs:1586:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45823) panicked at src/main.rs:1586:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45822) panicked at src/main.rs:1586:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45825) panicked at src/main.rs:1586:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45825) panicked at src/main.rs:1586:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45825) panicked at src/main.rs:1586:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45824) panicked at src/main.rs:1586:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45827) panicked at src/main.rs:1586:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45826) panicked at src/main.rs:1586:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45827) panicked at src/main.rs:1586:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45826) panicked at src/main.rs:1586:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45829) panicked at src/main.rs:1586:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45828) panicked at src/main.rs:1586:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45829) panicked at src/main.rs:1586:17:
+k08 intentional panic
+
+thread 'tokio-rt-worker' (45829) panicked at src/main.rs:1586:17:
+k08 intentional panic
+SUMMARY doubt_T_Nplus1_panic4_5: trials=5 restarted=0/5 total_msgs=30 [old=0 new=0 err=15 vanished=15] asks=[old=0 new=0 err=15 van=0] tells=[old=0 new=0 err=0 van=15] patterns=[((0, 0, 3, 3), 5)] state=[reset0=0 kept42=0 none=5] old_handle=[ask_reached_new=0/5 tell_reached_new=0/5] anomalies=0
+  SAMPLE doubt_T_Nplus1_panic4_5 trial=1: state_before=42 state_after=None old_handle_ask="Err(SendError(channel closed))" old_handle_tell_send="SendError(channel closed)" old_handle_tell_reached=None new_handle_probe="Err(SendError(channel closed))" signal="is_closed=true" sample_ask_err=Some("RecvError(oneshot_dropped)")
+-- Doubt check 2: Part R latency (120 crashes) with default (unfiltered) panic hook --
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+
+thread 'main' (45799) panicked at src/main.rs:1119:17:
+k08 intentional panic
+SUMMARY doubt_R_latency_default_panic_hook_120: crashes=120 spawn_errors=0 first_us=193.7 min_us=135.6 median_us=146.1 p95_us=247.9 max_us=445.3
+  DETAIL doubt_R_latency_default_panic_hook_120: first10_us=[193.7, 146.4, 152.3, 140.7, 138.5, 247.9, 148.9, 138.9, 302.9, 281.7] top5_us=[445.3, 335.1, 328.7, 316.4, 302.9]
+=== OUTPUT END ===
+exit_code: 0
+load_average_after: 0.17 0.32 0.25 1/99 45831
+finished_utc: 2026-12-29T00:41:49Z
+=== LOG FOOTER ===
