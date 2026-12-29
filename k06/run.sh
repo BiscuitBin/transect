@@ -16,8 +16,12 @@ fi
 cargo build --release --manifest-path k06/Cargo.toml --locked
 
 bin="$repo_root/k06/target/release/k06"
+shm_fill="mmap"
+if [ "$(uname -s)" = "Linux" ]; then
+    shm_fill="write"
+fi
 "$bin" controls --runs 2
-"$bin" suite --part all --runs 6
+"$bin" suite --part all --runs 6 --shm-fill "$shm_fill"
 "$bin" diag-ceiling
 
 echo "=== k06 done ==="

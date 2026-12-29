@@ -50,6 +50,7 @@ impl WriteMode {
 enum FsyncSetting {
     Default,
     Full,
+    None,
 }
 
 impl FsyncSetting {
@@ -57,6 +58,7 @@ impl FsyncSetting {
         match self {
             FsyncSetting::Default => "default",
             FsyncSetting::Full => "FULL",
+            FsyncSetting::None => "NONE",
         }
     }
 }
@@ -193,9 +195,16 @@ fn inspect_duckdb_settings(dir: &Path, fsync: FsyncSetting) -> Result<(), String
     let ver: String = conn
         .query_row("SELECT version()", [], |r| r.get(0))
         .map_err(|e| format!("SELECT version(): {e}"))?;
-    if fsync == FsyncSetting::Full {
-        conn.execute_batch("SET fsync_mode = 'FULL'")
-            .map_err(|e| format!("SET fsync_mode = 'FULL' failed: {e}"))?;
+    match fsync {
+        FsyncSetting::Default => {}
+        FsyncSetting::Full => {
+            conn.execute_batch("SET fsync_mode = 'FULL'")
+                .map_err(|e| format!("SET fsync_mode = 'FULL' failed: {e}"))?;
+        }
+        FsyncSetting::None => {
+            conn.execute_batch("SET fsync_mode = 'NONE'")
+                .map_err(|e| format!("SET fsync_mode = 'NONE' failed: {e}"))?;
+        }
     }
     println!("DUCKDB_INSPECT fsync_req={} version={ver}", fsync.as_str());
     let mut stmt = conn
@@ -295,9 +304,16 @@ fn measure_once(
 
     // Open fresh DB, create schema, apply settings BEFORE clock starts.
     let mut conn = Connection::open(db_path).map_err(|e| format!("Connection::open: {e}"))?;
-    if fsync == FsyncSetting::Full {
-        conn.execute_batch("SET fsync_mode = 'FULL'")
-            .map_err(|e| format!("SET fsync_mode = 'FULL': {e}"))?;
+    match fsync {
+        FsyncSetting::Default => {}
+        FsyncSetting::Full => {
+            conn.execute_batch("SET fsync_mode = 'FULL'")
+                .map_err(|e| format!("SET fsync_mode = 'FULL': {e}"))?;
+        }
+        FsyncSetting::None => {
+            conn.execute_batch("SET fsync_mode = 'NONE'")
+                .map_err(|e| format!("SET fsync_mode = 'NONE': {e}"))?;
+        }
     }
     conn.execute_batch(CREATE_TABLE_SQL)
         .map_err(|e| format!("CREATE TABLE: {e}"))?;
@@ -1109,6 +1125,14 @@ fn real_main() -> Result<(), String> {
                 .parse()
                 .map_err(|e| format!("{e}"))?;
             run_paired_part("DIAG_REUSE_A", runs, work_dir.path(), &batches, &expected, FsyncSetting::Default, 0, true)
+        }
+        "diag-nosync" => {
+            let runs: usize = parse_flag_val(&args, "--runs")
+                .unwrap_or("3")
+                .parse()
+                .map_err(|e| format!("{e}"))?;
+            inspect_duckdb_settings(work_dir.path(), FsyncSetting::None)?;
+            run_paired_part("DIAG_NOSYNC", runs, work_dir.path(), &batches, &expected, FsyncSetting::None, 0, false)
         }
         "all" => {
             inspect_duckdb_settings(work_dir.path(), FsyncSetting::Default)?;

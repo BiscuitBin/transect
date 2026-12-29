@@ -1,0 +1,28 @@
+command: ./k05/target/release/k05 diag-reuse --runs 3
+commit: c6b70435c7f23453d6f82b6ffc5d7f8da76b1fe2 (dirty)
+datetime_utc: 2026-12-29T01:19:44Z
+datetime_local: 2026-12-29 01:19:44 UTC
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cpu_cores: 4
+memory: 15.64 GiB (16394876 kB)
+load_average_start: 2.18 2.95 2.35 1/96 57386
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT START ===
+WORK_DIR path=/tmp/k05_work_57394_892892487
+WORKLOAD_BUILT batches=500 rows_per_batch=1000 total_rows=500000 expected_sum_val=232143821423 build_ms=53.50
+=== PART DIAG_REUSE_A (runs=3 fsync=default inject_sleep_ms=0 reuse_appender=true) ===
+RUN part=DIAG_REUSE_A run=1 mode=per_batch order=per_batch_first total_ms=5125.240 work_ms=5057.514 close_ms=67.726 append_ms=85.151 app_create_ms=0.089 commits=500 fc_med_us=9008.50 fc_p95_us=11332.64 fc_max_us=68570.24 flush_med_us=1925.41 commit_med_us=7051.55 trig_rows=0 trig_timeout=0 trig_eof=0 verified_rows=500000 verified_sum=232143821423 load_before=2.18,2.95,2.35 load_after=2.16,2.93,2.35
+RUN part=DIAG_REUSE_A run=1 mode=gathered order=per_batch_first total_ms=485.318 work_ms=362.290 close_ms=123.027 append_ms=68.968 app_create_ms=0.067 commits=5 fc_med_us=67936.47 fc_p95_us=74867.65 fc_max_us=74867.65 flush_med_us=54708.57 commit_med_us=14370.69 trig_rows=4 trig_timeout=0 trig_eof=1 verified_rows=500000 verified_sum=232143821423 load_before=2.07,2.90,2.34 load_after=2.07,2.90,2.34
+PAIR part=DIAG_REUSE_A run=1 order=per_batch_first pb_total_ms=5125.240 ga_total_ms=485.318 ratio_pb_over_ga=10.5606 pb_fc_med_us=9008.50 ga_fc_med_us=67936.47 load_end=2.07,2.90,2.34
+RUN part=DIAG_REUSE_A run=2 mode=per_batch order=gathered_first total_ms=5090.499 work_ms=5006.425 close_ms=84.074 append_ms=80.575 app_create_ms=0.081 commits=500 fc_med_us=8883.54 fc_p95_us=10985.39 fc_max_us=71320.63 flush_med_us=1912.68 commit_med_us=6948.82 trig_rows=0 trig_timeout=0 trig_eof=0 verified_rows=500000 verified_sum=232143821423 load_before=2.07,2.90,2.34 load_after=1.98,2.87,2.33
+RUN part=DIAG_REUSE_A run=2 mode=gathered order=gathered_first total_ms=501.365 work_ms=369.689 close_ms=131.676 append_ms=72.221 app_create_ms=0.078 commits=5 fc_med_us=68838.97 fc_p95_us=75474.27 fc_max_us=75474.27 flush_med_us=55249.12 commit_med_us=13589.03 trig_rows=4 trig_timeout=0 trig_eof=1 verified_rows=500000 verified_sum=232143821423 load_before=2.07,2.90,2.34 load_after=2.07,2.90,2.34
+PAIR part=DIAG_REUSE_A run=2 order=gathered_first pb_total_ms=5090.499 ga_total_ms=501.365 ratio_pb_over_ga=10.1533 pb_fc_med_us=8883.54 ga_fc_med_us=68838.97 load_end=1.98,2.87,2.33
+RUN part=DIAG_REUSE_A run=3 mode=per_batch order=per_batch_first total_ms=4874.884 work_ms=4806.188 close_ms=68.696 append_ms=79.372 app_create_ms=0.133 commits=500 fc_med_us=8632.92 fc_p95_us=10650.57 fc_max_us=75691.86 flush_med_us=1803.18 commit_med_us=6849.87 trig_rows=0 trig_timeout=0 trig_eof=0 verified_rows=500000 verified_sum=232143821423 load_before=1.98,2.87,2.33 load_after=1.90,2.84,2.32
+RUN part=DIAG_REUSE_A run=3 mode=gathered order=per_batch_first total_ms=517.986 work_ms=370.405 close_ms=147.581 append_ms=75.678 app_create_ms=0.070 commits=5 fc_med_us=70761.28 fc_p95_us=73747.54 fc_max_us=73747.54 flush_med_us=57470.91 commit_med_us=13289.85 trig_rows=4 trig_timeout=0 trig_eof=1 verified_rows=500000 verified_sum=232143821423 load_before=1.90,2.84,2.32 load_after=1.90,2.84,2.32
+PAIR part=DIAG_REUSE_A run=3 order=per_batch_first pb_total_ms=4874.884 ga_total_ms=517.986 ratio_pb_over_ga=9.4112 pb_fc_med_us=8632.92 ga_fc_med_us=70761.28 load_end=1.90,2.84,2.32
+SUMMARY part=DIAG_REUSE_A runs=3 pb_total_ms_med=5090.499 pb_total_ms_min=4874.884 pb_total_ms_max=5125.240 pb_total_ms_mean=5030.208 ga_total_ms_med=501.365 ga_total_ms_min=485.318 ga_total_ms_max=517.986 ga_total_ms_mean=501.556 pb_fc_med_us_med=8883.54 pb_fc_med_us_min=8632.92 pb_fc_med_us_max=9008.50 ga_fc_med_us_med=68838.97 ga_fc_med_us_min=67936.47 ga_fc_med_us_max=70761.28 ratio_med=10.1533 ratio_min=9.4112 ratio_max=10.5606 ratio_mean=10.0417
+=== OUTPUT END ===
+exit_code: 0
+load_average_end: 1.90 2.84 2.32 2/100 57650
+datetime_end_utc: 2026-12-29T01:20:02Z

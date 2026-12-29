@@ -1,0 +1,36 @@
+command: ./k05/target/release/k05 controls --runs 3
+commit: c6b70435c7f23453d6f82b6ffc5d7f8da76b1fe2 (dirty)
+datetime_utc: 2026-12-29T01:13:00Z
+datetime_local: 2026-12-29 01:13:00 UTC
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cpu_cores: 4
+memory: 15.64 GiB (16394876 kB)
+load_average_start: 0.88 1.64 1.83 1/97 47523
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT START ===
+WORK_DIR path=/tmp/k05_work_47531_183958127
+WORKLOAD_BUILT batches=500 rows_per_batch=1000 total_rows=500000 expected_sum_val=232143821423 build_ms=50.95
+=== PERSISTENCE INTEGRITY CONTROL ===
+CTRL_ROLLBACK_EMPTY ok=true rows=0
+=== NEGATIVE CONTROL (A/A: per_batch vs per_batch, default settings) ===
+NEG_CTRL run=1 arm1_ms=6146.439 arm2_ms=6723.593 ratio=0.9142 arm1_fc_med_us=10376.59 arm2_fc_med_us=11293.63 load_end=1.13,1.67,1.83
+NEG_CTRL run=2 arm1_ms=5797.602 arm2_ms=6004.105 ratio=0.9656 arm1_fc_med_us=10294.14 arm2_fc_med_us=10467.28 load_end=1.10,1.64,1.82
+NEG_CTRL run=3 arm1_ms=5869.666 arm2_ms=6207.052 ratio=0.9456 arm1_fc_med_us=10285.48 arm2_fc_med_us=10747.36 load_end=1.16,1.63,1.82
+NEG_CTRL_SUMMARY runs=3 ratio_min=0.9142 ratio_med=0.9456 ratio_max=0.9656 ratio_mean=0.9418
+=== POSITIVE CONTROL (synthetic +2ms/commit: per_batch vs gathered) ===
+=== PART POS_CTRL (runs=3 fsync=default inject_sleep_ms=2 reuse_appender=false) ===
+RUN part=POS_CTRL run=1 mode=per_batch order=per_batch_first total_ms=7849.963 work_ms=7775.700 close_ms=74.263 append_ms=97.732 app_create_ms=37.612 commits=500 fc_med_us=13675.33 fc_p95_us=17641.29 fc_max_us=88621.17 flush_med_us=2168.53 commit_med_us=9181.44 trig_rows=0 trig_timeout=0 trig_eof=0 verified_rows=500000 verified_sum=232143821423 load_before=1.16,1.63,1.82 load_after=1.22,1.63,1.81
+RUN part=POS_CTRL run=1 mode=gathered order=per_batch_first total_ms=531.443 work_ms=413.721 close_ms=117.722 append_ms=71.563 app_create_ms=0.363 commits=5 fc_med_us=73367.51 fc_p95_us=101852.58 fc_max_us=101852.58 flush_med_us=52697.45 commit_med_us=16086.15 trig_rows=4 trig_timeout=0 trig_eof=1 verified_rows=500000 verified_sum=232143821423 load_before=1.22,1.63,1.81 load_after=1.22,1.63,1.81
+PAIR part=POS_CTRL run=1 order=per_batch_first pb_total_ms=7849.963 ga_total_ms=531.443 ratio_pb_over_ga=14.7710 pb_fc_med_us=13675.33 ga_fc_med_us=73367.51 load_end=1.22,1.63,1.81
+RUN part=POS_CTRL run=2 mode=per_batch order=gathered_first total_ms=7145.170 work_ms=7079.544 close_ms=65.626 append_ms=87.708 app_create_ms=31.153 commits=500 fc_med_us=12792.73 fc_p95_us=15636.64 fc_max_us=82605.46 flush_med_us=2100.43 commit_med_us=8481.39 trig_rows=0 trig_timeout=0 trig_eof=0 verified_rows=500000 verified_sum=232143821423 load_before=1.22,1.63,1.81 load_after=1.20,1.62,1.81
+RUN part=POS_CTRL run=2 mode=gathered order=gathered_first total_ms=492.342 work_ms=377.492 close_ms=114.849 append_ms=69.074 app_create_ms=0.375 commits=5 fc_med_us=70935.78 fc_p95_us=76947.07 fc_max_us=76947.07 flush_med_us=54094.94 commit_med_us=14976.26 trig_rows=4 trig_timeout=0 trig_eof=1 verified_rows=500000 verified_sum=232143821423 load_before=1.22,1.63,1.81 load_after=1.22,1.63,1.81
+PAIR part=POS_CTRL run=2 order=gathered_first pb_total_ms=7145.170 ga_total_ms=492.342 ratio_pb_over_ga=14.5126 pb_fc_med_us=12792.73 ga_fc_med_us=70935.78 load_end=1.20,1.62,1.81
+RUN part=POS_CTRL run=3 mode=per_batch order=per_batch_first total_ms=6964.294 work_ms=6891.838 close_ms=72.456 append_ms=85.135 app_create_ms=29.845 commits=500 fc_med_us=12482.68 fc_p95_us=15095.56 fc_max_us=79137.91 flush_med_us=2074.44 commit_med_us=8207.49 trig_rows=0 trig_timeout=0 trig_eof=0 verified_rows=500000 verified_sum=232143821423 load_before=1.20,1.62,1.81 load_after=1.16,1.60,1.80
+RUN part=POS_CTRL run=3 mode=gathered order=per_batch_first total_ms=506.226 work_ms=383.424 close_ms=122.802 append_ms=67.795 app_create_ms=0.358 commits=5 fc_med_us=74268.97 fc_p95_us=75216.29 fc_max_us=75216.29 flush_med_us=56196.57 commit_med_us=15896.06 trig_rows=4 trig_timeout=0 trig_eof=1 verified_rows=500000 verified_sum=232143821423 load_before=1.16,1.60,1.80 load_after=1.16,1.60,1.80
+PAIR part=POS_CTRL run=3 order=per_batch_first pb_total_ms=6964.294 ga_total_ms=506.226 ratio_pb_over_ga=13.7573 pb_fc_med_us=12482.68 ga_fc_med_us=74268.97 load_end=1.16,1.60,1.80
+SUMMARY part=POS_CTRL runs=3 pb_total_ms_med=7145.170 pb_total_ms_min=6964.294 pb_total_ms_max=7849.963 pb_total_ms_mean=7319.809 ga_total_ms_med=506.226 ga_total_ms_min=492.342 ga_total_ms_max=531.443 ga_total_ms_mean=510.004 pb_fc_med_us_med=12792.73 pb_fc_med_us_min=12482.68 pb_fc_med_us_max=13675.33 ga_fc_med_us_med=73367.51 ga_fc_med_us_min=70935.78 ga_fc_med_us_max=74268.97 ratio_med=14.5126 ratio_min=13.7573 ratio_max=14.7710 ratio_mean=14.3470
+=== OUTPUT END ===
+exit_code: 0
+load_average_end: 1.16 1.60 1.80 1/97 48080
+datetime_end_utc: 2026-12-29T01:14:01Z
