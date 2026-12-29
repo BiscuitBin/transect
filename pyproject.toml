@@ -37,6 +37,11 @@ cargo-shear = "==1.13.4"
 # A weekly report, never a gate (mutants.yml). conda-forge's build depends on no
 # rust, so rustup's cargo stays first on PATH.
 cargo-mutants = "==27.1.0"
+# The compiler cache for DuckDB's C++ in CI (ci.yml), and never for a release. The gate
+# builds DuckDB six times in one `check` job, and all but two of those compile the same
+# files with the same options. Off unless `just compiler-cache-env` is applied. Verified on
+# both platforms with conda-forge's index on 2026-12-28, and by the lock.
+sccache = "==0.22.0"
 
 # Wheel builder; the nested manifest belongs to maturin alone.
 maturin = "==1.16.0"

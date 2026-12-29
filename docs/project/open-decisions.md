@@ -135,8 +135,8 @@ Open points about the toolchain, the gates and the release.
   | `fuzz` in `fuzz.yml` | 35 | 30 | 1 for each target | 16 to 22 with 5 of fuzzing, estimated |
 
   The times without "estimated" are those of the two runs that passed, the run on `b48f8b8` first.
-  On macOS, `check` compiled DuckDB a seventh time, for `just py-test`, in both runs. Why is not
-  known. The times of single builds were measured in the first five runs, and depend on the runner.
+  On macOS, `check` compiled DuckDB a seventh time, for `just py-test`, in both runs: maturin asked for
+  macOS 11.0 and the other recipes for a newer one. Now they all ask for 11.0. The times of single builds were measured in the first five runs, and depend on the runner.
   The builds of the two runs that passed were not added to them:
 
   | A build that compiles DuckDB | Linux, minutes | macOS, minutes |
@@ -155,12 +155,20 @@ Open points about the toolchain, the gates and the release.
   with debug information, because a packaged crate does not carry the workspace's profile. That one
   build serves both crates was seen with two small stand-in crates, not with DuckDB.
 
-  The cargo cache is saved only by a run on `main` that succeeds. So a pull request builds cold
-  until `main` has saved one that holds DuckDB. `verify` does too, until a dry run started from
-  `main` has saved its own. `publish` and `release-pypi.yml` have no cache. Two points are open:
+  Run 52289808833 compiled DuckDB 23 times, which was about 67 to 76% of the time of all its jobs.
+  Since then `ci.yml` has a compiler cache, sccache. The gate's builds of DuckDB are of two kinds,
+  unoptimised and for the wheel. On one Mac, the cache was filled with both and `just check` run:
+  every file of its seven builds of DuckDB came from the cache, which held 184 MB. A run is estimated
+  at 27 to 31 minutes, or 45 to 48 when it must fill the cache. No run in CI has used it yet, and Linux
+  was not measured.
 
-  - Whether a cold run of this length is acceptable. The kinds of remedy are a compiler cache, a
-    prebuilt library and fewer separate builds; none was tried.
+  The cargo cache is saved only by a run on `main` that succeeds. `verify` builds cold until a dry
+  run started from `main` has saved its own, and `publish` and `release-pypi.yml` have no cache. None
+  of the three uses the compiler cache. These points are open:
+
+  - Whether the compiler cache makes a run short enough, and which limits of `ci.yml` can then be
+    lowered. If it does not, the `check` job on Linux repeats what the other Linux jobs run.
+  - Whether `fuzz.yml`, `mutants.yml` and `pages.yml` should read the compiler cache too.
   - Whether the caches of all jobs together fit in what GitHub allows one repository. Each job on
     each system keeps its own, with its own builds of DuckDB. Their size was not measured. If they
     do not fit, some jobs build cold on every run.

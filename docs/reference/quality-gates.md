@@ -58,6 +58,12 @@ proving the worktree clean: `just check-clean` where it has `just`, `git status`
 `wheel-smoke-py311`. The `ci-ok` job needs every other job and fails if any failed, was
 cancelled or was skipped; it is the one status branch protection should require.
 
+The jobs that compile DuckDB share a compiler cache for its C++, one for each system. The
+`check` job fills and saves it, before its gate, when the compiler, DuckDB or the flags have
+changed; the others only read it. Release workflows never use it, so what ships is compiled
+from source. The setup is in `.github/actions/setup/`, and its settings are the
+`compiler-cache-*` recipes.
+
 ## Related pages
 
 - [Commands](commands.md)

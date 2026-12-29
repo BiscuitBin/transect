@@ -12,6 +12,11 @@ export PATH := justfile_directory() / ".pixi" / "envs" / "default" / "bin" + ":"
 # Every cargo invocation compiles the bindings against pixi's Python.
 export PYO3_PYTHON := justfile_directory() / ".pixi" / "envs" / "default" / "bin" / "python"
 
+# The oldest macOS the code is compiled for, and maturin's default on arm64. Without it
+# maturin alone would say 11.0 and every other recipe would take the SDK's version, so
+# DuckDB's C++ would be compiled again for no gain. It means nothing on Linux.
+export MACOSX_DEPLOYMENT_TARGET := "11.0"
+
 # Line-coverage floor over the pure-Rust crates' src/**. Lower the complexity, not the
 # number.
 coverage_floor := "90"
@@ -125,6 +130,47 @@ install-hooks:
     prek install --overwrite --hook-type=pre-commit --prepare-hooks
     prek prepare-hooks --config .pre-commit-fix.yaml
     -RUSTUP_AUTO_INSTALL=0 prek run lychee --files README.md
+
+# --------------------------------------------------------- compiler cache ---
+
+# CI compiles DuckDB's C++ through sccache (.github/actions/setup). The next recipe
+# prints the settings, as NAME=value lines for $GITHUB_ENV; dir is where the cache
+# lives. Only C and C++ go through it. SCCACHE_BASEDIRS names every target directory
+# a recipe builds DuckDB in, because a path outside them is part of a file's key: a
+# recipe with a new one adds it here, or that recipe compiles DuckDB again. The server
+# stays up between builds, so that its statistics cover a whole job.
+compiler-cache-env dir:
+    #!/bin/sh
+    set -eu
+    root='{{ justfile_directory() }}'
+    host=$(rustc -vV | sed -n 's/^host: //p')
+    printf '%s\n' 'CC=sccache cc' 'CXX=sccache c++' "SCCACHE_DIR=$1" 'SCCACHE_CACHE_SIZE=1G' 'SCCACHE_IDLE_TIMEOUT=0'
+    printf 'SCCACHE_BASEDIRS=%s:%s:%s:%s:%s\n' "$root/target" "$root/target/llvm-cov-target" "$root/target/compiler-cache" "$root/fuzz/target" "$root/fuzz/target/$host"
+
+# What the cached files depend on, as one hash: the compiler, the system's C++ headers,
+# sccache, DuckDB, the crate that calls the compiler, the profiles and the macOS version.
+# A runner's image can change its headers and not its compiler's version, so a few large
+# ones are read. A stale cache is slow and never wrong, since sccache checks each file, so
+# this only decides when to save a new one.
+compiler-cache-key:
+    #!/bin/sh
+    set -eu
+    c=$(c++ --version); s=$(sccache --version)
+    headers=$(printf '#include <%s>\n' algorithm chrono filesystem functional regex string thread unordered_map stdio.h | c++ -std=c++17 -E -x c++ -)
+    pins=$(grep '^duckdb = ' Cargo.toml; grep -A 2 -E '^name = "(cc|libduckdb-sys)"$' Cargo.lock fuzz/Cargo.lock)
+    profiles=$(sed -n '/^\[profile\./,$p' Cargo.toml; sed -n '/^\[profile\./,$p' fuzz/Cargo.toml)
+    printf '%s\n' "$c" "$s" "$headers" "$pins" "$profiles" "$MACOSX_DEPLOYMENT_TARGET" | git hash-object --stdin
+
+# Compiles DuckDB the two ways the gate needs it, unoptimised and as the wheel ships it,
+# which leaves both in the compiler cache. In a directory of its own, removed again: each
+# build is over a gigabyte. Stopping the server waits for its last writes.
+compiler-cache-fill:
+    [ "${CXX:-}" = 'sccache c++' ] || { printf '%s\n' 'compiler-cache-fill: apply just compiler-cache-env first' >&2; exit 2; }
+    cargo check -p libtransect --locked --target-dir target/compiler-cache
+    cargo check -p libtransect --locked --release --target-dir target/compiler-cache
+    sccache --show-stats
+    sccache --stop-server >/dev/null
+    rm -rf target/compiler-cache
 
 # ---------------------------------------------------------------- develop ---
 
@@ -270,7 +316,10 @@ metrics:
 
 # Every feature combination compiles and passes clippy, so a panic path behind
 # `cfg(not(feature = ...))` is linted too. Not --no-dev-deps: that rewrites
-# Cargo.toml while it runs and would trip the worktree snapshot on a crash.
+# Cargo.toml while it runs and would trip the worktree snapshot on a crash. cargo-hack
+# builds one crate at a time, and without the binding pyo3's macros no longer turn on one
+# feature of syn, on which DuckDB's build script depends through serde. So this compiles
+# DuckDB again after `clippy`; the compiler cache is what makes that cheap in CI.
 features:
     cargo hack check --workspace --feature-powerset --locked
     cargo hack clippy --workspace --all-targets --feature-powerset --locked -- -D warnings

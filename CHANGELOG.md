@@ -15,6 +15,7 @@ them all. Nothing has been released yet.
   the `transectpy` PyO3 binding with its Python package.
 - The read-only `just check` gate on pinned tools, the hook gate, and CI on Linux and
   macOS.
+- A compiler cache in CI, sccache, for DuckDB's C++. Release workflows do not use it.
 - Weekly advisory, fuzz and mutation-testing workflows, the Pages workflow and Renovate.
 - The handbook with its decision records, and the agent contract with its skills.
 - Release workflows for PyPI and crates.io, both started by one version tag, and run so

@@ -26,6 +26,9 @@ every other recipe runs offline once `just initialize` has run.
 | `lock` | Updates the lockfiles within the manifests' constraints. **Network.** |
 | `lock-upgrade` | Moves transitive dependencies within the manifests' constraints. **Network.** |
 | `lock-check` | Proves every lockfile matches its manifest, offline. |
+| `compiler-cache-env <dir>` | Prints the settings that send DuckDB's C++ through sccache, with its cache in `<dir>`. CI applies them; a local build does not. |
+| `compiler-cache-key` | Prints a hash of what that cache depends on. |
+| `compiler-cache-fill` | Compiles DuckDB both ways the gate needs it, to fill that cache. |
 
 ## Develop
 

@@ -12,6 +12,12 @@ inputs:
       Shared key for the cargo cache, one per job, so that an instrumented
       coverage build never restores over a plain one.
     required: true
+  compiler-cache:
+    description: >-
+      The compiler cache for DuckDB's C++: `read` restores it, `write` also fills
+      and saves it when no exact match exists, and `off` compiles without it. Off
+      by default, so a release is always compiled from source.
+    default: 'off'
 
 runs:
   using: composite
@@ -104,3 +110,34 @@ runs:
     # network.
     - run: just install-hooks
       shell: bash
+    # DuckDB's C++, shared by every job on the same system. Jobs that start before
+    # a new entry is saved compile it themselves, once for each way they build it. One
+    # archive, not sccache's own GitHub backend: that makes an entry for each of
+    # about 300 files a build, and GitHub allows 200 uploads a minute. After every
+    # install step, so that no tool or hook is built through it.
+    - if: inputs.compiler-cache != 'off'
+      id: compiler-cache
+      run: |
+        key=$(just compiler-cache-key)
+        echo "key=$key" >> "$GITHUB_OUTPUT"
+        just compiler-cache-env "$RUNNER_TEMP/sccache" >> "$GITHUB_ENV"
+      shell: bash
+    - if: inputs.compiler-cache != 'off'
+      id: compiler-cache-restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/sccache
+        key: ${{ runner.os }}-${{ runner.arch }}-sccache-${{ steps.compiler-cache.outputs.key }}
+        restore-keys: ${{ runner.os }}-${{ runner.arch }}-sccache-
+    # Filled and saved before the gate, so that a failing gate does not lose it and
+    # an entry, which can never be rewritten, is never half full. Unlike the caches
+    # above, a pull request saves too: it is about 200 MB on macOS, and only when
+    # the compiler, its headers, DuckDB or the flags changed. GitHub keeps it to that pull request.
+    - if: inputs.compiler-cache == 'write' && steps.compiler-cache-restore.outputs.cache-hit != 'true'
+      run: just compiler-cache-fill
+      shell: bash
+    - if: inputs.compiler-cache == 'write' && steps.compiler-cache-restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/sccache
+        key: ${{ runner.os }}-${{ runner.arch }}-sccache-${{ steps.compiler-cache.outputs.key }}
