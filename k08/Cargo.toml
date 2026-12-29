@@ -1,0 +1,15 @@
+[package]
+name = "k08"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[profile.dev]
+panic = "unwind"
+
+[dependencies]
+tokio = { version = "=1.54.2", features = ["rt", "rt-multi-thread", "sync", "time", "macros"] }
+kameo = "=0.22.2"
+ractor = "=0.16.6"
+futures = "0.3"
