@@ -1,0 +1,64 @@
+=== LOG HEADER ===
+command: ./k08/run.sh 
+commit: cc475ed7613e028e8502d9674d222131ff909e81 (dirty_files=1)
+date_utc: 2026-12-29T00:42:52Z
+date_local: Tue Dec 29 12:42:52 AM UTC 2026
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+os_detail: Ubuntu 24.04.5 LTS
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cpu_cores: 4
+memory: 15.64 GiB (16394876 kB)
+load_average_before: 0.20 0.29 0.24 1/100 47851
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT BEGIN ===
+=== k08 Mac/Portable Runner ===
+date_utc: 2026-12-29T00:42:52Z
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+=== K08 CONTROLS ===
+SUMMARY ctrl1_no_panic_K: trials=10 restarted=0/10 total_msgs=60 [old=60 new=0 err=0 vanished=0] asks=[old=30 new=0 err=0 van=0] tells=[old=30 new=0 err=0 van=0] patterns=[((6, 0, 0, 0), 10)] state=[reset0=0 kept42=10 none=0] old_handle=[ask_reached_new=0/10 tell_reached_new=0/10] anomalies=0
+  SAMPLE ctrl1_no_panic_K trial=1: state_before=42 state_after=Some(42) old_handle_ask="Ok(gen=1)" old_handle_tell_send="Ok(())" old_handle_tell_reached=Some(1) new_handle_probe="Ok(gen=1)" signal="queued_before_release=7" sample_ask_err=None
+SUMMARY ctrl1_no_panic_R: trials=10 restarted=0/10 total_msgs=60 [old=60 new=0 err=0 vanished=0] asks=[old=30 new=0 err=0 van=0] tells=[old=30 new=0 err=0 van=0] patterns=[((6, 0, 0, 0), 10)] state=[reset0=0 kept42=10 none=0] old_handle=[ask_reached_new=0/10 tell_reached_new=0/10] anomalies=0
+  SAMPLE ctrl1_no_panic_R trial=1: state_before=42 state_after=Some(42) old_handle_ask="Ok(gen=1)" old_handle_tell_send="Ok(())" old_handle_tell_reached=Some(1) new_handle_probe="Ok(gen=1)" signal="registered_name=k08-ractor-worker-0" sample_ask_err=None
+SUMMARY ctrl1_no_panic_T: trials=10 restarted=0/10 total_msgs=60 [old=60 new=0 err=0 vanished=0] asks=[old=30 new=0 err=0 van=0] tells=[old=30 new=0 err=0 van=0] patterns=[((6, 0, 0, 0), 10)] state=[reset0=0 kept42=10 none=0] old_handle=[ask_reached_new=0/10 tell_reached_new=0/10] anomalies=0
+  SAMPLE ctrl1_no_panic_T trial=1: state_before=42 state_after=Some(42) old_handle_ask="Ok(gen=1)" old_handle_tell_send="Ok(())" old_handle_tell_reached=Some(1) new_handle_probe="Ok(gen=1, same_sender=true)" signal="is_closed=false" sample_ask_err=None
+SUMMARY ctrl2_explicit_rx_drop: trials=10 restarted=0/10 total_msgs=60 [old=0 new=0 err=30 vanished=30] asks=[old=0 new=0 err=30 van=0] tells=[old=0 new=0 err=0 van=30] patterns=[((0, 0, 3, 3), 10)] state=[reset0=0 kept42=0 none=10] old_handle=[ask_reached_new=0/10 tell_reached_new=0/10] anomalies=0
+  SAMPLE ctrl2_explicit_rx_drop trial=1: state_before=42 state_after=None old_handle_ask="N/A" old_handle_tell_send="N/A" old_handle_tell_reached=None new_handle_probe="dropped" signal="explicit_rx_drop" sample_ask_err=Some("RecvError")
+SUMMARY ctrl3_k2_capacity_detector: passed=10/10 (0 spurious over 50ms, exact +1 on message)
+SUMMARY ctrl4_timer_5ms_sleep: min_us=6175.5 median_us=6207.7 p95_us=6374.8 max_us=6404.7
+SUMMARY ctrl4_timer_yield_baseline: min_us=6.1 median_us=6.4 p95_us=9.4 max_us=10.5
+=== K08 PART K (kameo =0.22.2 RestForOne, 50 trials/case on multi_thread_2) ===
+SUMMARY K1_Permanent: trials=50 restarted=50/50 total_msgs=300 [old=0 new=300 err=0 vanished=0] asks=[old=0 new=150 err=0 van=0] tells=[old=0 new=150 err=0 van=0] patterns=[((0, 6, 0, 0), 50)] state=[reset0=50 kept42=0 none=0] old_handle=[ask_reached_new=50/50 tell_reached_new=50/50] anomalies=0
+  SAMPLE K1_Permanent trial=1: state_before=42 state_after=Some(0) old_handle_ask="Ok(gen=2)" old_handle_tell_send="Ok(())" old_handle_tell_reached=Some(2) new_handle_probe="Ok(gen=2, same_id=true, same_chan=true)" signal="queued_before_release=7" sample_ask_err=None
+SUMMARY K2_before_Permanent: trials=50 restarted=50/50 total_msgs=300 [old=300 new=0 err=0 vanished=0] asks=[old=150 new=0 err=0 van=0] tells=[old=150 new=0 err=0 van=0] patterns=[((6, 0, 0, 0), 50)] state=[reset0=50 kept42=0 none=0] old_handle=[ask_reached_new=50/50 tell_reached_new=50/50] anomalies=0
+  SAMPLE K2_before_Permanent trial=1: state_before=42 state_after=Some(0) old_handle_ask="Ok(gen=2)" old_handle_tell_send="Ok(())" old_handle_tell_reached=Some(2) new_handle_probe="Ok(gen=2, same_id=true, same_chan=true)" signal="K2_before: queued 6->7 observed via MailboxSender::capacity() (is_alive=true)" sample_ask_err=None
+SUMMARY K2_after_Permanent: trials=50 restarted=50/50 total_msgs=300 [old=0 new=300 err=0 vanished=0] asks=[old=0 new=150 err=0 van=0] tells=[old=0 new=150 err=0 van=0] patterns=[((0, 6, 0, 0), 50)] state=[reset0=50 kept42=0 none=0] old_handle=[ask_reached_new=50/50 tell_reached_new=50/50] anomalies=0
+  SAMPLE K2_after_Permanent trial=1: state_before=42 state_after=Some(0) old_handle_ask="Ok(gen=2)" old_handle_tell_send="Ok(())" old_handle_tell_reached=Some(2) new_handle_probe="Ok(gen=2, same_id=true, same_chan=true)" signal="K2_after: queued 0->1 observed via MailboxSender::capacity() (alive_after_sig=true, q_after_6msgs=7)" sample_ask_err=None
+SUMMARY K1_Transient: trials=50 restarted=50/50 total_msgs=300 [old=0 new=300 err=0 vanished=0] asks=[old=0 new=150 err=0 van=0] tells=[old=0 new=150 err=0 van=0] patterns=[((0, 6, 0, 0), 50)] state=[reset0=50 kept42=0 none=0] old_handle=[ask_reached_new=50/50 tell_reached_new=50/50] anomalies=0
+  SAMPLE K1_Transient trial=1: state_before=42 state_after=Some(0) old_handle_ask="Ok(gen=2)" old_handle_tell_send="Ok(())" old_handle_tell_reached=Some(2) new_handle_probe="Ok(gen=2, same_id=true, same_chan=true)" signal="queued_before_release=7" sample_ask_err=None
+SUMMARY K2_before_Transient: trials=50 restarted=50/50 total_msgs=300 [old=300 new=0 err=0 vanished=0] asks=[old=150 new=0 err=0 van=0] tells=[old=150 new=0 err=0 van=0] patterns=[((6, 0, 0, 0), 50)] state=[reset0=50 kept42=0 none=0] old_handle=[ask_reached_new=50/50 tell_reached_new=50/50] anomalies=0
+  SAMPLE K2_before_Transient trial=1: state_before=42 state_after=Some(0) old_handle_ask="Ok(gen=2)" old_handle_tell_send="Ok(())" old_handle_tell_reached=Some(2) new_handle_probe="Ok(gen=2, same_id=true, same_chan=true)" signal="K2_before: queued 6->7 observed via MailboxSender::capacity() (is_alive=true)" sample_ask_err=None
+SUMMARY K2_after_Transient: trials=50 restarted=50/50 total_msgs=300 [old=0 new=0 err=150 vanished=150] asks=[old=0 new=0 err=150 van=0] tells=[old=0 new=0 err=0 van=150] patterns=[((0, 0, 3, 3), 50)] state=[reset0=50 kept42=0 none=0] old_handle=[ask_reached_new=50/50 tell_reached_new=50/50] anomalies=0
+  SAMPLE K2_after_Transient trial=1: state_before=42 state_after=Some(0) old_handle_ask="Ok(gen=2)" old_handle_tell_send="Ok(())" old_handle_tell_reached=Some(2) new_handle_probe="Ok(gen=2, same_id=true, same_chan=true)" signal="K2_after: queued 0->1 observed via MailboxSender::capacity() (alive_after_sig=true, q_after_6msgs=7)" sample_ask_err=Some("ActorNotRunning")
+=== K08 PART R (ractor =0.16.6) ===
+SUMMARY R_mailbox_mt2: trials=50 restarted=50/50 total_msgs=300 [old=0 new=0 err=150 vanished=150] asks=[old=0 new=0 err=150 van=0] tells=[old=0 new=0 err=0 van=150] patterns=[((0, 0, 3, 3), 50)] state=[reset0=50 kept42=0 none=0] old_handle=[ask_reached_new=0/50 tell_reached_new=0/50] anomalies=0
+  SAMPLE R_mailbox_mt2 trial=1: state_before=42 state_after=Some(0) old_handle_ask="MessagingErr(Messaging failed to enqueue the message to the specified actor, the actor is likely terminated)" old_handle_tell_send="MessagingErr(Messaging failed to enqueue the message to the specified actor, the actor is likely terminated)" old_handle_tell_reached=None new_handle_probe="where_is_new_id=true reg_ping=Ok(gen=2)" signal="registered_name=k08-ractor-worker-10" sample_ask_err=Some("SenderError(oneshot_dropped)")
+-- Part R latency: 120 single crashes on current_thread --
+SUMMARY R_latency_yield_poll_120: crashes=120 spawn_errors=0 first_us=204.8 min_us=126.9 median_us=133.7 p95_us=254.5 max_us=955.3
+  DETAIL R_latency_yield_poll_120: first10_us=[204.8, 137.5, 133.4, 214.0, 235.4, 197.7, 133.9, 129.9, 129.2, 128.8] top5_us=[955.3, 487.9, 385.4, 275.8, 264.6]
+SUMMARY R_latency_direct_notify_120: crashes=120 spawn_errors=0 first_us=140.9 min_us=127.0 median_us=131.2 p95_us=234.6 max_us=477.9
+  DETAIL R_latency_direct_notify_120: first10_us=[140.9, 128.9, 132.2, 127.9, 128.3, 220.2, 146.3, 129.8, 131.5, 129.0] top5_us=[477.9, 301.7, 289.8, 260.0, 253.5]
+=== K08 PART T (Plain Tokio, N=3, 50 trials/case on multi_thread_2) ===
+SUMMARY T_panic1_mt2: trials=50 restarted=50/50 total_msgs=300 [old=0 new=300 err=0 vanished=0] asks=[old=0 new=150 err=0 van=0] tells=[old=0 new=150 err=0 van=0] patterns=[((0, 6, 0, 0), 50)] state=[reset0=50 kept42=0 none=0] old_handle=[ask_reached_new=50/50 tell_reached_new=50/50] anomalies=0
+  SAMPLE T_panic1_mt2 trial=1: state_before=42 state_after=Some(0) old_handle_ask="Ok(gen=2)" old_handle_tell_send="Ok(())" old_handle_tell_reached=Some(2) new_handle_probe="Ok(gen=2, same_sender=true)" signal="is_closed=false" sample_ask_err=None
+SUMMARY T_Nth_panic3_mt2: trials=50 restarted=50/50 total_msgs=300 [old=0 new=300 err=0 vanished=0] asks=[old=0 new=150 err=0 van=0] tells=[old=0 new=150 err=0 van=0] patterns=[((0, 6, 0, 0), 50)] state=[reset0=50 kept42=0 none=0] old_handle=[ask_reached_new=50/50 tell_reached_new=50/50] anomalies=0
+  SAMPLE T_Nth_panic3_mt2 trial=1: state_before=42 state_after=Some(0) old_handle_ask="Ok(gen=4)" old_handle_tell_send="Ok(())" old_handle_tell_reached=Some(4) new_handle_probe="Ok(gen=4, same_sender=true)" signal="is_closed=false" sample_ask_err=None
+SUMMARY T_Nplus1_panic4_mt2: trials=50 restarted=0/50 total_msgs=300 [old=0 new=0 err=150 vanished=150] asks=[old=0 new=0 err=150 van=0] tells=[old=0 new=0 err=0 van=150] patterns=[((0, 0, 3, 3), 50)] state=[reset0=0 kept42=0 none=50] old_handle=[ask_reached_new=0/50 tell_reached_new=0/50] anomalies=0
+  SAMPLE T_Nplus1_panic4_mt2 trial=1: state_before=42 state_after=None old_handle_ask="Err(SendError(channel closed))" old_handle_tell_send="SendError(channel closed)" old_handle_tell_reached=None new_handle_probe="Err(SendError(channel closed))" signal="is_closed=true" sample_ask_err=Some("RecvError(oneshot_dropped)")
+  SUMMARY T_supervisor_total_panics_eq_4: 50/50
+=== OUTPUT END ===
+exit_code: 0
+load_average_after: 0.20 0.29 0.24 1/100 48872
+finished_utc: 2026-12-29T00:42:54Z
+=== LOG FOOTER ===

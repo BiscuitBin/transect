@@ -1,0 +1,355 @@
+=== LOG HEADER ===
+command: ./k07/run.sh 
+commit: cc475ed7613e028e8502d9674d222131ff909e81 (dirty_files=0)
+date_utc: 2026-12-29T00:42:40Z
+date_local: Tue Dec 29 12:42:40 AM UTC 2026
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+os_detail: Ubuntu 24.04.5 LTS
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cpu_cores: 4
+memory: 15.64 GiB (16394876 kB)
+load_average_before: 0.07 0.27 0.24 1/99 46968
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT BEGIN ===
+=== k07 Mac/Portable Runner ===
+date_utc: 2026-12-29T00:42:40Z
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+node_version: v22.23.5
+
+added 6 packages in 2s
+npm notice
+npm notice New patch version of npm available! 12.2.2 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+Generated 28 Arrow IPC streams in /tmp/k07-run.19fdUy/streams
+  s1_rows01.arrow bytes=304 sha256=129ffa616d2d3e3852dff4aac7c1b39799b2c8700c11cbae670c9b51cd5e3306
+  s2_rows01.arrow bytes=424 sha256=398d6def93d734ee2cfd194bfdee3eb663495fadcad4195c125fefe919495103
+  s3_rows01.arrow bytes=440 sha256=3893044d50c025a54720d4dd8c4a3a737d655c5912c4cc7eec65b5eac0b6ca67
+  s1_rows02.arrow bytes=320 sha256=51a9b3846dee1a34fd66aca638e546d6bfecc15b5852279663790b9138094c76
+  s2_rows02.arrow bytes=440 sha256=6015deea02ecfb7d216bc452d0ea3d44aadf5b6d10fffd1443e1affbe9739581
+  s3_rows02.arrow bytes=472 sha256=80b512f36d7bf341959d732254cd1a13009c912b7686d9d7b86b229d9e44312e
+  s1_rows03.arrow bytes=336 sha256=5b0dde735f62eb56d6054d97f1bdb2c41200d5486148d20b2938bbb85e743655
+  s2_rows03.arrow bytes=464 sha256=7bbe76aacfee4044acde2fb049e9efe5145e59edd1207138071ae235c32da38e
+  s3_rows03.arrow bytes=488 sha256=46499e14f036005e4e3bcffd9a532013dd1b1f25ce7c9b6920dcbce88d61a9c5
+  s1_rows04.arrow bytes=416 sha256=73298d35f485a5fd4a3f839aa543381e95f08f24b9f88fd821e84e73893ca0d2
+  s2_rows04.arrow bytes=544 sha256=c1f13ee3057238727fcbb30da9e447d4842b75d34b30831530e4063601049b2f
+  s3_rows04.arrow bytes=584 sha256=40f9359393e3437c79da42b6537d9711490a13ed702a95f14b9d4624f7fd7fbb
+  s1_rows05.arrow bytes=432 sha256=b44f383dce872ca9a0fedc47df33c81ca3af4ebffddbd4fd84ace621c6560d0d
+  s2_rows05.arrow bytes=568 sha256=b5e69c635c72aeb7024d781b9e8da0de4b89a101f0d939dde01da2de9b725f9a
+  s3_rows05.arrow bytes=608 sha256=2ba1048923fc4bcdfd24e37cf3515551164cda9412585d0f2403f62e1e7b0c05
+  s1_rows07.arrow bytes=464 sha256=625cc4f417708ea5714a4d9c99b6ad217bb801cac914edc759beaba1798cd726
+  s2_rows07.arrow bytes=608 sha256=65485a89a9b2581560944af11fb1b83e61fd7df9499f479c59522cff8d6180d3
+  s3_rows07.arrow bytes=656 sha256=de7cf39e1d0482670e5ae8ad79011d6992d4326f8557aca0705dc8270cdbd895
+  s1_rows09.arrow bytes=496 sha256=2177822ae9c709bbf92d09524100132a58ebcef4b11b7a53e2aa644920011f32
+  s2_rows09.arrow bytes=648 sha256=fcbd5a36e3a71e9e09bc6ac4a9e838be32d162186f5b1f9790b9d67210dd72f7
+  s3_rows09.arrow bytes=704 sha256=e6b7d576ca39f8558bcfd694ed376233b4d8045079a2e7820c0be25b7fbac291
+  s1_rows16.arrow bytes=608 sha256=620eea5d1894afd20b9bb7eb24df5efe7d7972f7c6c0c3bf7c0cd3ea40174ade
+  s2_rows16.arrow bytes=784 sha256=272aa81bc5d84f043c73e001b1040f28ac3da7e84507d636c77fb5a2aba1ade0
+  s3_rows16.arrow bytes=888 sha256=262a89e8cc983022e5aaeb9866e54e285e714d6c83d8742dcfe89e6bf898d0bb
+  s1_rows17.arrow bytes=624 sha256=384847fb82f0b55326afeff0f7aaae08de885165ba39f9abfa333bd851a47876
+  s2_rows17.arrow bytes=808 sha256=567330478874674181385b416404d49fc032bbbbaac6680257e2d6d04f4f75cd
+  s3_rows17.arrow bytes=912 sha256=464746180a37ecdd9cc7d0ecf1b1ff24a4d9fc2c0ffc130e2b3832b8b399e8da
+  no_decimal_rows06.arrow bytes=824 sha256=a5fcbf50414e1292444f5b60d364fdd56bac69d4c0766f9576a9a1bd84b5ad3b
+=== Verifying regenerated streams match committed k07/fixtures/sha256sums.txt ===
+SHA-256 verification: EXACT MATCH (28/28 streams)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+=== K07 PARTS A/B CONTROLS ===
+  arrow-rs 64-byte-aligned control stream: len=712 bytes (i32 + Decimal128(20,2), 9 rows)
+  SUMMARY ctrl1_must_accept_mod0_req_true: accepted=true buffers=3 non_empty=3 all_inside=true pass=true offsets=[i32.buf0(+384, len=36, mod16=0, mod64=0), dec.nulls(+448, len=2, mod16=0, mod64=0), dec.buf0(+512, len=144, mod16=0, mod64=0)]
+  SUMMARY ctrl2_must_reject_mod1_req_true: accepted=false pass=true error="Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1"
+  SUMMARY ctrl3_zerocopy_detector_mod1_req_false: accepted=true all_inside=false all_non_empty_inside=false pass=true outside=[i32.buf0(ptr=0x55ca233ec000, len=36, mod64=0, orig=0x55ca233ed541..0x55ca233ed809); dec.buf0(ptr=0x55ca233ed880, len=144, mod64=0, orig=0x55ca233ed541..0x55ca233ed809)]
+=== K07 PARTS A & B (27 decimal tables + 1 non-decimal table, 3 passes) ===
+--- PASS 1 ---
+-- PartA addr_mod_64=0 --
+  REJECT mod64=0 file=s1_rows01.arrow shape=shape1_dec rows=1 bytes=304 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=0 file=s2_rows01.arrow shape=shape2_i32_dec rows=1 bytes=424 all_inside=true non_empty_inside=true buffers=2/2 offsets=[i32.buf0(+392, len=4, mod16=8, mod64=8), dec.buf0(+400, len=16, mod16=0, mod64=16)]
+  ACCEPT mod64=0 file=s3_rows01.arrow shape=shape3_utf8_dec rows=1 bytes=440 all_inside=true non_empty_inside=true buffers=3/3 offsets=[utf8.buf0(+400, len=8, mod16=0, mod64=16), utf8.buf1(+408, len=8, mod16=8, mod64=24), dec.buf0(+416, len=16, mod16=0, mod64=32)]
+  REJECT mod64=0 file=s1_rows02.arrow shape=shape1_dec rows=2 bytes=320 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=0 file=s2_rows02.arrow shape=shape2_i32_dec rows=2 bytes=440 all_inside=true non_empty_inside=true buffers=2/2 offsets=[i32.buf0(+392, len=8, mod16=8, mod64=8), dec.buf0(+400, len=32, mod16=0, mod64=16)]
+  ACCEPT mod64=0 file=s3_rows02.arrow shape=shape3_utf8_dec rows=2 bytes=472 all_inside=true non_empty_inside=true buffers=3/3 offsets=[utf8.buf0(+400, len=12, mod16=0, mod64=16), utf8.buf1(+416, len=16, mod16=0, mod64=32), dec.buf0(+432, len=32, mod16=0, mod64=48)]
+  REJECT mod64=0 file=s1_rows03.arrow shape=shape1_dec rows=3 bytes=336 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  REJECT mod64=0 file=s2_rows03.arrow shape=shape2_i32_dec rows=3 bytes=464 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=0 file=s3_rows03.arrow shape=shape3_utf8_dec rows=3 bytes=488 all_inside=true non_empty_inside=true buffers=3/3 offsets=[utf8.buf0(+400, len=16, mod16=0, mod64=16), utf8.buf1(+416, len=16, mod16=0, mod64=32), dec.buf0(+432, len=48, mod16=0, mod64=48)]
+  REJECT mod64=0 file=s1_rows04.arrow shape=shape1_dec rows=4 bytes=416 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  REJECT mod64=0 file=s2_rows04.arrow shape=shape2_i32_dec rows=4 bytes=544 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=0 file=s3_rows04.arrow shape=shape3_utf8_dec rows=4 bytes=584 all_inside=true non_empty_inside=true buffers=4/4 offsets=[utf8.buf0(+400, len=20, mod16=0, mod64=16), utf8.buf1(+424, len=24, mod16=8, mod64=40), dec.nulls(+448, len=64, mod16=0, mod64=0), dec.buf0(+512, len=64, mod16=0, mod64=0)]
+  REJECT mod64=0 file=s1_rows05.arrow shape=shape1_dec rows=5 bytes=432 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=0 file=s2_rows05.arrow shape=shape2_i32_dec rows=5 bytes=568 all_inside=true non_empty_inside=true buffers=3/3 offsets=[i32.buf0(+392, len=20, mod16=8, mod64=8), dec.nulls(+416, len=64, mod16=0, mod64=32), dec.buf0(+480, len=80, mod16=0, mod64=32)]
+  REJECT mod64=0 file=s3_rows05.arrow shape=shape3_utf8_dec rows=5 bytes=608 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  REJECT mod64=0 file=s1_rows07.arrow shape=shape1_dec rows=7 bytes=464 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  REJECT mod64=0 file=s2_rows07.arrow shape=shape2_i32_dec rows=7 bytes=608 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  REJECT mod64=0 file=s3_rows07.arrow shape=shape3_utf8_dec rows=7 bytes=656 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  REJECT mod64=0 file=s1_rows09.arrow shape=shape1_dec rows=9 bytes=496 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=0 file=s2_rows09.arrow shape=shape2_i32_dec rows=9 bytes=648 all_inside=true non_empty_inside=true buffers=3/3 offsets=[i32.buf0(+392, len=36, mod16=8, mod64=8), dec.nulls(+432, len=64, mod16=0, mod64=48), dec.buf0(+496, len=144, mod16=0, mod64=48)]
+  REJECT mod64=0 file=s3_rows09.arrow shape=shape3_utf8_dec rows=9 bytes=704 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  REJECT mod64=0 file=s1_rows16.arrow shape=shape1_dec rows=16 bytes=608 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  REJECT mod64=0 file=s2_rows16.arrow shape=shape2_i32_dec rows=16 bytes=784 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=0 file=s3_rows16.arrow shape=shape3_utf8_dec rows=16 bytes=888 all_inside=true non_empty_inside=true buffers=4/4 offsets=[utf8.buf0(+400, len=68, mod16=0, mod64=16), utf8.buf1(+472, len=88, mod16=8, mod64=24), dec.nulls(+560, len=64, mod16=0, mod64=48), dec.buf0(+624, len=256, mod16=0, mod64=48)]
+  REJECT mod64=0 file=s1_rows17.arrow shape=shape1_dec rows=17 bytes=624 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=0 file=s2_rows17.arrow shape=shape2_i32_dec rows=17 bytes=808 all_inside=true non_empty_inside=true buffers=3/3 offsets=[i32.buf0(+392, len=68, mod16=8, mod64=8), dec.nulls(+464, len=64, mod16=0, mod64=16), dec.buf0(+528, len=272, mod16=0, mod64=16)]
+  REJECT mod64=0 file=s3_rows17.arrow shape=shape3_utf8_dec rows=17 bytes=912 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=0 file=no_decimal_rows06.arrow shape=no_decimal rows=6 bytes=824 all_inside=true non_empty_inside=true buffers=7/7 offsets=[utf8.nulls(+504, len=64, mod16=8, mod64=56), utf8.buf0(+568, len=28, mod16=8, mod64=56), utf8.buf1(+600, len=16, mod16=8, mod64=24), f64.nulls(+616, len=64, mod16=8, mod64=40), f64.buf0(+680, len=48, mod16=8, mod64=40), i32.nulls(+728, len=64, mod16=8, mod64=24), i32.buf0(+792, len=24, mod16=8, mod64=24)]
+SUMMARY PartA mod64=0 dec27_accepted=10/27 dec27_rejected=17/27 all_accepted_inside_orig=true
+  SHAPE_SUMMARY mod64=0 shape=shape1_dec accepted=0 rejected=9 all_inside=0/0
+  SHAPE_SUMMARY mod64=0 shape=shape2_i32_dec accepted=5 rejected=4 all_inside=5/5
+  SHAPE_SUMMARY mod64=0 shape=shape3_utf8_dec accepted=5 rejected=4 all_inside=5/5
+  SHAPE_SUMMARY mod64=0 shape=no_decimal accepted=1 rejected=0 all_inside=1/1
+  REJECTED_LIST mod64=0 count=17 files=[s1_rows01.arrow, s1_rows02.arrow, s1_rows03.arrow, s2_rows03.arrow, s1_rows04.arrow, s2_rows04.arrow, s1_rows05.arrow, s3_rows05.arrow, s1_rows07.arrow, s2_rows07.arrow, s3_rows07.arrow, s1_rows09.arrow, s3_rows09.arrow, s1_rows16.arrow, s2_rows16.arrow, s1_rows17.arrow, s3_rows17.arrow]
+-- PartB addr_mod_64=8 --
+  ACCEPT mod64=8 file=s1_rows01.arrow shape=shape1_dec rows=1 bytes=304 all_inside=true non_empty_inside=true buffers=1/1 offsets=[dec.buf0(+280, len=16, mod16=0, mod64=32)]
+  REJECT mod64=8 file=s2_rows01.arrow shape=shape2_i32_dec rows=1 bytes=424 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  REJECT mod64=8 file=s3_rows01.arrow shape=shape3_utf8_dec rows=1 bytes=440 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=8 file=s1_rows02.arrow shape=shape1_dec rows=2 bytes=320 all_inside=true non_empty_inside=true buffers=1/1 offsets=[dec.buf0(+280, len=32, mod16=0, mod64=32)]
+  REJECT mod64=8 file=s2_rows02.arrow shape=shape2_i32_dec rows=2 bytes=440 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  REJECT mod64=8 file=s3_rows02.arrow shape=shape3_utf8_dec rows=2 bytes=472 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=8 file=s1_rows03.arrow shape=shape1_dec rows=3 bytes=336 all_inside=true non_empty_inside=true buffers=1/1 offsets=[dec.buf0(+280, len=48, mod16=0, mod64=32)]
+  ACCEPT mod64=8 file=s2_rows03.arrow shape=shape2_i32_dec rows=3 bytes=464 all_inside=true non_empty_inside=true buffers=2/2 offsets=[i32.buf0(+392, len=12, mod16=0, mod64=16), dec.buf0(+408, len=48, mod16=0, mod64=32)]
+  REJECT mod64=8 file=s3_rows03.arrow shape=shape3_utf8_dec rows=3 bytes=488 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=8 file=s1_rows04.arrow shape=shape1_dec rows=4 bytes=416 all_inside=true non_empty_inside=true buffers=2/2 offsets=[dec.nulls(+280, len=64, mod16=0, mod64=32), dec.buf0(+344, len=64, mod16=0, mod64=32)]
+  ACCEPT mod64=8 file=s2_rows04.arrow shape=shape2_i32_dec rows=4 bytes=544 all_inside=true non_empty_inside=true buffers=3/3 offsets=[i32.buf0(+392, len=16, mod16=0, mod64=16), dec.nulls(+408, len=64, mod16=0, mod64=32), dec.buf0(+472, len=64, mod16=0, mod64=32)]
+  REJECT mod64=8 file=s3_rows04.arrow shape=shape3_utf8_dec rows=4 bytes=584 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=8 file=s1_rows05.arrow shape=shape1_dec rows=5 bytes=432 all_inside=true non_empty_inside=true buffers=2/2 offsets=[dec.nulls(+280, len=64, mod16=0, mod64=32), dec.buf0(+344, len=80, mod16=0, mod64=32)]
+  REJECT mod64=8 file=s2_rows05.arrow shape=shape2_i32_dec rows=5 bytes=568 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=8 file=s3_rows05.arrow shape=shape3_utf8_dec rows=5 bytes=608 all_inside=true non_empty_inside=true buffers=4/4 offsets=[utf8.buf0(+400, len=24, mod16=8, mod64=24), utf8.buf1(+424, len=32, mod16=0, mod64=48), dec.nulls(+456, len=64, mod16=0, mod64=16), dec.buf0(+520, len=80, mod16=0, mod64=16)]
+  ACCEPT mod64=8 file=s1_rows07.arrow shape=shape1_dec rows=7 bytes=464 all_inside=true non_empty_inside=true buffers=2/2 offsets=[dec.nulls(+280, len=64, mod16=0, mod64=32), dec.buf0(+344, len=112, mod16=0, mod64=32)]
+  ACCEPT mod64=8 file=s2_rows07.arrow shape=shape2_i32_dec rows=7 bytes=608 all_inside=true non_empty_inside=true buffers=3/3 offsets=[i32.buf0(+392, len=28, mod16=0, mod64=16), dec.nulls(+424, len=64, mod16=0, mod64=48), dec.buf0(+488, len=112, mod16=0, mod64=48)]
+  ACCEPT mod64=8 file=s3_rows07.arrow shape=shape3_utf8_dec rows=7 bytes=656 all_inside=true non_empty_inside=true buffers=4/4 offsets=[utf8.buf0(+400, len=32, mod16=8, mod64=24), utf8.buf1(+432, len=40, mod16=8, mod64=56), dec.nulls(+472, len=64, mod16=0, mod64=32), dec.buf0(+536, len=112, mod16=0, mod64=32)]
+  ACCEPT mod64=8 file=s1_rows09.arrow shape=shape1_dec rows=9 bytes=496 all_inside=true non_empty_inside=true buffers=2/2 offsets=[dec.nulls(+280, len=64, mod16=0, mod64=32), dec.buf0(+344, len=144, mod16=0, mod64=32)]
+  REJECT mod64=8 file=s2_rows09.arrow shape=shape2_i32_dec rows=9 bytes=648 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=8 file=s3_rows09.arrow shape=shape3_utf8_dec rows=9 bytes=704 all_inside=true non_empty_inside=true buffers=4/4 offsets=[utf8.buf0(+400, len=40, mod16=8, mod64=24), utf8.buf1(+440, len=48, mod16=0, mod64=0), dec.nulls(+488, len=64, mod16=0, mod64=48), dec.buf0(+552, len=144, mod16=0, mod64=48)]
+  ACCEPT mod64=8 file=s1_rows16.arrow shape=shape1_dec rows=16 bytes=608 all_inside=true non_empty_inside=true buffers=2/2 offsets=[dec.nulls(+280, len=64, mod16=0, mod64=32), dec.buf0(+344, len=256, mod16=0, mod64=32)]
+  ACCEPT mod64=8 file=s2_rows16.arrow shape=shape2_i32_dec rows=16 bytes=784 all_inside=true non_empty_inside=true buffers=3/3 offsets=[i32.buf0(+392, len=64, mod16=0, mod64=16), dec.nulls(+456, len=64, mod16=0, mod64=16), dec.buf0(+520, len=256, mod16=0, mod64=16)]
+  REJECT mod64=8 file=s3_rows16.arrow shape=shape3_utf8_dec rows=16 bytes=888 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=8 file=s1_rows17.arrow shape=shape1_dec rows=17 bytes=624 all_inside=true non_empty_inside=true buffers=2/2 offsets=[dec.nulls(+280, len=64, mod16=0, mod64=32), dec.buf0(+344, len=272, mod16=0, mod64=32)]
+  REJECT mod64=8 file=s2_rows17.arrow shape=shape2_i32_dec rows=17 bytes=808 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=8 file=s3_rows17.arrow shape=shape3_utf8_dec rows=17 bytes=912 all_inside=true non_empty_inside=true buffers=4/4 offsets=[utf8.buf0(+400, len=72, mod16=8, mod64=24), utf8.buf1(+472, len=96, mod16=0, mod64=32), dec.nulls(+568, len=64, mod16=0, mod64=0), dec.buf0(+632, len=272, mod16=0, mod64=0)]
+  ACCEPT mod64=8 file=no_decimal_rows06.arrow shape=no_decimal rows=6 bytes=824 all_inside=true non_empty_inside=true buffers=7/7 offsets=[utf8.nulls(+504, len=64, mod16=0, mod64=0), utf8.buf0(+568, len=28, mod16=0, mod64=0), utf8.buf1(+600, len=16, mod16=0, mod64=32), f64.nulls(+616, len=64, mod16=0, mod64=48), f64.buf0(+680, len=48, mod16=0, mod64=48), i32.nulls(+728, len=64, mod16=0, mod64=32), i32.buf0(+792, len=24, mod16=0, mod64=32)]
+SUMMARY PartB mod64=8 dec27_accepted=17/27 dec27_rejected=10/27 all_accepted_inside_orig=true
+  SHAPE_SUMMARY mod64=8 shape=shape1_dec accepted=9 rejected=0 all_inside=9/9
+  SHAPE_SUMMARY mod64=8 shape=shape2_i32_dec accepted=4 rejected=5 all_inside=4/4
+  SHAPE_SUMMARY mod64=8 shape=shape3_utf8_dec accepted=4 rejected=5 all_inside=4/4
+  SHAPE_SUMMARY mod64=8 shape=no_decimal accepted=1 rejected=0 all_inside=1/1
+  REJECTED_LIST mod64=8 count=10 files=[s2_rows01.arrow, s3_rows01.arrow, s2_rows02.arrow, s3_rows02.arrow, s3_rows03.arrow, s3_rows04.arrow, s2_rows05.arrow, s2_rows09.arrow, s3_rows16.arrow, s2_rows17.arrow]
+-- PartB addr_mod_64=1 --
+  REJECT mod64=1 file=s1_rows01.arrow shape=shape1_dec rows=1 bytes=304 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7"
+  REJECT mod64=1 file=s2_rows01.arrow shape=shape2_i32_dec rows=1 bytes=424 error="Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s3_rows01.arrow shape=shape3_utf8_dec rows=1 bytes=440 error="Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s1_rows02.arrow shape=shape1_dec rows=2 bytes=320 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7"
+  REJECT mod64=1 file=s2_rows02.arrow shape=shape2_i32_dec rows=2 bytes=440 error="Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s3_rows02.arrow shape=shape3_utf8_dec rows=2 bytes=472 error="Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s1_rows03.arrow shape=shape1_dec rows=3 bytes=336 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7"
+  REJECT mod64=1 file=s2_rows03.arrow shape=shape2_i32_dec rows=3 bytes=464 error="Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s3_rows03.arrow shape=shape3_utf8_dec rows=3 bytes=488 error="Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s1_rows04.arrow shape=shape1_dec rows=4 bytes=416 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7"
+  REJECT mod64=1 file=s2_rows04.arrow shape=shape2_i32_dec rows=4 bytes=544 error="Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s3_rows04.arrow shape=shape3_utf8_dec rows=4 bytes=584 error="Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s1_rows05.arrow shape=shape1_dec rows=5 bytes=432 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7"
+  REJECT mod64=1 file=s2_rows05.arrow shape=shape2_i32_dec rows=5 bytes=568 error="Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s3_rows05.arrow shape=shape3_utf8_dec rows=5 bytes=608 error="Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s1_rows07.arrow shape=shape1_dec rows=7 bytes=464 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7"
+  REJECT mod64=1 file=s2_rows07.arrow shape=shape2_i32_dec rows=7 bytes=608 error="Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s3_rows07.arrow shape=shape3_utf8_dec rows=7 bytes=656 error="Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s1_rows09.arrow shape=shape1_dec rows=9 bytes=496 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7"
+  REJECT mod64=1 file=s2_rows09.arrow shape=shape2_i32_dec rows=9 bytes=648 error="Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s3_rows09.arrow shape=shape3_utf8_dec rows=9 bytes=704 error="Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s1_rows16.arrow shape=shape1_dec rows=16 bytes=608 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7"
+  REJECT mod64=1 file=s2_rows16.arrow shape=shape2_i32_dec rows=16 bytes=784 error="Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s3_rows16.arrow shape=shape3_utf8_dec rows=16 bytes=888 error="Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s1_rows17.arrow shape=shape1_dec rows=17 bytes=624 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7"
+  REJECT mod64=1 file=s2_rows17.arrow shape=shape2_i32_dec rows=17 bytes=808 error="Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s3_rows17.arrow shape=shape3_utf8_dec rows=17 bytes=912 error="Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=no_decimal_rows06.arrow shape=no_decimal rows=6 bytes=824 error="Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+SUMMARY PartB mod64=1 dec27_accepted=0/27 dec27_rejected=27/27 all_accepted_inside_orig=true
+  SHAPE_SUMMARY mod64=1 shape=shape1_dec accepted=0 rejected=9 all_inside=0/0
+  SHAPE_SUMMARY mod64=1 shape=shape2_i32_dec accepted=0 rejected=9 all_inside=0/0
+  SHAPE_SUMMARY mod64=1 shape=shape3_utf8_dec accepted=0 rejected=9 all_inside=0/0
+  SHAPE_SUMMARY mod64=1 shape=no_decimal accepted=0 rejected=1 all_inside=0/0
+  REJECTED_LIST mod64=1 count=28 files=[s1_rows01.arrow, s2_rows01.arrow, s3_rows01.arrow, s1_rows02.arrow, s2_rows02.arrow, s3_rows02.arrow, s1_rows03.arrow, s2_rows03.arrow, s3_rows03.arrow, s1_rows04.arrow, s2_rows04.arrow, s3_rows04.arrow, s1_rows05.arrow, s2_rows05.arrow, s3_rows05.arrow, s1_rows07.arrow, s2_rows07.arrow, s3_rows07.arrow, s1_rows09.arrow, s2_rows09.arrow, s3_rows09.arrow, s1_rows16.arrow, s2_rows16.arrow, s3_rows16.arrow, s1_rows17.arrow, s2_rows17.arrow, s3_rows17.arrow, no_decimal_rows06.arrow]
+--- PASS 2 ---
+-- PartA addr_mod_64=0 --
+  PASS 2 mod64=0: 28/28 identical to pass 1
+-- PartB addr_mod_64=8 --
+  PASS 2 mod64=8: 28/28 identical to pass 1
+-- PartB addr_mod_64=1 --
+  PASS 2 mod64=1: 28/28 identical to pass 1
+--- PASS 3 ---
+-- PartA addr_mod_64=0 --
+  PASS 3 mod64=0: 28/28 identical to pass 1
+-- PartB addr_mod_64=8 --
+  PASS 3 mod64=8: 28/28 identical to pass 1
+-- PartB addr_mod_64=1 --
+  PASS 3 mod64=1: 28/28 identical to pass 1
+=== K07 PART C CONTROLS (k07-lint-control, no napi) ===
+------------------------------------------------------------
+CASE: ctrl_clean_forbid
+CMD: cargo check --features lint_forbid --manifest-path /home/antigravity/work-g10/k07/lint-control/Cargo.toml --locked --color=never
+    Checking k07-lint-control v0.1.0 (/home/antigravity/work-g10/k07/lint-control)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+RESULT ctrl_clean_forbid: exit_code=0 compiles=true error_header_count=0 summary=""
+------------------------------------------------------------
+CASE: ctrl_clean_deny
+CMD: cargo check --features lint_deny --manifest-path /home/antigravity/work-g10/k07/lint-control/Cargo.toml --locked --color=never
+    Checking k07-lint-control v0.1.0 (/home/antigravity/work-g10/k07/lint-control)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+RESULT ctrl_clean_deny: exit_code=0 compiles=true error_header_count=0 summary=""
+------------------------------------------------------------
+CASE: ctrl_bare_unsafe_forbid
+CMD: cargo check --features lint_forbid,case_bare_unsafe --manifest-path /home/antigravity/work-g10/k07/lint-control/Cargo.toml --locked --color=never
+    Checking k07-lint-control v0.1.0 (/home/antigravity/work-g10/k07/lint-control)
+error: usage of an `unsafe` block
+  --> src/lib.rs:10:5
+   |
+10 |     unsafe { 1 }
+   |     ^^^^^^^^^^^^
+   |
+note: the lint level is defined here
+  --> src/lib.rs:1:45
+   |
+ 1 | #![cfg_attr(feature = "lint_forbid", forbid(unsafe_code))]
+   |                                             ^^^^^^^^^^^
+
+warning: unnecessary `unsafe` block
+  --> src/lib.rs:10:5
+   |
+10 |     unsafe { 1 }
+   |     ^^^^^^ unnecessary `unsafe` block
+   |
+   = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+
+warning: `k07-lint-control` (lib) generated 1 warning
+error: could not compile `k07-lint-control` (lib) due to 1 previous error; 1 warning emitted
+RESULT ctrl_bare_unsafe_forbid: exit_code=101 compiles=false error_header_count=2 summary="error: could not compile `k07-lint-control` (lib) due to 1 previous error; 1 warning emitted"
+------------------------------------------------------------
+CASE: ctrl_bare_unsafe_deny
+CMD: cargo check --features lint_deny,case_bare_unsafe --manifest-path /home/antigravity/work-g10/k07/lint-control/Cargo.toml --locked --color=never
+    Checking k07-lint-control v0.1.0 (/home/antigravity/work-g10/k07/lint-control)
+error: usage of an `unsafe` block
+  --> src/lib.rs:10:5
+   |
+10 |     unsafe { 1 }
+   |     ^^^^^^^^^^^^
+   |
+note: the lint level is defined here
+  --> src/lib.rs:2:41
+   |
+ 2 | #![cfg_attr(feature = "lint_deny", deny(unsafe_code))]
+   |                                         ^^^^^^^^^^^
+
+warning: unnecessary `unsafe` block
+  --> src/lib.rs:10:5
+   |
+10 |     unsafe { 1 }
+   |     ^^^^^^ unnecessary `unsafe` block
+   |
+   = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+
+warning: `k07-lint-control` (lib) generated 1 warning
+error: could not compile `k07-lint-control` (lib) due to 1 previous error; 1 warning emitted
+RESULT ctrl_bare_unsafe_deny: exit_code=101 compiles=false error_header_count=2 summary="error: could not compile `k07-lint-control` (lib) due to 1 previous error; 1 warning emitted"
+------------------------------------------------------------
+CASE: ctrl_allowed_unsafe_forbid
+CMD: cargo check --features lint_forbid,case_allowed_unsafe --manifest-path /home/antigravity/work-g10/k07/lint-control/Cargo.toml --locked --color=never
+    Checking k07-lint-control v0.1.0 (/home/antigravity/work-g10/k07/lint-control)
+error[E0453]: allow(unsafe_code) incompatible with previous forbid
+  --> src/lib.rs:14:9
+   |
+ 1 | #![cfg_attr(feature = "lint_forbid", forbid(unsafe_code))]
+   |                                             ----------- `forbid` level set here
+...
+14 | #[allow(unsafe_code)]
+   |         ^^^^^^^^^^^ overruled by previous forbid
+
+error: usage of an `unsafe` block
+  --> src/lib.rs:16:5
+   |
+16 |     unsafe { 1 }
+   |     ^^^^^^^^^^^^
+   |
+note: the lint level is defined here
+  --> src/lib.rs:1:45
+   |
+ 1 | #![cfg_attr(feature = "lint_forbid", forbid(unsafe_code))]
+   |                                             ^^^^^^^^^^^
+
+warning: unnecessary `unsafe` block
+  --> src/lib.rs:16:5
+   |
+16 |     unsafe { 1 }
+   |     ^^^^^^ unnecessary `unsafe` block
+   |
+   = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+
+For more information about this error, try `rustc --explain E0453`.
+warning: `k07-lint-control` (lib) generated 1 warning
+error: could not compile `k07-lint-control` (lib) due to 2 previous errors; 1 warning emitted
+RESULT ctrl_allowed_unsafe_forbid: exit_code=101 compiles=false error_header_count=3 summary="error: could not compile `k07-lint-control` (lib) due to 2 previous errors; 1 warning emitted"
+------------------------------------------------------------
+CASE: ctrl_allowed_unsafe_deny
+CMD: cargo check --features lint_deny,case_allowed_unsafe --manifest-path /home/antigravity/work-g10/k07/lint-control/Cargo.toml --locked --color=never
+    Checking k07-lint-control v0.1.0 (/home/antigravity/work-g10/k07/lint-control)
+warning: unnecessary `unsafe` block
+  --> src/lib.rs:16:5
+   |
+16 |     unsafe { 1 }
+   |     ^^^^^^ unnecessary `unsafe` block
+   |
+   = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+
+warning: `k07-lint-control` (lib) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+RESULT ctrl_allowed_unsafe_deny: exit_code=0 compiles=true error_header_count=0 summary=""
+
+=== K07 PART C EXPERIMENT (k07-napi-probe: napi=3.17.0 napi8 + napi-derive=3.8.0) ===
+------------------------------------------------------------
+CASE: napi_attr_forbid
+CMD: cargo check --features lint_forbid --manifest-path /home/antigravity/work-g10/k07/napi-probe/Cargo.toml --locked --color=never
+    Checking k07-napi-probe v0.1.0 (/home/antigravity/work-g10/k07/napi-probe)
+error[E0453]: allow(unsafe_code) incompatible with previous forbid
+ --> src/lib.rs:6:1
+  |
+1 | #![cfg_attr(feature = "lint_forbid", forbid(unsafe_code))]
+  |                                             ----------- `forbid` level set here
+...
+6 | #[napi]
+  | ^^^^^^^ overruled by previous forbid
+  |
+  = note: this error originates in the macro `$crate::__ctor_parse_impl` which comes from the expansion of the attribute macro `napi` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+For more information about this error, try `rustc --explain E0453`.
+error: could not compile `k07-napi-probe` (lib) due to 3 previous errors
+RESULT napi_attr_forbid: exit_code=101 compiles=false error_header_count=2 summary="error: could not compile `k07-napi-probe` (lib) due to 3 previous errors"
+------------------------------------------------------------
+CASE: napi_attr_deny
+CMD: cargo check --features lint_deny --manifest-path /home/antigravity/work-g10/k07/napi-probe/Cargo.toml --locked --color=never
+    Checking k07-napi-probe v0.1.0 (/home/antigravity/work-g10/k07/napi-probe)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+RESULT napi_attr_deny: exit_code=0 compiles=true error_header_count=0 summary=""
+------------------------------------------------------------
+CASE: napi_cli_forbid
+CMD: cargo rustc --manifest-path /home/antigravity/work-g10/k07/napi-probe/Cargo.toml --locked --color=never --lib -- -F unsafe-code
+   Compiling k07-napi-probe v0.1.0 (/home/antigravity/work-g10/k07/napi-probe)
+error[E0453]: allow(unsafe_code) incompatible with previous forbid
+ --> src/lib.rs:6:1
+  |
+6 | #[napi]
+  | ^^^^^^^ overruled by previous forbid
+  |
+  = note: `forbid` lint level was set on command line (`-F unsafe_code`)
+  = note: this error originates in the macro `$crate::__ctor_parse_impl` which comes from the expansion of the attribute macro `napi` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+For more information about this error, try `rustc --explain E0453`.
+error: could not compile `k07-napi-probe` (lib) due to 3 previous errors
+RESULT napi_cli_forbid: exit_code=101 compiles=false error_header_count=2 summary="error: could not compile `k07-napi-probe` (lib) due to 3 previous errors"
+------------------------------------------------------------
+CASE: napi_cli_deny
+CMD: cargo rustc --manifest-path /home/antigravity/work-g10/k07/napi-probe/Cargo.toml --locked --color=never --lib -- -D unsafe-code
+   Compiling k07-napi-probe v0.1.0 (/home/antigravity/work-g10/k07/napi-probe)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.15s
+RESULT napi_cli_deny: exit_code=0 compiles=true error_header_count=0 summary=""
+=== OUTPUT END ===
+exit_code: 0
+load_average_after: 0.15 0.28 0.24 1/100 47289
+finished_utc: 2026-12-29T00:42:44Z
+=== LOG FOOTER ===
