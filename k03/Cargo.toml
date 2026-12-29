@@ -1,0 +1,19 @@
+[workspace]
+
+[package]
+name = "k03"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+duckdb = { version = "=1.20001.0", features = ["bundled", "appender-arrow", "vtab-arrow"] }
+rkyv = "=0.8.18"
+postcard = { version = "=1.2.0", features = ["use-std"] }
+crossbeam-channel = "=0.5.17"
+serde = { version = "1", features = ["derive"] }
+
+[profile.release]
+opt-level = 3
+debug = false
+lto = "thin"
+codegen-units = 1
