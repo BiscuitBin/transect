@@ -1,0 +1,247 @@
+=== LOG HEADER ===
+command: ./k13/run.sh
+commit: 1529c0974ea4220bd71328999881a98c799c05e0 (dirty_files=0)
+datetime_utc: 2026-12-29T00:29:52Z
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cores: 4
+memory: total=15Gi used=660Mi free=13Gi available=14Gi
+load_avg_start: 0.67 0.37 0.23 1/93 27444
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT ===
+=== k13: feature tree (default features) ===
+futures-concurrency v7.7.1
+├── futures-concurrency feature "alloc"
+│   └── k13 v0.1.0 (/home/antigravity/work-g5/k13)
+│       ├── k13 feature "default" (command-line)
+│       └── k13 feature "fc-default"
+│           └── k13 feature "default" (command-line)
+│   └── futures-concurrency feature "std"
+│       └── futures-concurrency feature "default"
+│           └── k13 feature "fc-default" (*)
+├── futures-concurrency feature "default" (*)
+└── futures-concurrency feature "std" (*)
+
+=== k13: run with futures-concurrency default features (debug build) ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running `k13/target/debug/k13`
+k13_fc_mode: default
+k13_build_profile: debug_assertions=true
+k13_runtime: current_thread (no tokio::spawn)
+
+=== SECTION 1: CONTROLS ===
+control_c_alloc_absent: allocs=0 reallocs=0 deallocs=0 bytes=0
+control_c_alloc_present_64b: allocs=1 reallocs=0 deallocs=1 bytes=64
+control_b_guards: before_drop=0 after_vec_drop=10 after_single_drop=11
+control_d_ready_10: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+control_d_yield3_single: [4]
+control_a_sequential run=1 elapsed_ms=413.233 max_active=1
+control_a_sequential run=2 elapsed_ms=414.358 max_active=1
+control_a_sequential run=3 elapsed_ms=412.647 max_active=1
+control_a_concurrent_pair run=1 elapsed_ms=41.601 max_active=2
+control_a_concurrent_pair run=2 elapsed_ms=41.350 max_active=2
+control_a_concurrent_pair run=3 elapsed_ms=41.687 max_active=2
+
+=== SECTION 2: PART A (10 stack-borrowing futures, 40 ms sleep, 20 runs) ===
+part_a run=01 elapsed_ms=41.414 max_active=10 max_start_ms=0.039 min_end_ms=41.385 overlap=true
+part_a run=02 elapsed_ms=40.666 max_active=10 max_start_ms=0.030 min_end_ms=40.638 overlap=true
+part_a run=03 elapsed_ms=41.743 max_active=10 max_start_ms=0.033 min_end_ms=41.714 overlap=true
+part_a run=04 elapsed_ms=41.325 max_active=10 max_start_ms=0.031 min_end_ms=41.300 overlap=true
+part_a run=05 elapsed_ms=40.687 max_active=10 max_start_ms=0.028 min_end_ms=40.658 overlap=true
+part_a run=06 elapsed_ms=41.740 max_active=10 max_start_ms=0.030 min_end_ms=41.713 overlap=true
+part_a run=07 elapsed_ms=41.390 max_active=10 max_start_ms=0.031 min_end_ms=41.360 overlap=true
+part_a run=08 elapsed_ms=40.806 max_active=10 max_start_ms=0.032 min_end_ms=40.778 overlap=true
+part_a run=09 elapsed_ms=41.683 max_active=10 max_start_ms=0.030 min_end_ms=41.648 overlap=true
+part_a run=10 elapsed_ms=41.455 max_active=10 max_start_ms=0.030 min_end_ms=41.423 overlap=true
+part_a run=11 elapsed_ms=40.842 max_active=10 max_start_ms=0.036 min_end_ms=40.815 overlap=true
+part_a run=12 elapsed_ms=41.620 max_active=10 max_start_ms=0.032 min_end_ms=41.578 overlap=true
+part_a run=13 elapsed_ms=41.407 max_active=10 max_start_ms=0.028 min_end_ms=41.379 overlap=true
+part_a run=14 elapsed_ms=40.612 max_active=10 max_start_ms=0.030 min_end_ms=40.586 overlap=true
+part_a run=15 elapsed_ms=41.427 max_active=10 max_start_ms=0.028 min_end_ms=41.398 overlap=true
+part_a run=16 elapsed_ms=41.484 max_active=10 max_start_ms=0.072 min_end_ms=41.455 overlap=true
+part_a run=17 elapsed_ms=41.701 max_active=10 max_start_ms=0.030 min_end_ms=41.674 overlap=true
+part_a run=18 elapsed_ms=41.356 max_active=10 max_start_ms=0.028 min_end_ms=41.330 overlap=true
+part_a run=19 elapsed_ms=41.562 max_active=10 max_start_ms=0.027 min_end_ms=41.536 overlap=true
+part_a run=20 elapsed_ms=41.668 max_active=10 max_start_ms=0.027 min_end_ms=41.641 overlap=true
+summary_part_a mode=default runs=20 min_ms=40.612 median_ms=41.421 max_ms=41.743 min_max_active=10 all_overlapped=true
+
+=== SECTION 3: PART B (early error drop counts, 10 runs + idx=2 doubt check) ===
+part_b_pinned fail_idx=3 run=01 elapsed_ms=10.423 drops_on_error=1 dropped_on_error=[3] drops_after_destroy=10 dropped_after_destroy=[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]
+part_b_pinned fail_idx=3 run=02 elapsed_ms=11.396 drops_on_error=1 dropped_on_error=[3] drops_after_destroy=10 dropped_after_destroy=[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]
+part_b_pinned fail_idx=3 run=03 elapsed_ms=11.363 drops_on_error=1 dropped_on_error=[3] drops_after_destroy=10 dropped_after_destroy=[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]
+part_b_pinned fail_idx=3 run=04 elapsed_ms=11.390 drops_on_error=1 dropped_on_error=[3] drops_after_destroy=10 dropped_after_destroy=[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]
+part_b_pinned fail_idx=3 run=05 elapsed_ms=10.609 drops_on_error=1 dropped_on_error=[3] drops_after_destroy=10 dropped_after_destroy=[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]
+part_b_pinned fail_idx=3 run=06 elapsed_ms=11.336 drops_on_error=1 dropped_on_error=[3] drops_after_destroy=10 dropped_after_destroy=[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]
+part_b_pinned fail_idx=3 run=07 elapsed_ms=11.382 drops_on_error=1 dropped_on_error=[3] drops_after_destroy=10 dropped_after_destroy=[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]
+part_b_pinned fail_idx=3 run=08 elapsed_ms=11.349 drops_on_error=1 dropped_on_error=[3] drops_after_destroy=10 dropped_after_destroy=[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]
+part_b_pinned fail_idx=3 run=09 elapsed_ms=11.422 drops_on_error=1 dropped_on_error=[3] drops_after_destroy=10 dropped_after_destroy=[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]
+part_b_pinned fail_idx=3 run=10 elapsed_ms=11.541 drops_on_error=1 dropped_on_error=[3] drops_after_destroy=10 dropped_after_destroy=[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]
+part_b_plain fail_idx=3 run=01 elapsed_ms=11.427 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+part_b_plain fail_idx=3 run=02 elapsed_ms=11.393 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+part_b_plain fail_idx=3 run=03 elapsed_ms=11.373 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+part_b_plain fail_idx=3 run=04 elapsed_ms=11.432 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+part_b_plain fail_idx=3 run=05 elapsed_ms=11.329 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+part_b_plain fail_idx=3 run=06 elapsed_ms=11.365 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+part_b_plain fail_idx=3 run=07 elapsed_ms=11.363 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+part_b_plain fail_idx=3 run=08 elapsed_ms=11.326 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+part_b_plain fail_idx=3 run=09 elapsed_ms=11.530 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+part_b_plain fail_idx=3 run=10 elapsed_ms=11.349 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+doubt_b_pinned fail_idx=2 elapsed_ms=11.318 drops_on_error=1 dropped_on_error=[2] drops_after_destroy=10 dropped_after_destroy=[2, 0, 1, 3, 4, 5, 6, 7, 8, 9]
+doubt_b_plain fail_idx=2 elapsed_ms=11.313 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+
+=== SECTION 4: PART C (heap allocation counts per join) ===
+part_c_alloc_ready10 mode=default cold_run=0 allocs=14 reallocs=0 deallocs=14 bytes=656
+part_c_alloc_ready10 mode=default warm_run=1 allocs=14 reallocs=0 deallocs=14 bytes=656
+part_c_alloc_ready10 mode=default warm_run=2 allocs=14 reallocs=0 deallocs=14 bytes=656
+part_c_alloc_ready10 mode=default warm_run=3 allocs=14 reallocs=0 deallocs=14 bytes=656
+part_c_alloc_ready10 mode=default warm_run=4 allocs=14 reallocs=0 deallocs=14 bytes=656
+part_c_alloc_ready10 mode=default warm_run=5 allocs=14 reallocs=0 deallocs=14 bytes=656
+part_c_alloc_yield10 mode=default cold_run=0 allocs=14 reallocs=0 deallocs=14 bytes=656
+part_c_alloc_yield10 mode=default warm_run=1 allocs=14 reallocs=0 deallocs=14 bytes=656
+part_c_alloc_yield10 mode=default warm_run=2 allocs=14 reallocs=0 deallocs=14 bytes=656
+part_c_alloc_yield10 mode=default warm_run=3 allocs=14 reallocs=0 deallocs=14 bytes=656
+part_c_alloc_yield10 mode=default warm_run=4 allocs=14 reallocs=0 deallocs=14 bytes=656
+part_c_alloc_yield10 mode=default warm_run=5 allocs=14 reallocs=0 deallocs=14 bytes=656
+part_c_alloc_yield10_including_input_vec mode=default allocs=15 reallocs=0 deallocs=14 bytes=816
+part_c_alloc_tokio_sleep10 mode=default cold_run=0 allocs=14 reallocs=0 deallocs=14 bytes=656
+part_c_alloc_tokio_sleep10 mode=default warm_run=1 allocs=14 reallocs=0 deallocs=14 bytes=656
+part_c_alloc_tokio_sleep10 mode=default warm_run=2 allocs=14 reallocs=0 deallocs=14 bytes=656
+part_c_alloc_tokio_sleep10 mode=default warm_run=3 allocs=14 reallocs=0 deallocs=14 bytes=656
+part_c_alloc_tokio_sleep10 mode=default warm_run=4 allocs=14 reallocs=0 deallocs=14 bytes=656
+part_c_alloc_tokio_sleep10 mode=default warm_run=5 allocs=14 reallocs=0 deallocs=14 bytes=656
+
+=== SECTION 5: PART D (10 futures ready 5 ms apart, poll counts) ===
+part_d_5ms mode=default run=01 polls=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] total_polls=20 ready_ms=[6.3, 11.5, 15.7, 21.0, 26.2, 31.5, 35.8, 41.0, 46.3, 51.8]
+part_d_5ms mode=default run=02 polls=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] total_polls=20 ready_ms=[6.7, 11.4, 16.7, 21.0, 26.3, 31.6, 36.0, 41.3, 46.6, 50.9]
+part_d_5ms mode=default run=03 polls=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] total_polls=20 ready_ms=[6.3, 11.5, 16.7, 20.9, 26.1, 31.3, 36.5, 41.7, 45.9, 51.2]
+part_d_5ms mode=default run=04 polls=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] total_polls=20 ready_ms=[6.3, 11.5, 15.8, 21.0, 26.3, 30.5, 35.7, 40.9, 46.3, 51.5]
+part_d_5ms mode=default run=05 polls=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] total_polls=20 ready_ms=[6.2, 11.7, 16.9, 21.1, 26.4, 31.6, 36.9, 41.1, 46.4, 51.6]
+part_d_5ms mode=default run=06 polls=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] total_polls=20 ready_ms=[6.2, 10.5, 15.7, 21.2, 25.4, 30.6, 35.8, 41.0, 46.3, 50.5]
+part_d_5ms mode=default run=07 polls=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] total_polls=20 ready_ms=[6.2, 11.5, 16.6, 20.8, 26.0, 31.2, 36.6, 40.8, 46.2, 51.6]
+part_d_5ms mode=default run=08 polls=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] total_polls=20 ready_ms=[6.3, 11.5, 16.9, 21.3, 26.6, 31.8, 37.1, 41.3, 46.6, 51.9]
+part_d_5ms mode=default run=09 polls=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] total_polls=20 ready_ms=[6.2, 11.5, 16.8, 22.1, 26.2, 31.4, 36.7, 42.0, 46.2, 51.5]
+part_d_5ms mode=default run=10 polls=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] total_polls=20 ready_ms=[6.3, 11.5, 15.7, 21.0, 26.3, 31.6, 35.8, 41.0, 46.3, 51.6]
+
+=== SECTION 6: PART D DOUBT CHECKS (20 ms spacing + deterministic driver) ===
+doubt_d_20ms mode=default run=01 polls=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] total_polls=20 ready_ms=[21.8, 41.2, 61.6, 81.9, 101.2, 121.5, 141.9, 161.4, 181.7, 202.0]
+doubt_d_20ms mode=default run=02 polls=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] total_polls=20 ready_ms=[21.6, 42.0, 61.3, 81.8, 101.1, 121.4, 141.0, 161.3, 181.6, 200.9]
+doubt_d_20ms mode=default run=03 polls=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] total_polls=20 ready_ms=[21.3, 41.6, 61.9, 81.4, 101.7, 121.0, 141.5, 161.8, 181.1, 201.6]
+doubt_d_deterministic mode=default run=01 polls=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] total_polls=20
+doubt_d_deterministic mode=default run=02 polls=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] total_polls=20
+doubt_d_deterministic mode=default run=03 polls=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] total_polls=20
+
+=== k13: feature tree (alloc only) ===
+futures-concurrency v7.7.1
+└── futures-concurrency feature "alloc"
+    └── k13 v0.1.0 (/home/antigravity/work-g5/k13)
+
+=== k13: run with futures-concurrency alloc-only (debug build) ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running `k13/target/debug/k13`
+k13_fc_mode: alloc_only
+k13_build_profile: debug_assertions=true
+k13_runtime: current_thread (no tokio::spawn)
+
+=== SECTION 1: CONTROLS ===
+control_c_alloc_absent: allocs=0 reallocs=0 deallocs=0 bytes=0
+control_c_alloc_present_64b: allocs=1 reallocs=0 deallocs=1 bytes=64
+control_b_guards: before_drop=0 after_vec_drop=10 after_single_drop=11
+control_d_ready_10: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+control_d_yield3_single: [4]
+control_a_sequential run=1 elapsed_ms=410.491 max_active=1
+control_a_sequential run=2 elapsed_ms=412.299 max_active=1
+control_a_sequential run=3 elapsed_ms=413.122 max_active=1
+control_a_concurrent_pair run=1 elapsed_ms=41.326 max_active=2
+control_a_concurrent_pair run=2 elapsed_ms=41.586 max_active=2
+control_a_concurrent_pair run=3 elapsed_ms=41.650 max_active=2
+
+=== SECTION 2: PART A (10 stack-borrowing futures, 40 ms sleep, 20 runs) ===
+part_a run=01 elapsed_ms=41.400 max_active=10 max_start_ms=0.029 min_end_ms=41.377 overlap=true
+part_a run=02 elapsed_ms=41.728 max_active=10 max_start_ms=0.025 min_end_ms=41.710 overlap=true
+part_a run=03 elapsed_ms=41.713 max_active=10 max_start_ms=0.023 min_end_ms=41.694 overlap=true
+part_a run=04 elapsed_ms=41.677 max_active=10 max_start_ms=0.225 min_end_ms=41.656 overlap=true
+part_a run=05 elapsed_ms=40.682 max_active=10 max_start_ms=0.029 min_end_ms=40.663 overlap=true
+part_a run=06 elapsed_ms=42.250 max_active=10 max_start_ms=0.024 min_end_ms=42.186 overlap=true
+part_a run=07 elapsed_ms=41.345 max_active=10 max_start_ms=0.026 min_end_ms=41.327 overlap=true
+part_a run=08 elapsed_ms=41.663 max_active=10 max_start_ms=0.023 min_end_ms=41.643 overlap=true
+part_a run=09 elapsed_ms=41.903 max_active=10 max_start_ms=0.087 min_end_ms=40.634 overlap=true
+part_a run=10 elapsed_ms=41.330 max_active=10 max_start_ms=0.035 min_end_ms=41.310 overlap=true
+part_a run=11 elapsed_ms=41.613 max_active=10 max_start_ms=0.023 min_end_ms=41.588 overlap=true
+part_a run=12 elapsed_ms=41.804 max_active=10 max_start_ms=0.023 min_end_ms=40.541 overlap=true
+part_a run=13 elapsed_ms=41.622 max_active=10 max_start_ms=0.124 min_end_ms=40.428 overlap=true
+part_a run=14 elapsed_ms=41.601 max_active=10 max_start_ms=0.021 min_end_ms=41.582 overlap=true
+part_a run=15 elapsed_ms=41.419 max_active=10 max_start_ms=0.022 min_end_ms=41.400 overlap=true
+part_a run=16 elapsed_ms=41.400 max_active=10 max_start_ms=0.069 min_end_ms=41.380 overlap=true
+part_a run=17 elapsed_ms=41.608 max_active=10 max_start_ms=0.023 min_end_ms=41.559 overlap=true
+part_a run=18 elapsed_ms=41.349 max_active=10 max_start_ms=0.026 min_end_ms=41.331 overlap=true
+part_a run=19 elapsed_ms=41.524 max_active=10 max_start_ms=0.022 min_end_ms=41.505 overlap=true
+part_a run=20 elapsed_ms=40.630 max_active=10 max_start_ms=0.027 min_end_ms=40.610 overlap=true
+summary_part_a mode=alloc_only runs=20 min_ms=40.630 median_ms=41.605 max_ms=42.250 min_max_active=10 all_overlapped=true
+
+=== SECTION 3: PART B (early error drop counts, 10 runs + idx=2 doubt check) ===
+part_b_pinned fail_idx=3 run=01 elapsed_ms=11.339 drops_on_error=1 dropped_on_error=[3] drops_after_destroy=10 dropped_after_destroy=[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]
+part_b_pinned fail_idx=3 run=02 elapsed_ms=11.316 drops_on_error=1 dropped_on_error=[3] drops_after_destroy=10 dropped_after_destroy=[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]
+part_b_pinned fail_idx=3 run=03 elapsed_ms=11.306 drops_on_error=1 dropped_on_error=[3] drops_after_destroy=10 dropped_after_destroy=[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]
+part_b_pinned fail_idx=3 run=04 elapsed_ms=11.321 drops_on_error=1 dropped_on_error=[3] drops_after_destroy=10 dropped_after_destroy=[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]
+part_b_pinned fail_idx=3 run=05 elapsed_ms=10.550 drops_on_error=1 dropped_on_error=[3] drops_after_destroy=10 dropped_after_destroy=[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]
+part_b_pinned fail_idx=3 run=06 elapsed_ms=11.302 drops_on_error=1 dropped_on_error=[3] drops_after_destroy=10 dropped_after_destroy=[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]
+part_b_pinned fail_idx=3 run=07 elapsed_ms=11.282 drops_on_error=1 dropped_on_error=[3] drops_after_destroy=10 dropped_after_destroy=[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]
+part_b_pinned fail_idx=3 run=08 elapsed_ms=11.332 drops_on_error=1 dropped_on_error=[3] drops_after_destroy=10 dropped_after_destroy=[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]
+part_b_pinned fail_idx=3 run=09 elapsed_ms=11.314 drops_on_error=1 dropped_on_error=[3] drops_after_destroy=10 dropped_after_destroy=[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]
+part_b_pinned fail_idx=3 run=10 elapsed_ms=11.325 drops_on_error=1 dropped_on_error=[3] drops_after_destroy=10 dropped_after_destroy=[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]
+part_b_plain fail_idx=3 run=01 elapsed_ms=11.305 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+part_b_plain fail_idx=3 run=02 elapsed_ms=11.356 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+part_b_plain fail_idx=3 run=03 elapsed_ms=11.264 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+part_b_plain fail_idx=3 run=04 elapsed_ms=11.570 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+part_b_plain fail_idx=3 run=05 elapsed_ms=11.285 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+part_b_plain fail_idx=3 run=06 elapsed_ms=11.287 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+part_b_plain fail_idx=3 run=07 elapsed_ms=11.258 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+part_b_plain fail_idx=3 run=08 elapsed_ms=11.374 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+part_b_plain fail_idx=3 run=09 elapsed_ms=11.496 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+part_b_plain fail_idx=3 run=10 elapsed_ms=10.352 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+doubt_b_pinned fail_idx=2 elapsed_ms=11.377 drops_on_error=1 dropped_on_error=[2] drops_after_destroy=10 dropped_after_destroy=[2, 0, 1, 3, 4, 5, 6, 7, 8, 9]
+doubt_b_plain fail_idx=2 elapsed_ms=11.304 drops_before_semi=10 drops_after_semi=10 drops_after_plain_stmt=10
+
+=== SECTION 4: PART C (heap allocation counts per join) ===
+part_c_alloc_ready10 mode=alloc_only cold_run=0 allocs=1 reallocs=0 deallocs=1 bytes=80
+part_c_alloc_ready10 mode=alloc_only warm_run=1 allocs=1 reallocs=0 deallocs=1 bytes=80
+part_c_alloc_ready10 mode=alloc_only warm_run=2 allocs=1 reallocs=0 deallocs=1 bytes=80
+part_c_alloc_ready10 mode=alloc_only warm_run=3 allocs=1 reallocs=0 deallocs=1 bytes=80
+part_c_alloc_ready10 mode=alloc_only warm_run=4 allocs=1 reallocs=0 deallocs=1 bytes=80
+part_c_alloc_ready10 mode=alloc_only warm_run=5 allocs=1 reallocs=0 deallocs=1 bytes=80
+part_c_alloc_yield10 mode=alloc_only cold_run=0 allocs=1 reallocs=0 deallocs=1 bytes=80
+part_c_alloc_yield10 mode=alloc_only warm_run=1 allocs=1 reallocs=0 deallocs=1 bytes=80
+part_c_alloc_yield10 mode=alloc_only warm_run=2 allocs=1 reallocs=0 deallocs=1 bytes=80
+part_c_alloc_yield10 mode=alloc_only warm_run=3 allocs=1 reallocs=0 deallocs=1 bytes=80
+part_c_alloc_yield10 mode=alloc_only warm_run=4 allocs=1 reallocs=0 deallocs=1 bytes=80
+part_c_alloc_yield10 mode=alloc_only warm_run=5 allocs=1 reallocs=0 deallocs=1 bytes=80
+part_c_alloc_yield10_including_input_vec mode=alloc_only allocs=2 reallocs=0 deallocs=1 bytes=240
+part_c_alloc_tokio_sleep10 mode=alloc_only cold_run=0 allocs=1 reallocs=0 deallocs=1 bytes=80
+part_c_alloc_tokio_sleep10 mode=alloc_only warm_run=1 allocs=1 reallocs=0 deallocs=1 bytes=80
+part_c_alloc_tokio_sleep10 mode=alloc_only warm_run=2 allocs=1 reallocs=0 deallocs=1 bytes=80
+part_c_alloc_tokio_sleep10 mode=alloc_only warm_run=3 allocs=1 reallocs=0 deallocs=1 bytes=80
+part_c_alloc_tokio_sleep10 mode=alloc_only warm_run=4 allocs=1 reallocs=0 deallocs=1 bytes=80
+part_c_alloc_tokio_sleep10 mode=alloc_only warm_run=5 allocs=1 reallocs=0 deallocs=1 bytes=80
+
+=== SECTION 5: PART D (10 futures ready 5 ms apart, poll counts) ===
+part_d_5ms mode=alloc_only run=01 polls=[2, 3, 4, 5, 6, 7, 8, 9, 10, 11] total_polls=65 ready_ms=[6.3, 11.5, 16.9, 22.1, 26.3, 31.5, 36.7, 42.0, 46.2, 51.4]
+part_d_5ms mode=alloc_only run=02 polls=[2, 3, 4, 5, 6, 7, 8, 9, 10, 11] total_polls=65 ready_ms=[6.4, 10.7, 15.9, 21.1, 26.3, 31.5, 35.8, 41.0, 46.2, 51.4]
+part_d_5ms mode=alloc_only run=03 polls=[2, 3, 4, 5, 6, 7, 8, 9, 10, 11] total_polls=65 ready_ms=[6.2, 11.5, 16.7, 21.9, 27.2, 31.3, 36.6, 41.8, 47.0, 51.2]
+part_d_5ms mode=alloc_only run=04 polls=[2, 3, 4, 5, 6, 7, 8, 9, 10, 11] total_polls=65 ready_ms=[6.3, 11.5, 16.7, 20.9, 26.1, 31.3, 36.5, 41.7, 45.9, 51.1]
+part_d_5ms mode=alloc_only run=05 polls=[2, 3, 4, 5, 6, 7, 8, 9, 10, 11] total_polls=65 ready_ms=[6.3, 11.7, 15.9, 21.1, 26.2, 31.4, 36.6, 40.8, 46.1, 51.3]
+part_d_5ms mode=alloc_only run=06 polls=[2, 3, 4, 5, 6, 7, 8, 9, 10, 11] total_polls=65 ready_ms=[6.2, 10.5, 15.7, 20.9, 26.1, 30.3, 35.4, 40.6, 45.9, 51.2]
+part_d_5ms mode=alloc_only run=07 polls=[2, 3, 4, 5, 6, 7, 8, 9, 10, 11] total_polls=65 ready_ms=[6.2, 11.5, 16.7, 21.9, 26.1, 31.8, 36.1, 41.3, 46.5, 51.7]
+part_d_5ms mode=alloc_only run=08 polls=[2, 3, 4, 5, 6, 7, 8, 9, 10, 11] total_polls=65 ready_ms=[6.2, 10.5, 15.7, 20.9, 26.1, 30.3, 35.5, 40.7, 45.9, 51.1]
+part_d_5ms mode=alloc_only run=09 polls=[2, 3, 4, 5, 6, 7, 8, 9, 10, 11] total_polls=65 ready_ms=[6.2, 11.4, 16.7, 21.8, 27.1, 31.4, 36.7, 42.0, 46.2, 51.4]
+part_d_5ms mode=alloc_only run=10 polls=[2, 3, 4, 5, 6, 7, 8, 9, 10, 11] total_polls=65 ready_ms=[6.2, 11.6, 15.9, 21.2, 26.4, 30.6, 36.0, 41.3, 46.5, 50.7]
+
+=== SECTION 6: PART D DOUBT CHECKS (20 ms spacing + deterministic driver) ===
+doubt_d_20ms mode=alloc_only run=01 polls=[2, 3, 4, 5, 6, 7, 8, 9, 10, 11] total_polls=65 ready_ms=[21.5, 41.8, 61.2, 81.6, 101.0, 121.4, 141.7, 161.2, 181.5, 201.8]
+doubt_d_20ms mode=alloc_only run=02 polls=[2, 3, 4, 5, 6, 7, 8, 9, 10, 11] total_polls=65 ready_ms=[21.7, 42.0, 62.0, 81.5, 101.8, 121.1, 141.6, 161.9, 181.4, 201.7]
+doubt_d_20ms mode=alloc_only run=03 polls=[2, 3, 4, 5, 6, 7, 8, 9, 10, 11] total_polls=65 ready_ms=[21.7, 42.0, 61.3, 81.8, 102.1, 121.5, 142.1, 161.4, 181.8, 201.4]
+doubt_d_deterministic mode=alloc_only run=01 polls=[2, 3, 4, 5, 6, 7, 8, 9, 10, 11] total_polls=65
+doubt_d_deterministic mode=alloc_only run=02 polls=[2, 3, 4, 5, 6, 7, 8, 9, 10, 11] total_polls=65
+doubt_d_deterministic mode=alloc_only run=03 polls=[2, 3, 4, 5, 6, 7, 8, 9, 10, 11] total_polls=65
+=== LOG FOOTER ===
+exit_code: 0
+load_avg_end: 0.61 0.37 0.23 1/93 27483
