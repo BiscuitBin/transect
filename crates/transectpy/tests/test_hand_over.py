@@ -5,6 +5,7 @@ import os
 import socket
 import struct
 from datetime import UTC, datetime, timedelta, timezone
+from enum import IntEnum, StrEnum
 from functools import partial
 from pathlib import Path
 from typing import TypedDict
@@ -202,6 +203,52 @@ def test_values_at_their_edges_arrive_as_written(
         assert struct.pack(">d", row["measure"]) == struct.pack(">d", -0.0)
         assert (row["label"], row["blob"]) == ("a\0\u03b2", b"\0\xff")
         assert row["doc"] == '{"a":"\\u0000\u03b2","b":[1,1.0,null]}'
+
+
+class Word(StrEnum):
+    """Text of a type of its own."""
+
+    ONE = "one"
+
+
+class Number(IntEnum):
+    """An integer of a type of its own."""
+
+    TWO = 2
+
+
+# The golden texts of json values, from a host's own values to the file. Stored values hold
+# them: a change here is a decision, not a repair.
+JSON_TEXTS: list[tuple[Json, str]] = [
+    ({"b": {"d": 1, "c": 2}, "a": [{}, [], ""]}, '{"a":[{},[],""],"b":{"c":2,"d":1}}'),
+    # By their UTF-8 bytes, which is not the order of UTF-16.
+    ({"\U0001f600": 1, "\ue000": 2, "z": 3, "Z": 4}, '{"Z":4,"z":3,"\ue000":2,"\U0001f600":1}'),
+    ([True, False, None, 0, -(2**63), 2**63 - 1], f"[true,false,null,0,{-(2**63)},{2**63 - 1}]"),
+    ([0.0, -0.0, 1.0, 0.1, 1e15, 1e16, 1e21], "[0.0,-0.0,1.0,0.1,1000000000000000.0,1e+16,1e+21]"),
+    ([1e-4, 1e-5, 2.5e-7, 5e-324], "[0.0001,0.00001,2.5e-7,5e-324]"),
+    (85826394969431.125, "85826394969431.12"),
+    ('"\\/\b\f\n\r\t\0\x1f\x7f\u2028', '"\\"\\\\/\\b\\f\\n\\r\\t\\u0000\\u001f\x7f\u2028"'),
+    ({Word.ONE: Number.TWO, "a": Word.ONE}, '{"a":"one","one":2}'),
+]
+
+
+class Noted(TypedDict):
+    """A json value, and which one it is."""
+
+    n: int
+    doc: Json
+
+
+def test_a_json_value_has_one_exact_text(
+    confluence: Confluence, root: Path, receiver: Receiver
+) -> None:
+    """size_of, json: the compact text with sorted keys, which is the text that is stored."""
+    table = confluence.time_series(Noted, namespace="app", name="noted", tenant=None)
+    with confluence.establish(final(root, receiver)), confluence.get_client() as client:
+        for n, (doc, _) in enumerate(JSON_TEXTS):
+            client.write(table, {"n": n, "doc": doc})
+    texts = {row["n"]: row["doc"] for row in receiver.rows("app", "noted")}
+    assert texts == {n: text for n, (_, text) in enumerate(JSON_TEXTS)}
 
 
 def test_two_runs_that_write_one_slot_leave_one_row(root: Path, receiver: Receiver) -> None:

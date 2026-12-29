@@ -24,6 +24,7 @@ workspace = true
 duckdb = { workspace = true }
 fastrand = { workspace = true }
 gethostname = { workspace = true }
+jiter = { workspace = true }
 postcard = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true }

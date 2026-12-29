@@ -61,8 +61,8 @@
 
 pub use libtransect::{
     Attribution, Client, Column, ColumnType, Component, Config, Confluence, Diagnostics, Discards,
-    Error, FailureKind, FakeRecords, FileDiagnostics, Host, HostLog, Json, JsonText, LogPhase,
-    LogRecord, MAX_JSON_DEPTH, Producer, Production, ProductionDiagnostics, PushStatus,
+    Error, FailureKind, FakeRecords, FileDiagnostics, Host, HostLog, Json, JsonText, JsonWriter,
+    LogPhase, LogRecord, MAX_JSON_DEPTH, Producer, Production, ProductionDiagnostics, PushStatus,
     RecordPlace, RecordedWrite, Role, RowValues, Run, RunDiagnostics, Table, TableDefinition,
     TableDiagnostics, TableKind, Tenant, TenantValue, Value, WriteOutcome, WriteValues,
     WriterStatus, after_fork_in_child, wait_for_disk,

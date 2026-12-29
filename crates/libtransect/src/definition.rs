@@ -1,4 +1,4 @@
-use crate::{ColumnType, Error, Json, producer::is_identity};
+use crate::{ColumnType, Error, Json, JsonText, producer::is_identity};
 use serde::Deserialize;
 use std::collections::BTreeSet;
 
@@ -250,15 +250,16 @@ impl TableDefinition {
             TableKind::KeyedState => "keyed_state",
             TableKind::SnapshotState => "snapshot_state",
         };
-        object([
+        let definition = object([
             ("columns", Json::Array(columns.collect())),
             ("component", component),
             ("key", names(&self.key)),
             ("kind", text(kind)),
             ("tenant_levels", names(self.levels())),
             ("tenant_scope", text(scope)),
-        ])
-        .to_string()
+        ]);
+        // It holds no float and is three levels deep, so it always has a text.
+        JsonText::new(&definition).map_or_else(String::new, |text| text.as_str().to_owned())
     }
 
     /// Reads the text [`Self::to_json_text`] writes, and no other. It comes from another

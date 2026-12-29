@@ -135,6 +135,11 @@ fastrand = "2.5.0"
 # `std::net::hostname` is nightly-only on the pinned toolchain, and unsafe code is
 # forbidden (decision 0004).
 gethostname = "1.1.0"
+# Writes the JSON text of every json value and table definition (decision 0014): its
+# writer alone, so no feature is on, which leaves out pyo3 and big integers. The form
+# of a float is this crate's choice and stored values hold it, so a lock move that
+# fails the golden tests in json_tests.rs is a decision, not a repair.
+jiter = { version = "0.21.0", default-features = false }
 # The compact encoding of the frames a sender and the writer exchange (decision
 # 0014): a published wire format over serde. `alloc` alone, for strings and lists:
 # the frame's length and its limit are ours, so no I/O helper is needed.

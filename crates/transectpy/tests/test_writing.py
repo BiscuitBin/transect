@@ -299,6 +299,26 @@ def test_a_json_value_that_shares_a_long_text_is_too_large(
     assert outcomes(fake) == [*["rejected_oversize"] * 5, "accepted"]
 
 
+class Apart(str):
+    """Text that equals no other, not even the same text."""
+
+    __slots__ = ()
+    __hash__ = object.__hash__
+
+    def __eq__(self, other: object) -> bool:
+        """Compare as an object does."""
+        return self is other
+
+
+def test_an_object_of_a_json_value_has_no_key_twice(confluence: Confluence, fake: FakeRun) -> None:
+    """Decision 0014, "The text of a json value": two keys of one text have no one value."""
+    table = confluence.time_series(Typed, namespace="app", name="typed", tenant=None)
+    with confluence.get_client() as client:
+        client.write(table, {"doc": {Apart("k"): 1, Apart("l"): 2}})
+        client.write(table, {"doc": {Apart("k"): 1, Apart("k"): 2}})
+    assert outcomes(fake) == ["accepted", "rejected_invalid"]
+
+
 def test_a_json_value_is_judged_whatever_the_order_of_its_parts(
     confluence: Confluence, fake: FakeRun
 ) -> None:
@@ -306,7 +326,16 @@ def test_a_json_value_is_judged_whatever_the_order_of_its_parts(
     table = confluence.time_series(Typed, namespace="app", name="typed", tenant=None)
     many: list[Json] = [0] * (Config().max_row_size + 1)
     few: list[Json] = [0] * 10
-    wrong = [cast("Json", (1,)), float("nan"), cast("Json", {1: "k"}), nested(200)]
+    wrong: list[Json] = [
+        cast("Json", (1,)),
+        float("nan"),
+        cast("Json", {1: "k"}),
+        nested(200),
+        "\ud800",
+        {"\ud800": 0, "k": 1},
+        cast("Json", {"k": {1, 2}}),
+        2**63,
+    ]
     with confluence.get_client() as client:
         for zeros in (few, many):
             for part in wrong:

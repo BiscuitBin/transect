@@ -10,10 +10,10 @@ use pyo3::{
         PyTuple, PyTzInfo,
     },
 };
-use std::{collections::BTreeMap, iter::Rev, time::Duration, vec::IntoIter};
+use std::{collections::BTreeMap, time::Duration};
 use transect::{
-    Column, ColumnType, Component, Config, Host, Json, JsonText, MAX_JSON_DEPTH, Producer,
-    RowValues, TableDefinition, Tenant, TenantValue, Value, WriteValues,
+    Column, ColumnType, Component, Config, Host, JsonText, JsonWriter, Producer, RowValues,
+    TableDefinition, Tenant, TenantValue, Value, WriteValues,
 };
 
 /// Reads the limits from the attributes of the package's `Config`, which has checked their
@@ -206,7 +206,12 @@ fn value(column: ColumnType, given: &Bound<'_, PyAny>, limit: usize) -> Option<V
 
 /// Text that is valid UTF-8, which a `str` with a lone surrogate is not.
 fn text(given: &Bound<'_, PyAny>) -> Option<String> {
-    given.cast::<PyString>().ok()?.extract().ok()
+    utf8(given).map(str::to_owned)
+}
+
+/// The same, as the `str` holds it.
+fn utf8<'a>(given: &'a Bound<'_, PyAny>) -> Option<&'a str> {
+    given.cast::<PyString>().ok()?.to_str().ok()
 }
 
 /// A signed 64-bit integer. In Python a `bool` is an `int`; here it is not.
@@ -233,64 +238,103 @@ fn micros(given: &Bound<'_, PyAny>) -> Option<i64> {
 /// What is left to do for a json value, on a stack because a `list` can hold itself.
 enum Step<'py> {
     Read(Bound<'py, PyAny>),
-    /// Makes a list of this many values.
-    CloseList(usize),
-    /// Makes a `dict` of these keys and as many values.
-    CloseDict(Vec<String>),
+    /// Reads the value of a key.
+    Member(Bound<'py, PyAny>, Bound<'py, PyAny>),
+    End,
 }
 
-/// The conversion of one json value.
-struct JsonReader<'py> {
+/// The reading of one json value, whose text is written on the way. A part that is no json
+/// is refused, and the count goes on, so that the outcome does not hang on the order of the
+/// parts.
+struct JsonReader<'py, 'a, 'text> {
+    to: &'a mut JsonWriter<'text>,
+    /// What to do, the next last.
     steps: Vec<Step<'py>>,
-    /// The values that are done, each container's last value first.
-    done: Vec<Json>,
-    depth: usize,
     /// How many more values and characters of text it may hold, all together: each takes a
     /// byte at least.
     left: usize,
-    /// Whether every part so far is json. A part that is not leaves a null in its place, and
-    /// the count goes on, so that the outcome does not hang on the order of the parts.
-    fits: bool,
 }
 
-impl<'py> JsonReader<'py> {
-    /// Does one step. There is none after a part that holds too much.
-    fn step(&mut self, step: Step<'py>) -> Option<()> {
-        match step {
-            Step::Read(given) => self.read(&given)?,
-            Step::CloseList(length) => {
-                self.close(length, |values| Json::Array(values.collect()));
+impl<'py> JsonReader<'py, '_, '_> {
+    /// Reads all of it, or `None` if it holds too much.
+    fn run(mut self) -> Option<()> {
+        while let Some(step) = self.steps.pop() {
+            match step {
+                Step::Read(given) => self.read(&given)?,
+                Step::Member(key, given) => self.member(&key, &given)?,
+                Step::End => self.to.end(),
             }
-            Step::CloseDict(keys) => self.close(keys.len(), |values| {
-                Json::Object(keys.into_iter().zip(values).collect())
-            }),
         }
         Some(())
+    }
+
+    fn member(&mut self, key: &Bound<'py, PyAny>, given: &Bound<'py, PyAny>) -> Option<()> {
+        // One that is no text was refused with its `dict`.
+        if let Some(key) = utf8(key) {
+            self.to.key(key);
+        }
+        self.read(given)
     }
 
     fn read(&mut self, given: &Bound<'py, PyAny>) -> Option<()> {
         // Each part is counted before it is copied, which takes time and memory.
         if let Ok(list) = given.cast::<PyList>() {
-            self.left = self.left.checked_sub(list.len())?;
-            self.open(Step::CloseList(list.len()), list.iter().collect());
+            self.count(list.len())?;
+            if self.to.start_array() {
+                self.steps.push(Step::End);
+                self.steps.extend(list.iter().rev().map(Step::Read));
+            }
         } else if let Ok(dict) = given.cast::<PyDict>() {
-            self.left = self.left.checked_sub(dict.len())?;
-            let (keys, values): (Vec<_>, Vec<_>) = dict.iter().unzip();
-            keys.iter().try_for_each(|key| self.count_text(key))?;
-            let keys = keys.iter().map(|key| {
-                let key = text(key);
-                self.fits &= key.is_some();
-                key.unwrap_or_default()
-            });
-            let close = Step::CloseDict(keys.collect());
-            self.open(close, values);
+            self.count(dict.len())?;
+            let members: Vec<_> = dict.iter().collect();
+            members
+                .iter()
+                .try_for_each(|(key, _)| self.count_text(key))?;
+            if self.to.start_object() {
+                self.steps.push(Step::End);
+                self.members(&members);
+            }
         } else {
             self.count_text(given)?;
-            let value = scalar(given);
-            self.fits &= value.is_some();
-            self.done.push(value.unwrap_or(Json::Null));
+            self.scalar(given);
         }
         Some(())
+    }
+
+    /// Leaves the members of a `dict` to be read in the order of their keys, the first on top.
+    fn members(&mut self, members: &[(Bound<'py, PyAny>, Bound<'py, PyAny>)]) {
+        let mut sorted: Vec<_> = members
+            .iter()
+            .map(|(key, given)| (utf8(key), key, given))
+            .collect();
+        sorted.sort_unstable_by(|(one, ..), (other, ..)| other.cmp(one));
+        // Two keys of a host's own type can be unequal and yet have one text.
+        let same = |pair: &[(Option<&str>, _, _)]| matches!(pair, [one, other] if one.0 == other.0);
+        if sorted.iter().any(|(name, ..)| name.is_none()) || sorted.windows(2).any(same) {
+            self.to.refuse();
+        }
+        let steps = sorted.into_iter();
+        self.steps
+            .extend(steps.map(|(_, key, given)| Step::Member(key.clone(), given.clone())));
+    }
+
+    fn scalar(&mut self, given: &Bound<'py, PyAny>) {
+        if given.is_none() {
+            return self.to.null();
+        }
+        if let Ok(value) = given.cast::<PyBool>() {
+            return self.to.boolean(value.is_true());
+        }
+        if let Ok(value) = given.cast::<PyFloat>() {
+            return self.to.float(value.value());
+        }
+        if let Some(value) = integer(given) {
+            return self.to.integer(value);
+        }
+        match utf8(given) {
+            Some(value) => self.to.text(value),
+            None => self.to.refuse(),
+        }
     }
 
     fn count_text(&mut self, given: &Bound<'py, PyAny>) -> Option<()> {
@@ -298,59 +342,29 @@ impl<'py> JsonReader<'py> {
             .cast::<PyString>()
             .ok()
             .and_then(|text| text.len().ok());
-        self.left = self.left.checked_sub(length.unwrap_or_default())?;
+        self.count(length.unwrap_or_default())
+    }
+
+    fn count(&mut self, held: usize) -> Option<()> {
+        self.left = self.left.checked_sub(held)?;
         Some(())
     }
-
-    fn open(&mut self, close: Step<'py>, items: Vec<Bound<'py, PyAny>>) {
-        if self.depth < MAX_JSON_DEPTH {
-            self.depth = self.depth.saturating_add(1);
-            self.steps.push(close);
-            self.steps.extend(items.into_iter().map(Step::Read));
-        } else {
-            self.fits = false;
-            self.done.push(Json::Null);
-        }
-    }
-
-    fn close(&mut self, length: usize, make: impl FnOnce(Rev<IntoIter<Json>>) -> Json) {
-        self.depth = self.depth.saturating_sub(1);
-        let start = self.done.len().saturating_sub(length);
-        let values = self.done.split_off(start);
-        self.done.push(make(values.into_iter().rev()));
-    }
-}
-
-fn scalar(given: &Bound<'_, PyAny>) -> Option<Json> {
-    if given.is_none() {
-        return Some(Json::Null);
-    }
-    if let Ok(value) = given.cast::<PyBool>() {
-        return Some(Json::Boolean(value.is_true()));
-    }
-    if let Ok(value) = given.cast::<PyFloat>() {
-        return Some(Json::Float(value.value()));
-    }
-    integer(given)
-        .map(Json::Integer)
-        .or_else(|| text(given).map(Json::Text))
 }
 
 /// The text of a json value. One that holds more than `limit` values and characters of text is
 /// not read to its end.
 fn json(given: &Bound<'_, PyAny>, limit: usize) -> Option<JsonText> {
-    let mut reader = JsonReader {
-        steps: vec![Step::Read(given.clone())],
-        done: Vec::new(),
-        depth: 0,
-        left: limit,
-        fits: true,
-    };
-    while let Some(step) = reader.steps.pop() {
-        if reader.step(step).is_none() {
-            return Some(JsonText::longer_than(limit));
-        }
+    let mut read = None;
+    let text = JsonText::write(|to| {
+        let reader = JsonReader {
+            to,
+            steps: vec![Step::Read(given.clone())],
+            left: limit,
+        };
+        read = reader.run();
+    });
+    match read {
+        Some(()) => text,
+        None => Some(JsonText::longer_than(limit)),
     }
-    let value = reader.done.pop().filter(|_| reader.fits)?;
-    JsonText::new(&value)
 }

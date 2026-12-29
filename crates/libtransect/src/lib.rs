@@ -48,7 +48,7 @@ pub use diagnostics::{
 pub use error::Error;
 pub use fake::{FakeRecords, RecordedWrite};
 pub use host_log::{FailureKind, HostLog, LogPhase, LogRecord};
-pub use json::{Json, JsonText, MAX_JSON_DEPTH};
+pub use json::{Json, JsonText, JsonWriter, MAX_JSON_DEPTH};
 pub use producer::{Host, Producer, Production};
 pub use row::{Attribution, RowValues, Tenant, TenantValue, WriteValues};
 pub use value::{ColumnType, Value};

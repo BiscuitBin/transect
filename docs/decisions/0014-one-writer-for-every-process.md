@@ -504,13 +504,33 @@ of decision 0013 were never run, and nobody knows whether they hold:
 - the wheel on a plain `wolfi-base`, where it must import and store a row;
 - another DuckDB version that opens a closed file again between a push and its repeat.
 
+### The text of a json value
+
+Decision 0013 left the form of a float's exponent to the build. On 2026-12-28 the maintainer
+chose the form of the `jiter` crate's writer, `JsonWriter`, and asked for golden tests of it. A
+float has the fewest digits that read back as the same float, and always a fraction or an
+exponent. It takes an exponent below 1e-5 and from 1e16 up, written like `2.5e-7` and `1e+16`.
+Where two texts of the fewest digits are equally near, the crate chooses.
+
+So a new version of `jiter` can change the text of a value. The tests in
+`crates/libtransect/src/json_tests.rs` and `test_a_json_value_has_one_exact_text` hold the exact
+texts. A change to them is a decision, because equal values written before it and after it would
+have different texts.
+
+A Python value is written as text while it is read, with no copy of it as a tree between. The
+core's `JsonWriter`, public in both Rust crates, checks that the parts make one whole value that
+fits. The order of an object's keys is the host's part, and the binding sorts them. Derived: a
+`dict` with two keys of one text, which only a `str` type of the host's own can make, is refused
+as invalid.
+
 ### What code is authorised
 
 Code for this record and for what stands of decision 0013, in the same crates and with
 its tests, documentation and build changes. The dependencies this adds are `tokio`,
-`reqwest`, and `serde` with `postcard` for the frames. `fastrand` gives the random waits. The
-rest are decision 0013's: `duckdb`, `serde_json`, `uuid` and `gethostname`. Each has its reason
-beside its range in the root `Cargo.toml`, under [decision 0005](0005-dependency-policy.md).
+`reqwest`, and `serde` with `postcard` for the frames. `fastrand` gives the random waits, and
+`jiter` writes the JSON text. The rest are decision 0013's: `duckdb`, `serde_json`, `uuid` and
+`gethostname`. Each has its reason beside its range in the root `Cargo.toml`, under
+[decision 0005](0005-dependency-policy.md).
 
 Decision 0013 says that `deny.toml` and the release workflow still name six targets. The build
 narrowed both, on 2026-12-27, to the three of [decision 0007](0007-supported-platforms.md). The
