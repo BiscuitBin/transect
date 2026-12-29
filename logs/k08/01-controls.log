@@ -1,0 +1,30 @@
+=== LOG HEADER ===
+command: ./k08/target/debug/k08 --controls 
+commit: a6c7b7b19ac57dc611346a4c4a3b0921142a754e (dirty_files=0)
+date_utc: 2026-12-29T00:38:18Z
+date_local: Tue Dec 29 12:38:18 AM UTC 2026
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+os_detail: Ubuntu 24.04.5 LTS
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cpu_cores: 4
+memory: 15.64 GiB (16394876 kB)
+load_average_before: 1.17 0.53 0.29 1/98 38899
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT BEGIN ===
+=== K08 CONTROLS ===
+SUMMARY ctrl1_no_panic_K: trials=10 restarted=0/10 total_msgs=60 [old=60 new=0 err=0 vanished=0] asks=[old=30 new=0 err=0 van=0] tells=[old=30 new=0 err=0 van=0] patterns=[((6, 0, 0, 0), 10)] state=[reset0=0 kept42=10 none=0] old_handle=[ask_reached_new=0/10 tell_reached_new=0/10] anomalies=0
+  SAMPLE ctrl1_no_panic_K trial=1: state_before=42 state_after=Some(42) old_handle_ask="Ok(gen=1)" old_handle_tell_send="Ok(())" old_handle_tell_reached=Some(1) new_handle_probe="Ok(gen=1)" signal="queued_before_release=7"
+SUMMARY ctrl1_no_panic_R: trials=10 restarted=0/10 total_msgs=60 [old=60 new=0 err=0 vanished=0] asks=[old=30 new=0 err=0 van=0] tells=[old=30 new=0 err=0 van=0] patterns=[((6, 0, 0, 0), 10)] state=[reset0=0 kept42=10 none=0] old_handle=[ask_reached_new=0/10 tell_reached_new=0/10] anomalies=0
+  SAMPLE ctrl1_no_panic_R trial=1: state_before=42 state_after=Some(42) old_handle_ask="Ok(gen=1)" old_handle_tell_send="Ok(())" old_handle_tell_reached=Some(1) new_handle_probe="Ok(gen=1)" signal="registered_name=k08-ractor-worker-0"
+SUMMARY ctrl1_no_panic_T: trials=10 restarted=0/10 total_msgs=60 [old=60 new=0 err=0 vanished=0] asks=[old=30 new=0 err=0 van=0] tells=[old=30 new=0 err=0 van=0] patterns=[((6, 0, 0, 0), 10)] state=[reset0=0 kept42=10 none=0] old_handle=[ask_reached_new=0/10 tell_reached_new=0/10] anomalies=0
+  SAMPLE ctrl1_no_panic_T trial=1: state_before=42 state_after=Some(42) old_handle_ask="Ok(gen=1)" old_handle_tell_send="Ok(())" old_handle_tell_reached=Some(1) new_handle_probe="Ok(gen=1, same_sender=true)" signal="is_closed=false"
+SUMMARY ctrl2_explicit_rx_drop: trials=10 restarted=0/10 total_msgs=60 [old=0 new=0 err=30 vanished=30] asks=[old=0 new=0 err=30 van=0] tells=[old=0 new=0 err=0 van=30] patterns=[((0, 0, 3, 3), 10)] state=[reset0=0 kept42=0 none=10] old_handle=[ask_reached_new=0/10 tell_reached_new=0/10] anomalies=0
+  SAMPLE ctrl2_explicit_rx_drop trial=1: state_before=42 state_after=None old_handle_ask="N/A" old_handle_tell_send="N/A" old_handle_tell_reached=None new_handle_probe="dropped" signal="explicit_rx_drop"
+SUMMARY ctrl3_k2_capacity_detector: passed=10/10 (0 spurious over 50ms, exact +1 on message)
+SUMMARY ctrl4_timer_5ms_sleep: min_us=5195.8 median_us=6219.9 p95_us=6455.4 max_us=6556.0
+SUMMARY ctrl4_timer_yield_baseline: min_us=5.9 median_us=6.4 p95_us=9.2 max_us=44.2
+=== OUTPUT END ===
+exit_code: 0
+load_average_after: 1.17 0.53 0.29 1/98 39002
+finished_utc: 2026-12-29T00:38:19Z
+=== LOG FOOTER ===
