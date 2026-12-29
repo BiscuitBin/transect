@@ -496,6 +496,11 @@ These are changes to it that the maintainer has not seen and must confirm:
   where no file can leave, to stay below the default `run_disk_limit`.
 - **A killed writer's own run has no count,** so the check asks only for the rows it had seen
   stored.
+- **A burst.** Ticket 40 has one task write at full speed, and asks that at least one row arrives.
+  The check has all nine processes write. It asks for a received row of each task, and for none of
+  the writer's own run: a full queue can refuse every row of the writer's process, each of them
+  counted. Until 2026-12-29 it asked for one of the writer's run too, and that failed once in CI
+  on macOS. The register has the question under "The writer's own process when the queue is full".
 
 **Not checked.** The client was built, tested and measured on x86_64 glibc Linux only. These parts
 of decision 0013 were never run, and nobody knows whether they hold:

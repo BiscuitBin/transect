@@ -34,7 +34,9 @@ them. Their figures come from `.scratch/client-mvp/research/06-what-one-writer-m
 - **The writer's own process when the queue is full.** Whether its rows need a share of the queue.
   The rows of senders wait for a place in the writer's queue, and a write in the writer's process
   does not wait. In 5 of 12 bursts from nine processes, with a queue of 500 rows, none of the burst
-  rows of the writer's process was accepted. Every refusal was counted. Blocks: nothing.
+  rows of the writer's process was accepted. Every refusal was counted. So the burst of the done
+  check asks for a received row of each task, and for none of the writer's own run. Of that run, as
+  of every run, it asks that each row is received or counted. Blocks: nothing.
 - **When lost rows are counted.** Whether the rows of a file that is refused, damaged or over a
   disk limit are counted before the file is deleted. The maintainer's answer in ticket 41 was "Log
   now, count on delete". The code counts first, so a delete that hangs hides no loss. If the
