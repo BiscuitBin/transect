@@ -1,0 +1,57 @@
+=== LOG HEADER ===
+command: ./k02/target/debug/k02 --controls 
+commit: 9eba2d9f29568eadb95e0730cc581314dc20b42b (dirty_files=2)
+date_utc: 2026-12-29T00:21:24Z
+date_local: Tue Dec 29 12:21:24 AM UTC 2026
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+os_detail: Ubuntu 24.04.5 LTS
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cpu_cores: 4
+memory: 15.64 GiB (16394876 kB)
+load_average_before: 0.48 0.22 0.11 1/97 16641
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT BEGIN ===
+=== K02 CONTROLS ===
+-- Control 1: No-panic (effect absent), 5 trials per runtime --
+  ctrl1_no_panic rt=current_thread trial=1 ask=Ok(1) gens=(1,1,1) conn=Ok(gen=1) sup=Ok(1) pass=true
+  ctrl1_no_panic rt=current_thread trial=2 ask=Ok(1) gens=(1,1,1) conn=Ok(gen=1) sup=Ok(1) pass=true
+  ctrl1_no_panic rt=current_thread trial=3 ask=Ok(1) gens=(1,1,1) conn=Ok(gen=1) sup=Ok(1) pass=true
+  ctrl1_no_panic rt=current_thread trial=4 ask=Ok(1) gens=(1,1,1) conn=Ok(gen=1) sup=Ok(1) pass=true
+  ctrl1_no_panic rt=current_thread trial=5 ask=Ok(1) gens=(1,1,1) conn=Ok(gen=1) sup=Ok(1) pass=true
+  SUMMARY ctrl1_no_panic rt=current_thread passed=5/5
+  ctrl1_no_panic rt=multi_thread_2 trial=1 ask=Ok(1) gens=(1,1,1) conn=Ok(gen=1) sup=Ok(1) pass=true
+  ctrl1_no_panic rt=multi_thread_2 trial=2 ask=Ok(1) gens=(1,1,1) conn=Ok(gen=1) sup=Ok(1) pass=true
+  ctrl1_no_panic rt=multi_thread_2 trial=3 ask=Ok(1) gens=(1,1,1) conn=Ok(gen=1) sup=Ok(1) pass=true
+  ctrl1_no_panic rt=multi_thread_2 trial=4 ask=Ok(1) gens=(1,1,1) conn=Ok(gen=1) sup=Ok(1) pass=true
+  ctrl1_no_panic rt=multi_thread_2 trial=5 ask=Ok(1) gens=(1,1,1) conn=Ok(gen=1) sup=Ok(1) pass=true
+  SUMMARY ctrl1_no_panic rt=multi_thread_2 passed=5/5
+-- Control 2: Guaranteed-hang Worker (effect present), 5 trials per runtime --
+  ctrl2_hang rt=current_thread trial=1 timed_out=true gens=(sess=1,work=1) sup=Ok(1)
+  ctrl2_hang rt=current_thread trial=2 timed_out=true gens=(sess=1,work=1) sup=Ok(1)
+  ctrl2_hang rt=current_thread trial=3 timed_out=true gens=(sess=1,work=1) sup=Ok(1)
+  ctrl2_hang rt=current_thread trial=4 timed_out=true gens=(sess=1,work=1) sup=Ok(1)
+  ctrl2_hang rt=current_thread trial=5 timed_out=true gens=(sess=1,work=1) sup=Ok(1)
+  SUMMARY ctrl2_hang rt=current_thread detected_non_recovery=5/5
+  ctrl2_hang rt=multi_thread_2 trial=1 timed_out=true gens=(sess=1,work=1) sup=Ok(1)
+  ctrl2_hang rt=multi_thread_2 trial=2 timed_out=true gens=(sess=1,work=1) sup=Ok(1)
+  ctrl2_hang rt=multi_thread_2 trial=3 timed_out=true gens=(sess=1,work=1) sup=Ok(1)
+  ctrl2_hang rt=multi_thread_2 trial=4 timed_out=true gens=(sess=1,work=1) sup=Ok(1)
+  ctrl2_hang rt=multi_thread_2 trial=5 timed_out=true gens=(sess=1,work=1) sup=Ok(1)
+  SUMMARY ctrl2_hang rt=multi_thread_2 detected_non_recovery=5/5
+-- Control 3a: reply_timeout(250ms) on 350ms sleeping Session, 3 trials --
+  ctrl3a_timeout trial=1 elapsed_ms=250.95 result=Err("Timeout")
+  ctrl3a_timeout trial=2 elapsed_ms=250.81 result=Err("Timeout")
+  ctrl3a_timeout trial=3 elapsed_ms=250.76 result=Err("Timeout")
+-- Control 3b: setup-fault detector (350ms release delay > 250ms timeout), 3 trials --
+  ctrl3b_setup_fault trial=1 setup_fault=true reason=Some("Session panicked after reply_timeout (351.83ms >= 250ms)") ask_to_panic_ms=Some(351.830449)
+  ctrl3b_setup_fault trial=2 setup_fault=true reason=Some("Session panicked after reply_timeout (351.89ms >= 250ms)") ask_to_panic_ms=Some(351.886837)
+  ctrl3b_setup_fault trial=3 setup_fault=true reason=Some("Session panicked after reply_timeout (352.03ms >= 250ms)") ask_to_panic_ms=Some(352.033414)
+  SUMMARY ctrl3b_setup_fault detected=3/3
+-- Control 4: Part C on_start ordering detector, 10 trials each direction --
+  SUMMARY ctrl4_forced_session_first worker_first=0/10
+  SUMMARY ctrl4_forced_worker_first worker_first=10/10
+=== OUTPUT END ===
+exit_code: 0
+load_average_after: 0.40 0.21 0.11 1/97 16716
+finished_utc: 2026-12-29T00:21:32Z
+=== LOG FOOTER ===

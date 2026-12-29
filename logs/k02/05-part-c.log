@@ -1,0 +1,83 @@
+=== LOG HEADER ===
+command: ./k02/target/debug/k02 --part-c 
+commit: 9eba2d9f29568eadb95e0730cc581314dc20b42b (dirty_files=3)
+date_utc: 2026-12-29T00:28:06Z
+date_local: Tue Dec 29 12:28:06 AM UTC 2026
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+os_detail: Ubuntu 24.04.5 LTS
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cpu_cores: 4
+memory: 15.64 GiB (16394876 kB)
+load_average_before: 0.28 0.13 0.09 1/98 22197
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT BEGIN ===
+=== K02 PART C (30 runs x 40 panics per runtime, policy=Permanent, Worker idle) ===
+-- Part C: runtime=current_thread --
+  run=01 worker_first=18/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=02 worker_first=16/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=03 worker_first=15/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=04 worker_first=20/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=05 worker_first=25/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=06 worker_first=19/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=07 worker_first=17/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=08 worker_first=15/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=09 worker_first=15/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=10 worker_first=16/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=11 worker_first=16/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=12 worker_first=21/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=13 worker_first=16/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=14 worker_first=19/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=15 worker_first=17/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=16 worker_first=17/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=17 worker_first=18/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=18 worker_first=16/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=19 worker_first=18/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=20 worker_first=16/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=21 worker_first=13/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=22 worker_first=21/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=23 worker_first=18/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=24 worker_first=18/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=25 worker_first=18/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=26 worker_first=16/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=27 worker_first=15/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=28 worker_first=23/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=29 worker_first=23/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=30 worker_first=13/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+SUMMARY PartC rt=current_thread runs=30 panics_per_run=40 worker_first_per_run=[min=13 med=17.0 max=25] pooled=528/1200 (44.00%) conn_restarts=0
+-- Part C: runtime=multi_thread_2 --
+  run=01 worker_first=17/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=02 worker_first=19/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=03 worker_first=26/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=04 worker_first=23/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=05 worker_first=25/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=06 worker_first=24/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=07 worker_first=25/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=08 worker_first=27/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=09 worker_first=21/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=10 worker_first=19/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=11 worker_first=22/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=12 worker_first=19/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=13 worker_first=23/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=14 worker_first=16/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=15 worker_first=26/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=16 worker_first=19/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=17 worker_first=19/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=18 worker_first=27/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=19 worker_first=24/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=20 worker_first=23/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=21 worker_first=24/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=22 worker_first=19/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=23 worker_first=22/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=24 worker_first=19/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=25 worker_first=24/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=26 worker_first=20/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=27 worker_first=23/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=28 worker_first=26/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=29 worker_first=31/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+  run=30 worker_first=21/40 conn_restarts=0 conn=Ok(gen=1) sup=Ok(1)
+SUMMARY PartC rt=multi_thread_2 runs=30 panics_per_run=40 worker_first_per_run=[min=16 med=23.0 max=31] pooled=673/1200 (56.08%) conn_restarts=0
+=== OUTPUT END ===
+exit_code: 0
+load_average_after: 0.28 0.13 0.09 1/98 22260
+finished_utc: 2026-12-29T00:28:07Z
+=== LOG FOOTER ===
