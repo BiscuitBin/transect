@@ -698,9 +698,10 @@ fn run_part_b(cfg: &Config, ipc_bytes: &[u8]) {
         run_part_b_case(cfg, "max_batch_exact_default", batch_needed, None, 16, inst);
         run_part_b_case(cfg, "max_2mib_default", batch_2mib, None, 16, inst);
     }
-    // Follow-up check: explicit payload_alignment(64)
+    // Follow-up check: explicit payload_alignment(64) on [u8] aligns each u8 element to 64 bytes
+    // (64x stride), so test small slice lengths to verify without allocating >1 GiB of SHM.
     run_part_b_case(cfg, "max_4096_align64", 4_096, Some(64), 16, 0);
-    run_part_b_case(cfg, "max_batch_exact_align64", batch_needed, Some(64), 16, 0);
+    run_part_b_case(cfg, "max_128_align64", 128, Some(64), 16, 0);
 }
 
 fn run_part_c_single(
@@ -796,7 +797,19 @@ fn run_part_c_single(
                 let (sent, _, stream_offset) =
                     write_payload_into_sample(raw, ipc_bytes, step as u32, 64);
                 sent.send().expect("send");
-                let sample = subscriber.receive().expect("recv").expect("sample");
+                let sample = match subscriber.receive() {
+                    Ok(Some(s)) => s,
+                    Ok(None) => panic!("expected sample after send"),
+                    Err(recv_err) => {
+                        println!(
+                            "PART_C_SUBSCRIBER_LIMIT mode={mode} run={run_idx} loans_succeeded={} held_batches={} recv_err_debug={recv_err:?} recv_err_display=\"{recv_err}\"",
+                            step + 1,
+                            held_batches.len()
+                        );
+                        drop(held_batches);
+                        return;
+                    }
+                };
                 let batch = safe_decode::decode_sample_zero_unsafe(
                     sample,
                     stream_offset,
