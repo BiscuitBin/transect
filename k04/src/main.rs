@@ -908,7 +908,9 @@ fn run_part_c(run: usize, label: &str, row_idx: usize) {
     let (bd0, ed0) = message_differs(&orig, arch0);
     assert!(!bd0 && !ed0, "unmodified message must match original");
 
-    // Control C2 (positive reject): overwrite "prod" bytes with invalid UTF-8 0xFF
+    // Control C2 (positive reject): overwrite first byte of "prod" with invalid UTF-8 0x80
+    // (Note: rkyv 0.8 uses 0xFF as the inline-string terminator sentinel, so 0xFF at byte 0
+    // would turn an inline string into valid ""; 0x80 is a lone UTF-8 continuation byte.)
     let mut bad_utf8 = AlignedVec::<16>::new();
     bad_utf8.extend_from_slice(orig_bytes.as_slice());
     let prod_pos = bad_utf8
@@ -916,9 +918,9 @@ fn run_part_c(run: usize, label: &str, row_idx: usize) {
         .windows(4)
         .position(|w| w == b"prod")
         .expect("find 'prod' bytes");
-    bad_utf8[prod_pos] = 0xFF;
+    bad_utf8[prod_pos] = 0x80;
     let bad_utf8_res = rkyv::access::<ArchivedMessage, RkyvError>(bad_utf8.as_slice());
-    assert!(bad_utf8_res.is_err(), "0xFF in UTF-8 string must be rejected");
+    assert!(bad_utf8_res.is_err(), "0x80 in UTF-8 string must be rejected");
 
     // Control C3 (positive silent change): flip LSB of producer_id in buffer
     let pid_le = orig.producer_id.to_le_bytes();
