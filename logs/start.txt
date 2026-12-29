@@ -1,0 +1,17 @@
+=== pwd ===
+/home/antigravity/work-g4
+=== ls -a ===
+.
+..
+cards
+FROZEN.md
+.git
+.gitignore
+logs
+RULES.md
+rust-toolchain.toml
+=== branch ===
+repro/g4
+=== commit ===
+4995eefa732aaef0f7e6f98ce141b2400ffda9ce
+4995eef Cards and rules for g4
