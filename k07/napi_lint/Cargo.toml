@@ -1,0 +1,19 @@
+[workspace]
+
+[package]
+name = "k07_napi_lint"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+lint-forbid = []
+lint-deny = []
+deliberate-unsafe = []
+
+[dependencies]
+napi = { version = "=3.17.0", default-features = false, features = ["napi8"] }
+napi-derive = "=3.8.0"
