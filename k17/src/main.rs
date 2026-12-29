@@ -638,97 +638,111 @@ fn run_part_b() {
         row_str64k.total_len(),
     );
 
-    // Control B-neg: harness loop without read_col
-    {
-        let iters: u64 = 5_000_000;
-        let expected = ((row_c10.total_len() as u64) ^ 9u64).wrapping_mul(iters);
-        let mut vals = Vec::with_capacity(runs);
-        for run in 1..=runs {
-            let (dt, chk) = bench_b_noop(row_c10, 9, iters);
-            assert_eq!(chk, expected);
-            let ns = dt.as_nanos() as f64 / iters as f64;
-            vals.push(ns);
-            println!(
-                "control_b_neg_noop: run={} iters={} elapsed_ns={} ns_per_read={:.4} chk={}",
-                run,
-                iters,
-                dt.as_nanos(),
-                ns,
-                chk
-            );
-        }
-        let (min, med, max) = stats_f64(&vals);
-        println!(
-            "control_b_neg_noop_summary: min={:.4} median={:.4} max={:.4}",
-            min, med, max
-        );
-    }
+    let mut noop_vals = Vec::with_capacity(runs);
+    let mut c10_vals = Vec::with_capacity(runs);
+    let mut c1000_vals = Vec::with_capacity(runs);
+    let mut c65535_vals = Vec::with_capacity(runs);
+    let mut str34_vals = Vec::with_capacity(runs);
+    let mut str4k_vals = Vec::with_capacity(runs);
+    let mut str64k_vals = Vec::with_capacity(runs);
 
-    let i64_cases: &[(&str, RowRef<'_>, usize, u64)] = &[
-        ("i64_col10", row_c10, 9, 5_000_000),
-        ("i64_col1000", row_c1000, 999, 5_000_000),
-        ("i64_col65535", row_c65535, 65_534, 5_000_000),
-    ];
+    let it_fast: u64 = 5_000_000;
+    let it_4k: u64 = 500_000;
+    let it_64k: u64 = 50_000;
 
-    for &(name, row, col, iters) in i64_cases {
-        let expected = (target_i64 as u64).wrapping_mul(iters);
-        let mut vals = Vec::with_capacity(runs);
-        for run in 1..=runs {
-            let (dt, chk) = bench_b_read_i64(row, col, iters);
-            assert_eq!(chk, expected);
-            let ns = dt.as_nanos() as f64 / iters as f64;
-            vals.push(ns);
-            println!(
-                "part_b_{}: run={} iters={} elapsed_ns={} ns_per_read={:.4} chk={}",
-                name,
-                run,
-                iters,
-                dt.as_nanos(),
-                ns,
-                chk
-            );
-        }
-        let (min, med, max) = stats_f64(&vals);
-        println!(
-            "part_b_{}_summary: min={:.4} median={:.4} max={:.4}",
-            name, min, med, max
-        );
-    }
-
-    let str_cases: &[(&str, RowRef<'_>, usize, u64)] = &[
-        ("str_34b", row_str34, 9, 5_000_000),
-        ("str_4kib", row_str4k, 9, 500_000),
-        ("control_b_pos_str_64kib", row_str64k, 9, 50_000),
-    ];
-
-    for &(name, row, col, iters) in str_cases {
-        let sample = match row.read_col(col).unwrap() {
+    let exp_noop = ((row_c10.total_len() as u64) ^ 9u64).wrapping_mul(it_fast);
+    let exp_i64 = (target_i64 as u64).wrapping_mul(it_fast);
+    let str_sample = |row: RowRef<'_>, col: usize| -> u64 {
+        match row.read_col(col).unwrap() {
             ValueRef::Str(s) => {
                 let b = s.as_bytes();
                 (b.len() as u64) ^ (b[0] as u64) ^ (b[b.len() - 1] as u64)
             }
             _ => unreachable!(),
-        };
-        let expected = sample.wrapping_mul(iters);
-        let mut vals = Vec::with_capacity(runs);
-        for run in 1..=runs {
-            let (dt, chk) = bench_b_read_str(row, col, iters);
-            assert_eq!(chk, expected);
-            let ns = dt.as_nanos() as f64 / iters as f64;
-            vals.push(ns);
-            println!(
-                "part_b_{}: run={} iters={} elapsed_ns={} ns_per_read={:.4} chk={}",
-                name,
-                run,
-                iters,
-                dt.as_nanos(),
-                ns,
-                chk
-            );
         }
-        let (min, med, max) = stats_f64(&vals);
+    };
+    let exp_str34 = str_sample(row_str34, 9).wrapping_mul(it_fast);
+    let exp_str4k = str_sample(row_str4k, 9).wrapping_mul(it_4k);
+    let exp_str64k = str_sample(row_str64k, 9).wrapping_mul(it_64k);
+
+    // Interleave all Part B cases within each round to avoid P-state drift between blocks.
+    for run in 1..=runs {
+        let (dt, chk) = bench_b_noop(row_c10, 9, it_fast);
+        assert_eq!(chk, exp_noop);
+        let ns = dt.as_nanos() as f64 / it_fast as f64;
+        noop_vals.push(ns);
         println!(
-            "part_b_{}_summary: min={:.4} median={:.4} max={:.4}",
+            "control_b_neg_noop: run={} iters={} elapsed_ns={} ns_per_read={:.4} chk={}",
+            run, it_fast, dt.as_nanos(), ns, chk
+        );
+
+        let (dt, chk) = bench_b_read_i64(row_c10, 9, it_fast);
+        assert_eq!(chk, exp_i64);
+        let ns = dt.as_nanos() as f64 / it_fast as f64;
+        c10_vals.push(ns);
+        println!(
+            "part_b_i64_col10: run={} iters={} elapsed_ns={} ns_per_read={:.4} chk={}",
+            run, it_fast, dt.as_nanos(), ns, chk
+        );
+
+        let (dt, chk) = bench_b_read_i64(row_c1000, 999, it_fast);
+        assert_eq!(chk, exp_i64);
+        let ns = dt.as_nanos() as f64 / it_fast as f64;
+        c1000_vals.push(ns);
+        println!(
+            "part_b_i64_col1000: run={} iters={} elapsed_ns={} ns_per_read={:.4} chk={}",
+            run, it_fast, dt.as_nanos(), ns, chk
+        );
+
+        let (dt, chk) = bench_b_read_i64(row_c65535, 65_534, it_fast);
+        assert_eq!(chk, exp_i64);
+        let ns = dt.as_nanos() as f64 / it_fast as f64;
+        c65535_vals.push(ns);
+        println!(
+            "part_b_i64_col65535: run={} iters={} elapsed_ns={} ns_per_read={:.4} chk={}",
+            run, it_fast, dt.as_nanos(), ns, chk
+        );
+
+        let (dt, chk) = bench_b_read_str(row_str34, 9, it_fast);
+        assert_eq!(chk, exp_str34);
+        let ns = dt.as_nanos() as f64 / it_fast as f64;
+        str34_vals.push(ns);
+        println!(
+            "part_b_str_34b: run={} iters={} elapsed_ns={} ns_per_read={:.4} chk={}",
+            run, it_fast, dt.as_nanos(), ns, chk
+        );
+
+        let (dt, chk) = bench_b_read_str(row_str4k, 9, it_4k);
+        assert_eq!(chk, exp_str4k);
+        let ns = dt.as_nanos() as f64 / it_4k as f64;
+        str4k_vals.push(ns);
+        println!(
+            "part_b_str_4kib: run={} iters={} elapsed_ns={} ns_per_read={:.4} chk={}",
+            run, it_4k, dt.as_nanos(), ns, chk
+        );
+
+        let (dt, chk) = bench_b_read_str(row_str64k, 9, it_64k);
+        assert_eq!(chk, exp_str64k);
+        let ns = dt.as_nanos() as f64 / it_64k as f64;
+        str64k_vals.push(ns);
+        println!(
+            "part_b_control_b_pos_str_64kib: run={} iters={} elapsed_ns={} ns_per_read={:.4} chk={}",
+            run, it_64k, dt.as_nanos(), ns, chk
+        );
+    }
+
+    for (name, vals) in [
+        ("control_b_neg_noop", &noop_vals),
+        ("part_b_i64_col10", &c10_vals),
+        ("part_b_i64_col1000", &c1000_vals),
+        ("part_b_i64_col65535", &c65535_vals),
+        ("part_b_str_34b", &str34_vals),
+        ("part_b_str_4kib", &str4k_vals),
+        ("part_b_control_b_pos_str_64kib", &str64k_vals),
+    ] {
+        let (min, med, max) = stats_f64(vals);
+        println!(
+            "{}_summary: min={:.4} median={:.4} max={:.4}",
             name, min, med, max
         );
     }
