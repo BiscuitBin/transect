@@ -1,0 +1,237 @@
+=== LOG HEADER ===
+command: ./k07/run_part_c.sh 
+commit: 53c62555eef573f0cabbdf1be95c9a74ad1afaa9 (dirty_files=2)
+date_utc: 2026-12-29T00:31:35Z
+date_local: Tue Dec 29 12:31:35 AM UTC 2026
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+os_detail: Ubuntu 24.04.5 LTS
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cpu_cores: 4
+memory: 15.64 GiB (16394876 kB)
+load_average_before: 0.43 0.33 0.18 1/100 26914
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT BEGIN ===
+=== K07 PART C CONTROLS (k07-lint-control, no napi) ===
+------------------------------------------------------------
+CASE: ctrl_clean_forbid
+CMD: cargo check --features lint_forbid --manifest-path /home/antigravity/work-g10/k07/lint-control/Cargo.toml --locked --color=never
+    Checking k07-lint-control v0.1.0 (/home/antigravity/work-g10/k07/lint-control)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+RESULT ctrl_clean_forbid: exit_code=0 compiles=true error_header_count=0 summary=""
+------------------------------------------------------------
+CASE: ctrl_clean_deny
+CMD: cargo check --features lint_deny --manifest-path /home/antigravity/work-g10/k07/lint-control/Cargo.toml --locked --color=never
+    Checking k07-lint-control v0.1.0 (/home/antigravity/work-g10/k07/lint-control)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+RESULT ctrl_clean_deny: exit_code=0 compiles=true error_header_count=0 summary=""
+------------------------------------------------------------
+CASE: ctrl_bare_unsafe_forbid
+CMD: cargo check --features lint_forbid,case_bare_unsafe --manifest-path /home/antigravity/work-g10/k07/lint-control/Cargo.toml --locked --color=never
+    Checking k07-lint-control v0.1.0 (/home/antigravity/work-g10/k07/lint-control)
+error: usage of an `unsafe` block
+  --> src/lib.rs:10:5
+   |
+10 |     unsafe { 1 }
+   |     ^^^^^^^^^^^^
+   |
+note: the lint level is defined here
+  --> src/lib.rs:1:45
+   |
+ 1 | #![cfg_attr(feature = "lint_forbid", forbid(unsafe_code))]
+   |                                             ^^^^^^^^^^^
+
+warning: unnecessary `unsafe` block
+  --> src/lib.rs:10:5
+   |
+10 |     unsafe { 1 }
+   |     ^^^^^^ unnecessary `unsafe` block
+   |
+   = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+
+warning: `k07-lint-control` (lib) generated 1 warning
+error: could not compile `k07-lint-control` (lib) due to 1 previous error; 1 warning emitted
+RESULT ctrl_bare_unsafe_forbid: exit_code=101 compiles=false error_header_count=2 summary="error: could not compile `k07-lint-control` (lib) due to 1 previous error; 1 warning emitted"
+------------------------------------------------------------
+CASE: ctrl_bare_unsafe_deny
+CMD: cargo check --features lint_deny,case_bare_unsafe --manifest-path /home/antigravity/work-g10/k07/lint-control/Cargo.toml --locked --color=never
+    Checking k07-lint-control v0.1.0 (/home/antigravity/work-g10/k07/lint-control)
+error: usage of an `unsafe` block
+  --> src/lib.rs:10:5
+   |
+10 |     unsafe { 1 }
+   |     ^^^^^^^^^^^^
+   |
+note: the lint level is defined here
+  --> src/lib.rs:2:41
+   |
+ 2 | #![cfg_attr(feature = "lint_deny", deny(unsafe_code))]
+   |                                         ^^^^^^^^^^^
+
+warning: unnecessary `unsafe` block
+  --> src/lib.rs:10:5
+   |
+10 |     unsafe { 1 }
+   |     ^^^^^^ unnecessary `unsafe` block
+   |
+   = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+
+warning: `k07-lint-control` (lib) generated 1 warning
+error: could not compile `k07-lint-control` (lib) due to 1 previous error; 1 warning emitted
+RESULT ctrl_bare_unsafe_deny: exit_code=101 compiles=false error_header_count=2 summary="error: could not compile `k07-lint-control` (lib) due to 1 previous error; 1 warning emitted"
+------------------------------------------------------------
+CASE: ctrl_allowed_unsafe_forbid
+CMD: cargo check --features lint_forbid,case_allowed_unsafe --manifest-path /home/antigravity/work-g10/k07/lint-control/Cargo.toml --locked --color=never
+    Checking k07-lint-control v0.1.0 (/home/antigravity/work-g10/k07/lint-control)
+error[E0453]: allow(unsafe_code) incompatible with previous forbid
+  --> src/lib.rs:14:9
+   |
+ 1 | #![cfg_attr(feature = "lint_forbid", forbid(unsafe_code))]
+   |                                             ----------- `forbid` level set here
+...
+14 | #[allow(unsafe_code)]
+   |         ^^^^^^^^^^^ overruled by previous forbid
+
+error: usage of an `unsafe` block
+  --> src/lib.rs:16:5
+   |
+16 |     unsafe { 1 }
+   |     ^^^^^^^^^^^^
+   |
+note: the lint level is defined here
+  --> src/lib.rs:1:45
+   |
+ 1 | #![cfg_attr(feature = "lint_forbid", forbid(unsafe_code))]
+   |                                             ^^^^^^^^^^^
+
+warning: unnecessary `unsafe` block
+  --> src/lib.rs:16:5
+   |
+16 |     unsafe { 1 }
+   |     ^^^^^^ unnecessary `unsafe` block
+   |
+   = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+
+For more information about this error, try `rustc --explain E0453`.
+warning: `k07-lint-control` (lib) generated 1 warning
+error: could not compile `k07-lint-control` (lib) due to 2 previous errors; 1 warning emitted
+RESULT ctrl_allowed_unsafe_forbid: exit_code=101 compiles=false error_header_count=3 summary="error: could not compile `k07-lint-control` (lib) due to 2 previous errors; 1 warning emitted"
+------------------------------------------------------------
+CASE: ctrl_allowed_unsafe_deny
+CMD: cargo check --features lint_deny,case_allowed_unsafe --manifest-path /home/antigravity/work-g10/k07/lint-control/Cargo.toml --locked --color=never
+    Checking k07-lint-control v0.1.0 (/home/antigravity/work-g10/k07/lint-control)
+warning: unnecessary `unsafe` block
+  --> src/lib.rs:16:5
+   |
+16 |     unsafe { 1 }
+   |     ^^^^^^ unnecessary `unsafe` block
+   |
+   = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+
+warning: `k07-lint-control` (lib) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+RESULT ctrl_allowed_unsafe_deny: exit_code=0 compiles=true error_header_count=0 summary=""
+
+=== K07 PART C EXPERIMENT (k07-napi-probe: napi=3.17.0 napi8 + napi-derive=3.8.0) ===
+------------------------------------------------------------
+CASE: napi_attr_forbid
+CMD: cargo check --features lint_forbid --manifest-path /home/antigravity/work-g10/k07/napi-probe/Cargo.toml --locked --color=never
+   Compiling proc-macro2 v1.0.113
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+    Checking futures-sink v0.3.34
+    Checking futures-core v0.3.34
+    Checking memchr v2.8.4
+    Checking futures-channel v0.3.34
+    Checking slab v0.4.12
+    Checking futures-task v0.3.34
+    Checking futures-io v0.3.34
+    Checking pin-project-lite v0.2.19
+   Compiling napi-build v2.8.0
+   Compiling unicode-segmentation v1.14.0
+   Compiling libc v0.2.192
+   Compiling napi-sys v3.4.1
+    Checking cfg-if v1.0.5
+    Checking libloading v0.9.1
+   Compiling syn v3.0.12
+   Compiling napi v3.17.0
+   Compiling convert_case v0.12.0
+   Compiling semver v1.0.28
+    Checking ctor v1.0.15
+    Checking bitflags v2.13.2
+    Checking rustc-hash v2.1.5
+    Checking nohash-hasher v0.2.0
+   Compiling napi-derive-backend v9.0.0
+   Compiling futures-macro v0.3.34
+    Checking futures-util v0.3.34
+   Compiling napi-derive v3.8.0
+    Checking futures-executor v0.3.34
+    Checking futures v0.3.34
+    Checking k07-napi-probe v0.1.0 (/home/antigravity/work-g10/k07/napi-probe)
+error[E0453]: allow(unsafe_code) incompatible with previous forbid
+ --> src/lib.rs:6:1
+  |
+1 | #![cfg_attr(feature = "lint_forbid", forbid(unsafe_code))]
+  |                                             ----------- `forbid` level set here
+...
+6 | #[napi]
+  | ^^^^^^^ overruled by previous forbid
+  |
+  = note: this error originates in the macro `$crate::__ctor_parse_impl` which comes from the expansion of the attribute macro `napi` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+For more information about this error, try `rustc --explain E0453`.
+error: could not compile `k07-napi-probe` (lib) due to 3 previous errors
+RESULT napi_attr_forbid: exit_code=101 compiles=false error_header_count=2 summary="error: could not compile `k07-napi-probe` (lib) due to 3 previous errors"
+------------------------------------------------------------
+CASE: napi_attr_deny
+CMD: cargo check --features lint_deny --manifest-path /home/antigravity/work-g10/k07/napi-probe/Cargo.toml --locked --color=never
+    Checking k07-napi-probe v0.1.0 (/home/antigravity/work-g10/k07/napi-probe)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+RESULT napi_attr_deny: exit_code=0 compiles=true error_header_count=0 summary=""
+------------------------------------------------------------
+CASE: napi_cli_forbid
+CMD: cargo rustc --manifest-path /home/antigravity/work-g10/k07/napi-probe/Cargo.toml --locked --color=never --lib -- -F unsafe-code
+   Compiling futures-sink v0.3.34
+   Compiling futures-core v0.3.34
+   Compiling pin-project-lite v0.2.19
+   Compiling futures-io v0.3.34
+   Compiling memchr v2.8.4
+   Compiling slab v0.4.12
+   Compiling futures-channel v0.3.34
+   Compiling futures-task v0.3.34
+   Compiling cfg-if v1.0.5
+   Compiling libloading v0.9.1
+   Compiling libc v0.2.192
+   Compiling nohash-hasher v0.2.0
+   Compiling napi-sys v3.4.1
+   Compiling ctor v1.0.15
+   Compiling bitflags v2.13.2
+   Compiling rustc-hash v2.1.5
+   Compiling futures-util v0.3.34
+   Compiling futures-executor v0.3.34
+   Compiling futures v0.3.34
+   Compiling napi v3.17.0
+   Compiling k07-napi-probe v0.1.0 (/home/antigravity/work-g10/k07/napi-probe)
+error[E0453]: allow(unsafe_code) incompatible with previous forbid
+ --> src/lib.rs:6:1
+  |
+6 | #[napi]
+  | ^^^^^^^ overruled by previous forbid
+  |
+  = note: `forbid` lint level was set on command line (`-F unsafe_code`)
+  = note: this error originates in the macro `$crate::__ctor_parse_impl` which comes from the expansion of the attribute macro `napi` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+For more information about this error, try `rustc --explain E0453`.
+error: could not compile `k07-napi-probe` (lib) due to 3 previous errors
+warning: build failed, waiting for other jobs to finish...
+RESULT napi_cli_forbid: exit_code=101 compiles=false error_header_count=2 summary="error: could not compile `k07-napi-probe` (lib) due to 3 previous errors"
+------------------------------------------------------------
+CASE: napi_cli_deny
+CMD: cargo rustc --manifest-path /home/antigravity/work-g10/k07/napi-probe/Cargo.toml --locked --color=never --lib -- -D unsafe-code
+   Compiling k07-napi-probe v0.1.0 (/home/antigravity/work-g10/k07/napi-probe)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.26s
+RESULT napi_cli_deny: exit_code=0 compiles=true error_header_count=0 summary=""
+=== OUTPUT END ===
+exit_code: 0
+load_average_after: 0.93 0.45 0.22 1/100 27706
+finished_utc: 2026-12-29T00:32:02Z
+=== LOG FOOTER ===

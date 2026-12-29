@@ -1,0 +1,144 @@
+=== LOG HEADER ===
+command: ./k07/target/debug/k07 k07/fixtures 
+commit: 53c62555eef573f0cabbdf1be95c9a74ad1afaa9 (dirty_files=1)
+date_utc: 2026-12-29T00:31:14Z
+date_local: Tue Dec 29 12:31:14 AM UTC 2026
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+os_detail: Ubuntu 24.04.5 LTS
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cpu_cores: 4
+memory: 15.64 GiB (16394876 kB)
+load_average_before: 0.66 0.37 0.18 1/100 26341
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT BEGIN ===
+=== K07 PARTS A/B CONTROLS ===
+  arrow-rs 64-byte-aligned control stream: len=712 bytes (i32 + Decimal128(20,2), 9 rows)
+  SUMMARY ctrl1_must_accept_mod0_req_true: accepted=true buffers=3 non_empty=3 all_inside=true pass=true offsets=[i32.buf0(+384, len=36, mod16=0, mod64=0), dec.nulls(+448, len=2, mod16=0, mod64=0), dec.buf0(+512, len=144, mod16=0, mod64=0)]
+  SUMMARY ctrl2_must_reject_mod1_req_true: accepted=false pass=true error="Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1"
+  SUMMARY ctrl3_zerocopy_detector_mod1_req_false: accepted=true all_inside=false all_non_empty_inside=false pass=true outside=[i32.buf0(ptr=0x561840932f80, len=36, mod64=0, orig=0x561840934541..0x561840934809); dec.buf0(ptr=0x561840934880, len=144, mod64=0, orig=0x561840934541..0x561840934809)]
+=== K07 PARTS A & B (27 decimal tables + 1 non-decimal table, 3 passes) ===
+--- PASS 1 ---
+-- PartA addr_mod_64=0 --
+  REJECT mod64=0 file=s1_rows01.arrow shape=shape1_dec rows=1 bytes=304 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=0 file=s2_rows01.arrow shape=shape2_i32_dec rows=1 bytes=424 all_inside=true non_empty_inside=true buffers=2/2 offsets=[i32.buf0(+392, len=4, mod16=8, mod64=8), dec.buf0(+400, len=16, mod16=0, mod64=16)]
+  ACCEPT mod64=0 file=s3_rows01.arrow shape=shape3_utf8_dec rows=1 bytes=440 all_inside=true non_empty_inside=true buffers=3/3 offsets=[utf8.buf0(+400, len=8, mod16=0, mod64=16), utf8.buf1(+408, len=8, mod16=8, mod64=24), dec.buf0(+416, len=16, mod16=0, mod64=32)]
+  REJECT mod64=0 file=s1_rows02.arrow shape=shape1_dec rows=2 bytes=320 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=0 file=s2_rows02.arrow shape=shape2_i32_dec rows=2 bytes=440 all_inside=true non_empty_inside=true buffers=2/2 offsets=[i32.buf0(+392, len=8, mod16=8, mod64=8), dec.buf0(+400, len=32, mod16=0, mod64=16)]
+  ACCEPT mod64=0 file=s3_rows02.arrow shape=shape3_utf8_dec rows=2 bytes=472 all_inside=true non_empty_inside=true buffers=3/3 offsets=[utf8.buf0(+400, len=12, mod16=0, mod64=16), utf8.buf1(+416, len=16, mod16=0, mod64=32), dec.buf0(+432, len=32, mod16=0, mod64=48)]
+  REJECT mod64=0 file=s1_rows03.arrow shape=shape1_dec rows=3 bytes=336 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  REJECT mod64=0 file=s2_rows03.arrow shape=shape2_i32_dec rows=3 bytes=464 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=0 file=s3_rows03.arrow shape=shape3_utf8_dec rows=3 bytes=488 all_inside=true non_empty_inside=true buffers=3/3 offsets=[utf8.buf0(+400, len=16, mod16=0, mod64=16), utf8.buf1(+416, len=16, mod16=0, mod64=32), dec.buf0(+432, len=48, mod16=0, mod64=48)]
+  REJECT mod64=0 file=s1_rows04.arrow shape=shape1_dec rows=4 bytes=416 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  REJECT mod64=0 file=s2_rows04.arrow shape=shape2_i32_dec rows=4 bytes=544 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=0 file=s3_rows04.arrow shape=shape3_utf8_dec rows=4 bytes=584 all_inside=true non_empty_inside=true buffers=4/4 offsets=[utf8.buf0(+400, len=20, mod16=0, mod64=16), utf8.buf1(+424, len=24, mod16=8, mod64=40), dec.nulls(+448, len=64, mod16=0, mod64=0), dec.buf0(+512, len=64, mod16=0, mod64=0)]
+  REJECT mod64=0 file=s1_rows05.arrow shape=shape1_dec rows=5 bytes=432 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=0 file=s2_rows05.arrow shape=shape2_i32_dec rows=5 bytes=568 all_inside=true non_empty_inside=true buffers=3/3 offsets=[i32.buf0(+392, len=20, mod16=8, mod64=8), dec.nulls(+416, len=64, mod16=0, mod64=32), dec.buf0(+480, len=80, mod16=0, mod64=32)]
+  REJECT mod64=0 file=s3_rows05.arrow shape=shape3_utf8_dec rows=5 bytes=608 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  REJECT mod64=0 file=s1_rows07.arrow shape=shape1_dec rows=7 bytes=464 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  REJECT mod64=0 file=s2_rows07.arrow shape=shape2_i32_dec rows=7 bytes=608 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  REJECT mod64=0 file=s3_rows07.arrow shape=shape3_utf8_dec rows=7 bytes=656 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  REJECT mod64=0 file=s1_rows09.arrow shape=shape1_dec rows=9 bytes=496 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=0 file=s2_rows09.arrow shape=shape2_i32_dec rows=9 bytes=648 all_inside=true non_empty_inside=true buffers=3/3 offsets=[i32.buf0(+392, len=36, mod16=8, mod64=8), dec.nulls(+432, len=64, mod16=0, mod64=48), dec.buf0(+496, len=144, mod16=0, mod64=48)]
+  REJECT mod64=0 file=s3_rows09.arrow shape=shape3_utf8_dec rows=9 bytes=704 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  REJECT mod64=0 file=s1_rows16.arrow shape=shape1_dec rows=16 bytes=608 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  REJECT mod64=0 file=s2_rows16.arrow shape=shape2_i32_dec rows=16 bytes=784 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=0 file=s3_rows16.arrow shape=shape3_utf8_dec rows=16 bytes=888 all_inside=true non_empty_inside=true buffers=4/4 offsets=[utf8.buf0(+400, len=68, mod16=0, mod64=16), utf8.buf1(+472, len=88, mod16=8, mod64=24), dec.nulls(+560, len=64, mod16=0, mod64=48), dec.buf0(+624, len=256, mod16=0, mod64=48)]
+  REJECT mod64=0 file=s1_rows17.arrow shape=shape1_dec rows=17 bytes=624 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=0 file=s2_rows17.arrow shape=shape2_i32_dec rows=17 bytes=808 all_inside=true non_empty_inside=true buffers=3/3 offsets=[i32.buf0(+392, len=68, mod16=8, mod64=8), dec.nulls(+464, len=64, mod16=0, mod64=16), dec.buf0(+528, len=272, mod16=0, mod64=16)]
+  REJECT mod64=0 file=s3_rows17.arrow shape=shape3_utf8_dec rows=17 bytes=912 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=0 file=no_decimal_rows06.arrow shape=no_decimal rows=6 bytes=824 all_inside=true non_empty_inside=true buffers=7/7 offsets=[utf8.nulls(+504, len=64, mod16=8, mod64=56), utf8.buf0(+568, len=28, mod16=8, mod64=56), utf8.buf1(+600, len=16, mod16=8, mod64=24), f64.nulls(+616, len=64, mod16=8, mod64=40), f64.buf0(+680, len=48, mod16=8, mod64=40), i32.nulls(+728, len=64, mod16=8, mod64=24), i32.buf0(+792, len=24, mod16=8, mod64=24)]
+SUMMARY PartA mod64=0 dec27_accepted=10/27 dec27_rejected=17/27 all_accepted_inside_orig=true
+  SHAPE_SUMMARY mod64=0 shape=shape1_dec accepted=0 rejected=9 all_inside=0/0
+  SHAPE_SUMMARY mod64=0 shape=shape2_i32_dec accepted=5 rejected=4 all_inside=5/5
+  SHAPE_SUMMARY mod64=0 shape=shape3_utf8_dec accepted=5 rejected=4 all_inside=5/5
+  SHAPE_SUMMARY mod64=0 shape=no_decimal accepted=1 rejected=0 all_inside=1/1
+  REJECTED_LIST mod64=0 count=17 files=[s1_rows01.arrow, s1_rows02.arrow, s1_rows03.arrow, s2_rows03.arrow, s1_rows04.arrow, s2_rows04.arrow, s1_rows05.arrow, s3_rows05.arrow, s1_rows07.arrow, s2_rows07.arrow, s3_rows07.arrow, s1_rows09.arrow, s3_rows09.arrow, s1_rows16.arrow, s2_rows16.arrow, s1_rows17.arrow, s3_rows17.arrow]
+-- PartB addr_mod_64=8 --
+  ACCEPT mod64=8 file=s1_rows01.arrow shape=shape1_dec rows=1 bytes=304 all_inside=true non_empty_inside=true buffers=1/1 offsets=[dec.buf0(+280, len=16, mod16=0, mod64=32)]
+  REJECT mod64=8 file=s2_rows01.arrow shape=shape2_i32_dec rows=1 bytes=424 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  REJECT mod64=8 file=s3_rows01.arrow shape=shape3_utf8_dec rows=1 bytes=440 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=8 file=s1_rows02.arrow shape=shape1_dec rows=2 bytes=320 all_inside=true non_empty_inside=true buffers=1/1 offsets=[dec.buf0(+280, len=32, mod16=0, mod64=32)]
+  REJECT mod64=8 file=s2_rows02.arrow shape=shape2_i32_dec rows=2 bytes=440 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  REJECT mod64=8 file=s3_rows02.arrow shape=shape3_utf8_dec rows=2 bytes=472 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=8 file=s1_rows03.arrow shape=shape1_dec rows=3 bytes=336 all_inside=true non_empty_inside=true buffers=1/1 offsets=[dec.buf0(+280, len=48, mod16=0, mod64=32)]
+  ACCEPT mod64=8 file=s2_rows03.arrow shape=shape2_i32_dec rows=3 bytes=464 all_inside=true non_empty_inside=true buffers=2/2 offsets=[i32.buf0(+392, len=12, mod16=0, mod64=16), dec.buf0(+408, len=48, mod16=0, mod64=32)]
+  REJECT mod64=8 file=s3_rows03.arrow shape=shape3_utf8_dec rows=3 bytes=488 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=8 file=s1_rows04.arrow shape=shape1_dec rows=4 bytes=416 all_inside=true non_empty_inside=true buffers=2/2 offsets=[dec.nulls(+280, len=64, mod16=0, mod64=32), dec.buf0(+344, len=64, mod16=0, mod64=32)]
+  ACCEPT mod64=8 file=s2_rows04.arrow shape=shape2_i32_dec rows=4 bytes=544 all_inside=true non_empty_inside=true buffers=3/3 offsets=[i32.buf0(+392, len=16, mod16=0, mod64=16), dec.nulls(+408, len=64, mod16=0, mod64=32), dec.buf0(+472, len=64, mod16=0, mod64=32)]
+  REJECT mod64=8 file=s3_rows04.arrow shape=shape3_utf8_dec rows=4 bytes=584 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=8 file=s1_rows05.arrow shape=shape1_dec rows=5 bytes=432 all_inside=true non_empty_inside=true buffers=2/2 offsets=[dec.nulls(+280, len=64, mod16=0, mod64=32), dec.buf0(+344, len=80, mod16=0, mod64=32)]
+  REJECT mod64=8 file=s2_rows05.arrow shape=shape2_i32_dec rows=5 bytes=568 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=8 file=s3_rows05.arrow shape=shape3_utf8_dec rows=5 bytes=608 all_inside=true non_empty_inside=true buffers=4/4 offsets=[utf8.buf0(+400, len=24, mod16=8, mod64=24), utf8.buf1(+424, len=32, mod16=0, mod64=48), dec.nulls(+456, len=64, mod16=0, mod64=16), dec.buf0(+520, len=80, mod16=0, mod64=16)]
+  ACCEPT mod64=8 file=s1_rows07.arrow shape=shape1_dec rows=7 bytes=464 all_inside=true non_empty_inside=true buffers=2/2 offsets=[dec.nulls(+280, len=64, mod16=0, mod64=32), dec.buf0(+344, len=112, mod16=0, mod64=32)]
+  ACCEPT mod64=8 file=s2_rows07.arrow shape=shape2_i32_dec rows=7 bytes=608 all_inside=true non_empty_inside=true buffers=3/3 offsets=[i32.buf0(+392, len=28, mod16=0, mod64=16), dec.nulls(+424, len=64, mod16=0, mod64=48), dec.buf0(+488, len=112, mod16=0, mod64=48)]
+  ACCEPT mod64=8 file=s3_rows07.arrow shape=shape3_utf8_dec rows=7 bytes=656 all_inside=true non_empty_inside=true buffers=4/4 offsets=[utf8.buf0(+400, len=32, mod16=8, mod64=24), utf8.buf1(+432, len=40, mod16=8, mod64=56), dec.nulls(+472, len=64, mod16=0, mod64=32), dec.buf0(+536, len=112, mod16=0, mod64=32)]
+  ACCEPT mod64=8 file=s1_rows09.arrow shape=shape1_dec rows=9 bytes=496 all_inside=true non_empty_inside=true buffers=2/2 offsets=[dec.nulls(+280, len=64, mod16=0, mod64=32), dec.buf0(+344, len=144, mod16=0, mod64=32)]
+  REJECT mod64=8 file=s2_rows09.arrow shape=shape2_i32_dec rows=9 bytes=648 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=8 file=s3_rows09.arrow shape=shape3_utf8_dec rows=9 bytes=704 all_inside=true non_empty_inside=true buffers=4/4 offsets=[utf8.buf0(+400, len=40, mod16=8, mod64=24), utf8.buf1(+440, len=48, mod16=0, mod64=0), dec.nulls(+488, len=64, mod16=0, mod64=48), dec.buf0(+552, len=144, mod16=0, mod64=48)]
+  ACCEPT mod64=8 file=s1_rows16.arrow shape=shape1_dec rows=16 bytes=608 all_inside=true non_empty_inside=true buffers=2/2 offsets=[dec.nulls(+280, len=64, mod16=0, mod64=32), dec.buf0(+344, len=256, mod16=0, mod64=32)]
+  ACCEPT mod64=8 file=s2_rows16.arrow shape=shape2_i32_dec rows=16 bytes=784 all_inside=true non_empty_inside=true buffers=3/3 offsets=[i32.buf0(+392, len=64, mod16=0, mod64=16), dec.nulls(+456, len=64, mod16=0, mod64=16), dec.buf0(+520, len=256, mod16=0, mod64=16)]
+  REJECT mod64=8 file=s3_rows16.arrow shape=shape3_utf8_dec rows=16 bytes=888 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=8 file=s1_rows17.arrow shape=shape1_dec rows=17 bytes=624 all_inside=true non_empty_inside=true buffers=2/2 offsets=[dec.nulls(+280, len=64, mod16=0, mod64=32), dec.buf0(+344, len=272, mod16=0, mod64=32)]
+  REJECT mod64=8 file=s2_rows17.arrow shape=shape2_i32_dec rows=17 bytes=808 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8"
+  ACCEPT mod64=8 file=s3_rows17.arrow shape=shape3_utf8_dec rows=17 bytes=912 all_inside=true non_empty_inside=true buffers=4/4 offsets=[utf8.buf0(+400, len=72, mod16=8, mod64=24), utf8.buf1(+472, len=96, mod16=0, mod64=32), dec.nulls(+568, len=64, mod16=0, mod64=0), dec.buf0(+632, len=272, mod16=0, mod64=0)]
+  ACCEPT mod64=8 file=no_decimal_rows06.arrow shape=no_decimal rows=6 bytes=824 all_inside=true non_empty_inside=true buffers=7/7 offsets=[utf8.nulls(+504, len=64, mod16=0, mod64=0), utf8.buf0(+568, len=28, mod16=0, mod64=0), utf8.buf1(+600, len=16, mod16=0, mod64=32), f64.nulls(+616, len=64, mod16=0, mod64=48), f64.buf0(+680, len=48, mod16=0, mod64=48), i32.nulls(+728, len=64, mod16=0, mod64=32), i32.buf0(+792, len=24, mod16=0, mod64=32)]
+SUMMARY PartB mod64=8 dec27_accepted=17/27 dec27_rejected=10/27 all_accepted_inside_orig=true
+  SHAPE_SUMMARY mod64=8 shape=shape1_dec accepted=9 rejected=0 all_inside=9/9
+  SHAPE_SUMMARY mod64=8 shape=shape2_i32_dec accepted=4 rejected=5 all_inside=4/4
+  SHAPE_SUMMARY mod64=8 shape=shape3_utf8_dec accepted=4 rejected=5 all_inside=4/4
+  SHAPE_SUMMARY mod64=8 shape=no_decimal accepted=1 rejected=0 all_inside=1/1
+  REJECTED_LIST mod64=8 count=10 files=[s2_rows01.arrow, s3_rows01.arrow, s2_rows02.arrow, s3_rows02.arrow, s3_rows03.arrow, s3_rows04.arrow, s2_rows05.arrow, s2_rows09.arrow, s3_rows16.arrow, s2_rows17.arrow]
+-- PartB addr_mod_64=1 --
+  REJECT mod64=1 file=s1_rows01.arrow shape=shape1_dec rows=1 bytes=304 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7"
+  REJECT mod64=1 file=s2_rows01.arrow shape=shape2_i32_dec rows=1 bytes=424 error="Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s3_rows01.arrow shape=shape3_utf8_dec rows=1 bytes=440 error="Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s1_rows02.arrow shape=shape1_dec rows=2 bytes=320 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7"
+  REJECT mod64=1 file=s2_rows02.arrow shape=shape2_i32_dec rows=2 bytes=440 error="Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s3_rows02.arrow shape=shape3_utf8_dec rows=2 bytes=472 error="Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s1_rows03.arrow shape=shape1_dec rows=3 bytes=336 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7"
+  REJECT mod64=1 file=s2_rows03.arrow shape=shape2_i32_dec rows=3 bytes=464 error="Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s3_rows03.arrow shape=shape3_utf8_dec rows=3 bytes=488 error="Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s1_rows04.arrow shape=shape1_dec rows=4 bytes=416 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7"
+  REJECT mod64=1 file=s2_rows04.arrow shape=shape2_i32_dec rows=4 bytes=544 error="Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s3_rows04.arrow shape=shape3_utf8_dec rows=4 bytes=584 error="Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s1_rows05.arrow shape=shape1_dec rows=5 bytes=432 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7"
+  REJECT mod64=1 file=s2_rows05.arrow shape=shape2_i32_dec rows=5 bytes=568 error="Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s3_rows05.arrow shape=shape3_utf8_dec rows=5 bytes=608 error="Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s1_rows07.arrow shape=shape1_dec rows=7 bytes=464 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7"
+  REJECT mod64=1 file=s2_rows07.arrow shape=shape2_i32_dec rows=7 bytes=608 error="Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s3_rows07.arrow shape=shape3_utf8_dec rows=7 bytes=656 error="Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s1_rows09.arrow shape=shape1_dec rows=9 bytes=496 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7"
+  REJECT mod64=1 file=s2_rows09.arrow shape=shape2_i32_dec rows=9 bytes=648 error="Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s3_rows09.arrow shape=shape3_utf8_dec rows=9 bytes=704 error="Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s1_rows16.arrow shape=shape1_dec rows=16 bytes=608 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7"
+  REJECT mod64=1 file=s2_rows16.arrow shape=shape2_i32_dec rows=16 bytes=784 error="Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s3_rows16.arrow shape=shape3_utf8_dec rows=16 bytes=888 error="Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s1_rows17.arrow shape=shape1_dec rows=17 bytes=624 error="Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7"
+  REJECT mod64=1 file=s2_rows17.arrow shape=shape2_i32_dec rows=17 bytes=808 error="Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=s3_rows17.arrow shape=shape3_utf8_dec rows=17 bytes=912 error="Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+  REJECT mod64=1 file=no_decimal_rows06.arrow shape=no_decimal rows=6 bytes=824 error="Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1"
+SUMMARY PartB mod64=1 dec27_accepted=0/27 dec27_rejected=27/27 all_accepted_inside_orig=true
+  SHAPE_SUMMARY mod64=1 shape=shape1_dec accepted=0 rejected=9 all_inside=0/0
+  SHAPE_SUMMARY mod64=1 shape=shape2_i32_dec accepted=0 rejected=9 all_inside=0/0
+  SHAPE_SUMMARY mod64=1 shape=shape3_utf8_dec accepted=0 rejected=9 all_inside=0/0
+  SHAPE_SUMMARY mod64=1 shape=no_decimal accepted=0 rejected=1 all_inside=0/0
+  REJECTED_LIST mod64=1 count=28 files=[s1_rows01.arrow, s2_rows01.arrow, s3_rows01.arrow, s1_rows02.arrow, s2_rows02.arrow, s3_rows02.arrow, s1_rows03.arrow, s2_rows03.arrow, s3_rows03.arrow, s1_rows04.arrow, s2_rows04.arrow, s3_rows04.arrow, s1_rows05.arrow, s2_rows05.arrow, s3_rows05.arrow, s1_rows07.arrow, s2_rows07.arrow, s3_rows07.arrow, s1_rows09.arrow, s2_rows09.arrow, s3_rows09.arrow, s1_rows16.arrow, s2_rows16.arrow, s3_rows16.arrow, s1_rows17.arrow, s2_rows17.arrow, s3_rows17.arrow, no_decimal_rows06.arrow]
+--- PASS 2 ---
+-- PartA addr_mod_64=0 --
+  PASS 2 mod64=0: 28/28 identical to pass 1
+-- PartB addr_mod_64=8 --
+  PASS 2 mod64=8: 28/28 identical to pass 1
+-- PartB addr_mod_64=1 --
+  PASS 2 mod64=1: 28/28 identical to pass 1
+--- PASS 3 ---
+-- PartA addr_mod_64=0 --
+  PASS 3 mod64=0: 28/28 identical to pass 1
+-- PartB addr_mod_64=8 --
+  PASS 3 mod64=8: 28/28 identical to pass 1
+-- PartB addr_mod_64=1 --
+  PASS 3 mod64=1: 28/28 identical to pass 1
+=== OUTPUT END ===
+exit_code: 0
+load_average_after: 0.66 0.37 0.18 1/100 26344
+finished_utc: 2026-12-29T00:31:14Z
+=== LOG FOOTER ===
