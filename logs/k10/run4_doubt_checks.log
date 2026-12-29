@@ -1,0 +1,24 @@
+=== RUN HEADER ===
+command: k10/.venv/bin/python k10/doubt_checks.py 
+commit: 4ac7b431783b71f4cd7f3d413e06a17d1418d741 (clean)
+datetime_utc: 2026-12-29T00:38:55Z
+datetime_local: 2026-12-29T00:38:55+0000
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz
+cores: 4
+memory: total=15Gi used=671Mi free=12Gi available=14Gi
+load_average_start: 0.26 0.63 0.53 1/97 45382
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT ===
+=== DOUBT_CHECK_1: FIRST EXPORT WITH WARM CODE PATH IMMEDIATELY BEFORE ===
+DOUBT_PA rows=100 first_cold_med_us=48.807 first_warm_path_med_us=3.976 second_call_med_us=3.925
+DOUBT_PL1 rows=100 first_cold_med_us=62.874 first_warm_path_med_us=7.357 second_call_med_us=4.346
+DOUBT_PA rows=1000000 first_cold_med_us=63.447 first_warm_path_med_us=4.274 second_call_med_us=3.894
+DOUBT_PL1 rows=1000000 first_cold_med_us=71.041 first_warm_path_med_us=7.063 second_call_med_us=4.268
+DOUBT_PA rows=10000000 first_cold_med_us=105.370 first_warm_path_med_us=5.319 second_call_med_us=4.016
+DOUBT_PL1 rows=10000000 first_cold_med_us=128.054 first_warm_path_med_us=9.662 second_call_med_us=3.886
+=== DOUBT_CHECK_2: POLARS 2-CHUNK NUMERIC-ONLY RECHUNK CHECK ===
+DOUBT_PL2_NUM rows=1000000 chunks_before=2 chunks_after=1 stream_batches=1 first_export_us=6500.345 matched_src_ptrs=0/2
+=== RUN FOOTER ===
+exit_code: 0
+load_average_end: 0.32 0.64 0.53 1/97 45403
