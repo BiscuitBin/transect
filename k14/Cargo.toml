@@ -1,0 +1,13 @@
+[workspace]
+
+[package]
+name = "k14"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+tokio = { version = "=1.54.2", features = ["rt-multi-thread", "sync", "time", "macros"] }
+rayon = "=1.12.0"
+
+[profile.release]
+opt-level = 3
