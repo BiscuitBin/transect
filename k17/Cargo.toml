@@ -1,0 +1,12 @@
+[workspace]
+
+[package]
+name = "k17"
+version = "0.1.0"
+edition = "2024"
+
+[profile.release]
+opt-level = 3
+debug = false
+lto = "thin"
+codegen-units = 1
