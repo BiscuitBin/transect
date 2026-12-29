@@ -1,0 +1,177 @@
+=== RUN HEADER ===
+command: ./k17/target/release/k17
+commit: 481c287de4757559249b656bf1ac6639a17515d9
+date_utc: 2026-12-29T00:22:43Z
+date_local: Tue Dec 29 12:22:43 AM UTC 2026
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz
+cores: 4
+memory: 16393864 kB
+load_average_start: 0.30 0.17 0.06 1/99 11871
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT ===
+=== PART A: HEAP ALLOCATIONS ===
+part_a_meta: rows=100000 mean_packed_bytes=220.000
+control_a_neg_empty: iters=100000 allocs=0 reallocs=0 deallocs=0 allocs_per_iter=0.000000 reallocs_per_iter=0.000000 chk=14999850000
+control_a_pos_alloc_realloc: iters=100000 allocs=100000 reallocs=100000 deallocs=100000 allocs_per_iter=1.000000 reallocs_per_iter=1.000000 chk=9410597538137546832
+part_a_packed_reused: run=1 rows=100000 allocs=0 reallocs=0 deallocs=0 bytes=0 allocs_per_row=0.000000 reallocs_per_row=0.000000 chk=5000064720
+part_a_owned_with_cap: run=1 rows=100000 allocs=480000 reallocs=0 deallocs=480000 bytes=41960000 allocs_per_row=4.800000 reallocs_per_row=0.000000 chk=5000064720
+part_a_owned_vec_new: run=1 rows=100000 allocs=480000 reallocs=200000 deallocs=480000 bytes=99560000 allocs_per_row=4.800000 reallocs_per_row=2.000000 chk=5000064720
+part_a_packed_reused: run=2 rows=100000 allocs=0 reallocs=0 deallocs=0 bytes=0 allocs_per_row=0.000000 reallocs_per_row=0.000000 chk=5000064720
+part_a_owned_with_cap: run=2 rows=100000 allocs=480000 reallocs=0 deallocs=480000 bytes=41960000 allocs_per_row=4.800000 reallocs_per_row=0.000000 chk=5000064720
+part_a_owned_vec_new: run=2 rows=100000 allocs=480000 reallocs=200000 deallocs=480000 bytes=99560000 allocs_per_row=4.800000 reallocs_per_row=2.000000 chk=5000064720
+part_a_packed_reused: run=3 rows=100000 allocs=0 reallocs=0 deallocs=0 bytes=0 allocs_per_row=0.000000 reallocs_per_row=0.000000 chk=5000064720
+part_a_owned_with_cap: run=3 rows=100000 allocs=480000 reallocs=0 deallocs=480000 bytes=41960000 allocs_per_row=4.800000 reallocs_per_row=0.000000 chk=5000064720
+part_a_owned_vec_new: run=3 rows=100000 allocs=480000 reallocs=200000 deallocs=480000 bytes=99560000 allocs_per_row=4.800000 reallocs_per_row=2.000000 chk=5000064720
+=== PART B: FROM CACHE ===
+part_b_cpu_warmup: elapsed_ms=500.01 chk=17342814466750141121
+part_b_row_sizes: c10=146 c1000=13016 c65535=851971 str34=176 str4k=4238 str64k=65678
+control_b_neg_noop: run=1 iters=5000000 elapsed_ns=4710987 ns_per_read=0.9422 chk=775000000
+part_b_i64_col10: run=1 iters=5000000 elapsed_ns=15871975 ns_per_read=3.1744 chk=10248191151975173120
+part_b_i64_col1000: run=1 iters=5000000 elapsed_ns=15446967 ns_per_read=3.0894 chk=10248191151975173120
+part_b_i64_col65535: run=1 iters=5000000 elapsed_ns=14972428 ns_per_read=2.9945 chk=10248191151975173120
+part_b_str_34b: run=1 iters=5000000 elapsed_ns=62592428 ns_per_read=12.5185 chk=195000000
+part_b_str_4kib: run=1 iters=500000 elapsed_ns=50489512 ns_per_read=100.9790 chk=2058500000
+part_b_control_b_pos_str_64kib: run=1 iters=50000 elapsed_ns=89835285 ns_per_read=1796.7057 chk=3276850000
+control_b_neg_noop: run=2 iters=5000000 elapsed_ns=5005738 ns_per_read=1.0011 chk=775000000
+part_b_i64_col10: run=2 iters=5000000 elapsed_ns=17050129 ns_per_read=3.4100 chk=10248191151975173120
+part_b_i64_col1000: run=2 iters=5000000 elapsed_ns=16762280 ns_per_read=3.3525 chk=10248191151975173120
+part_b_i64_col65535: run=2 iters=5000000 elapsed_ns=16621071 ns_per_read=3.3242 chk=10248191151975173120
+part_b_str_34b: run=2 iters=5000000 elapsed_ns=65252219 ns_per_read=13.0504 chk=195000000
+part_b_str_4kib: run=2 iters=500000 elapsed_ns=54324939 ns_per_read=108.6499 chk=2058500000
+part_b_control_b_pos_str_64kib: run=2 iters=50000 elapsed_ns=82736016 ns_per_read=1654.7203 chk=3276850000
+control_b_neg_noop: run=3 iters=5000000 elapsed_ns=4344036 ns_per_read=0.8688 chk=775000000
+part_b_i64_col10: run=3 iters=5000000 elapsed_ns=21088359 ns_per_read=4.2177 chk=10248191151975173120
+part_b_i64_col1000: run=3 iters=5000000 elapsed_ns=16685669 ns_per_read=3.3371 chk=10248191151975173120
+part_b_i64_col65535: run=3 iters=5000000 elapsed_ns=16772691 ns_per_read=3.3545 chk=10248191151975173120
+part_b_str_34b: run=3 iters=5000000 elapsed_ns=65590792 ns_per_read=13.1182 chk=195000000
+part_b_str_4kib: run=3 iters=500000 elapsed_ns=51253417 ns_per_read=102.5068 chk=2058500000
+part_b_control_b_pos_str_64kib: run=3 iters=50000 elapsed_ns=82966622 ns_per_read=1659.3324 chk=3276850000
+control_b_neg_noop: run=4 iters=5000000 elapsed_ns=4383868 ns_per_read=0.8768 chk=775000000
+part_b_i64_col10: run=4 iters=5000000 elapsed_ns=16612647 ns_per_read=3.3225 chk=10248191151975173120
+part_b_i64_col1000: run=4 iters=5000000 elapsed_ns=15622456 ns_per_read=3.1245 chk=10248191151975173120
+part_b_i64_col65535: run=4 iters=5000000 elapsed_ns=15582250 ns_per_read=3.1164 chk=10248191151975173120
+part_b_str_34b: run=4 iters=5000000 elapsed_ns=61898892 ns_per_read=12.3798 chk=195000000
+part_b_str_4kib: run=4 iters=500000 elapsed_ns=47747962 ns_per_read=95.4959 chk=2058500000
+part_b_control_b_pos_str_64kib: run=4 iters=50000 elapsed_ns=77364328 ns_per_read=1547.2866 chk=3276850000
+control_b_neg_noop: run=5 iters=5000000 elapsed_ns=4155937 ns_per_read=0.8312 chk=775000000
+part_b_i64_col10: run=5 iters=5000000 elapsed_ns=14895836 ns_per_read=2.9792 chk=10248191151975173120
+part_b_i64_col1000: run=5 iters=5000000 elapsed_ns=14561636 ns_per_read=2.9123 chk=10248191151975173120
+part_b_i64_col65535: run=5 iters=5000000 elapsed_ns=14545043 ns_per_read=2.9090 chk=10248191151975173120
+part_b_str_34b: run=5 iters=5000000 elapsed_ns=58844842 ns_per_read=11.7690 chk=195000000
+part_b_str_4kib: run=5 iters=500000 elapsed_ns=45971726 ns_per_read=91.9435 chk=2058500000
+part_b_control_b_pos_str_64kib: run=5 iters=50000 elapsed_ns=71325036 ns_per_read=1426.5007 chk=3276850000
+control_b_neg_noop: run=6 iters=5000000 elapsed_ns=3842519 ns_per_read=0.7685 chk=775000000
+part_b_i64_col10: run=6 iters=5000000 elapsed_ns=13853144 ns_per_read=2.7706 chk=10248191151975173120
+part_b_i64_col1000: run=6 iters=5000000 elapsed_ns=14219404 ns_per_read=2.8439 chk=10248191151975173120
+part_b_i64_col65535: run=6 iters=5000000 elapsed_ns=14677475 ns_per_read=2.9355 chk=10248191151975173120
+part_b_str_34b: run=6 iters=5000000 elapsed_ns=60123190 ns_per_read=12.0246 chk=195000000
+part_b_str_4kib: run=6 iters=500000 elapsed_ns=47291582 ns_per_read=94.5832 chk=2058500000
+part_b_control_b_pos_str_64kib: run=6 iters=50000 elapsed_ns=77208530 ns_per_read=1544.1706 chk=3276850000
+control_b_neg_noop: run=7 iters=5000000 elapsed_ns=4158564 ns_per_read=0.8317 chk=775000000
+part_b_i64_col10: run=7 iters=5000000 elapsed_ns=14673595 ns_per_read=2.9347 chk=10248191151975173120
+part_b_i64_col1000: run=7 iters=5000000 elapsed_ns=14596371 ns_per_read=2.9193 chk=10248191151975173120
+part_b_i64_col65535: run=7 iters=5000000 elapsed_ns=14591693 ns_per_read=2.9183 chk=10248191151975173120
+part_b_str_34b: run=7 iters=5000000 elapsed_ns=60581352 ns_per_read=12.1163 chk=195000000
+part_b_str_4kib: run=7 iters=500000 elapsed_ns=47512051 ns_per_read=95.0241 chk=2058500000
+part_b_control_b_pos_str_64kib: run=7 iters=50000 elapsed_ns=74690357 ns_per_read=1493.8071 chk=3276850000
+control_b_neg_noop: run=8 iters=5000000 elapsed_ns=4406007 ns_per_read=0.8812 chk=775000000
+part_b_i64_col10: run=8 iters=5000000 elapsed_ns=14415378 ns_per_read=2.8831 chk=10248191151975173120
+part_b_i64_col1000: run=8 iters=5000000 elapsed_ns=14832911 ns_per_read=2.9666 chk=10248191151975173120
+part_b_i64_col65535: run=8 iters=5000000 elapsed_ns=14732850 ns_per_read=2.9466 chk=10248191151975173120
+part_b_str_34b: run=8 iters=5000000 elapsed_ns=60641260 ns_per_read=12.1283 chk=195000000
+part_b_str_4kib: run=8 iters=500000 elapsed_ns=48336571 ns_per_read=96.6731 chk=2058500000
+part_b_control_b_pos_str_64kib: run=8 iters=50000 elapsed_ns=73991911 ns_per_read=1479.8382 chk=3276850000
+control_b_neg_noop: run=9 iters=5000000 elapsed_ns=3995662 ns_per_read=0.7991 chk=775000000
+part_b_i64_col10: run=9 iters=5000000 elapsed_ns=14113599 ns_per_read=2.8227 chk=10248191151975173120
+part_b_i64_col1000: run=9 iters=5000000 elapsed_ns=14107127 ns_per_read=2.8214 chk=10248191151975173120
+part_b_i64_col65535: run=9 iters=5000000 elapsed_ns=13865755 ns_per_read=2.7732 chk=10248191151975173120
+part_b_str_34b: run=9 iters=5000000 elapsed_ns=57691058 ns_per_read=11.5382 chk=195000000
+part_b_str_4kib: run=9 iters=500000 elapsed_ns=43959249 ns_per_read=87.9185 chk=2058500000
+part_b_control_b_pos_str_64kib: run=9 iters=50000 elapsed_ns=71282860 ns_per_read=1425.6572 chk=3276850000
+control_b_neg_noop: run=10 iters=5000000 elapsed_ns=3840071 ns_per_read=0.7680 chk=775000000
+part_b_i64_col10: run=10 iters=5000000 elapsed_ns=14104496 ns_per_read=2.8209 chk=10248191151975173120
+part_b_i64_col1000: run=10 iters=5000000 elapsed_ns=13643679 ns_per_read=2.7287 chk=10248191151975173120
+part_b_i64_col65535: run=10 iters=5000000 elapsed_ns=13838029 ns_per_read=2.7676 chk=10248191151975173120
+part_b_str_34b: run=10 iters=5000000 elapsed_ns=58332944 ns_per_read=11.6666 chk=195000000
+part_b_str_4kib: run=10 iters=500000 elapsed_ns=46332505 ns_per_read=92.6650 chk=2058500000
+part_b_control_b_pos_str_64kib: run=10 iters=50000 elapsed_ns=74903406 ns_per_read=1498.0681 chk=3276850000
+control_b_neg_noop_summary: min=0.7680 median=0.8503 max=1.0011
+part_b_i64_col10_summary: min=2.7706 median=2.9569 max=4.2177
+part_b_i64_col1000_summary: min=2.7287 median=2.9429 max=3.3525
+part_b_i64_col65535_summary: min=2.7676 median=2.9410 max=3.3545
+part_b_str_34b_summary: min=11.5382 median=12.1223 max=13.1182
+part_b_str_4kib_summary: min=87.9185 median=95.2600 max=108.6499
+part_b_control_b_pos_str_64kib_summary: min=1425.6572 median=1521.1194 max=1796.7057
+control_b_pos_2x_i64: t1_ns=14650870 t2_ns=29293843 ratio=1.9995
+control_b_pos_2x_str34: t1_ns=58411779 t2_ns=115473537 ratio=1.9769
+=== PART C: NOT FROM CACHE ===
+part_c_256m_meta: rows=1248537 row_bytes=215 total_bytes=268435455 mib=256.000 passes=6 steps_per_pass=200000
+part_c_256m_full_i64: pass=1 steps=200000 elapsed_ns=50737555 ns_per_read=253.6878 end_idx=338629
+part_c_256m_full_i64: pass=2 steps=200000 elapsed_ns=48735684 ns_per_read=243.6784 end_idx=248439
+part_c_256m_full_i64: pass=3 steps=200000 elapsed_ns=49271820 ns_per_read=246.3591 end_idx=717419
+part_c_256m_full_i64: pass=4 steps=200000 elapsed_ns=49515860 ns_per_read=247.5793 end_idx=728300
+part_c_256m_full_i64: pass=5 steps=200000 elapsed_ns=49131913 ns_per_read=245.6596 end_idx=413202
+part_c_256m_full_i64: pass=6 steps=200000 elapsed_ns=50545029 ns_per_read=252.7251 end_idx=404626
+part_c_256m_full_i64_summary: min=243.6784 median=246.9692 max=253.6878
+part_c_256m_full_str34: pass=1 steps=200000 elapsed_ns=76761796 ns_per_read=383.8090 end_idx=338629 tail_xor=83
+part_c_256m_full_str34: pass=2 steps=200000 elapsed_ns=76825783 ns_per_read=384.1289 end_idx=248439 tail_xor=90
+part_c_256m_full_str34: pass=3 steps=200000 elapsed_ns=76490607 ns_per_read=382.4530 end_idx=717419 tail_xor=85
+part_c_256m_full_str34: pass=4 steps=200000 elapsed_ns=76853246 ns_per_read=384.2662 end_idx=728300 tail_xor=83
+part_c_256m_full_str34: pass=5 steps=200000 elapsed_ns=76089217 ns_per_read=380.4461 end_idx=413202 tail_xor=84
+part_c_256m_full_str34: pass=6 steps=200000 elapsed_ns=76452209 ns_per_read=382.2610 end_idx=404626 tail_xor=6
+part_c_256m_full_str34_summary: min=380.4461 median=383.1310 max=384.2662
+part_c_256m_bare_i64: pass=1 steps=200000 elapsed_ns=44514542 ns_per_read=222.5727 end_idx=338629
+part_c_256m_bare_i64: pass=2 steps=200000 elapsed_ns=46558061 ns_per_read=232.7903 end_idx=248439
+part_c_256m_bare_i64: pass=3 steps=200000 elapsed_ns=47762769 ns_per_read=238.8138 end_idx=717419
+part_c_256m_bare_i64: pass=4 steps=200000 elapsed_ns=44348767 ns_per_read=221.7438 end_idx=728300
+part_c_256m_bare_i64: pass=5 steps=200000 elapsed_ns=44311919 ns_per_read=221.5596 end_idx=413202
+part_c_256m_bare_i64: pass=6 steps=200000 elapsed_ns=44722548 ns_per_read=223.6127 end_idx=404626
+part_c_256m_bare_i64_summary: min=221.5596 median=223.0927 max=238.8138
+part_c_256m_bare_str34: pass=1 steps=200000 elapsed_ns=49035321 ns_per_read=245.1766 end_idx=338629
+part_c_256m_bare_str34: pass=2 steps=200000 elapsed_ns=61955157 ns_per_read=309.7758 end_idx=248439
+part_c_256m_bare_str34: pass=3 steps=200000 elapsed_ns=53071666 ns_per_read=265.3583 end_idx=717419
+part_c_256m_bare_str34: pass=4 steps=200000 elapsed_ns=52702438 ns_per_read=263.5122 end_idx=728300
+part_c_256m_bare_str34: pass=5 steps=200000 elapsed_ns=52330877 ns_per_read=261.6544 end_idx=413202
+part_c_256m_bare_str34: pass=6 steps=200000 elapsed_ns=53119019 ns_per_read=265.5951 end_idx=404626
+part_c_256m_bare_str34_summary: min=245.1766 median=264.4353 max=309.7758
+control_c_pos_256m_seq_full_i64: pass=1 steps=200000 elapsed_ns=6504981 ns_per_read=32.5249 chk=124804488413
+control_c_pos_256m_seq_full_i64: pass=2 steps=200000 elapsed_ns=6418981 ns_per_read=32.0949 chk=124761293128
+control_c_pos_256m_seq_full_i64: pass=3 steps=200000 elapsed_ns=6629908 ns_per_read=33.1495 chk=124744971972
+control_c_pos_256m_seq_full_i64: pass=4 steps=200000 elapsed_ns=6271904 ns_per_read=31.3595 chk=124678432591
+control_c_pos_256m_seq_full_i64: pass=5 steps=200000 elapsed_ns=6485240 ns_per_read=32.4262 chk=125096046964
+control_c_pos_256m_seq_full_i64: pass=6 steps=200000 elapsed_ns=6358210 ns_per_read=31.7910 chk=125086315211
+control_c_pos_256m_seq_full_i64_summary: min=31.3595 median=32.2606 max=33.1495
+part_c_cached_meta: rows=64 row_bytes=215 total_bytes=13760 kib=13.438 passes=6 steps_per_pass=200000
+part_c_cached_full_i64: pass=1 steps=200000 elapsed_ns=1614342 ns_per_read=8.0717 end_idx=0
+part_c_cached_full_i64: pass=2 steps=200000 elapsed_ns=1614200 ns_per_read=8.0710 end_idx=0
+part_c_cached_full_i64: pass=3 steps=200000 elapsed_ns=1632271 ns_per_read=8.1614 end_idx=0
+part_c_cached_full_i64: pass=4 steps=200000 elapsed_ns=1617440 ns_per_read=8.0872 end_idx=0
+part_c_cached_full_i64: pass=5 steps=200000 elapsed_ns=1594976 ns_per_read=7.9749 end_idx=0
+part_c_cached_full_i64: pass=6 steps=200000 elapsed_ns=1597963 ns_per_read=7.9898 end_idx=0
+part_c_cached_full_i64_summary: min=7.9749 median=8.0714 max=8.1614
+part_c_cached_full_str34: pass=1 steps=200000 elapsed_ns=6124499 ns_per_read=30.6225 end_idx=0 tail_xor=8
+part_c_cached_full_str34: pass=2 steps=200000 elapsed_ns=6175463 ns_per_read=30.8773 end_idx=0 tail_xor=8
+part_c_cached_full_str34: pass=3 steps=200000 elapsed_ns=6096323 ns_per_read=30.4816 end_idx=0 tail_xor=8
+part_c_cached_full_str34: pass=4 steps=200000 elapsed_ns=6186411 ns_per_read=30.9321 end_idx=0 tail_xor=8
+part_c_cached_full_str34: pass=5 steps=200000 elapsed_ns=6200359 ns_per_read=31.0018 end_idx=0 tail_xor=8
+part_c_cached_full_str34: pass=6 steps=200000 elapsed_ns=6090784 ns_per_read=30.4539 end_idx=0 tail_xor=8
+part_c_cached_full_str34_summary: min=30.4539 median=30.7499 max=31.0018
+part_c_cached_bare_i64: pass=1 steps=200000 elapsed_ns=1367396 ns_per_read=6.8370 end_idx=0
+part_c_cached_bare_i64: pass=2 steps=200000 elapsed_ns=1351370 ns_per_read=6.7569 end_idx=0
+part_c_cached_bare_i64: pass=3 steps=200000 elapsed_ns=1327944 ns_per_read=6.6397 end_idx=0
+part_c_cached_bare_i64: pass=4 steps=200000 elapsed_ns=1366563 ns_per_read=6.8328 end_idx=0
+part_c_cached_bare_i64: pass=5 steps=200000 elapsed_ns=1328623 ns_per_read=6.6431 end_idx=0
+part_c_cached_bare_i64: pass=6 steps=200000 elapsed_ns=1353455 ns_per_read=6.7673 end_idx=0
+part_c_cached_bare_i64_summary: min=6.6397 median=6.7621 max=6.8370
+part_c_cached_bare_str34: pass=1 steps=200000 elapsed_ns=1731947 ns_per_read=8.6597 end_idx=0
+part_c_cached_bare_str34: pass=2 steps=200000 elapsed_ns=1733377 ns_per_read=8.6669 end_idx=0
+part_c_cached_bare_str34: pass=3 steps=200000 elapsed_ns=1693464 ns_per_read=8.4673 end_idx=0
+part_c_cached_bare_str34: pass=4 steps=200000 elapsed_ns=1721725 ns_per_read=8.6086 end_idx=0
+part_c_cached_bare_str34: pass=5 steps=200000 elapsed_ns=1725554 ns_per_read=8.6278 end_idx=0
+part_c_cached_bare_str34: pass=6 steps=200000 elapsed_ns=1723577 ns_per_read=8.6179 end_idx=0
+part_c_cached_bare_str34_summary: min=8.4673 median=8.6228 max=8.6669
+=== RUN FOOTER ===
+exit_code: 0
+load_average_end: 0.36 0.18 0.06 1/99 11880
+date_utc_end: 2026-12-29T00:22:49Z
