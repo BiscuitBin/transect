@@ -1,0 +1,544 @@
+=== RUN HEADER ===
+command: ./k10/run.sh 
+commit: d6ddc6f0c2bd12c680a48bd3a2078660cbbc5146 (clean)
+datetime_utc: 2026-12-29T00:39:34Z
+datetime_local: 2026-12-29T00:39:34+0000
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz
+cores: 4
+memory: total=15Gi used=674Mi free=12Gi available=14Gi
+load_average_start: 0.25 0.58 0.51 1/97 46504
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT ===
+Using CPython 3.12.16 interpreter at: /opt/pyenv/versions/3.12.16/bin/python3.12
+Creating virtual environment at: /tmp/k10_venv.scPuCn
+Activate with: source /tmp/k10_venv.scPuCn/bin/activate
+Using Python 3.12.16 environment at: /tmp/k10_venv.scPuCn
+Resolved 4 packages in 5ms
+Installed 4 packages in 13ms
+ + maturin==1.17.3
+ + polars==2.2.0
+ + polars-runtime-32==2.2.0
+ + pyarrow==26.0.1
+🐍 Found CPython 3.12 at /tmp/k10_venv.scPuCn/bin/python
+🔗 Found pyo3 bindings
+   Compiling pyo3-ffi v0.30.1
+   Compiling pyo3 v0.30.1
+   Compiling numpy v0.30.0
+   Compiling pyo3-arrow v0.21.0
+   Compiling k10_ext v0.1.0 (/home/antigravity/work-g4/k10)
+    Finished `release` profile [optimized] target(s) in 13.86s
+📦 Built wheel for CPython 3.12 to /tmp/.tmpqO4Cpm/k10_ext-0.1.0-cp312-cp312-linux_x86_64.whl
+✏️ Setting installed package as editable
+🛠 Installed k10_ext-0.1.0
+ENV python=3.12.16 gil_enabled=True platform=linux pyarrow=26.0.1 polars=2.2.0
+=== CONTROLS ===
+CONTROL_1_COPY_ADDRS matched=0/6 PASS
+CONTROL_2_VIEW_ADDRS matched=6/6 PASS
+CONTROL_3_4_TIMING rows=100 copied_bytes=1600 noop_med_us=0.137 copy_med_us=4.021
+CONTROL_3_4_TIMING rows=1000000 copied_bytes=16000000 noop_med_us=0.165 copy_med_us=1450.005
+CONTROL_3_4_TIMING rows=10000000 copied_bytes=160000000 noop_med_us=0.186 copy_med_us=97675.638
+=== PART A: PYARROW RECORD BATCH ===
+PART_A_BUF case=small_unsliced_run0 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_unsliced_run0 col=i(Int64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9ce00280 py_size=64 rust_ptr=0x29a9ce00280 rust_len=64 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run0 col=i exact_list_equal=True rows=8
+PART_A_BUF case=small_unsliced_run0 col=f(Float64) buf_idx=0 kind=validity py_offset=0 rust_offset=0 rust_bit_offset=0 py_ptr=0x29a9ce002c0 py_size=1 rust_ptr=0x29a9ce002c0 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_BUF case=small_unsliced_run0 col=f(Float64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9ce00300 py_size=64 rust_ptr=0x29a9ce00300 rust_len=64 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run0 col=f exact_list_equal=True rows=8
+PART_A_BUF case=small_unsliced_run0 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_unsliced_run0 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9ce00340 py_size=36 rust_ptr=0x29a9ce00340 rust_len=36 delta=0 status=EXACT_MATCH
+PART_A_BUF case=small_unsliced_run0 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=0 rust_offset=0 py_ptr=0x29a9ce20400 py_size=264 rust_ptr=0x29a9ce20400 rust_len=264 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run0 col=s exact_list_equal=True rows=8
+PART_A_BUF case=small_unsliced_run0 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_unsliced_run0 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9ce00400 py_size=1 rust_ptr=0x29a9ce00400 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run0 col=b exact_list_equal=True rows=8
+PART_A_SUMMARY case=small_unsliced_run0 rows=8 total_non_none_bufs=6 exact_matches=6 shifted_same_mem=0 differs=0
+PART_A_BUF case=small_sliced_2_4_run0 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_sliced_2_4_run0 col=i(Int64) buf_idx=1 kind=data_0 py_offset=2 rust_offset=0 py_ptr=0x29a9ce00280 py_size=64 rust_ptr=0x29a9ce00290 rust_len=32 delta=16 status=SAME_MEM_SHIFTED_BY_16
+PART_A_VALS case=small_sliced_2_4_run0 col=i exact_list_equal=True rows=4
+PART_A_BUF case=small_sliced_2_4_run0 col=f(Float64) buf_idx=0 kind=validity py_offset=2 rust_offset=0 rust_bit_offset=2 py_ptr=0x29a9ce002c0 py_size=1 rust_ptr=0x29a9ce002c0 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_BUF case=small_sliced_2_4_run0 col=f(Float64) buf_idx=1 kind=data_0 py_offset=2 rust_offset=0 py_ptr=0x29a9ce00300 py_size=64 rust_ptr=0x29a9ce00310 rust_len=32 delta=16 status=SAME_MEM_SHIFTED_BY_16
+PART_A_VALS case=small_sliced_2_4_run0 col=f exact_list_equal=True rows=4
+PART_A_BUF case=small_sliced_2_4_run0 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_sliced_2_4_run0 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=2 rust_offset=0 py_ptr=0x29a9ce00340 py_size=36 rust_ptr=0x29a9ce00348 rust_len=20 delta=8 status=SAME_MEM_SHIFTED_BY_8
+PART_A_BUF case=small_sliced_2_4_run0 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=2 rust_offset=0 py_ptr=0x29a9ce20400 py_size=264 rust_ptr=0x29a9ce20400 rust_len=198 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_sliced_2_4_run0 col=s exact_list_equal=True rows=4
+PART_A_BUF case=small_sliced_2_4_run0 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_sliced_2_4_run0 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=2 rust_offset=2 py_ptr=0x29a9ce00400 py_size=1 rust_ptr=0x29a9ce00400 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_sliced_2_4_run0 col=b exact_list_equal=True rows=4
+PART_A_SUMMARY case=small_sliced_2_4_run0 rows=4 total_non_none_bufs=6 exact_matches=3 shifted_same_mem=3 differs=0
+PART_A_BUF case=large_1m_unsliced_run0 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_unsliced_run0 col=i(Int64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9ce70000 py_size=8000000 rust_ptr=0x29a9ce70000 rust_len=8000000 delta=0 status=EXACT_MATCH
+PART_A_VALS case=large_1m_unsliced_run0 col=i checksum_match=True fnv64=14483583488498884709 summary="i64_sum=6499988500000"
+PART_A_BUF case=large_1m_unsliced_run0 col=f(Float64) buf_idx=0 kind=validity py_offset=0 rust_offset=0 rust_bit_offset=0 py_ptr=0x29a9d640000 py_size=125000 rust_ptr=0x29a9d640000 rust_len=125000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run0 col=f(Float64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9da40000 py_size=8000000 rust_ptr=0x29a9da40000 rust_len=8000000 delta=0 status=EXACT_MATCH
+PART_A_VALS case=large_1m_unsliced_run0 col=f checksum_match=True fnv64=18013435385321173029 summary="f64_non_null=800000 bits_sum=15990072799586680832"
+PART_A_BUF case=large_1m_unsliced_run0 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_unsliced_run0 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9e210000 py_size=4000004 rust_ptr=0x29a9e210000 rust_len=4000004 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run0 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=0 rust_offset=0 py_ptr=0x29aa4c00000 py_size=27000000 rust_ptr=0x29aa4c00000 rust_len=27000000 delta=0 status=EXACT_MATCH
+PART_A_VALS case=large_1m_unsliced_run0 col=s checksum_match=True fnv64=14175354624801792517 summary="utf8_bytes=27000000"
+PART_A_BUF case=large_1m_unsliced_run0 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_unsliced_run0 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9d660000 py_size=125000 rust_ptr=0x29a9d660000 rust_len=125000 delta=0 status=EXACT_MATCH
+PART_A_VALS case=large_1m_unsliced_run0 col=b checksum_match=True fnv64=16852309727897011755 summary="bool_true=333334"
+PART_A_SUMMARY case=large_1m_unsliced_run0 rows=1000000 total_non_none_bufs=6 exact_matches=6 shifted_same_mem=0 differs=0
+PART_A_BUF case=large_1m_sliced_100k_500k_run0 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_sliced_100k_500k_run0 col=i(Int64) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=0 py_ptr=0x29a9ce70000 py_size=8000000 rust_ptr=0x29a9cf33500 rust_len=4000000 delta=800000 status=SAME_MEM_SHIFTED_BY_800000
+PART_A_VALS case=large_1m_sliced_100k_500k_run0 col=i checksum_match=True fnv64=10937132152362420741 summary="i64_sum=2274994250000"
+PART_A_BUF case=large_1m_sliced_100k_500k_run0 col=f(Float64) buf_idx=0 kind=validity py_offset=100000 rust_offset=0 rust_bit_offset=100000 py_ptr=0x29a9d640000 py_size=125000 rust_ptr=0x29a9d640000 rust_len=75000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_sliced_100k_500k_run0 col=f(Float64) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=0 py_ptr=0x29a9da40000 py_size=8000000 rust_ptr=0x29a9db03500 rust_len=4000000 delta=800000 status=SAME_MEM_SHIFTED_BY_800000
+PART_A_VALS case=large_1m_sliced_100k_500k_run0 col=f checksum_match=True fnv64=3569506603976296869 summary="f64_non_null=400000 bits_sum=11954779501180747776"
+PART_A_BUF case=large_1m_sliced_100k_500k_run0 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_sliced_100k_500k_run0 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=0 py_ptr=0x29a9e210000 py_size=4000004 rust_ptr=0x29a9e271a80 rust_len=2000004 delta=400000 status=SAME_MEM_SHIFTED_BY_400000
+PART_A_BUF case=large_1m_sliced_100k_500k_run0 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=100000 rust_offset=0 py_ptr=0x29aa4c00000 py_size=27000000 rust_ptr=0x29aa4c00000 rust_len=16200000 delta=0 status=EXACT_MATCH
+PART_A_VALS case=large_1m_sliced_100k_500k_run0 col=s checksum_match=True fnv64=11043182964388588885 summary="utf8_bytes=13500000"
+PART_A_BUF case=large_1m_sliced_100k_500k_run0 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_sliced_100k_500k_run0 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=100000 py_ptr=0x29a9d660000 py_size=125000 rust_ptr=0x29a9d660000 rust_len=75000 delta=0 status=EXACT_MATCH
+PART_A_VALS case=large_1m_sliced_100k_500k_run0 col=b checksum_match=True fnv64=11884275212553057599 summary="bool_true=166666"
+PART_A_SUMMARY case=large_1m_sliced_100k_500k_run0 rows=500000 total_non_none_bufs=6 exact_matches=3 shifted_same_mem=3 differs=0
+PART_A_BUF case=small_unsliced_run1 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_unsliced_run1 col=i(Int64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9ce00500 py_size=64 rust_ptr=0x29a9ce00500 rust_len=64 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run1 col=i exact_list_equal=True rows=8
+PART_A_BUF case=small_unsliced_run1 col=f(Float64) buf_idx=0 kind=validity py_offset=0 rust_offset=0 rust_bit_offset=0 py_ptr=0x29a9ce00540 py_size=1 rust_ptr=0x29a9ce00540 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_BUF case=small_unsliced_run1 col=f(Float64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9ce00580 py_size=64 rust_ptr=0x29a9ce00580 rust_len=64 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run1 col=f exact_list_equal=True rows=8
+PART_A_BUF case=small_unsliced_run1 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_unsliced_run1 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9ce005c0 py_size=36 rust_ptr=0x29a9ce005c0 rust_len=36 delta=0 status=EXACT_MATCH
+PART_A_BUF case=small_unsliced_run1 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=0 rust_offset=0 py_ptr=0x29a9ce20800 py_size=264 rust_ptr=0x29a9ce20800 rust_len=264 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run1 col=s exact_list_equal=True rows=8
+PART_A_BUF case=small_unsliced_run1 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_unsliced_run1 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9ce00680 py_size=1 rust_ptr=0x29a9ce00680 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run1 col=b exact_list_equal=True rows=8
+PART_A_SUMMARY case=small_unsliced_run1 rows=8 total_non_none_bufs=6 exact_matches=6 shifted_same_mem=0 differs=0
+PART_A_BUF case=small_sliced_2_4_run1 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_sliced_2_4_run1 col=i(Int64) buf_idx=1 kind=data_0 py_offset=2 rust_offset=0 py_ptr=0x29a9ce00500 py_size=64 rust_ptr=0x29a9ce00510 rust_len=32 delta=16 status=SAME_MEM_SHIFTED_BY_16
+PART_A_VALS case=small_sliced_2_4_run1 col=i exact_list_equal=True rows=4
+PART_A_BUF case=small_sliced_2_4_run1 col=f(Float64) buf_idx=0 kind=validity py_offset=2 rust_offset=0 rust_bit_offset=2 py_ptr=0x29a9ce00540 py_size=1 rust_ptr=0x29a9ce00540 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_BUF case=small_sliced_2_4_run1 col=f(Float64) buf_idx=1 kind=data_0 py_offset=2 rust_offset=0 py_ptr=0x29a9ce00580 py_size=64 rust_ptr=0x29a9ce00590 rust_len=32 delta=16 status=SAME_MEM_SHIFTED_BY_16
+PART_A_VALS case=small_sliced_2_4_run1 col=f exact_list_equal=True rows=4
+PART_A_BUF case=small_sliced_2_4_run1 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_sliced_2_4_run1 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=2 rust_offset=0 py_ptr=0x29a9ce005c0 py_size=36 rust_ptr=0x29a9ce005c8 rust_len=20 delta=8 status=SAME_MEM_SHIFTED_BY_8
+PART_A_BUF case=small_sliced_2_4_run1 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=2 rust_offset=0 py_ptr=0x29a9ce20800 py_size=264 rust_ptr=0x29a9ce20800 rust_len=198 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_sliced_2_4_run1 col=s exact_list_equal=True rows=4
+PART_A_BUF case=small_sliced_2_4_run1 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_sliced_2_4_run1 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=2 rust_offset=2 py_ptr=0x29a9ce00680 py_size=1 rust_ptr=0x29a9ce00680 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_sliced_2_4_run1 col=b exact_list_equal=True rows=4
+PART_A_SUMMARY case=small_sliced_2_4_run1 rows=4 total_non_none_bufs=6 exact_matches=3 shifted_same_mem=3 differs=0
+PART_A_BUF case=large_1m_unsliced_run1 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_unsliced_run1 col=i(Int64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9ce70000 py_size=8000000 rust_ptr=0x29a9ce70000 rust_len=8000000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run1 col=f(Float64) buf_idx=0 kind=validity py_offset=0 rust_offset=0 rust_bit_offset=0 py_ptr=0x29a9d640000 py_size=125000 rust_ptr=0x29a9d640000 rust_len=125000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run1 col=f(Float64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9da40000 py_size=8000000 rust_ptr=0x29a9da40000 rust_len=8000000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run1 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_unsliced_run1 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9e210000 py_size=4000004 rust_ptr=0x29a9e210000 rust_len=4000004 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run1 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=0 rust_offset=0 py_ptr=0x29aa4c00000 py_size=27000000 rust_ptr=0x29aa4c00000 rust_len=27000000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run1 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_unsliced_run1 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9d680000 py_size=125000 rust_ptr=0x29a9d680000 rust_len=125000 delta=0 status=EXACT_MATCH
+PART_A_SUMMARY case=large_1m_unsliced_run1 rows=1000000 total_non_none_bufs=6 exact_matches=6 shifted_same_mem=0 differs=0
+PART_A_BUF case=large_1m_sliced_100k_500k_run1 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_sliced_100k_500k_run1 col=i(Int64) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=0 py_ptr=0x29a9ce70000 py_size=8000000 rust_ptr=0x29a9cf33500 rust_len=4000000 delta=800000 status=SAME_MEM_SHIFTED_BY_800000
+PART_A_BUF case=large_1m_sliced_100k_500k_run1 col=f(Float64) buf_idx=0 kind=validity py_offset=100000 rust_offset=0 rust_bit_offset=100000 py_ptr=0x29a9d640000 py_size=125000 rust_ptr=0x29a9d640000 rust_len=75000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_sliced_100k_500k_run1 col=f(Float64) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=0 py_ptr=0x29a9da40000 py_size=8000000 rust_ptr=0x29a9db03500 rust_len=4000000 delta=800000 status=SAME_MEM_SHIFTED_BY_800000
+PART_A_BUF case=large_1m_sliced_100k_500k_run1 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_sliced_100k_500k_run1 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=0 py_ptr=0x29a9e210000 py_size=4000004 rust_ptr=0x29a9e271a80 rust_len=2000004 delta=400000 status=SAME_MEM_SHIFTED_BY_400000
+PART_A_BUF case=large_1m_sliced_100k_500k_run1 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=100000 rust_offset=0 py_ptr=0x29aa4c00000 py_size=27000000 rust_ptr=0x29aa4c00000 rust_len=16200000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_sliced_100k_500k_run1 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_sliced_100k_500k_run1 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=100000 py_ptr=0x29a9d680000 py_size=125000 rust_ptr=0x29a9d680000 rust_len=75000 delta=0 status=EXACT_MATCH
+PART_A_SUMMARY case=large_1m_sliced_100k_500k_run1 rows=500000 total_non_none_bufs=6 exact_matches=3 shifted_same_mem=3 differs=0
+PART_A_BUF case=small_unsliced_run2 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_unsliced_run2 col=i(Int64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9ce00780 py_size=64 rust_ptr=0x29a9ce00780 rust_len=64 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run2 col=i exact_list_equal=True rows=8
+PART_A_BUF case=small_unsliced_run2 col=f(Float64) buf_idx=0 kind=validity py_offset=0 rust_offset=0 rust_bit_offset=0 py_ptr=0x29a9ce007c0 py_size=1 rust_ptr=0x29a9ce007c0 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_BUF case=small_unsliced_run2 col=f(Float64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9ce00800 py_size=64 rust_ptr=0x29a9ce00800 rust_len=64 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run2 col=f exact_list_equal=True rows=8
+PART_A_BUF case=small_unsliced_run2 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_unsliced_run2 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9ce00840 py_size=36 rust_ptr=0x29a9ce00840 rust_len=36 delta=0 status=EXACT_MATCH
+PART_A_BUF case=small_unsliced_run2 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=0 rust_offset=0 py_ptr=0x29a9ce20c00 py_size=264 rust_ptr=0x29a9ce20c00 rust_len=264 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run2 col=s exact_list_equal=True rows=8
+PART_A_BUF case=small_unsliced_run2 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_unsliced_run2 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9ce00900 py_size=1 rust_ptr=0x29a9ce00900 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run2 col=b exact_list_equal=True rows=8
+PART_A_SUMMARY case=small_unsliced_run2 rows=8 total_non_none_bufs=6 exact_matches=6 shifted_same_mem=0 differs=0
+PART_A_BUF case=small_sliced_2_4_run2 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_sliced_2_4_run2 col=i(Int64) buf_idx=1 kind=data_0 py_offset=2 rust_offset=0 py_ptr=0x29a9ce00780 py_size=64 rust_ptr=0x29a9ce00790 rust_len=32 delta=16 status=SAME_MEM_SHIFTED_BY_16
+PART_A_VALS case=small_sliced_2_4_run2 col=i exact_list_equal=True rows=4
+PART_A_BUF case=small_sliced_2_4_run2 col=f(Float64) buf_idx=0 kind=validity py_offset=2 rust_offset=0 rust_bit_offset=2 py_ptr=0x29a9ce007c0 py_size=1 rust_ptr=0x29a9ce007c0 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_BUF case=small_sliced_2_4_run2 col=f(Float64) buf_idx=1 kind=data_0 py_offset=2 rust_offset=0 py_ptr=0x29a9ce00800 py_size=64 rust_ptr=0x29a9ce00810 rust_len=32 delta=16 status=SAME_MEM_SHIFTED_BY_16
+PART_A_VALS case=small_sliced_2_4_run2 col=f exact_list_equal=True rows=4
+PART_A_BUF case=small_sliced_2_4_run2 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_sliced_2_4_run2 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=2 rust_offset=0 py_ptr=0x29a9ce00840 py_size=36 rust_ptr=0x29a9ce00848 rust_len=20 delta=8 status=SAME_MEM_SHIFTED_BY_8
+PART_A_BUF case=small_sliced_2_4_run2 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=2 rust_offset=0 py_ptr=0x29a9ce20c00 py_size=264 rust_ptr=0x29a9ce20c00 rust_len=198 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_sliced_2_4_run2 col=s exact_list_equal=True rows=4
+PART_A_BUF case=small_sliced_2_4_run2 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_sliced_2_4_run2 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=2 rust_offset=2 py_ptr=0x29a9ce00900 py_size=1 rust_ptr=0x29a9ce00900 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_sliced_2_4_run2 col=b exact_list_equal=True rows=4
+PART_A_SUMMARY case=small_sliced_2_4_run2 rows=4 total_non_none_bufs=6 exact_matches=3 shifted_same_mem=3 differs=0
+PART_A_BUF case=large_1m_unsliced_run2 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_unsliced_run2 col=i(Int64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9ce70000 py_size=8000000 rust_ptr=0x29a9ce70000 rust_len=8000000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run2 col=f(Float64) buf_idx=0 kind=validity py_offset=0 rust_offset=0 rust_bit_offset=0 py_ptr=0x29a9d640000 py_size=125000 rust_ptr=0x29a9d640000 rust_len=125000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run2 col=f(Float64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9da40000 py_size=8000000 rust_ptr=0x29a9da40000 rust_len=8000000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run2 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_unsliced_run2 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9e210000 py_size=4000004 rust_ptr=0x29a9e210000 rust_len=4000004 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run2 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=0 rust_offset=0 py_ptr=0x29aa4c00000 py_size=27000000 rust_ptr=0x29aa4c00000 rust_len=27000000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run2 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_unsliced_run2 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x29a9d660000 py_size=125000 rust_ptr=0x29a9d660000 rust_len=125000 delta=0 status=EXACT_MATCH
+PART_A_SUMMARY case=large_1m_unsliced_run2 rows=1000000 total_non_none_bufs=6 exact_matches=6 shifted_same_mem=0 differs=0
+PART_A_BUF case=large_1m_sliced_100k_500k_run2 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_sliced_100k_500k_run2 col=i(Int64) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=0 py_ptr=0x29a9ce70000 py_size=8000000 rust_ptr=0x29a9cf33500 rust_len=4000000 delta=800000 status=SAME_MEM_SHIFTED_BY_800000
+PART_A_BUF case=large_1m_sliced_100k_500k_run2 col=f(Float64) buf_idx=0 kind=validity py_offset=100000 rust_offset=0 rust_bit_offset=100000 py_ptr=0x29a9d640000 py_size=125000 rust_ptr=0x29a9d640000 rust_len=75000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_sliced_100k_500k_run2 col=f(Float64) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=0 py_ptr=0x29a9da40000 py_size=8000000 rust_ptr=0x29a9db03500 rust_len=4000000 delta=800000 status=SAME_MEM_SHIFTED_BY_800000
+PART_A_BUF case=large_1m_sliced_100k_500k_run2 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_sliced_100k_500k_run2 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=0 py_ptr=0x29a9e210000 py_size=4000004 rust_ptr=0x29a9e271a80 rust_len=2000004 delta=400000 status=SAME_MEM_SHIFTED_BY_400000
+PART_A_BUF case=large_1m_sliced_100k_500k_run2 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=100000 rust_offset=0 py_ptr=0x29aa4c00000 py_size=27000000 rust_ptr=0x29aa4c00000 rust_len=16200000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_sliced_100k_500k_run2 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_sliced_100k_500k_run2 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=100000 py_ptr=0x29a9d660000 py_size=125000 rust_ptr=0x29a9d660000 rust_len=75000 delta=0 status=EXACT_MATCH
+PART_A_SUMMARY case=large_1m_sliced_100k_500k_run2 rows=500000 total_non_none_bufs=6 exact_matches=3 shifted_same_mem=3 differs=0
+=== PART B: POLARS DATAFRAME ===
+PART_B_ATTRS has___arrow_c_array__=False has___arrow_c_stream__=True
+PART_B_PYRECORDBATCH_ON_DF accepted=False exc_type=ValueError exc_msg=ValueError('Expected an object with dunder __arrow_c_array__')
+PART_B_FROM_ARROW_DIAG chunks_before=1 chunks_after=1 stream_batches=1
+PART_B_FROM_ARROW_COL col=i pa_type=int64 rust_type=Int64 pa_ptrs=[None, '0x29a9ce00a00'] rust_ptrs=[None, '0x29a9ce00a00']
+PART_B_FROM_ARROW_COL col=f pa_type=double rust_type=Float64 pa_ptrs=['0x29a9ce00a40', '0x29a9ce00a80'] rust_ptrs=['0x29a9ce00a40', '0x29a9ce00a80']
+PART_B_FROM_ARROW_COL col=s pa_type=string rust_type=Utf8View pa_ptrs=[None, '0x29a9ce00ac0', '0x29a9ce21000'] rust_ptrs=[None, '0x7f080d221000', '0x29a9ce21000']
+PART_B_FROM_ARROW_COL col=b pa_type=bool rust_type=Boolean pa_ptrs=[None, '0x29a9ce00b80'] rust_ptrs=[None, '0x29a9ce00b80']
+PART_B_1CHUNK size=small_8 run=0 rows=8 chunks_before=1 col_chunks_before=[1, 1, 1, 1] chunks_after=1 col_chunks_after=[1, 1, 1, 1] stream_batches_first=1 stream_batches_second=1 first_export_us=81.468 second_export_us=30.818 rss_delta_bytes=0
+PART_B_CMP case=1chunk_small_8_run0_first_vs_second col=i(Int64) buf_idx=1 ptr1=0x7f08230563c0 len1=64 ptr2=0x7f08230563c0 len2=64 equal=True
+PART_B_CMP case=1chunk_small_8_run0_first_vs_second col=f(Float64) buf_idx=0 ptr1=0x7f0823008050 len1=1 ptr2=0x7f0823008050 len2=1 equal=True
+PART_B_CMP case=1chunk_small_8_run0_first_vs_second col=f(Float64) buf_idx=1 ptr1=0x7f080d223000 len1=64 ptr2=0x7f080d223000 len2=64 equal=True
+PART_B_CMP case=1chunk_small_8_run0_first_vs_second col=s(Utf8View) buf_idx=1 ptr1=0x7f080d221080 len1=128 ptr2=0x7f080d221080 len2=128 equal=True
+PART_B_CMP case=1chunk_small_8_run0_first_vs_second col=s(Utf8View) buf_idx=2 ptr1=0x7f0823021000 len1=264 ptr2=0x7f0823021000 len2=264 equal=True
+PART_B_CMP case=1chunk_small_8_run0_first_vs_second col=b(Boolean) buf_idx=1 ptr1=0x7f0823008080 len1=1 ptr2=0x7f0823008080 len2=1 equal=True
+PART_B_1CHUNK_SUMMARY size=small_8 run=0 first_vs_second_same=6/6 first_vs_to_arrow_same=4/6 to_arrow_types={'i': 'int64', 'f': 'double', 's': 'large_string', 'b': 'bool'}
+PART_B_2CHUNK size=small_8 run=0 rows=8 chunks_before=2 col_chunks_before=[2, 2, 2, 2] chunks_after=1 col_chunks_after=[1, 1, 1, 1] stream_batches_first=1 batch_rows_first=[8] stream_batches_second=1 batch_rows_second=[8] first_export_us=429.373 second_export_us=30.789 rss_delta_bytes=167936
+PART_B_CMP case=2chunk_small_8_run0_ch0_first_vs_second col=i(Int64) buf_idx=1 ptr1=0x7f080d223140 len1=64 ptr2=0x7f080d223140 len2=64 equal=True
+PART_B_CMP case=2chunk_small_8_run0_ch0_first_vs_second col=f(Float64) buf_idx=0 ptr1=0x7f0823008028 len1=1 ptr2=0x7f0823008028 len2=1 equal=True
+PART_B_CMP case=2chunk_small_8_run0_ch0_first_vs_second col=f(Float64) buf_idx=1 ptr1=0x7f080d223040 len1=64 ptr2=0x7f080d223040 len2=64 equal=True
+PART_B_CMP case=2chunk_small_8_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=1 ptr1=0x7f0807011000 len1=128 ptr2=0x7f0807011000 len2=128 equal=True
+PART_B_CMP case=2chunk_small_8_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=2 ptr1=0x7f0823021000 len1=132 ptr2=0x7f0823021000 len2=132 equal=True
+PART_B_CMP case=2chunk_small_8_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=3 ptr1=0x7f0823023000 len1=132 ptr2=0x7f0823023000 len2=132 equal=True
+PART_B_CMP case=2chunk_small_8_run0_ch0_first_vs_second col=b(Boolean) buf_idx=1 ptr1=0x7f0823008038 len1=1 ptr2=0x7f0823008038 len2=1 equal=True
+PART_B_2CHUNK_FIRST_VS_SECOND size=small_8 run=0 ch=0 same=7/7
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=0 col=i(Int64) buf_idx=1 kind=data_0 ptr=0x7f080d223140 len=64 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=0 col=f(Float64) buf_idx=0 kind=validity ptr=0x7f0823008028 len=1 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=0 col=f(Float64) buf_idx=1 kind=data_0 ptr=0x7f080d223040 len=64 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=0 col=s(Utf8View) buf_idx=1 kind=data_0 ptr=0x7f0807011000 len=128 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=0 col=s(Utf8View) buf_idx=2 kind=data_1 ptr=0x7f0823021000 len=132 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=0 col=s(Utf8View) buf_idx=3 kind=data_2 ptr=0x7f0823023000 len=132 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=0 col=b(Boolean) buf_idx=1 kind=data_0 ptr=0x7f0823008038 len=1 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_SUMMARY size=small_8 run=0 matched_source_bufs=2 new_copied_bufs=5
+PART_B_1CHUNK size=small_8 run=1 rows=8 chunks_before=1 col_chunks_before=[1, 1, 1, 1] chunks_after=1 col_chunks_after=[1, 1, 1, 1] stream_batches_first=1 stream_batches_second=1 first_export_us=92.960 second_export_us=20.893 rss_delta_bytes=0
+PART_B_CMP case=1chunk_small_8_run1_first_vs_second col=i(Int64) buf_idx=1 ptr1=0x7f080d223000 len1=64 ptr2=0x7f080d223000 len2=64 equal=True
+PART_B_CMP case=1chunk_small_8_run1_first_vs_second col=f(Float64) buf_idx=0 ptr1=0x7f0823008050 len1=1 ptr2=0x7f0823008050 len2=1 equal=True
+PART_B_CMP case=1chunk_small_8_run1_first_vs_second col=f(Float64) buf_idx=1 ptr1=0x7f08230563c0 len1=64 ptr2=0x7f08230563c0 len2=64 equal=True
+PART_B_CMP case=1chunk_small_8_run1_first_vs_second col=s(Utf8View) buf_idx=1 ptr1=0x7f080d221000 len1=128 ptr2=0x7f080d221000 len2=128 equal=True
+PART_B_CMP case=1chunk_small_8_run1_first_vs_second col=s(Utf8View) buf_idx=2 ptr1=0x7f0823021000 len1=264 ptr2=0x7f0823021000 len2=264 equal=True
+PART_B_CMP case=1chunk_small_8_run1_first_vs_second col=b(Boolean) buf_idx=1 ptr1=0x7f0823008080 len1=1 ptr2=0x7f0823008080 len2=1 equal=True
+PART_B_1CHUNK_SUMMARY size=small_8 run=1 first_vs_second_same=6/6 first_vs_to_arrow_same=4/6 to_arrow_types={'i': 'int64', 'f': 'double', 's': 'large_string', 'b': 'bool'}
+PART_B_2CHUNK size=small_8 run=1 rows=8 chunks_before=2 col_chunks_before=[2, 2, 2, 2] chunks_after=1 col_chunks_after=[1, 1, 1, 1] stream_batches_first=1 batch_rows_first=[8] stream_batches_second=1 batch_rows_second=[8] first_export_us=390.459 second_export_us=45.512 rss_delta_bytes=20480
+PART_B_CMP case=2chunk_small_8_run1_ch0_first_vs_second col=i(Int64) buf_idx=1 ptr1=0x7f080d223180 len1=64 ptr2=0x7f080d223180 len2=64 equal=True
+PART_B_CMP case=2chunk_small_8_run1_ch0_first_vs_second col=f(Float64) buf_idx=0 ptr1=0x7f080d227000 len1=1 ptr2=0x7f080d227000 len2=1 equal=True
+PART_B_CMP case=2chunk_small_8_run1_ch0_first_vs_second col=f(Float64) buf_idx=1 ptr1=0x7f080d2230c0 len1=64 ptr2=0x7f080d2230c0 len2=64 equal=True
+PART_B_CMP case=2chunk_small_8_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=1 ptr1=0x7f0807225000 len1=128 ptr2=0x7f0807225000 len2=128 equal=True
+PART_B_CMP case=2chunk_small_8_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=2 ptr1=0x7f0823021000 len1=132 ptr2=0x7f0823021000 len2=132 equal=True
+PART_B_CMP case=2chunk_small_8_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=3 ptr1=0x7f0823023000 len1=132 ptr2=0x7f0823023000 len2=132 equal=True
+PART_B_CMP case=2chunk_small_8_run1_ch0_first_vs_second col=b(Boolean) buf_idx=1 ptr1=0x7f0823008040 len1=1 ptr2=0x7f0823008040 len2=1 equal=True
+PART_B_2CHUNK_FIRST_VS_SECOND size=small_8 run=1 ch=0 same=7/7
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=1 col=i(Int64) buf_idx=1 kind=data_0 ptr=0x7f080d223180 len=64 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=1 col=f(Float64) buf_idx=0 kind=validity ptr=0x7f080d227000 len=1 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=1 col=f(Float64) buf_idx=1 kind=data_0 ptr=0x7f080d2230c0 len=64 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=1 col=s(Utf8View) buf_idx=1 kind=data_0 ptr=0x7f0807225000 len=128 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=1 col=s(Utf8View) buf_idx=2 kind=data_1 ptr=0x7f0823021000 len=132 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=1 col=s(Utf8View) buf_idx=3 kind=data_2 ptr=0x7f0823023000 len=132 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=1 col=b(Boolean) buf_idx=1 kind=data_0 ptr=0x7f0823008040 len=1 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_SUMMARY size=small_8 run=1 matched_source_bufs=2 new_copied_bufs=5
+PART_B_1CHUNK size=small_8 run=2 rows=8 chunks_before=1 col_chunks_before=[1, 1, 1, 1] chunks_after=1 col_chunks_after=[1, 1, 1, 1] stream_batches_first=1 stream_batches_second=1 first_export_us=71.636 second_export_us=23.487 rss_delta_bytes=0
+PART_B_CMP case=1chunk_small_8_run2_first_vs_second col=i(Int64) buf_idx=1 ptr1=0x7f08230563c0 len1=64 ptr2=0x7f08230563c0 len2=64 equal=True
+PART_B_CMP case=1chunk_small_8_run2_first_vs_second col=f(Float64) buf_idx=0 ptr1=0x7f0823008050 len1=1 ptr2=0x7f0823008050 len2=1 equal=True
+PART_B_CMP case=1chunk_small_8_run2_first_vs_second col=f(Float64) buf_idx=1 ptr1=0x7f080d223000 len1=64 ptr2=0x7f080d223000 len2=64 equal=True
+PART_B_CMP case=1chunk_small_8_run2_first_vs_second col=s(Utf8View) buf_idx=1 ptr1=0x7f080d221080 len1=128 ptr2=0x7f080d221080 len2=128 equal=True
+PART_B_CMP case=1chunk_small_8_run2_first_vs_second col=s(Utf8View) buf_idx=2 ptr1=0x7f0823021000 len1=264 ptr2=0x7f0823021000 len2=264 equal=True
+PART_B_CMP case=1chunk_small_8_run2_first_vs_second col=b(Boolean) buf_idx=1 ptr1=0x7f0823008080 len1=1 ptr2=0x7f0823008080 len2=1 equal=True
+PART_B_1CHUNK_SUMMARY size=small_8 run=2 first_vs_second_same=6/6 first_vs_to_arrow_same=4/6 to_arrow_types={'i': 'int64', 'f': 'double', 's': 'large_string', 'b': 'bool'}
+PART_B_2CHUNK size=small_8 run=2 rows=8 chunks_before=2 col_chunks_before=[2, 2, 2, 2] chunks_after=1 col_chunks_after=[1, 1, 1, 1] stream_batches_first=1 batch_rows_first=[8] stream_batches_second=1 batch_rows_second=[8] first_export_us=214.199 second_export_us=39.798 rss_delta_bytes=0
+PART_B_CMP case=2chunk_small_8_run2_ch0_first_vs_second col=i(Int64) buf_idx=1 ptr1=0x7f080d2232c0 len1=64 ptr2=0x7f080d2232c0 len2=64 equal=True
+PART_B_CMP case=2chunk_small_8_run2_ch0_first_vs_second col=f(Float64) buf_idx=0 ptr1=0x7f080d227008 len1=1 ptr2=0x7f080d227008 len2=1 equal=True
+PART_B_CMP case=2chunk_small_8_run2_ch0_first_vs_second col=f(Float64) buf_idx=1 ptr1=0x7f080d2231c0 len1=64 ptr2=0x7f080d2231c0 len2=64 equal=True
+PART_B_CMP case=2chunk_small_8_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=1 ptr1=0x7f0807011100 len1=128 ptr2=0x7f0807011100 len2=128 equal=True
+PART_B_CMP case=2chunk_small_8_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=2 ptr1=0x7f0823021000 len1=132 ptr2=0x7f0823021000 len2=132 equal=True
+PART_B_CMP case=2chunk_small_8_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=3 ptr1=0x7f0823023000 len1=132 ptr2=0x7f0823023000 len2=132 equal=True
+PART_B_CMP case=2chunk_small_8_run2_ch0_first_vs_second col=b(Boolean) buf_idx=1 ptr1=0x7f080d227010 len1=1 ptr2=0x7f080d227010 len2=1 equal=True
+PART_B_2CHUNK_FIRST_VS_SECOND size=small_8 run=2 ch=0 same=7/7
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=2 col=i(Int64) buf_idx=1 kind=data_0 ptr=0x7f080d2232c0 len=64 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=2 col=f(Float64) buf_idx=0 kind=validity ptr=0x7f080d227008 len=1 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=2 col=f(Float64) buf_idx=1 kind=data_0 ptr=0x7f080d2231c0 len=64 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=2 col=s(Utf8View) buf_idx=1 kind=data_0 ptr=0x7f0807011100 len=128 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=2 col=s(Utf8View) buf_idx=2 kind=data_1 ptr=0x7f0823021000 len=132 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=2 col=s(Utf8View) buf_idx=3 kind=data_2 ptr=0x7f0823023000 len=132 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=2 col=b(Boolean) buf_idx=1 kind=data_0 ptr=0x7f080d227010 len=1 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_SUMMARY size=small_8 run=2 matched_source_bufs=2 new_copied_bufs=5
+PART_B_1CHUNK size=large_1m run=0 rows=1000000 chunks_before=1 col_chunks_before=[1, 1, 1, 1] chunks_after=1 col_chunks_after=[1, 1, 1, 1] stream_batches_first=1 stream_batches_second=1 first_export_us=42928.907 second_export_us=135.041 rss_delta_bytes=0
+PART_B_CMP case=1chunk_large_1m_run0_first_vs_second col=i(Int64) buf_idx=1 ptr1=0x7f07dd8008c0 len1=8000000 ptr2=0x7f07dd8008c0 len2=8000000 equal=True
+PART_B_CMP case=1chunk_large_1m_run0_first_vs_second col=f(Float64) buf_idx=0 ptr1=0x7f07dea204c0 len1=125000 ptr2=0x7f07dea204c0 len2=125000 equal=True
+PART_B_CMP case=1chunk_large_1m_run0_first_vs_second col=f(Float64) buf_idx=1 ptr1=0x7f07d7200340 len1=8000000 ptr2=0x7f07d7200340 len2=8000000 equal=True
+PART_B_CMP case=1chunk_large_1m_run0_first_vs_second col=s(Utf8View) buf_idx=1 ptr1=0x7f07d5e009c0 len1=16000000 ptr2=0x7f07d5e009c0 len2=16000000 equal=True
+PART_B_CMP case=1chunk_large_1m_run0_first_vs_second col=s(Utf8View) buf_idx=2 ptr1=0x7f080722f000 len1=8170 ptr2=0x7f080722f000 len2=8170 equal=True
+PART_B_CMP case=1chunk_large_1m_run0_first_vs_second col=s(Utf8View) buf_idx=3 ptr1=0x7f0807243000 len1=16370 ptr2=0x7f0807243000 len2=16370 equal=True
+PART_B_CMP case=1chunk_large_1m_run0_first_vs_second col=s(Utf8View) buf_idx=4 ptr1=0x7f0807248e00 len1=32750 ptr2=0x7f0807248e00 len2=32750 equal=True
+PART_B_CMP case=1chunk_large_1m_run0_first_vs_second col=s(Utf8View) buf_idx=5 ptr1=0x7f0807252900 len1=65525 ptr2=0x7f0807252900 len2=65525 equal=True
+PART_B_CMP case=1chunk_large_1m_run0_first_vs_second col=s(Utf8View) buf_idx=6 ptr1=0x7f0807266600 len1=131067 ptr2=0x7f0807266600 len2=131067 equal=True
+PART_B_CMP case=1chunk_large_1m_run0_first_vs_second col=s(Utf8View) buf_idx=7 ptr1=0x7f080728eec0 len1=262132 ptr2=0x7f080728eec0 len2=262132 equal=True
+PART_B_CMP case=1chunk_large_1m_run0_first_vs_second col=s(Utf8View) buf_idx=8 ptr1=0x7f08072de080 len1=524264 ptr2=0x7f08072de080 len2=524264 equal=True
+PART_B_CMP case=1chunk_large_1m_run0_first_vs_second col=s(Utf8View) buf_idx=9 ptr1=0x7f07d5b80740 len1=1048554 ptr2=0x7f07d5b80740 len2=1048554 equal=True
+PART_B_CMP case=1chunk_large_1m_run0_first_vs_second col=s(Utf8View) buf_idx=10 ptr1=0x7f07d5880480 len1=2097135 ptr2=0x7f07d5880480 len2=2097135 equal=True
+PART_B_CMP case=1chunk_large_1m_run0_first_vs_second col=s(Utf8View) buf_idx=11 ptr1=0x7f07d5380e00 len1=4194288 ptr2=0x7f07d5380e00 len2=4194288 equal=True
+PART_B_CMP case=1chunk_large_1m_run0_first_vs_second col=s(Utf8View) buf_idx=12 ptr1=0x7f07d3a00d80 len1=8388603 ptr2=0x7f07d3a00d80 len2=8388603 equal=True
+PART_B_CMP case=1chunk_large_1m_run0_first_vs_second col=s(Utf8View) buf_idx=13 ptr1=0x7f07d1e004c0 len1=10120032 ptr2=0x7f07d1e004c0 len2=10120032 equal=True
+PART_B_CMP case=1chunk_large_1m_run0_first_vs_second col=b(Boolean) buf_idx=1 ptr1=0x7f07de9a37c0 len1=125000 ptr2=0x7f07de9a37c0 len2=125000 equal=True
+PART_B_1CHUNK_SUMMARY size=large_1m run=0 first_vs_second_same=17/17 first_vs_to_arrow_same=4/17 to_arrow_types={'i': 'int64', 'f': 'double', 's': 'large_string', 'b': 'bool'}
+PART_B_2CHUNK size=large_1m run=0 rows=1000000 chunks_before=2 col_chunks_before=[2, 2, 2, 2] chunks_after=1 col_chunks_after=[1, 1, 1, 1] stream_batches_first=1 batch_rows_first=[1000000] stream_batches_second=1 batch_rows_second=[1000000] first_export_us=51129.697 second_export_us=194.820 rss_delta_bytes=13914112
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=i(Int64) buf_idx=1 ptr1=0x7f07d72009c0 len1=8000000 ptr2=0x7f07d72009c0 len2=8000000 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=f(Float64) buf_idx=0 ptr1=0x7f07de200b00 len1=125000 ptr2=0x7f07de200b00 len2=125000 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=f(Float64) buf_idx=1 ptr1=0x7f07cbc00f80 len1=8000000 ptr2=0x7f07cbc00f80 len2=8000000 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=1 ptr1=0x7f07d1e00d40 len1=16000000 ptr2=0x7f07d1e00d40 len2=16000000 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=2 ptr1=0x7f07de9a3000 len1=8172 ptr2=0x7f07de9a3000 len2=8172 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=3 ptr1=0x7f07de9b7ec0 len1=16371 ptr2=0x7f07de9b7ec0 len2=16371 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=4 ptr1=0x7f07de9bc600 len1=32750 ptr2=0x7f07de9bc600 len2=32750 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=5 ptr1=0x7f07de9c5a00 len1=65525 ptr2=0x7f07de9c5a00 len2=65525 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=6 ptr1=0x7f07de9d6140 len1=131068 ptr2=0x7f07de9d6140 len2=131068 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=7 ptr1=0x7f07cfba36c0 len1=262132 ptr2=0x7f07cfba36c0 len2=262132 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=8 ptr1=0x7f0807025600 len1=524264 ptr2=0x7f0807025600 len2=524264 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=9 ptr1=0x7f07cfc00600 len1=1048554 ptr2=0x7f07cfc00600 len2=1048554 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=10 ptr1=0x7f07ce800d40 len1=2097136 ptr2=0x7f07ce800d40 len2=2097136 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=11 ptr1=0x7f07cea808c0 len1=4194288 ptr2=0x7f07cea808c0 len2=4194288 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=12 ptr1=0x7f0804200fc0 len1=5008635 ptr2=0x7f0804200fc0 len2=5008635 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=13 ptr1=0x7f0807241000 len1=8181 ptr2=0x7f0807241000 len2=8181 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=14 ptr1=0x7f0807266280 len1=16362 ptr2=0x7f0807266280 len2=16362 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=15 ptr1=0x7f080726b5c0 len1=32751 ptr2=0x7f080726b5c0 len2=32751 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=16 ptr1=0x7f0807274940 len1=65529 ptr2=0x7f0807274940 len2=65529 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=17 ptr1=0x7f080728af00 len1=131058 ptr2=0x7f080728af00 len2=131058 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=18 ptr1=0x7f08072ab2c0 len1=262143 ptr2=0x7f08072ab2c0 len2=262143 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=19 ptr1=0x7f08072ec280 len1=524286 ptr2=0x7f08072ec280 len2=524286 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=20 ptr1=0x7f07d5b80b40 len1=1048572 ptr2=0x7f07d5b80b40 len2=1048572 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=21 ptr1=0x7f07d5880a40 len1=2097144 ptr2=0x7f07d5880a40 len2=2097144 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=22 ptr1=0x7f07d5380a00 len1=4194288 ptr2=0x7f07d5380a00 len2=4194288 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=23 ptr1=0x7f07d5e00200 len1=5119687 ptr2=0x7f07d5e00200 len2=5119687 equal=True
+PART_B_CMP case=2chunk_large_1m_run0_ch0_first_vs_second col=b(Boolean) buf_idx=1 ptr1=0x7f07df822940 len1=125000 ptr2=0x7f07df822940 len2=125000 equal=True
+PART_B_2CHUNK_FIRST_VS_SECOND size=large_1m run=0 ch=0 same=27/27
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=i(Int64) buf_idx=1 kind=data_0 ptr=0x7f07d72009c0 len=8000000 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=f(Float64) buf_idx=0 kind=validity ptr=0x7f07de200b00 len=125000 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=f(Float64) buf_idx=1 kind=data_0 ptr=0x7f07cbc00f80 len=8000000 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=1 kind=data_0 ptr=0x7f07d1e00d40 len=16000000 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=2 kind=data_1 ptr=0x7f07de9a3000 len=8172 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=3 kind=data_2 ptr=0x7f07de9b7ec0 len=16371 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=4 kind=data_3 ptr=0x7f07de9bc600 len=32750 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=5 kind=data_4 ptr=0x7f07de9c5a00 len=65525 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=6 kind=data_5 ptr=0x7f07de9d6140 len=131068 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=7 kind=data_6 ptr=0x7f07cfba36c0 len=262132 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=8 kind=data_7 ptr=0x7f0807025600 len=524264 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=9 kind=data_8 ptr=0x7f07cfc00600 len=1048554 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=10 kind=data_9 ptr=0x7f07ce800d40 len=2097136 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=11 kind=data_10 ptr=0x7f07cea808c0 len=4194288 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=12 kind=data_11 ptr=0x7f0804200fc0 len=5008635 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=13 kind=data_12 ptr=0x7f0807241000 len=8181 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=14 kind=data_13 ptr=0x7f0807266280 len=16362 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=15 kind=data_14 ptr=0x7f080726b5c0 len=32751 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=16 kind=data_15 ptr=0x7f0807274940 len=65529 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=17 kind=data_16 ptr=0x7f080728af00 len=131058 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=18 kind=data_17 ptr=0x7f08072ab2c0 len=262143 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=19 kind=data_18 ptr=0x7f08072ec280 len=524286 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=20 kind=data_19 ptr=0x7f07d5b80b40 len=1048572 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=21 kind=data_20 ptr=0x7f07d5880a40 len=2097144 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=22 kind=data_21 ptr=0x7f07d5380a00 len=4194288 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=s(Utf8View) buf_idx=23 kind=data_22 ptr=0x7f07d5e00200 len=5119687 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=0 col=b(Boolean) buf_idx=1 kind=data_0 ptr=0x7f07df822940 len=125000 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_SUMMARY size=large_1m run=0 matched_source_bufs=22 new_copied_bufs=5
+PART_B_1CHUNK size=large_1m run=1 rows=1000000 chunks_before=1 col_chunks_before=[1, 1, 1, 1] chunks_after=1 col_chunks_after=[1, 1, 1, 1] stream_batches_first=1 stream_batches_second=1 first_export_us=253.713 second_export_us=68.952 rss_delta_bytes=0
+PART_B_CMP case=1chunk_large_1m_run1_first_vs_second col=i(Int64) buf_idx=1 ptr1=0x7f07cd800640 len1=8000000 ptr2=0x7f07cd800640 len2=8000000 equal=True
+PART_B_CMP case=1chunk_large_1m_run1_first_vs_second col=f(Float64) buf_idx=0 ptr1=0x7f07dea20b80 len1=125000 ptr2=0x7f07dea20b80 len2=125000 equal=True
+PART_B_CMP case=1chunk_large_1m_run1_first_vs_second col=f(Float64) buf_idx=1 ptr1=0x7f07d7200280 len1=8000000 ptr2=0x7f07d7200280 len2=8000000 equal=True
+PART_B_CMP case=1chunk_large_1m_run1_first_vs_second col=s(Utf8View) buf_idx=1 ptr1=0x7f07d5e00100 len1=16000000 ptr2=0x7f07d5e00100 len2=16000000 equal=True
+PART_B_CMP case=1chunk_large_1m_run1_first_vs_second col=s(Utf8View) buf_idx=2 ptr1=0x7f080722f000 len1=8190 ptr2=0x7f080722f000 len2=8190 equal=True
+PART_B_CMP case=1chunk_large_1m_run1_first_vs_second col=s(Utf8View) buf_idx=3 ptr1=0x7f080723bac0 len1=16380 ptr2=0x7f080723bac0 len2=16380 equal=True
+PART_B_CMP case=1chunk_large_1m_run1_first_vs_second col=s(Utf8View) buf_idx=4 ptr1=0x7f0807252c80 len1=32750 ptr2=0x7f0807252c80 len2=32750 equal=True
+PART_B_CMP case=1chunk_large_1m_run1_first_vs_second col=s(Utf8View) buf_idx=5 ptr1=0x7f0807274b00 len1=65525 ptr2=0x7f0807274b00 len2=65525 equal=True
+PART_B_CMP case=1chunk_large_1m_run1_first_vs_second col=s(Utf8View) buf_idx=6 ptr1=0x7f080728ac80 len1=131051 ptr2=0x7f080728ac80 len2=131051 equal=True
+PART_B_CMP case=1chunk_large_1m_run1_first_vs_second col=s(Utf8View) buf_idx=7 ptr1=0x7f08072ab500 len1=262132 ptr2=0x7f08072ab500 len2=262132 equal=True
+PART_B_CMP case=1chunk_large_1m_run1_first_vs_second col=s(Utf8View) buf_idx=8 ptr1=0x7f08072ec100 len1=524264 ptr2=0x7f08072ec100 len2=524264 equal=True
+PART_B_CMP case=1chunk_large_1m_run1_first_vs_second col=s(Utf8View) buf_idx=9 ptr1=0x7f07d5b80b80 len1=1048554 ptr2=0x7f07d5b80b80 len2=1048554 equal=True
+PART_B_CMP case=1chunk_large_1m_run1_first_vs_second col=s(Utf8View) buf_idx=10 ptr1=0x7f07d5880d00 len1=2097144 ptr2=0x7f07d5880d00 len2=2097144 equal=True
+PART_B_CMP case=1chunk_large_1m_run1_first_vs_second col=s(Utf8View) buf_idx=11 ptr1=0x7f07d5380f00 len1=4194288 ptr2=0x7f07d5380f00 len2=4194288 equal=True
+PART_B_CMP case=1chunk_large_1m_run1_first_vs_second col=s(Utf8View) buf_idx=12 ptr1=0x7f07d3a00180 len1=8388603 ptr2=0x7f07d3a00180 len2=8388603 equal=True
+PART_B_CMP case=1chunk_large_1m_run1_first_vs_second col=s(Utf8View) buf_idx=13 ptr1=0x7f07d1e00080 len1=10120069 ptr2=0x7f07d1e00080 len2=10120069 equal=True
+PART_B_CMP case=1chunk_large_1m_run1_first_vs_second col=b(Boolean) buf_idx=1 ptr1=0x7f0807025f00 len1=125000 ptr2=0x7f0807025f00 len2=125000 equal=True
+PART_B_1CHUNK_SUMMARY size=large_1m run=1 first_vs_second_same=17/17 first_vs_to_arrow_same=4/17 to_arrow_types={'i': 'int64', 'f': 'double', 's': 'large_string', 'b': 'bool'}
+PART_B_2CHUNK size=large_1m run=1 rows=1000000 chunks_before=2 col_chunks_before=[2, 2, 2, 2] chunks_after=1 col_chunks_after=[1, 1, 1, 1] stream_batches_first=1 batch_rows_first=[1000000] stream_batches_second=1 batch_rows_second=[1000000] first_export_us=5154.373 second_export_us=68.311 rss_delta_bytes=319488
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=i(Int64) buf_idx=1 ptr1=0x7f07cd7d2d00 len1=8000000 ptr2=0x7f07cd7d2d00 len2=8000000 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=f(Float64) buf_idx=0 ptr1=0x7f07dea00d40 len1=125000 ptr2=0x7f07dea00d40 len2=125000 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=f(Float64) buf_idx=1 ptr1=0x7f07dea20e40 len1=8000000 ptr2=0x7f07dea20e40 len2=8000000 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=1 ptr1=0x7f07d1e00940 len1=16000000 ptr2=0x7f07d1e00940 len2=16000000 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=2 ptr1=0x7f0807231000 len1=8184 ptr2=0x7f0807231000 len2=8184 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=3 ptr1=0x7f0807240100 len1=16367 ptr2=0x7f0807240100 len2=16367 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=4 ptr1=0x7f0807245980 len1=32750 ptr2=0x7f0807245980 len2=32750 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=5 ptr1=0x7f0807274200 len1=65525 ptr2=0x7f0807274200 len2=65525 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=6 ptr1=0x7f080728a200 len1=131056 ptr2=0x7f080728a200 len2=131056 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=7 ptr1=0x7f08072abfc0 len1=262132 ptr2=0x7f08072abfc0 len2=262132 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=8 ptr1=0x7f08072ec680 len1=524264 ptr2=0x7f08072ec680 len2=524264 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=9 ptr1=0x7f07d5b805c0 len1=1048554 ptr2=0x7f07d5b805c0 len2=1048554 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=10 ptr1=0x7f07d5880840 len1=2097143 ptr2=0x7f07d5880840 len2=2097143 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=11 ptr1=0x7f07d5380f00 len1=4194288 ptr2=0x7f07d5380f00 len2=4194288 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=12 ptr1=0x7f0804200600 len1=5009040 ptr2=0x7f0804200600 len2=5009040 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=13 ptr1=0x7f0807233000 len1=8181 ptr2=0x7f0807233000 len2=8181 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=14 ptr1=0x7f080725b080 len1=16362 ptr2=0x7f080725b080 len2=16362 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=15 ptr1=0x7f0807266800 len1=32751 ptr2=0x7f0807266800 len2=32751 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=16 ptr1=0x7f07d5c81440 len1=65529 ptr2=0x7f07d5c81440 len2=65529 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=17 ptr1=0x7f07d5c92180 len1=131058 ptr2=0x7f07d5c92180 len2=131058 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=18 ptr1=0x7f07d5a81880 len1=262143 ptr2=0x7f07d5a81880 len2=262143 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=19 ptr1=0x7f07d5781f00 len1=524286 ptr2=0x7f07d5781f00 len2=524286 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=20 ptr1=0x7f07d5cc0e00 len1=1048572 ptr2=0x7f07d5cc0e00 len2=1048572 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=21 ptr1=0x7f07cb800e80 len1=2097144 ptr2=0x7f07cb800e80 len2=2097144 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=22 ptr1=0x7f07ca200b00 len1=4194288 ptr2=0x7f07ca200b00 len2=4194288 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=23 ptr1=0x7f07d5e00340 len1=5119787 ptr2=0x7f07d5e00340 len2=5119787 equal=True
+PART_B_CMP case=2chunk_large_1m_run1_ch0_first_vs_second col=b(Boolean) buf_idx=1 ptr1=0x7f07df1c3680 len1=125000 ptr2=0x7f07df1c3680 len2=125000 equal=True
+PART_B_2CHUNK_FIRST_VS_SECOND size=large_1m run=1 ch=0 same=27/27
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=i(Int64) buf_idx=1 kind=data_0 ptr=0x7f07cd7d2d00 len=8000000 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=f(Float64) buf_idx=0 kind=validity ptr=0x7f07dea00d40 len=125000 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=f(Float64) buf_idx=1 kind=data_0 ptr=0x7f07dea20e40 len=8000000 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=1 kind=data_0 ptr=0x7f07d1e00940 len=16000000 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=2 kind=data_1 ptr=0x7f0807231000 len=8184 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=3 kind=data_2 ptr=0x7f0807240100 len=16367 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=4 kind=data_3 ptr=0x7f0807245980 len=32750 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=5 kind=data_4 ptr=0x7f0807274200 len=65525 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=6 kind=data_5 ptr=0x7f080728a200 len=131056 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=7 kind=data_6 ptr=0x7f08072abfc0 len=262132 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=8 kind=data_7 ptr=0x7f08072ec680 len=524264 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=9 kind=data_8 ptr=0x7f07d5b805c0 len=1048554 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=10 kind=data_9 ptr=0x7f07d5880840 len=2097143 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=11 kind=data_10 ptr=0x7f07d5380f00 len=4194288 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=12 kind=data_11 ptr=0x7f0804200600 len=5009040 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=13 kind=data_12 ptr=0x7f0807233000 len=8181 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=14 kind=data_13 ptr=0x7f080725b080 len=16362 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=15 kind=data_14 ptr=0x7f0807266800 len=32751 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=16 kind=data_15 ptr=0x7f07d5c81440 len=65529 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=17 kind=data_16 ptr=0x7f07d5c92180 len=131058 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=18 kind=data_17 ptr=0x7f07d5a81880 len=262143 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=19 kind=data_18 ptr=0x7f07d5781f00 len=524286 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=20 kind=data_19 ptr=0x7f07d5cc0e00 len=1048572 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=21 kind=data_20 ptr=0x7f07cb800e80 len=2097144 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=22 kind=data_21 ptr=0x7f07ca200b00 len=4194288 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=s(Utf8View) buf_idx=23 kind=data_22 ptr=0x7f07d5e00340 len=5119787 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=1 col=b(Boolean) buf_idx=1 kind=data_0 ptr=0x7f07df1c3680 len=125000 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_SUMMARY size=large_1m run=1 matched_source_bufs=22 new_copied_bufs=5
+PART_B_1CHUNK size=large_1m run=2 rows=1000000 chunks_before=1 col_chunks_before=[1, 1, 1, 1] chunks_after=1 col_chunks_after=[1, 1, 1, 1] stream_batches_first=1 stream_batches_second=1 first_export_us=190.473 second_export_us=40.716 rss_delta_bytes=0
+PART_B_CMP case=1chunk_large_1m_run2_first_vs_second col=i(Int64) buf_idx=1 ptr1=0x7f07cd400f40 len1=8000000 ptr2=0x7f07cd400f40 len2=8000000 equal=True
+PART_B_CMP case=1chunk_large_1m_run2_first_vs_second col=f(Float64) buf_idx=0 ptr1=0x7f07dea20180 len1=125000 ptr2=0x7f07dea20180 len2=125000 equal=True
+PART_B_CMP case=1chunk_large_1m_run2_first_vs_second col=f(Float64) buf_idx=1 ptr1=0x7f07d7200540 len1=8000000 ptr2=0x7f07d7200540 len2=8000000 equal=True
+PART_B_CMP case=1chunk_large_1m_run2_first_vs_second col=s(Utf8View) buf_idx=1 ptr1=0x7f07d5e00f80 len1=16000000 ptr2=0x7f07d5e00f80 len2=16000000 equal=True
+PART_B_CMP case=1chunk_large_1m_run2_first_vs_second col=s(Utf8View) buf_idx=2 ptr1=0x7f07de9b5000 len1=8176 ptr2=0x7f07de9b5000 len2=8176 equal=True
+PART_B_CMP case=1chunk_large_1m_run2_first_vs_second col=s(Utf8View) buf_idx=3 ptr1=0x7f0807025040 len1=16364 ptr2=0x7f0807025040 len2=16364 equal=True
+PART_B_CMP case=1chunk_large_1m_run2_first_vs_second col=s(Utf8View) buf_idx=4 ptr1=0x7f080702ae80 len1=32750 ptr2=0x7f080702ae80 len2=32750 equal=True
+PART_B_CMP case=1chunk_large_1m_run2_first_vs_second col=s(Utf8View) buf_idx=5 ptr1=0x7f0807033080 len1=65525 ptr2=0x7f0807033080 len2=65525 equal=True
+PART_B_CMP case=1chunk_large_1m_run2_first_vs_second col=s(Utf8View) buf_idx=6 ptr1=0x7f0807044800 len1=131059 ptr2=0x7f0807044800 len2=131059 equal=True
+PART_B_CMP case=1chunk_large_1m_run2_first_vs_second col=s(Utf8View) buf_idx=7 ptr1=0x7f0807065a80 len1=262132 ptr2=0x7f0807065a80 len2=262132 equal=True
+PART_B_CMP case=1chunk_large_1m_run2_first_vs_second col=s(Utf8View) buf_idx=8 ptr1=0x7f07de200840 len1=524264 ptr2=0x7f07de200840 len2=524264 equal=True
+PART_B_CMP case=1chunk_large_1m_run2_first_vs_second col=s(Utf8View) buf_idx=9 ptr1=0x7f07de281d40 len1=1048554 ptr2=0x7f07de281d40 len2=1048554 equal=True
+PART_B_CMP case=1chunk_large_1m_run2_first_vs_second col=s(Utf8View) buf_idx=10 ptr1=0x7f07de382340 len1=2097152 ptr2=0x7f07de382340 len2=2097152 equal=True
+PART_B_CMP case=1chunk_large_1m_run2_first_vs_second col=s(Utf8View) buf_idx=11 ptr1=0x7f07de583a00 len1=4194288 ptr2=0x7f07de583a00 len2=4194288 equal=True
+PART_B_CMP case=1chunk_large_1m_run2_first_vs_second col=s(Utf8View) buf_idx=12 ptr1=0x7f07d3a00ec0 len1=8388603 ptr2=0x7f07d3a00ec0 len2=8388603 equal=True
+PART_B_CMP case=1chunk_large_1m_run2_first_vs_second col=s(Utf8View) buf_idx=13 ptr1=0x7f07d1e00e00 len1=10120133 ptr2=0x7f07d1e00e00 len2=10120133 equal=True
+PART_B_CMP case=1chunk_large_1m_run2_first_vs_second col=b(Boolean) buf_idx=1 ptr1=0x7f080728ab40 len1=125000 ptr2=0x7f080728ab40 len2=125000 equal=True
+PART_B_1CHUNK_SUMMARY size=large_1m run=2 first_vs_second_same=17/17 first_vs_to_arrow_same=4/17 to_arrow_types={'i': 'int64', 'f': 'double', 's': 'large_string', 'b': 'bool'}
+PART_B_2CHUNK size=large_1m run=2 rows=1000000 chunks_before=2 col_chunks_before=[2, 2, 2, 2] chunks_after=1 col_chunks_after=[1, 1, 1, 1] stream_batches_first=1 batch_rows_first=[1000000] stream_batches_second=1 batch_rows_second=[1000000] first_export_us=5294.066 second_export_us=79.220 rss_delta_bytes=16384
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=i(Int64) buf_idx=1 ptr1=0x7f07df800840 len1=8000000 ptr2=0x7f07df800840 len2=8000000 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=f(Float64) buf_idx=0 ptr1=0x7f080c438500 len1=125000 ptr2=0x7f080c438500 len2=125000 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=f(Float64) buf_idx=1 ptr1=0x7f07dea00340 len1=8000000 ptr2=0x7f07dea00340 len2=8000000 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=1 ptr1=0x7f07d1e00680 len1=16000000 ptr2=0x7f07d1e00680 len2=16000000 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=2 ptr1=0x7f0807235000 len1=8184 ptr2=0x7f0807235000 len2=8184 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=3 ptr1=0x7f080721d540 len1=16367 ptr2=0x7f080721d540 len2=16367 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=4 ptr1=0x7f0807237800 len1=32750 ptr2=0x7f0807237800 len2=32750 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=5 ptr1=0x7f08072668c0 len1=65525 ptr2=0x7f08072668c0 len2=65525 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=6 ptr1=0x7f080728a400 len1=131048 ptr2=0x7f080728a400 len2=131048 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=7 ptr1=0x7f08072ab4c0 len1=262132 ptr2=0x7f08072ab4c0 len2=262132 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=8 ptr1=0x7f08072ec740 len1=524264 ptr2=0x7f08072ec740 len2=524264 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=9 ptr1=0x7f07d5b80b80 len1=1048554 ptr2=0x7f07d5b80b80 len2=1048554 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=10 ptr1=0x7f07d5880080 len1=2097127 ptr2=0x7f07d5880080 len2=2097127 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=11 ptr1=0x7f07d5380840 len1=4194288 ptr2=0x7f07d5380840 len2=4194288 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=12 ptr1=0x7f07d5e00800 len1=5009364 ptr2=0x7f07d5e00800 len2=5009364 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=13 ptr1=0x7f0807222000 len1=8181 ptr2=0x7f0807222000 len2=8181 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=14 ptr1=0x7f0807252f80 len1=16362 ptr2=0x7f0807252f80 len2=16362 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=15 ptr1=0x7f0807257640 len1=32751 ptr2=0x7f0807257640 len2=32751 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=16 ptr1=0x7f07d5c81c40 len1=65529 ptr2=0x7f07d5c81c40 len2=65529 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=17 ptr1=0x7f07d5c92240 len1=131058 ptr2=0x7f07d5c92240 len2=131058 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=18 ptr1=0x7f07d5cb3b80 len1=262143 ptr2=0x7f07d5cb3b80 len2=262143 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=19 ptr1=0x7f07d5cf4300 len1=524286 ptr2=0x7f07d5cf4300 len2=524286 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=20 ptr1=0x7f07cb7a3200 len1=1048572 ptr2=0x7f07cb7a3200 len2=1048572 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=21 ptr1=0x7f07ca200f00 len1=2097144 ptr2=0x7f07ca200f00 len2=2097144 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=22 ptr1=0x7f07ca700100 len1=4194288 ptr2=0x7f07ca700100 len2=4194288 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=23 ptr1=0x7f07d3a00d80 len1=5119887 ptr2=0x7f07d3a00d80 len2=5119887 equal=True
+PART_B_CMP case=2chunk_large_1m_run2_ch0_first_vs_second col=b(Boolean) buf_idx=1 ptr1=0x7f0807066300 len1=125000 ptr2=0x7f0807066300 len2=125000 equal=True
+PART_B_2CHUNK_FIRST_VS_SECOND size=large_1m run=2 ch=0 same=27/27
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=i(Int64) buf_idx=1 kind=data_0 ptr=0x7f07df800840 len=8000000 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=f(Float64) buf_idx=0 kind=validity ptr=0x7f080c438500 len=125000 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=f(Float64) buf_idx=1 kind=data_0 ptr=0x7f07dea00340 len=8000000 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=1 kind=data_0 ptr=0x7f07d1e00680 len=16000000 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=2 kind=data_1 ptr=0x7f0807235000 len=8184 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=3 kind=data_2 ptr=0x7f080721d540 len=16367 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=4 kind=data_3 ptr=0x7f0807237800 len=32750 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=5 kind=data_4 ptr=0x7f08072668c0 len=65525 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=6 kind=data_5 ptr=0x7f080728a400 len=131048 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=7 kind=data_6 ptr=0x7f08072ab4c0 len=262132 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=8 kind=data_7 ptr=0x7f08072ec740 len=524264 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=9 kind=data_8 ptr=0x7f07d5b80b80 len=1048554 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=10 kind=data_9 ptr=0x7f07d5880080 len=2097127 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=11 kind=data_10 ptr=0x7f07d5380840 len=4194288 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=12 kind=data_11 ptr=0x7f07d5e00800 len=5009364 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=13 kind=data_12 ptr=0x7f0807222000 len=8181 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=14 kind=data_13 ptr=0x7f0807252f80 len=16362 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=15 kind=data_14 ptr=0x7f0807257640 len=32751 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=16 kind=data_15 ptr=0x7f07d5c81c40 len=65529 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=17 kind=data_16 ptr=0x7f07d5c92240 len=131058 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=18 kind=data_17 ptr=0x7f07d5cb3b80 len=262143 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=19 kind=data_18 ptr=0x7f07d5cf4300 len=524286 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=20 kind=data_19 ptr=0x7f07cb7a3200 len=1048572 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=21 kind=data_20 ptr=0x7f07ca200f00 len=2097144 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=22 kind=data_21 ptr=0x7f07ca700100 len=4194288 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=s(Utf8View) buf_idx=23 kind=data_22 ptr=0x7f07d3a00d80 len=5119887 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=large_1m run=2 col=b(Boolean) buf_idx=1 kind=data_0 ptr=0x7f0807066300 len=125000 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_SUMMARY size=large_1m run=2 matched_source_bufs=22 new_copied_bufs=5
+=== PART C: EXTRACTION TIMING (TWO 8-BYTE COLUMNS) ===
+PART_C kind=pyarrow_first rows=100 n=10 med_us=50.822 iqr_us=12.714 min_us=38.230 max_us=73.400 raw_us=[62.041, 52.184, 53.6, 49.461, 55.903, 73.4, 45.577, 43.189, 38.946, 38.23]
+PART_C kind=pyarrow_repeat_all rows=100 n=100 med_us=3.692 iqr_us=0.875 min_us=3.356 max_us=8.421 raw_us=[6.673, 4.771, 4.4, 3.529, 3.553, 3.747, 3.693, 3.564, 4.035, 3.638]
+PART_C kind=pyarrow_repeat_batch_meds rows=100 n=10 med_us=3.689 iqr_us=0.314 min_us=3.503 max_us=4.696 raw_us=[3.72, 3.838, 3.723, 3.575, 4.696, 4.365, 3.659, 3.524, 3.506, 3.503]
+PART_C kind=pyarrow_copy_rust rows=100 n=10 med_us=6.148 iqr_us=1.210 min_us=5.649 max_us=8.027 raw_us=[8.027, 7.272, 6.256, 6.066, 7.817, 6.158, 6.062, 5.708, 6.138, 5.649]
+PART_C kind=pyarrow_copy_python rows=100 n=10 med_us=17.919 iqr_us=6.862 min_us=14.628 max_us=28.828 raw_us=[28.828, 22.008, 18.652, 16.436, 21.888, 20.063, 17.187, 14.722, 14.628, 15.026]
+PART_C kind=polars_1chunk_first rows=100 n=10 med_us=56.948 iqr_us=7.550 min_us=42.722 max_us=119.872 raw_us=[119.872, 70.571, 57.903, 53.097, 55.993, 53.713, 60.05, 42.722, 49.106, 60.647]
+PART_C kind=polars_1chunk_repeat_all rows=100 n=100 med_us=3.947 iqr_us=0.436 min_us=3.623 max_us=32.726 raw_us=[32.726, 4.904, 4.223, 3.886, 4.072, 4.054, 4.182, 3.95, 3.924, 3.853]
+PART_C kind=polars_1chunk_repeat_batch_meds rows=100 n=10 med_us=3.942 iqr_us=0.118 min_us=3.830 max_us=4.077 raw_us=[4.063, 3.923, 4.003, 4.077, 3.87, 3.885, 3.885, 3.984, 3.962, 3.83]
+PART_C kind=polars_1chunk_copy_rust rows=100 n=10 med_us=6.457 iqr_us=0.467 min_us=5.559 max_us=8.324 raw_us=[8.324, 6.782, 6.769, 6.935, 6.47, 6.315, 6.32, 5.559, 6.443, 6.182]
+PART_C kind=polars_2chunk_first rows=100 n=10 med_us=207.460 iqr_us=46.486 min_us=148.447 max_us=283.592 chunks_after={1} raw_us=[283.592, 157.218, 148.447, 214.138, 206.606, 208.315, 227.315, 234.459, 180.829, 183.287]
+PART_C kind=polars_2chunk_repeat_all rows=100 n=100 med_us=4.085 iqr_us=1.252 min_us=3.501 max_us=33.159 chunks_after={1} raw_us=[11.789, 6.127, 3.849, 3.667, 3.79, 3.76, 3.784, 3.584, 3.597, 3.547]
+PART_C kind=polars_2chunk_repeat_batch_meds rows=100 n=10 med_us=4.064 iqr_us=0.157 min_us=3.772 max_us=5.049 chunks_after={1} raw_us=[3.772, 5.049, 4.535, 3.997, 4.154, 3.972, 4.087, 4.032, 4.123, 4.042]
+PART_C kind=pyarrow_first rows=1000000 n=10 med_us=71.612 iqr_us=2.168 min_us=67.202 max_us=108.460 raw_us=[67.202, 71.713, 72.489, 108.46, 71.51, 70.007, 72.576, 70.727, 70.408, 107.027]
+PART_C kind=pyarrow_repeat_all rows=1000000 n=100 med_us=3.776 iqr_us=0.422 min_us=3.392 max_us=20.073 raw_us=[6.888, 3.891, 4.211, 3.553, 3.676, 3.783, 3.829, 3.637, 3.978, 3.747]
+PART_C kind=pyarrow_repeat_batch_meds rows=1000000 n=10 med_us=3.784 iqr_us=0.171 min_us=3.525 max_us=3.882 raw_us=[3.806, 3.676, 3.74, 3.848, 3.882, 3.761, 3.583, 3.835, 3.855, 3.525]
+PART_C kind=pyarrow_copy_rust rows=1000000 n=10 med_us=5225.930 iqr_us=792.984 min_us=4842.626 max_us=6224.330 raw_us=[6224.33, 5819.891, 5835.617, 5351.615, 5100.244, 5372.383, 5026.907, 4842.626, 4901.402, 5098.334]
+PART_C kind=pyarrow_copy_python rows=1000000 n=10 med_us=5393.648 iqr_us=272.357 min_us=5074.586 max_us=6508.956 raw_us=[6508.956, 5648.914, 5673.964, 5385.288, 5393.057, 5376.557, 5394.24, 5074.586, 5616.2, 5212.223]
+PART_C kind=polars_1chunk_first rows=1000000 n=10 med_us=92.258 iqr_us=49.368 min_us=55.817 max_us=111.944 raw_us=[111.033, 104.489, 80.433, 69.906, 108.998, 111.944, 59.63, 59.025, 104.084, 55.817]
+PART_C kind=polars_1chunk_repeat_all rows=1000000 n=100 med_us=4.162 iqr_us=0.249 min_us=3.877 max_us=10.078 raw_us=[6.116, 4.412, 4.158, 4.075, 3.981, 3.882, 3.971, 3.975, 4.067, 4.119]
+PART_C kind=polars_1chunk_repeat_batch_meds rows=1000000 n=10 med_us=4.180 iqr_us=0.129 min_us=4.055 max_us=4.286 raw_us=[4.071, 4.087, 4.24, 4.216, 4.286, 4.175, 4.184, 4.055, 4.121, 4.195]
+PART_C kind=polars_1chunk_copy_rust rows=1000000 n=10 med_us=1494.849 iqr_us=103.635 min_us=1371.103 max_us=5161.090 raw_us=[5161.09, 1665.409, 1539.138, 1489.453, 1540.975, 1428.38, 1437.34, 1371.103, 1482.968, 1500.245]
+PART_C kind=polars_2chunk_first rows=1000000 n=10 med_us=1553.170 iqr_us=1470.875 min_us=1347.077 max_us=9143.973 chunks_after={1} raw_us=[5121.174, 1373.756, 1445.882, 9143.973, 1347.077, 1363.546, 1660.458, 2844.631, 1781.665, 1380.386]
+PART_C kind=polars_2chunk_repeat_all rows=1000000 n=100 med_us=3.946 iqr_us=0.747 min_us=2.905 max_us=49.462 chunks_after={1} raw_us=[12.587, 4.006, 3.765, 3.596, 3.747, 3.609, 3.851, 3.496, 3.702, 3.694]
+PART_C kind=polars_2chunk_repeat_batch_meds rows=1000000 n=10 med_us=3.944 iqr_us=0.231 min_us=3.149 max_us=4.559 chunks_after={1} raw_us=[3.724, 3.98, 4.559, 3.907, 3.79, 3.889, 4.344, 4.021, 3.149, 3.991]
+PART_C kind=pyarrow_first rows=10000000 n=10 med_us=84.724 iqr_us=12.175 min_us=79.652 max_us=127.443 raw_us=[93.899, 85.465, 79.652, 81.724, 83.982, 83.061, 96.775, 86.808, 127.443, 80.971]
+PART_C kind=pyarrow_repeat_all rows=10000000 n=100 med_us=3.579 iqr_us=0.669 min_us=2.665 max_us=14.145 raw_us=[10.923, 4.265, 4.094, 3.559, 3.497, 3.666, 3.692, 3.427, 3.45, 3.584]
+PART_C kind=pyarrow_repeat_batch_meds rows=10000000 n=10 med_us=3.600 iqr_us=0.960 min_us=2.864 max_us=4.003 raw_us=[3.625, 3.861, 3.894, 3.575, 3.524, 4.003, 3.918, 2.864, 2.934, 2.885]
+PART_C kind=pyarrow_copy_rust rows=10000000 n=10 med_us=95930.693 iqr_us=5410.936 min_us=84302.043 max_us=101096.852 raw_us=[101096.852, 93096.118, 98898.14, 95892.448, 97312.945, 95968.937, 98505.035, 93094.099, 89118.097, 84302.043]
+PART_C kind=pyarrow_copy_python rows=10000000 n=10 med_us=92988.054 iqr_us=7370.748 min_us=82592.591 max_us=97102.557 raw_us=[97102.557, 90304.861, 92487.831, 93755.263, 93488.276, 96007.633, 96730.816, 88636.885, 82592.591, 84480.575]
+PART_C kind=polars_1chunk_first rows=10000000 n=10 med_us=113.415 iqr_us=10.768 min_us=100.427 max_us=127.738 raw_us=[108.121, 111.102, 115.727, 107.245, 119.564, 101.957, 100.427, 127.738, 118.013, 116.976]
+PART_C kind=polars_1chunk_repeat_all rows=10000000 n=100 med_us=3.732 iqr_us=0.822 min_us=3.001 max_us=11.456 raw_us=[4.831, 3.535, 3.184, 3.001, 3.147, 3.117, 3.076, 3.164, 3.318, 3.113]
+PART_C kind=polars_1chunk_repeat_batch_meds rows=10000000 n=10 med_us=3.584 iqr_us=0.729 min_us=3.155 max_us=4.234 raw_us=[3.155, 4.101, 4.009, 3.373, 3.377, 3.436, 3.345, 4.204, 3.732, 4.234]
+PART_C kind=polars_1chunk_copy_rust rows=10000000 n=10 med_us=87503.984 iqr_us=7050.382 min_us=85255.457 max_us=96496.393 raw_us=[86179.912, 87405.466, 86036.95, 87602.502, 85721.402, 85255.457, 90286.894, 93909.841, 93087.332, 96496.393]
+PART_C kind=polars_2chunk_first rows=10000000 n=10 med_us=14167.227 iqr_us=582.080 min_us=13564.556 max_us=47284.496 chunks_after={1} raw_us=[47284.496, 14425.75, 14697.649, 13867.122, 14192.382, 13571.686, 13564.556, 14141.767, 14142.071, 14449.202]
+PART_C kind=polars_2chunk_repeat_all rows=10000000 n=100 med_us=3.925 iqr_us=0.389 min_us=3.486 max_us=31.411 chunks_after={1} raw_us=[18.979, 4.468, 4.144, 3.952, 3.665, 3.874, 4.112, 3.958, 3.807, 3.929]
+PART_C kind=polars_2chunk_repeat_batch_meds rows=10000000 n=10 med_us=3.890 iqr_us=0.188 min_us=3.692 max_us=4.094 chunks_after={1} raw_us=[3.955, 3.692, 3.835, 3.881, 3.851, 3.899, 4.039, 3.876, 4.094, 4.063]
+=== RUN FOOTER ===
+exit_code: 0
+load_average_end: 0.75 0.68 0.55 1/96 46960
