@@ -188,9 +188,11 @@ def compare_pa_batch(label: str, batch: pa.RecordBatch, check_values_full: bool)
             else:
                 differs += 1
                 status = "DIFFERS_OUTSIDE"
+            bit_off = rb.get("bit_offset", None)
+            bit_off_str = f" rust_bit_offset={bit_off}" if bit_off is not None else ""
             print(
                 f"PART_A_BUF case={label} col={col_name}({r_col['dtype']}) buf_idx={bi} kind={rb['kind']} "
-                f"py_offset={py_col.offset} rust_offset={r_col['offset']} "
+                f"py_offset={py_col.offset} rust_offset={r_col['offset']}{bit_off_str} "
                 f"py_ptr={hex(py_addr)} py_size={py_size} rust_ptr={hex(r_ptr)} rust_len={r_len} delta={delta} status={status}"
             )
 
@@ -416,8 +418,9 @@ def run_part_b() -> None:
                     pa_tot += 1
                     if pp == rp:
                         pa_same += 1
+            pa_types = {f.name: str(f.type) for f in pa1.schema}
             print(
-                f"PART_B_1CHUNK_SUMMARY size={size_label} run={run} first_vs_second_same={same12}/{tot12} first_vs_to_arrow_same={pa_same}/{pa_tot}"
+                f"PART_B_1CHUNK_SUMMARY size={size_label} run={run} first_vs_second_same={same12}/{tot12} first_vs_to_arrow_same={pa_same}/{pa_tot} to_arrow_types={pa_types}"
             )
             del pa1, held1_second, held1_first, df1
             gc.collect()
@@ -484,14 +487,38 @@ def run_part_b() -> None:
                     f"PART_B_2CHUNK_VS_SOURCES size={size_label} run={run} ch0_vs_df_a={sa}/{ta} ch1_vs_df_b={sb}/{tb}"
                 )
             else:
-                # Stream combined/rechunked into 1 batch! Compare its addresses against df_a/df_b to prove new memory!
-                sa, ta = compare_buf_maps(
-                    f"2chunk_{size_label}_run{run}_combined_vs_df_a",
-                    extract_buf_map(reps2_first[0]),
-                    extract_buf_map(reps_a[0]),
-                )
+                # Stream combined/rechunked into 1 batch! Check every buffer against df_a and df_b pointers.
+                a_ptrs_by_col = {
+                    c["name"]: {b["ptr"] for b in c["buffers"] if b is not None}
+                    for c in reps_a[0]["columns"]
+                }
+                b_ptrs_by_col = {
+                    c["name"]: {b["ptr"] for b in c["buffers"] if b is not None}
+                    for c in reps_b[0]["columns"]
+                }
+                matched_src = 0
+                new_alloc = 0
+                for c in reps2_first[0]["columns"]:
+                    cname = c["name"]
+                    for bi, rb in enumerate(c["buffers"]):
+                        if rb is None:
+                            continue
+                        p = rb["ptr"]
+                        in_a = p in a_ptrs_by_col[cname]
+                        in_b = p in b_ptrs_by_col[cname]
+                        if in_a or in_b:
+                            matched_src += 1
+                            src_tag = "MATCHES_df_a" if in_a else "MATCHES_df_b"
+                        else:
+                            new_alloc += 1
+                            src_tag = "NEW_ALLOC_COPIED"
+                        print(
+                            f"PART_B_2CHUNK_COMBINED_BUF size={size_label} run={run} col={cname}({c['dtype']}) "
+                            f"buf_idx={bi} kind={rb['kind']} ptr={hex(p)} len={rb['len']} origin={src_tag}"
+                        )
                 print(
-                    f"PART_B_2CHUNK_COMBINED_VS_DF_A size={size_label} run={run} same={sa}/{ta}"
+                    f"PART_B_2CHUNK_COMBINED_SUMMARY size={size_label} run={run} "
+                    f"matched_source_bufs={matched_src} new_copied_bufs={new_alloc}"
                 )
             del held_b, held_a, held2_second, held2_first, df2, df_b, df_a
             gc.collect()
