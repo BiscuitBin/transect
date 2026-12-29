@@ -1,0 +1,139 @@
+=== RUN HEADER ===
+command: ./k06/target/release/k06 --runs 5 
+commit: 8d09ea8aeaa23f31e9843c21d3e7ae90898640b7 (clean)
+datetime_utc: 2026-12-29T00:20:43Z
+datetime_local: 2026-12-29T00:20:43+0000
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz
+cores: 4
+memory: total=15Gi used=702Mi free=14Gi available=14Gi
+load_average_start: 0.99 0.41 0.14 1/96 17438
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT ===
+=== CONTROLS ===
+CONTROL_1_INPLACE stream_inplace=16/16 desc_inplace=16/16 desc_unmapped=9/9 copy_control_inside=0/2 PASS
+CONTROL_2_CHECKSUM full=15214217821341829120 stride=663187480723847120 corrupted=15214217821341829119 diff_detected=true PASS
+CONTROL_3_SENSITIVITY slow_2ms_mb_s=407.784 inproc_1mib_full_ceiling_mb_s=6579.108 cs=8462477004313198592 PASS
+CONTROL_4_SOCKBUF req_32k_granted=(65536,65536) req_4m_granted=(8388608,8388608) errs=(none,none,none,none) PASS
+=== EXPERIMENT (runs=5) ===
+--- PART A ---
+PART=A run=0 cell=64KiB_stride order_pos=0 transport=stream req_buf=4194304 mb_s=2443.204 elapsed_ms=439.481 prod_snd=8388608 prod_rcv=8388608 cons_snd=8388608 cons_rcv=8388608 errs=none/none/none/none checksum=531424764585312256
+PART=A run=0 cell=64KiB_stride order_pos=1 transport=descriptor req_buf=32768 mb_s=2234.092 elapsed_ms=480.617 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=531424764585312256
+PART=A run=0 cell=64KiB_full order_pos=0 transport=descriptor req_buf=32768 mb_s=2114.402 elapsed_ms=507.823 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=17338860901066866688
+PART=A run=0 cell=64KiB_full order_pos=1 transport=stream req_buf=4194304 mb_s=630.361 elapsed_ms=1703.375 prod_snd=8388608 prod_rcv=8388608 cons_snd=8388608 cons_rcv=8388608 errs=none/none/none/none checksum=17338860901066866688
+PART=A run=0 cell=1MiB_stride order_pos=0 transport=stream req_buf=4194304 mb_s=3757.357 elapsed_ms=285.770 prod_snd=8388608 prod_rcv=8388608 cons_snd=8388608 cons_rcv=8388608 errs=none/none/none/none checksum=15014262431297044480
+PART=A run=0 cell=1MiB_stride order_pos=1 transport=descriptor req_buf=32768 mb_s=2825.309 elapsed_ms=380.044 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=15014262431297044480
+PART=A run=0 cell=1MiB_full order_pos=0 transport=descriptor req_buf=32768 mb_s=3105.075 elapsed_ms=345.802 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=8462477004313198592
+PART=A run=0 cell=1MiB_full order_pos=1 transport=stream req_buf=4194304 mb_s=3889.876 elapsed_ms=276.035 prod_snd=8388608 prod_rcv=8388608 cons_snd=8388608 cons_rcv=8388608 errs=none/none/none/none checksum=8462477004313198592
+PART=A run=1 cell=64KiB_stride order_pos=0 transport=descriptor req_buf=32768 mb_s=2413.711 elapsed_ms=444.851 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=531424764585312256
+PART=A run=1 cell=64KiB_stride order_pos=1 transport=stream req_buf=4194304 mb_s=3180.191 elapsed_ms=337.634 prod_snd=8388608 prod_rcv=8388608 cons_snd=8388608 cons_rcv=8388608 errs=none/none/none/none checksum=531424764585312256
+PART=A run=1 cell=64KiB_full order_pos=0 transport=stream req_buf=4194304 mb_s=3490.527 elapsed_ms=307.616 prod_snd=8388608 prod_rcv=8388608 cons_snd=8388608 cons_rcv=8388608 errs=none/none/none/none checksum=17338860901066866688
+PART=A run=1 cell=64KiB_full order_pos=1 transport=descriptor req_buf=32768 mb_s=2053.342 elapsed_ms=522.924 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=17338860901066866688
+PART=A run=1 cell=1MiB_stride order_pos=0 transport=descriptor req_buf=32768 mb_s=2683.807 elapsed_ms=400.082 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=15014262431297044480
+PART=A run=1 cell=1MiB_stride order_pos=1 transport=stream req_buf=4194304 mb_s=2113.234 elapsed_ms=508.104 prod_snd=8388608 prod_rcv=8388608 cons_snd=8388608 cons_rcv=8388608 errs=none/none/none/none checksum=15014262431297044480
+PART=A run=1 cell=1MiB_full order_pos=0 transport=stream req_buf=4194304 mb_s=3971.813 elapsed_ms=270.340 prod_snd=8388608 prod_rcv=8388608 cons_snd=8388608 cons_rcv=8388608 errs=none/none/none/none checksum=8462477004313198592
+PART=A run=1 cell=1MiB_full order_pos=1 transport=descriptor req_buf=32768 mb_s=3005.180 elapsed_ms=357.297 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=8462477004313198592
+PART=A run=2 cell=64KiB_stride order_pos=0 transport=stream req_buf=4194304 mb_s=3287.179 elapsed_ms=326.645 prod_snd=8388608 prod_rcv=8388608 cons_snd=8388608 cons_rcv=8388608 errs=none/none/none/none checksum=531424764585312256
+PART=A run=2 cell=64KiB_stride order_pos=1 transport=descriptor req_buf=32768 mb_s=1960.596 elapsed_ms=547.661 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=531424764585312256
+PART=A run=2 cell=64KiB_full order_pos=0 transport=descriptor req_buf=32768 mb_s=1282.243 elapsed_ms=837.393 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=17338860901066866688
+PART=A run=2 cell=64KiB_full order_pos=1 transport=stream req_buf=4194304 mb_s=2271.554 elapsed_ms=472.690 prod_snd=8388608 prod_rcv=8388608 cons_snd=8388608 cons_rcv=8388608 errs=none/none/none/none checksum=17338860901066866688
+PART=A run=2 cell=1MiB_stride order_pos=0 transport=stream req_buf=4194304 mb_s=1245.187 elapsed_ms=862.314 prod_snd=8388608 prod_rcv=8388608 cons_snd=8388608 cons_rcv=8388608 errs=none/none/none/none checksum=15014262431297044480
+PART=A run=2 cell=1MiB_stride order_pos=1 transport=descriptor req_buf=32768 mb_s=2237.905 elapsed_ms=479.798 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=15014262431297044480
+PART=A run=2 cell=1MiB_full order_pos=0 transport=descriptor req_buf=32768 mb_s=1420.256 elapsed_ms=756.020 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=8462477004313198592
+PART=A run=2 cell=1MiB_full order_pos=1 transport=stream req_buf=4194304 mb_s=3884.690 elapsed_ms=276.403 prod_snd=8388608 prod_rcv=8388608 cons_snd=8388608 cons_rcv=8388608 errs=none/none/none/none checksum=8462477004313198592
+PART=A run=3 cell=64KiB_stride order_pos=0 transport=descriptor req_buf=32768 mb_s=1894.439 elapsed_ms=566.786 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=531424764585312256
+PART=A run=3 cell=64KiB_stride order_pos=1 transport=stream req_buf=4194304 mb_s=3770.084 elapsed_ms=284.806 prod_snd=8388608 prod_rcv=8388608 cons_snd=8388608 cons_rcv=8388608 errs=none/none/none/none checksum=531424764585312256
+PART=A run=3 cell=64KiB_full order_pos=0 transport=stream req_buf=4194304 mb_s=2717.995 elapsed_ms=395.049 prod_snd=8388608 prod_rcv=8388608 cons_snd=8388608 cons_rcv=8388608 errs=none/none/none/none checksum=17338860901066866688
+PART=A run=3 cell=64KiB_full order_pos=1 transport=descriptor req_buf=32768 mb_s=2124.623 elapsed_ms=505.380 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=17338860901066866688
+PART=A run=3 cell=1MiB_stride order_pos=0 transport=descriptor req_buf=32768 mb_s=2527.695 elapsed_ms=424.791 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=15014262431297044480
+PART=A run=3 cell=1MiB_stride order_pos=1 transport=stream req_buf=4194304 mb_s=1173.495 elapsed_ms=914.994 prod_snd=8388608 prod_rcv=8388608 cons_snd=8388608 cons_rcv=8388608 errs=none/none/none/none checksum=15014262431297044480
+PART=A run=3 cell=1MiB_full order_pos=0 transport=stream req_buf=4194304 mb_s=3430.322 elapsed_ms=313.015 prod_snd=8388608 prod_rcv=8388608 cons_snd=8388608 cons_rcv=8388608 errs=none/none/none/none checksum=8462477004313198592
+PART=A run=3 cell=1MiB_full order_pos=1 transport=descriptor req_buf=32768 mb_s=1212.973 elapsed_ms=885.215 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=8462477004313198592
+PART=A run=4 cell=64KiB_stride order_pos=0 transport=stream req_buf=4194304 mb_s=3011.184 elapsed_ms=356.585 prod_snd=8388608 prod_rcv=8388608 cons_snd=8388608 cons_rcv=8388608 errs=none/none/none/none checksum=531424764585312256
+PART=A run=4 cell=64KiB_stride order_pos=1 transport=descriptor req_buf=32768 mb_s=2003.504 elapsed_ms=535.932 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=531424764585312256
+PART=A run=4 cell=64KiB_full order_pos=0 transport=descriptor req_buf=32768 mb_s=2087.995 elapsed_ms=514.245 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=17338860901066866688
+PART=A run=4 cell=64KiB_full order_pos=1 transport=stream req_buf=4194304 mb_s=3317.920 elapsed_ms=323.619 prod_snd=8388608 prod_rcv=8388608 cons_snd=8388608 cons_rcv=8388608 errs=none/none/none/none checksum=17338860901066866688
+PART=A run=4 cell=1MiB_stride order_pos=0 transport=stream req_buf=4194304 mb_s=4509.056 elapsed_ms=238.130 prod_snd=8388608 prod_rcv=8388608 cons_snd=8388608 cons_rcv=8388608 errs=none/none/none/none checksum=15014262431297044480
+PART=A run=4 cell=1MiB_stride order_pos=1 transport=descriptor req_buf=32768 mb_s=1883.685 elapsed_ms=570.022 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=15014262431297044480
+PART=A run=4 cell=1MiB_full order_pos=0 transport=descriptor req_buf=32768 mb_s=2146.227 elapsed_ms=500.293 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=8462477004313198592
+PART=A run=4 cell=1MiB_full order_pos=1 transport=stream req_buf=4194304 mb_s=3531.079 elapsed_ms=304.083 prod_snd=8388608 prod_rcv=8388608 cons_snd=8388608 cons_rcv=8388608 errs=none/none/none/none checksum=8462477004313198592
+SUMMARY_CELL PART=A cell=64KiB_stride stream_med=3180.191 stream_min=2443.204 stream_max=3770.084 desc_med=2003.504 desc_min=1894.439 desc_max=2413.711
+SUMMARY_CELL PART=A cell=64KiB_full stream_med=2717.995 stream_min=630.361 stream_max=3490.527 desc_med=2087.995 desc_min=1282.243 desc_max=2124.623
+SUMMARY_CELL PART=A cell=1MiB_stride stream_med=2113.234 stream_min=1173.495 stream_max=4509.056 desc_med=2527.695 desc_min=1883.685 desc_max=2825.309
+SUMMARY_CELL PART=A cell=1MiB_full stream_med=3884.690 stream_min=3430.322 stream_max=3971.813 desc_med=2146.227 desc_min=1212.973 desc_max=3105.075
+SUMMARY_PART PART=A pairs=20 stream_wins=16 desc_wins=4 ties=0 stream_cells_ge_1000=19 desc_cells_ge_1000=20 total_cells_ge_1000=39
+--- PART B ---
+PART=B run=0 cell=64KiB_stride order_pos=0 transport=stream req_buf=32768 mb_s=1511.704 elapsed_ms=710.286 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=531424764585312256
+PART=B run=0 cell=64KiB_stride order_pos=1 transport=descriptor req_buf=32768 mb_s=1595.543 elapsed_ms=672.963 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=531424764585312256
+PART=B run=0 cell=64KiB_full order_pos=0 transport=descriptor req_buf=32768 mb_s=2164.720 elapsed_ms=496.019 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=17338860901066866688
+PART=B run=0 cell=64KiB_full order_pos=1 transport=stream req_buf=32768 mb_s=1470.265 elapsed_ms=730.305 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=17338860901066866688
+PART=B run=0 cell=1MiB_stride order_pos=0 transport=stream req_buf=32768 mb_s=790.995 elapsed_ms=1357.457 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=15014262431297044480
+PART=B run=0 cell=1MiB_stride order_pos=1 transport=descriptor req_buf=32768 mb_s=2400.239 elapsed_ms=447.348 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=15014262431297044480
+PART=B run=0 cell=1MiB_full order_pos=0 transport=descriptor req_buf=32768 mb_s=2862.845 elapsed_ms=375.061 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=8462477004313198592
+PART=B run=0 cell=1MiB_full order_pos=1 transport=stream req_buf=32768 mb_s=1441.155 elapsed_ms=745.056 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=8462477004313198592
+PART=B run=1 cell=64KiB_stride order_pos=0 transport=descriptor req_buf=32768 mb_s=2111.061 elapsed_ms=508.627 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=531424764585312256
+PART=B run=1 cell=64KiB_stride order_pos=1 transport=stream req_buf=32768 mb_s=1445.075 elapsed_ms=743.035 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=531424764585312256
+PART=B run=1 cell=64KiB_full order_pos=0 transport=stream req_buf=32768 mb_s=1197.573 elapsed_ms=896.598 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=17338860901066866688
+PART=B run=1 cell=64KiB_full order_pos=1 transport=descriptor req_buf=32768 mb_s=2111.503 elapsed_ms=508.520 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=17338860901066866688
+PART=B run=1 cell=1MiB_stride order_pos=0 transport=descriptor req_buf=32768 mb_s=2608.836 elapsed_ms=411.579 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=15014262431297044480
+PART=B run=1 cell=1MiB_stride order_pos=1 transport=stream req_buf=32768 mb_s=1123.394 elapsed_ms=955.802 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=15014262431297044480
+PART=B run=1 cell=1MiB_full order_pos=0 transport=stream req_buf=32768 mb_s=1430.025 elapsed_ms=750.855 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=8462477004313198592
+PART=B run=1 cell=1MiB_full order_pos=1 transport=descriptor req_buf=32768 mb_s=2769.906 elapsed_ms=387.646 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=8462477004313198592
+PART=B run=2 cell=64KiB_stride order_pos=0 transport=stream req_buf=32768 mb_s=779.212 elapsed_ms=1377.984 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=531424764585312256
+PART=B run=2 cell=64KiB_stride order_pos=1 transport=descriptor req_buf=32768 mb_s=2589.878 elapsed_ms=414.592 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=531424764585312256
+PART=B run=2 cell=64KiB_full order_pos=0 transport=descriptor req_buf=32768 mb_s=2228.613 elapsed_ms=481.798 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=17338860901066866688
+PART=B run=2 cell=64KiB_full order_pos=1 transport=stream req_buf=32768 mb_s=1529.881 elapsed_ms=701.846 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=17338860901066866688
+PART=B run=2 cell=1MiB_stride order_pos=0 transport=stream req_buf=32768 mb_s=1037.541 elapsed_ms=1034.891 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=15014262431297044480
+PART=B run=2 cell=1MiB_stride order_pos=1 transport=descriptor req_buf=32768 mb_s=2536.343 elapsed_ms=423.342 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=15014262431297044480
+PART=B run=2 cell=1MiB_full order_pos=0 transport=descriptor req_buf=32768 mb_s=2597.438 elapsed_ms=413.385 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=8462477004313198592
+PART=B run=2 cell=1MiB_full order_pos=1 transport=stream req_buf=32768 mb_s=1132.095 elapsed_ms=948.456 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=8462477004313198592
+PART=B run=3 cell=64KiB_stride order_pos=0 transport=descriptor req_buf=32768 mb_s=834.111 elapsed_ms=1287.289 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=531424764585312256
+PART=B run=3 cell=64KiB_stride order_pos=1 transport=stream req_buf=32768 mb_s=1413.779 elapsed_ms=759.483 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=531424764585312256
+PART=B run=3 cell=64KiB_full order_pos=0 transport=stream req_buf=32768 mb_s=1547.853 elapsed_ms=693.697 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=17338860901066866688
+PART=B run=3 cell=64KiB_full order_pos=1 transport=descriptor req_buf=32768 mb_s=1862.404 elapsed_ms=576.535 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=17338860901066866688
+PART=B run=3 cell=1MiB_stride order_pos=0 transport=descriptor req_buf=32768 mb_s=2534.237 elapsed_ms=423.694 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=15014262431297044480
+PART=B run=3 cell=1MiB_stride order_pos=1 transport=stream req_buf=32768 mb_s=1419.123 elapsed_ms=756.624 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=15014262431297044480
+PART=B run=3 cell=1MiB_full order_pos=0 transport=stream req_buf=32768 mb_s=1555.054 elapsed_ms=690.485 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=8462477004313198592
+PART=B run=3 cell=1MiB_full order_pos=1 transport=descriptor req_buf=32768 mb_s=2642.468 elapsed_ms=406.341 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=8462477004313198592
+PART=B run=4 cell=64KiB_stride order_pos=0 transport=stream req_buf=32768 mb_s=981.880 elapsed_ms=1093.557 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=531424764585312256
+PART=B run=4 cell=64KiB_stride order_pos=1 transport=descriptor req_buf=32768 mb_s=2328.587 elapsed_ms=461.113 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=531424764585312256
+PART=B run=4 cell=64KiB_full order_pos=0 transport=descriptor req_buf=32768 mb_s=1591.376 elapsed_ms=674.725 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=17338860901066866688
+PART=B run=4 cell=64KiB_full order_pos=1 transport=stream req_buf=32768 mb_s=954.475 elapsed_ms=1124.956 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=17338860901066866688
+PART=B run=4 cell=1MiB_stride order_pos=0 transport=stream req_buf=32768 mb_s=1409.643 elapsed_ms=761.712 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=15014262431297044480
+PART=B run=4 cell=1MiB_stride order_pos=1 transport=descriptor req_buf=32768 mb_s=2506.407 elapsed_ms=428.399 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=15014262431297044480
+PART=B run=4 cell=1MiB_full order_pos=0 transport=descriptor req_buf=32768 mb_s=2394.421 elapsed_ms=448.435 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=8462477004313198592
+PART=B run=4 cell=1MiB_full order_pos=1 transport=stream req_buf=32768 mb_s=1521.998 elapsed_ms=705.482 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=none/none/none/none checksum=8462477004313198592
+SUMMARY_CELL PART=B cell=64KiB_stride stream_med=1413.779 stream_min=779.212 stream_max=1511.704 desc_med=2111.061 desc_min=834.111 desc_max=2589.878
+SUMMARY_CELL PART=B cell=64KiB_full stream_med=1470.265 stream_min=954.475 stream_max=1547.853 desc_med=2111.503 desc_min=1591.376 desc_max=2228.613
+SUMMARY_CELL PART=B cell=1MiB_stride stream_med=1123.394 stream_min=790.995 stream_max=1419.123 desc_med=2534.237 desc_min=2400.239 desc_max=2608.836
+SUMMARY_CELL PART=B cell=1MiB_full stream_med=1441.155 stream_min=1132.095 stream_max=1555.054 desc_med=2642.468 desc_min=2394.421 desc_max=2862.845
+SUMMARY_PART PART=B pairs=20 stream_wins=1 desc_wins=19 ties=0 stream_cells_ge_1000=16 desc_cells_ge_1000=19 total_cells_ge_1000=35
+--- PART C ---
+PART=C run=0 cell=64KiB_stride order_pos=0 transport=stream req_buf=default mb_s=1194.706 elapsed_ms=898.750 prod_snd=212992 prod_rcv=212992 cons_snd=212992 cons_rcv=212992 errs=none/none/none/none checksum=531424764585312256
+PART=C run=0 cell=64KiB_full order_pos=0 transport=stream req_buf=default mb_s=3490.300 elapsed_ms=307.636 prod_snd=212992 prod_rcv=212992 cons_snd=212992 cons_rcv=212992 errs=none/none/none/none checksum=17338860901066866688
+PART=C run=0 cell=1MiB_stride order_pos=0 transport=stream req_buf=default mb_s=3315.815 elapsed_ms=323.824 prod_snd=212992 prod_rcv=212992 cons_snd=212992 cons_rcv=212992 errs=none/none/none/none checksum=15014262431297044480
+PART=C run=0 cell=1MiB_full order_pos=0 transport=stream req_buf=default mb_s=3296.516 elapsed_ms=325.720 prod_snd=212992 prod_rcv=212992 cons_snd=212992 cons_rcv=212992 errs=none/none/none/none checksum=8462477004313198592
+PART=C run=1 cell=64KiB_stride order_pos=0 transport=stream req_buf=default mb_s=1496.134 elapsed_ms=717.677 prod_snd=212992 prod_rcv=212992 cons_snd=212992 cons_rcv=212992 errs=none/none/none/none checksum=531424764585312256
+PART=C run=1 cell=64KiB_full order_pos=0 transport=stream req_buf=default mb_s=3321.811 elapsed_ms=323.240 prod_snd=212992 prod_rcv=212992 cons_snd=212992 cons_rcv=212992 errs=none/none/none/none checksum=17338860901066866688
+PART=C run=1 cell=1MiB_stride order_pos=0 transport=stream req_buf=default mb_s=4203.368 elapsed_ms=255.448 prod_snd=212992 prod_rcv=212992 cons_snd=212992 cons_rcv=212992 errs=none/none/none/none checksum=15014262431297044480
+PART=C run=1 cell=1MiB_full order_pos=0 transport=stream req_buf=default mb_s=2053.779 elapsed_ms=522.813 prod_snd=212992 prod_rcv=212992 cons_snd=212992 cons_rcv=212992 errs=none/none/none/none checksum=8462477004313198592
+PART=C run=2 cell=64KiB_stride order_pos=0 transport=stream req_buf=default mb_s=3280.479 elapsed_ms=327.313 prod_snd=212992 prod_rcv=212992 cons_snd=212992 cons_rcv=212992 errs=none/none/none/none checksum=531424764585312256
+PART=C run=2 cell=64KiB_full order_pos=0 transport=stream req_buf=default mb_s=3170.688 elapsed_ms=338.646 prod_snd=212992 prod_rcv=212992 cons_snd=212992 cons_rcv=212992 errs=none/none/none/none checksum=17338860901066866688
+PART=C run=2 cell=1MiB_stride order_pos=0 transport=stream req_buf=default mb_s=3246.211 elapsed_ms=330.768 prod_snd=212992 prod_rcv=212992 cons_snd=212992 cons_rcv=212992 errs=none/none/none/none checksum=15014262431297044480
+PART=C run=2 cell=1MiB_full order_pos=0 transport=stream req_buf=default mb_s=3144.883 elapsed_ms=341.425 prod_snd=212992 prod_rcv=212992 cons_snd=212992 cons_rcv=212992 errs=none/none/none/none checksum=8462477004313198592
+PART=C run=3 cell=64KiB_stride order_pos=0 transport=stream req_buf=default mb_s=2689.747 elapsed_ms=399.198 prod_snd=212992 prod_rcv=212992 cons_snd=212992 cons_rcv=212992 errs=none/none/none/none checksum=531424764585312256
+PART=C run=3 cell=64KiB_full order_pos=0 transport=stream req_buf=default mb_s=3302.893 elapsed_ms=325.091 prod_snd=212992 prod_rcv=212992 cons_snd=212992 cons_rcv=212992 errs=none/none/none/none checksum=17338860901066866688
+PART=C run=3 cell=1MiB_stride order_pos=0 transport=stream req_buf=default mb_s=2718.202 elapsed_ms=395.019 prod_snd=212992 prod_rcv=212992 cons_snd=212992 cons_rcv=212992 errs=none/none/none/none checksum=15014262431297044480
+PART=C run=3 cell=1MiB_full order_pos=0 transport=stream req_buf=default mb_s=3484.730 elapsed_ms=308.128 prod_snd=212992 prod_rcv=212992 cons_snd=212992 cons_rcv=212992 errs=none/none/none/none checksum=8462477004313198592
+PART=C run=4 cell=64KiB_stride order_pos=0 transport=stream req_buf=default mb_s=3107.744 elapsed_ms=345.505 prod_snd=212992 prod_rcv=212992 cons_snd=212992 cons_rcv=212992 errs=none/none/none/none checksum=531424764585312256
+PART=C run=4 cell=64KiB_full order_pos=0 transport=stream req_buf=default mb_s=3379.414 elapsed_ms=317.730 prod_snd=212992 prod_rcv=212992 cons_snd=212992 cons_rcv=212992 errs=none/none/none/none checksum=17338860901066866688
+PART=C run=4 cell=1MiB_stride order_pos=0 transport=stream req_buf=default mb_s=3955.217 elapsed_ms=271.475 prod_snd=212992 prod_rcv=212992 cons_snd=212992 cons_rcv=212992 errs=none/none/none/none checksum=15014262431297044480
+PART=C run=4 cell=1MiB_full order_pos=0 transport=stream req_buf=default mb_s=3870.970 elapsed_ms=277.383 prod_snd=212992 prod_rcv=212992 cons_snd=212992 cons_rcv=212992 errs=none/none/none/none checksum=8462477004313198592
+SUMMARY_CELL PART=C cell=64KiB_stride stream_med=2689.747 stream_min=1194.706 stream_max=3280.479
+SUMMARY_CELL PART=C cell=64KiB_full stream_med=3321.811 stream_min=3170.688 stream_max=3490.300
+SUMMARY_CELL PART=C cell=1MiB_stride stream_med=3315.815 stream_min=2718.202 stream_max=4203.368
+SUMMARY_CELL PART=C cell=1MiB_full stream_med=3296.516 stream_min=2053.779 stream_max=3870.970
+SUMMARY_PART PART=C total_cells=20 stream_cells_ge_1000=20
+=== RUN FOOTER ===
+exit_code: 0
+load_average_end: 1.51 0.65 0.24 1/98 17676
