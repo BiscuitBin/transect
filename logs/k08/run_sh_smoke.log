@@ -1,0 +1,135 @@
+=== RUN HEADER ===
+command: ./k08/run.sh
+commit: bd4b972176be905937ac43cb1bf2af873002234e (dirty_paths=2)
+date_utc: 2026-12-29T00:30:08Z
+date_local: Tue Dec 29 12:30:08 AM UTC 2026
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz
+cores: 4
+memory: total=15Gi used=638Mi free=14Gi available=15Gi
+load_average_start: 0.10 0.13 0.06 1/93 19892
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+cargo_version: cargo 1.99.1 (5f94df478 2026-08-27)
+=== OUTPUT ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+=== K08 MAC/PORTABLE RUN HEADER ===
+date_utc: 2026-12-29T00:30:08Z
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz
+cores: 4
+memory: total=15Gi used=632Mi free=14Gi available=15Gi
+load_average_start: 0.10 0.13 0.06 1/95 19931
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT ===
+k08_config mt_workers=4 main_trials=50 control_trials=20 r_latency_crashes=200 t_max_panics_n=3 profile=dev panic=unwind
+=== K08 PART K CONTROLS (trials=20) ===
+CONTROL_K_ABSENT_MSGS trials=20 batch=6 total_msgs=120 old=120 (ask=60,tell=60) new=0 (ask=0,tell=0) sender_err=0 (ask=0,tell=0) vanished=0 (ask=0,tell=0)
+CONTROL_K_ABSENT_PATTERNS (old,new,err,van)={(6, 0, 0, 0): 20}
+CONTROL_K_ABSENT_HANDLE pre_ask={"Ok(inst=1)": 20} pre_tell_send={"Ok": 20} pre_tell_handled_by={1: 20} recovery={"no_restart_needed": 20}
+CONTROL_K_ABSENT_STATE starts={1: 20} state_after={"Ok(inst=1,val=42)": 20}
+CONTROL_K_ABSENT_EXTRA {"sess_starts=1,work_starts=1,sess_stops=[],work_stops=[],target_stops=[],target_undeliv=0,alive=true,closed=false,sig=[]": 20}
+CONTROL_K_PRESENT_NEVER_MSGS trials=20 batch=6 total_msgs=120 old=0 (ask=0,tell=0) new=0 (ask=0,tell=0) sender_err=60 (ask=60,tell=0) vanished=60 (ask=0,tell=60)
+CONTROL_K_PRESENT_NEVER_PATTERNS (old,new,err,van)={(0, 0, 3, 3): 20}
+CONTROL_K_PRESENT_NEVER_ERR_VARIANTS {"ask:reply:ActorNotRunning": 60}
+CONTROL_K_PRESENT_NEVER_HANDLE pre_ask={"Err(ActorNotRunning)": 20} pre_tell_send={"Err(ActorNotRunning)": 20} pre_tell_handled_by={0: 20} recovery={"no_restart(alive=false,closed=true)": 20}
+CONTROL_K_PRESENT_NEVER_STATE starts={1: 20} state_after={"Err(ActorNotRunning)": 20}
+CONTROL_K_PRESENT_NEVER_EXTRA {"sess_starts=1,work_starts=1,sess_stops=[Panicked],work_stops=[Normal],target_stops=[Panicked],target_undeliv=3,alive=false,closed=true,sig=[]": 20}
+=== K08 PART R CONTROLS (multi-thread, trials=20) ===
+CONTROL_R_ABSENT_MSGS trials=20 batch=6 total_msgs=120 old=120 (ask=60,tell=60) new=0 (ask=0,tell=0) sender_err=0 (ask=0,tell=0) vanished=0 (ask=0,tell=0)
+CONTROL_R_ABSENT_PATTERNS (old,new,err,van)={(6, 0, 0, 0): 20}
+CONTROL_R_ABSENT_HANDLE pre_ask={"Ok(1)": 20} pre_tell_send={"Ok": 20} pre_tell_handled_by={1: 20} recovery={"no_restart_needed": 20}
+CONTROL_R_ABSENT_STATE starts={1: 20} state_after={"Ok((1, 42))": 20}
+CONTROL_R_ABSENT_EXTRA {"old_id=Local(1),new_id=Some(Local(1))": 1, "old_id=Local(11),new_id=Some(Local(11))": 1, "old_id=Local(13),new_id=Some(Local(13))": 1, "old_id=Local(15),new_id=Some(Local(15))": 1, "old_id=Local(17),new_id=Some(Local(17))": 1, "old_id=Local(19),new_id=Some(Local(19))": 1, "old_id=Local(21),new_id=Some(Local(21))": 1, "old_id=Local(23),new_id=Some(Local(23))": 1, "old_id=Local(25),new_id=Some(Local(25))": 1, "old_id=Local(27),new_id=Some(Local(27))": 1, "old_id=Local(29),new_id=Some(Local(29))": 1, "old_id=Local(3),new_id=Some(Local(3))": 1, "old_id=Local(31),new_id=Some(Local(31))": 1, "old_id=Local(33),new_id=Some(Local(33))": 1, "old_id=Local(35),new_id=Some(Local(35))": 1, "old_id=Local(37),new_id=Some(Local(37))": 1, "old_id=Local(39),new_id=Some(Local(39))": 1, "old_id=Local(5),new_id=Some(Local(5))": 1, "old_id=Local(7),new_id=Some(Local(7))": 1, "old_id=Local(9),new_id=Some(Local(9))": 1}
+CONTROL_R_PRESENT_UNSUPERVISED_MSGS trials=20 batch=6 total_msgs=120 old=0 (ask=0,tell=0) new=0 (ask=0,tell=0) sender_err=60 (ask=60,tell=0) vanished=60 (ask=0,tell=60)
+CONTROL_R_PRESENT_UNSUPERVISED_PATTERNS (old,new,err,van)={(0, 0, 3, 3): 20}
+CONTROL_R_PRESENT_UNSUPERVISED_ERR_VARIANTS {"ask:reply:OneshotClosed(SenderError)": 60}
+CONTROL_R_PRESENT_UNSUPERVISED_HANDLE pre_ask={"MessagingErr::SendErr": 20} pre_tell_send={"MessagingErr::SendErr": 20} pre_tell_handled_by={0: 20} recovery={"where_is=None": 20}
+CONTROL_R_PRESENT_UNSUPERVISED_STATE starts={1: 20} state_after={"unreachable(where_is=None)": 20}
+CONTROL_R_PRESENT_UNSUPERVISED_EXTRA {"old_id=Local(40),new_id=None": 1, "old_id=Local(41),new_id=None": 1, "old_id=Local(42),new_id=None": 1, "old_id=Local(43),new_id=None": 1, "old_id=Local(44),new_id=None": 1, "old_id=Local(45),new_id=None": 1, "old_id=Local(46),new_id=None": 1, "old_id=Local(47),new_id=None": 1, "old_id=Local(48),new_id=None": 1, "old_id=Local(49),new_id=None": 1, "old_id=Local(50),new_id=None": 1, "old_id=Local(51),new_id=None": 1, "old_id=Local(52),new_id=None": 1, "old_id=Local(53),new_id=None": 1, "old_id=Local(54),new_id=None": 1, "old_id=Local(55),new_id=None": 1, "old_id=Local(56),new_id=None": 1, "old_id=Local(57),new_id=None": 1, "old_id=Local(58),new_id=None": 1, "old_id=Local(59),new_id=None": 1}
+=== K08 PART T CONTROLS (trials=20) ===
+CONTROL_T_ABSENT_MSGS trials=20 batch=6 total_msgs=120 old=120 (ask=60,tell=60) new=0 (ask=0,tell=0) sender_err=0 (ask=0,tell=0) vanished=0 (ask=0,tell=0)
+CONTROL_T_ABSENT_PATTERNS (old,new,err,van)={(6, 0, 0, 0): 20}
+CONTROL_T_ABSENT_HANDLE pre_ask={"Ok(inst=1)": 20} pre_tell_send={"Ok": 20} pre_tell_handled_by={1: 20} recovery={"no_restart_needed": 20}
+CONTROL_T_ABSENT_STATE starts={1: 20} state_after={"Ok(inst=1,val=42)": 20}
+CONTROL_T_ABSENT_EXTRA {"channel_closed=false": 20}
+CONTROL_T_PRESENT_N0_MSGS trials=20 batch=6 total_msgs=120 old=0 (ask=0,tell=0) new=0 (ask=0,tell=0) sender_err=60 (ask=60,tell=0) vanished=60 (ask=0,tell=60)
+CONTROL_T_PRESENT_N0_PATTERNS (old,new,err,van)={(0, 0, 3, 3): 20}
+CONTROL_T_PRESENT_N0_ERR_VARIANTS {"ask:reply:oneshot::RecvError": 60}
+CONTROL_T_PRESENT_N0_HANDLE pre_ask={"SendErr(ChannelClosed)": 20} pre_tell_send={"SendErr(ChannelClosed)": 20} pre_tell_handled_by={0: 20} recovery={"supervisor_stopped(channel_closed=true)": 20}
+CONTROL_T_PRESENT_N0_STATE starts={1: 20} state_after={"SendErr(ChannelClosed)": 20}
+CONTROL_T_PRESENT_N0_EXTRA {"channel_closed=true": 20}
+=== K08 PART K: KAMEO 0.22.2 RestForOne (trials=50 per case) ===
+K1_PERMANENT_MSGS trials=50 batch=6 total_msgs=300 old=0 (ask=0,tell=0) new=300 (ask=150,tell=150) sender_err=0 (ask=0,tell=0) vanished=0 (ask=0,tell=0)
+K1_PERMANENT_PATTERNS (old,new,err,van)={(0, 6, 0, 0): 50}
+K1_PERMANENT_HANDLE pre_ask={"Ok(inst=2)": 50} pre_tell_send={"Ok": 50} pre_tell_handled_by={2: 50} recovery={"same_ActorRef_reaches_new_instance": 50}
+K1_PERMANENT_STATE starts={2: 50} state_after={"Ok(inst=2,val=0)": 50}
+K1_PERMANENT_EXTRA {"sess_starts=2,work_starts=2,sess_stops=[Panicked],work_stops=[Normal],target_stops=[Panicked],target_undeliv=0,alive=true,closed=false,sig=[]": 50}
+K1_TRANSIENT_MSGS trials=50 batch=6 total_msgs=300 old=0 (ask=0,tell=0) new=300 (ask=150,tell=150) sender_err=0 (ask=0,tell=0) vanished=0 (ask=0,tell=0)
+K1_TRANSIENT_PATTERNS (old,new,err,van)={(0, 6, 0, 0): 50}
+K1_TRANSIENT_HANDLE pre_ask={"Ok(inst=2)": 50} pre_tell_send={"Ok": 50} pre_tell_handled_by={2: 50} recovery={"same_ActorRef_reaches_new_instance": 50}
+K1_TRANSIENT_STATE starts={2: 50} state_after={"Ok(inst=2,val=0)": 50}
+K1_TRANSIENT_EXTRA {"sess_starts=2,work_starts=2,sess_stops=[Panicked],work_stops=[Normal],target_stops=[Panicked],target_undeliv=0,alive=true,closed=false,sig=[]": 50}
+K2_BEFORE_PERMANENT_MSGS trials=50 batch=6 total_msgs=300 old=300 (ask=150,tell=150) new=0 (ask=0,tell=0) sender_err=0 (ask=0,tell=0) vanished=0 (ask=0,tell=0)
+K2_BEFORE_PERMANENT_PATTERNS (old,new,err,van)={(6, 0, 0, 0): 50}
+K2_BEFORE_PERMANENT_HANDLE pre_ask={"Ok(inst=2)": 50} pre_tell_send={"Ok": 50} pre_tell_handled_by={2: 50} recovery={"same_ActorRef_reaches_new_instance": 50}
+K2_BEFORE_PERMANENT_STATE starts={2: 50} state_after={"Ok(inst=2,val=0)": 50}
+K2_BEFORE_PERMANENT_EXTRA {"sess_starts=2,work_starts=2,sess_stops=[Panicked],work_stops=[Normal],target_stops=[Normal],target_undeliv=0,alive=true,closed=false,sig=[q_before=6,q_after_sig=7]": 50}
+K2_BEFORE_TRANSIENT_MSGS trials=50 batch=6 total_msgs=300 old=300 (ask=150,tell=150) new=0 (ask=0,tell=0) sender_err=0 (ask=0,tell=0) vanished=0 (ask=0,tell=0)
+K2_BEFORE_TRANSIENT_PATTERNS (old,new,err,van)={(6, 0, 0, 0): 50}
+K2_BEFORE_TRANSIENT_HANDLE pre_ask={"Ok(inst=2)": 50} pre_tell_send={"Ok": 50} pre_tell_handled_by={2: 50} recovery={"same_ActorRef_reaches_new_instance": 50}
+K2_BEFORE_TRANSIENT_STATE starts={2: 50} state_after={"Ok(inst=2,val=0)": 50}
+K2_BEFORE_TRANSIENT_EXTRA {"sess_starts=2,work_starts=2,sess_stops=[Panicked],work_stops=[Normal],target_stops=[Normal],target_undeliv=0,alive=true,closed=false,sig=[q_before=6,q_after_sig=7]": 50}
+K2_AFTER_PERMANENT_MSGS trials=50 batch=6 total_msgs=300 old=0 (ask=0,tell=0) new=300 (ask=150,tell=150) sender_err=0 (ask=0,tell=0) vanished=0 (ask=0,tell=0)
+K2_AFTER_PERMANENT_PATTERNS (old,new,err,van)={(0, 6, 0, 0): 50}
+K2_AFTER_PERMANENT_HANDLE pre_ask={"Ok(inst=2)": 50} pre_tell_send={"Ok": 50} pre_tell_handled_by={2: 50} recovery={"same_ActorRef_reaches_new_instance": 50}
+K2_AFTER_PERMANENT_STATE starts={2: 50} state_after={"Ok(inst=2,val=0)": 50}
+K2_AFTER_PERMANENT_EXTRA {"sess_starts=2,work_starts=2,sess_stops=[Panicked],work_stops=[Normal],target_stops=[Normal],target_undeliv=0,alive=true,closed=false,sig=[q_sig=1,q_after_msgs=7]": 50}
+K2_AFTER_TRANSIENT_MSGS trials=50 batch=6 total_msgs=300 old=0 (ask=0,tell=0) new=0 (ask=0,tell=0) sender_err=150 (ask=150,tell=0) vanished=150 (ask=0,tell=150)
+K2_AFTER_TRANSIENT_PATTERNS (old,new,err,van)={(0, 0, 3, 3): 50}
+K2_AFTER_TRANSIENT_ERR_VARIANTS {"ask:reply:ActorNotRunning": 150}
+K2_AFTER_TRANSIENT_HANDLE pre_ask={"Ok(inst=2)": 50} pre_tell_send={"Ok": 50} pre_tell_handled_by={2: 50} recovery={"same_ActorRef_reaches_new_instance": 50}
+K2_AFTER_TRANSIENT_STATE starts={2: 50} state_after={"Ok(inst=2,val=0)": 50}
+K2_AFTER_TRANSIENT_EXTRA {"sess_starts=2,work_starts=2,sess_stops=[Panicked],work_stops=[Normal],target_stops=[Normal],target_undeliv=3,alive=true,closed=false,sig=[q_sig=1,q_after_msgs=7]": 50}
+=== K08 PART R: RACTOR 0.16.6 WAITING MESSAGES (multi-thread, trials=50) ===
+R_MAIN_MSGS trials=50 batch=6 total_msgs=300 old=0 (ask=0,tell=0) new=0 (ask=0,tell=0) sender_err=150 (ask=150,tell=0) vanished=150 (ask=0,tell=150)
+R_MAIN_PATTERNS (old,new,err,van)={(0, 0, 3, 3): 50}
+R_MAIN_ERR_VARIANTS {"ask:reply:OneshotClosed(SenderError)": 150}
+R_MAIN_HANDLE pre_ask={"MessagingErr::SendErr": 50} pre_tell_send={"MessagingErr::SendErr": 50} pre_tell_handled_by={0: 50} recovery={"where_is_ask=Ok(2),where_is_cast=Ok(inst=2)": 50}
+R_MAIN_STATE starts={2: 50} state_after={"Ok((2, 0))": 50}
+R_MAIN_EXTRA {"old_id=Local(100),new_id=Some(Local(101))": 1, "old_id=Local(103),new_id=Some(Local(104))": 1, "old_id=Local(106),new_id=Some(Local(107))": 1, "old_id=Local(109),new_id=Some(Local(110))": 1, "old_id=Local(112),new_id=Some(Local(113))": 1, "old_id=Local(115),new_id=Some(Local(116))": 1, "old_id=Local(118),new_id=Some(Local(119))": 1, "old_id=Local(121),new_id=Some(Local(122))": 1, "old_id=Local(124),new_id=Some(Local(125))": 1, "old_id=Local(127),new_id=Some(Local(128))": 1, "old_id=Local(130),new_id=Some(Local(131))": 1, "old_id=Local(133),new_id=Some(Local(134))": 1, "old_id=Local(136),new_id=Some(Local(137))": 1, "old_id=Local(139),new_id=Some(Local(140))": 1, "old_id=Local(142),new_id=Some(Local(143))": 1, "old_id=Local(145),new_id=Some(Local(146))": 1, "old_id=Local(148),new_id=Some(Local(149))": 1, "old_id=Local(151),new_id=Some(Local(152))": 1, "old_id=Local(154),new_id=Some(Local(155))": 1, "old_id=Local(157),new_id=Some(Local(158))": 1, "old_id=Local(160),new_id=Some(Local(161))": 1, "old_id=Local(163),new_id=Some(Local(164))": 1, "old_id=Local(166),new_id=Some(Local(167))": 1, "old_id=Local(169),new_id=Some(Local(170))": 1, "old_id=Local(172),new_id=Some(Local(173))": 1, "old_id=Local(175),new_id=Some(Local(176))": 1, "old_id=Local(178),new_id=Some(Local(179))": 1, "old_id=Local(181),new_id=Some(Local(182))": 1, "old_id=Local(184),new_id=Some(Local(185))": 1, "old_id=Local(187),new_id=Some(Local(188))": 1, "old_id=Local(190),new_id=Some(Local(191))": 1, "old_id=Local(193),new_id=Some(Local(194))": 1, "old_id=Local(196),new_id=Some(Local(197))": 1, "old_id=Local(199),new_id=Some(Local(200))": 1, "old_id=Local(202),new_id=Some(Local(203))": 1, "old_id=Local(205),new_id=Some(Local(206))": 1, "old_id=Local(208),new_id=Some(Local(209))": 1, "old_id=Local(61),new_id=Some(Local(62))": 1, "old_id=Local(64),new_id=Some(Local(65))": 1, "old_id=Local(67),new_id=Some(Local(68))": 1, "old_id=Local(70),new_id=Some(Local(71))": 1, "old_id=Local(73),new_id=Some(Local(74))": 1, "old_id=Local(76),new_id=Some(Local(77))": 1, "old_id=Local(79),new_id=Some(Local(80))": 1, "old_id=Local(82),new_id=Some(Local(83))": 1, "old_id=Local(85),new_id=Some(Local(86))": 1, "old_id=Local(88),new_id=Some(Local(89))": 1, "old_id=Local(91),new_id=Some(Local(92))": 1, "old_id=Local(94),new_id=Some(Local(95))": 1, "old_id=Local(97),new_id=Some(Local(98))": 1}
+R_CHECK_RPC_CALL_MSGS trials=20 batch=6 total_msgs=120 old=0 (ask=0,tell=0) new=0 (ask=0,tell=0) sender_err=60 (ask=60,tell=0) vanished=60 (ask=0,tell=60)
+R_CHECK_RPC_CALL_PATTERNS (old,new,err,van)={(0, 0, 3, 3): 20}
+R_CHECK_RPC_CALL_ERR_VARIANTS {"ask:reply:CallResult::SenderError": 60}
+R_CHECK_RPC_CALL_HANDLE pre_ask={"MessagingErr::SendErr": 20} pre_tell_send={"MessagingErr::SendErr": 20} pre_tell_handled_by={0: 20} recovery={"where_is_ask=Ok(2),where_is_cast=Ok(inst=2)": 20}
+R_CHECK_RPC_CALL_STATE starts={2: 20} state_after={"Ok((2, 0))": 20}
+R_CHECK_RPC_CALL_EXTRA {"old_id=Local(211),new_id=Some(Local(212))": 1, "old_id=Local(214),new_id=Some(Local(215))": 1, "old_id=Local(217),new_id=Some(Local(218))": 1, "old_id=Local(220),new_id=Some(Local(221))": 1, "old_id=Local(223),new_id=Some(Local(224))": 1, "old_id=Local(226),new_id=Some(Local(227))": 1, "old_id=Local(229),new_id=Some(Local(230))": 1, "old_id=Local(232),new_id=Some(Local(233))": 1, "old_id=Local(235),new_id=Some(Local(236))": 1, "old_id=Local(238),new_id=Some(Local(239))": 1, "old_id=Local(241),new_id=Some(Local(242))": 1, "old_id=Local(244),new_id=Some(Local(245))": 1, "old_id=Local(247),new_id=Some(Local(248))": 1, "old_id=Local(250),new_id=Some(Local(251))": 1, "old_id=Local(253),new_id=Some(Local(254))": 1, "old_id=Local(256),new_id=Some(Local(257))": 1, "old_id=Local(259),new_id=Some(Local(260))": 1, "old_id=Local(262),new_id=Some(Local(263))": 1, "old_id=Local(265),new_id=Some(Local(266))": 1, "old_id=Local(268),new_id=Some(Local(269))": 1}
+=== K08 PART T: PLAIN TOKIO (N=3, trials=50) ===
+T_FIRST_PANIC_MSGS trials=50 batch=6 total_msgs=300 old=0 (ask=0,tell=0) new=300 (ask=150,tell=150) sender_err=0 (ask=0,tell=0) vanished=0 (ask=0,tell=0)
+T_FIRST_PANIC_PATTERNS (old,new,err,van)={(0, 6, 0, 0): 50}
+T_FIRST_PANIC_HANDLE pre_ask={"Ok(inst=2)": 50} pre_tell_send={"Ok": 50} pre_tell_handled_by={2: 50} recovery={"same_mpsc_Sender_reaches_new_instance": 50}
+T_FIRST_PANIC_STATE starts={2: 50} state_after={"Ok(inst=2,val=0)": 50}
+T_FIRST_PANIC_EXTRA {"channel_closed=false": 50}
+T_NTH_PANIC_3_MSGS trials=50 batch=6 total_msgs=300 old=0 (ask=0,tell=0) new=300 (ask=150,tell=150) sender_err=0 (ask=0,tell=0) vanished=0 (ask=0,tell=0)
+T_NTH_PANIC_3_PATTERNS (old,new,err,van)={(0, 6, 0, 0): 50}
+T_NTH_PANIC_3_HANDLE pre_ask={"Ok(inst=4)": 50} pre_tell_send={"Ok": 50} pre_tell_handled_by={4: 50} recovery={"same_mpsc_Sender_reaches_new_instance": 50}
+T_NTH_PANIC_3_STATE starts={4: 50} state_after={"Ok(inst=4,val=0)": 50}
+T_NTH_PANIC_3_EXTRA {"channel_closed=false": 50}
+T_NEXT_PANIC_4_MSGS trials=50 batch=6 total_msgs=300 old=0 (ask=0,tell=0) new=0 (ask=0,tell=0) sender_err=150 (ask=150,tell=0) vanished=150 (ask=0,tell=150)
+T_NEXT_PANIC_4_PATTERNS (old,new,err,van)={(0, 0, 3, 3): 50}
+T_NEXT_PANIC_4_ERR_VARIANTS {"ask:reply:oneshot::RecvError": 150}
+T_NEXT_PANIC_4_HANDLE pre_ask={"SendErr(ChannelClosed)": 50} pre_tell_send={"SendErr(ChannelClosed)": 50} pre_tell_handled_by={0: 50} recovery={"supervisor_stopped(channel_closed=true)": 50}
+T_NEXT_PANIC_4_STATE starts={4: 50} state_after={"SendErr(ChannelClosed)": 50}
+T_NEXT_PANIC_4_EXTRA {"panics_caught=4,stopped_due_to_limit=true,channel_closed=true": 50}
+=== K08 PART R: RACTOR 0.16.6 RESTART LATENCY (current-thread, crashes=200) ===
+CONTROL_R_LAT_NOPANIC_PING [n=50 min=5us median=5.0us p95=10us p99=66us max=66us]
+R_LATENCY_PRIMARY crashes=200 spawn_errors=0 crash1=76us all=[n=200 min=36us median=38.0us p95=67us p99=99us max=129us] crashes_2_to_n=[n=199 min=36us median=38.0us p95=66us p99=99us max=129us]
+R_LATENCY_CHECK_EXTERNAL_POLL crashes=50 [n=50 min=37us median=39.0us p95=67us p99=81us max=81us]
+CONTROL_R_LAT_INJECTED_5MS crashes=20 [n=20 min=6264us median=6390.5us p95=6620us p99=6634us max=6634us]
+=== K08 RUN FOOTER ===
+exit_code: 0
+end_date_utc: 2026-12-29T00:30:11Z
+load_average_end: 0.25 0.16 0.07 1/95 19946
+=== RUN FOOTER ===
+exit_code: 0
+end_date_utc: 2026-12-29T00:30:11Z
+load_average_end: 0.25 0.16 0.07 1/95 19952
