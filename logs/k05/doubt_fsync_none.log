@@ -1,0 +1,37 @@
+=== LOG HEADER ===
+command: ./k05/target/release/k05 --doubt-fsync-none 3
+commit: 8a3fb767fa8b70fdc584bb37aca409d6576ff4d3 (dirty_entries=0)
+date_utc: 2026-12-29T00:57:01Z
+date_local: 2026-12-29 00:57:01 UTC
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz
+cores: 4
+memory: MemTotal: 16393864 kB (15.63 GiB), MemAvailable: 15633108 kB (14.91 GiB)
+load_average_before: 0.62 1.89 2.65 1/96 60712
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT ===
+CONFIG batches=500 rows_per_batch=1000 total_rows=500000 channel_cap=64 gather_rows=122880 gather_ms=250 cores=4 disk_load_procs=4 disk_load_file_mib=16 runs_a=10 runs_b=5 runs_c=5 runs_a_post=5 doubt_fsync_none=3 work_dir=/tmp/k05_work_60719
+=== DUCKDB SYNC/WAL/CHECKPOINT SETTINGS (default) ===
+SETTING async_threads=16
+SETTING auto_checkpoint_skip_wal_threshold=100000
+SETTING checkpoint_on_detach=DEFAULT
+SETTING checkpoint_threshold=16.0 MiB
+SETTING debug_checkpoint_scan_sleep_ms=0
+SETTING fsync_mode=STANDARD
+SETTING wal_autocheckpoint=16.0 MiB
+SETTING wal_autocheckpoint_entries=0
+PREP built_batches=500 total_rows=500000 build_ms=22.050
+=== DOUBT CHECK (SET fsync_mode = 'NONE') ===
+DOUBT_FSYNC_NONE run=1 order=pb_first mode=per_batch fsync_mode=NONE total_ms=1167.949 commits=500 fc_median_ms=1.8314 fc_sum_ms=937.305 flush_med_ms=1.1438 commit_med_ms=0.6760 append_sum_ms=70.933 close_ms=26.794 rows=500000 min_id=0 max_id=499999 d_tags=256 d_prods=4 db_pre=1323008 wal_pre=13317743 db_post=2109440 wal_post=0 load="0.62 1.89 2.65 1/96 60739"
+DOUBT_FSYNC_NONE run=1 order=pb_first mode=gathered fsync_mode=NONE total_ms=220.037 commits=5 fc_median_ms=28.6360 fc_sum_ms=122.618 flush_med_ms=28.2628 commit_med_ms=0.4145 append_sum_ms=44.350 close_ms=50.897 rows=500000 min_id=0 max_id=499999 d_tags=256 d_prods=4 db_pre=2109440 wal_pre=487681 db_post=3944448 wal_post=0 load="0.62 1.89 2.65 1/96 60779"
+DOUBT_FSYNC_NONE_PAIR run=1 order=pb_first pb_total_ms=1167.949 g_total_ms=220.037 ratio_pb_over_g=5.3080 pb_fc_med_ms=1.8314 g_fc_med_ms=28.6360
+DOUBT_FSYNC_NONE run=2 order=g_first mode=gathered fsync_mode=NONE total_ms=207.164 commits=5 fc_median_ms=25.5364 fc_sum_ms=112.663 flush_med_ms=25.1082 commit_med_ms=0.3510 append_sum_ms=41.025 close_ms=51.173 rows=500000 min_id=0 max_id=499999 d_tags=256 d_prods=4 db_pre=2109440 wal_pre=487683 db_post=3944448 wal_post=0 load="0.62 1.89 2.65 2/96 60819"
+DOUBT_FSYNC_NONE run=2 order=g_first mode=per_batch fsync_mode=NONE total_ms=1065.554 commits=500 fc_median_ms=1.6659 fc_sum_ms=862.375 flush_med_ms=1.0455 commit_med_ms=0.6200 append_sum_ms=64.214 close_ms=24.505 rows=500000 min_id=0 max_id=499999 d_tags=256 d_prods=4 db_pre=1323008 wal_pre=13317740 db_post=2109440 wal_post=0 load="0.62 1.89 2.65 1/96 60859"
+DOUBT_FSYNC_NONE_PAIR run=2 order=g_first pb_total_ms=1065.554 g_total_ms=207.164 ratio_pb_over_g=5.1435 pb_fc_med_ms=1.6659 g_fc_med_ms=25.5364
+DOUBT_FSYNC_NONE run=3 order=pb_first mode=per_batch fsync_mode=NONE total_ms=1049.172 commits=500 fc_median_ms=1.6374 fc_sum_ms=850.482 flush_med_ms=1.0172 commit_med_ms=0.6150 append_sum_ms=63.331 close_ms=24.041 rows=500000 min_id=0 max_id=499999 d_tags=256 d_prods=4 db_pre=1323008 wal_pre=13317745 db_post=2109440 wal_post=0 load="0.62 1.89 2.65 3/96 60899"
+DOUBT_FSYNC_NONE run=3 order=pb_first mode=gathered fsync_mode=NONE total_ms=206.757 commits=5 fc_median_ms=26.4100 fc_sum_ms=116.684 flush_med_ms=26.0603 commit_med_ms=0.3522 append_sum_ms=35.196 close_ms=53.372 rows=500000 min_id=0 max_id=499999 d_tags=256 d_prods=4 db_pre=2109440 wal_pre=487680 db_post=3944448 wal_post=0 load="0.62 1.89 2.65 2/96 60939"
+DOUBT_FSYNC_NONE_PAIR run=3 order=pb_first pb_total_ms=1049.172 g_total_ms=206.757 ratio_pb_over_g=5.0744 pb_fc_med_ms=1.6374 g_fc_med_ms=26.4100
+DOUBT_FSYNC_NONE_SUMMARY runs=3 pb_total_med_ms=1065.554 g_total_med_ms=207.164 ratio_med=5.1435 ratio_min=5.0744 ratio_max=5.3080 pb_fc_med_of_med_ms=1.6659 g_fc_med_of_med_ms=26.4100
+=== LOG FOOTER ===
+exit_code: 0
+load_average_after: 0.62 1.89 2.65 1/98 60984
