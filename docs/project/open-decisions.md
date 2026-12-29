@@ -114,25 +114,30 @@ Open points about the toolchain, the gates and the release.
   multiplies those with the `checked_` and `saturating_` methods and with atomics, whose
   additions wrap. There are a handful of exceptions, and no rule holds it to that. Blocks: nothing.
 - **CI's time limits.** Whether a cold run may take as long as it does now that DuckDB is compiled
-  from source, or its build should be made cheaper. In five runs on the client's pull request, jobs
-  were cancelled at the limit of the time, 30 minutes: `check` on both systems and `rust` on Linux
-  in all five, and `python` on Linux in the last two. Tests also failed in the first four, and none
-  in the fifth. Limits that a cold run did not fit, or barely fitted, were then raised to about one
-  and a half times its length:
+  from source, or its build should be made cheaper. In the first five runs on the client's pull
+  request, jobs were cancelled at the limit of the time, which was 30 minutes: `check` on both
+  systems and `rust` on Linux in all five, and `python` on Linux in the last two. Tests also failed
+  in the first four, and none in the fifth. Limits that a cold run did not fit, or barely fitted,
+  were raised to about one and a half times its length as estimated at the time. Two runs under the
+  new limits have passed, both without a cargo cache: run 52289808833 on `b48f8b8`, in 78 minutes,
+  and run 52417253745 on `0f9954f`, in 70.
 
   | Job | Limit, minutes | Before | Cold builds of DuckDB | A cold run, minutes |
   | --- | --- | --- | --- | --- |
-  | `check` in `ci.yml` | 120 | 30 | 6 | 65 to 85, estimated |
-  | `rust` in `ci.yml` | 70 | 30 | 4 on Linux, 1 on macOS | 45 on Linux, estimated; 14 on macOS |
-  | `python` in `ci.yml` | 60 | 30 | 2 | 23 and 29 on Linux, and 35 estimated on the slowest runner; 20 on macOS |
-  | `coverage` in `ci.yml` | 25 | 20 | 1 | 10 to 15 |
+  | `check` in `ci.yml` | 120 | 30 | 6 on Linux, 7 on macOS | 77 and 63 on Linux; 70 and 70 on macOS |
+  | `rust` in `ci.yml` | 70 | 30 | 4 on Linux, 1 on macOS | 37 and 37 on Linux; 13 and 14 on macOS |
+  | `python` in `ci.yml` | 60 | 30 | 2 | 31 and 29 on Linux; 20 and 23 on macOS |
+  | `coverage` in `ci.yml` | 25 | 20 | 1 | 9 and 12; 10 to 15 in the first five runs |
   | `build` in `pages.yml` | 25 | 15 | 1 | 9 to 14, estimated |
   | `verify` in `release-crates.yml` | 150 | 45 | 7 | 80 to 95, estimated |
   | `publish` in `release-crates.yml` | 30 | 30 | 1 | 15 to 20, estimated |
   | `linux` and `macos` in `release-pypi.yml` | 45 | 45 | 1 each | 25 and 13, estimated |
   | `fuzz` in `fuzz.yml` | 35 | 30 | 1 for each target | 16 to 22 with 5 of fuzzing, estimated |
 
-  The times without "estimated" were measured in those five runs, and depend on the runner:
+  The times without "estimated" are those of the two runs that passed, the run on `b48f8b8` first.
+  On macOS, `check` compiled DuckDB a seventh time, for `just py-test`, in both runs. Why is not
+  known. The times of single builds were measured in the first five runs, and depend on the runner.
+  The builds of the two runs that passed were not added to them:
 
   | A build that compiles DuckDB | Linux, minutes | macOS, minutes |
   | --- | --- | --- |
@@ -160,12 +165,12 @@ Open points about the toolchain, the gates and the release.
     each system keeps its own, with its own builds of DuckDB. Their size was not measured. If they
     do not fit, some jobs build cold on every run.
 
-  Whether a cold `check` fits on the runner's disk is not known either: each build of DuckDB writes
-  more than a gigabyte, and no run has reached the last of the six. The job prints the free space
-  before and after the gate.
+  A cold `check` fits on the runner's disk. In both runs that passed, the gate wrote about 18 GiB on
+  Linux, which left 66 GiB free, and about 15 GiB on macOS, which left 78 or 79 GiB free. The job
+  prints the free space before and after the gate.
 
-  Blocks: nothing by itself, if the limits hold. No run has yet finished under them, and a green
-  `ci-ok`, the one check that a merge should require, needs one.
+  Blocks: nothing for a merge. Both runs ended with a green `ci-ok`, the one check that a merge
+  should require. The limits of the workflows that have not run are still estimates.
 - **The wiring of the Python package.** Whether the native module holds only the private handles, and
   the public stub moves to `__init__.pyi`. Today `src/lib.rs` also puts the public names, which are
   written in Python, into the native module, so that the stub `_transectpy.pyi` describes it. The
