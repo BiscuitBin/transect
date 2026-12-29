@@ -1,0 +1,347 @@
+=== LOG HEADER ===
+command: ./k07/run.sh
+commit: 070a71f630bf54669caf12cd8438e7ca7e6685d0 (dirty_files=0)
+datetime_utc: 2026-12-29T00:23:21Z
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cores: 4
+memory: total=15Gi used=645Mi free=13Gi available=15Gi
+load_avg_start: 0.41 0.40 0.21 1/98 19760
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT ===
+=== k07: JS Arrow IPC stream generation ===
+node_version: v22.23.5
+apache_arrow_version: 21.2.0
+shape1_rows01: len=304 sha256=129ffa616d2d3e3852dff4aac7c1b39799b2c8700c11cbae670c9b51cd5e3306
+shape1_rows02: len=320 sha256=51a9b3846dee1a34fd66aca638e546d6bfecc15b5852279663790b9138094c76
+shape1_rows03: len=336 sha256=5b0dde735f62eb56d6054d97f1bdb2c41200d5486148d20b2938bbb85e743655
+shape1_rows04: len=416 sha256=73298d35f485a5fd4a3f839aa543381e95f08f24b9f88fd821e84e73893ca0d2
+shape1_rows05: len=432 sha256=b44f383dce872ca9a0fedc47df33c81ca3af4ebffddbd4fd84ace621c6560d0d
+shape1_rows07: len=464 sha256=625cc4f417708ea5714a4d9c99b6ad217bb801cac914edc759beaba1798cd726
+shape1_rows09: len=496 sha256=2177822ae9c709bbf92d09524100132a58ebcef4b11b7a53e2aa644920011f32
+shape1_rows16: len=608 sha256=620eea5d1894afd20b9bb7eb24df5efe7d7972f7c6c0c3bf7c0cd3ea40174ade
+shape1_rows17: len=624 sha256=384847fb82f0b55326afeff0f7aaae08de885165ba39f9abfa333bd851a47876
+shape2_rows01: len=424 sha256=f248cb09b9a035ffe0ea31b0223518147429e04ba99ac09d8ca499f2fae26239
+shape2_rows02: len=440 sha256=5f881150b5dc3347ed0f9639a50af064d214a994ff8ab99074ae01e46db7b9b1
+shape2_rows03: len=464 sha256=f4ad42a91dd61dd674c71149ba9611bf9d6a46e9baaa62572d86840415507c8e
+shape2_rows04: len=544 sha256=8238f4515343597195d905e5054309aaec435e19c266674c28b1640b091b7600
+shape2_rows05: len=568 sha256=eea8f94be04ef909fcf356de3fee8964dc9adc5b1d9d4def454275ba64ad6517
+shape2_rows07: len=608 sha256=bdd8b8de0ff5336e10c03f25c65aff2229d75749831826fe02e911e2d72e3f29
+shape2_rows09: len=648 sha256=ba80cb1e5d3f29d2bf1613cc6e9cc61cfa402c44b6aaa875a2f57d6439df955c
+shape2_rows16: len=784 sha256=e46a136d30b133b48dfb226c3a6c28c509609b3f97a900c2b575ca8082e45161
+shape2_rows17: len=808 sha256=f98412a2820b642643022c993a0acf5447f7884843c1802f11d5837d205ba3bd
+shape3_rows01: len=440 sha256=838acfd4c3efa0dc036947c661a550c012572b7881f61f38cdb7508f7b118b2e
+shape3_rows02: len=472 sha256=ad21459348c8dd9d797dfd91e0d56b3d0cf30953c9e6f0de02205c009544d007
+shape3_rows03: len=488 sha256=c694771d7b54e19682285119304028e73f7cedd84acf5da86e2ce98c3c433f17
+shape3_rows04: len=584 sha256=46e9bf3f38b2d86310d136aef5a8ee2f1b153974a2a454c94f5dcd3fafa19714
+shape3_rows05: len=608 sha256=cceb39e14a0f68f1a4f6d5810cb23a560987003312c718e7324623190fbfe0f8
+shape3_rows07: len=656 sha256=b65c7614cbe49f485fd970b11d65289d3a37c4e83a2dec2d43256978bb172351
+shape3_rows09: len=704 sha256=de5d93c6aeda9e2b34327f3427694a6560b4dbc29efc5fd2396e96b17c5ed1a0
+shape3_rows16: len=888 sha256=1632818ab4fd7c21ea059ed61c2fdd27163ff8f0a9e71e281246896be3e30ef3
+shape3_rows17: len=912 sha256=493f5cad7c8526a23e7fec7f3bd0d0d1ea37db366eb5c68363fc24b5643f74b2
+no_decimal: len=800 sha256=26f1dfa61e8eb2f6b52ebb758d8cfba0a1d201f0000519a2ab5b725effb8ad15
+Generated 28 streams in /tmp/k07.eFlVzN/streams
+Comparing freshly generated streams against committed k07/streams/:
+Fresh streams match committed streams byte-for-byte.
+
+=== k07: Parts A & B (arrow-ipc =60.2.0 StreamDecoder alignment) ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running `k07/target/debug/k07 /tmp/k07.eFlVzN/streams`
+k07_streams_dir: /tmp/k07.eFlVzN/streams
+loaded_tables: 28
+
+=== SECTION 1: CONTROLS ===
+control_negative_require_alignment_false: 84/84 decoded and verified
+  layout rust_control_shape2_rows05: msg[0] header=Schema meta_len=184 body_start=192 body_len=0
+  layout rust_control_shape2_rows05: msg[1] RecordBatch meta_len=184 body_start=384(%8=0,%16=0,%64=0) body_len=256 buffers=[b0(off=0,len=0,abs=384,%8=0,%16=0,%64=0), b1(off=0,len=20,abs=384,%8=0,%16=0,%64=0), b2(off=64,len=1,abs=448,%8=0,%16=0,%64=0), b3(off=128,len=80,abs=512,%8=0,%16=0,%64=0)]
+  layout rust_control_shape2_rows05: msg[2] EOS at byte 648 (stream len=648)
+control_positive_rust_stream offset=0 addr=0x55b5b1449a00 mod64=0 status=ACCEPTED in_range=3 out_of_range=0 zero_len=0
+control_positive_rust_stream offset=8 addr=0x55b5b1449a08 mod64=8 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+control_positive_rust_stream offset=1 addr=0x55b5b1449a01 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1
+
+=== SECTION 2: PARTS A & B (require_alignment = true, Buffer::from_custom_allocation) ===
+part=A round=1 offset=0 table=shape1_rows01 shape=1 rows=1 addr=0x55b5b1447540 mod64=0 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=A round=1 offset=0 table=shape1_rows02 shape=1 rows=2 addr=0x55b5b1447980 mod64=0 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=A round=1 offset=0 table=shape1_rows03 shape=1 rows=3 addr=0x55b5b1447bc0 mod64=0 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=A round=1 offset=0 table=shape1_rows04 shape=1 rows=4 addr=0x55b5b1447e00 mod64=0 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=A round=1 offset=0 table=shape1_rows05 shape=1 rows=5 addr=0x55b5b14480c0 mod64=0 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=A round=1 offset=0 table=shape1_rows07 shape=1 rows=7 addr=0x55b5b1448440 mod64=0 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=A round=1 offset=0 table=shape1_rows09 shape=1 rows=9 addr=0x55b5b1448700 mod64=0 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=A round=1 offset=0 table=shape1_rows16 shape=1 rows=16 addr=0x55b5b1448b00 mod64=0 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=A round=1 offset=0 table=shape1_rows17 shape=1 rows=17 addr=0x55b5b1448fc0 mod64=0 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=A round=1 offset=0 table=shape2_rows01 shape=2 rows=1 addr=0x55b5b1447e00 mod64=0 status=ACCEPTED in_range=2 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=A round=1 offset=0 table=shape2_rows02 shape=2 rows=2 addr=0x55b5b14480c0 mod64=0 status=ACCEPTED in_range=2 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=A round=1 offset=0 table=shape2_rows03 shape=2 rows=3 addr=0x55b5b1448440 mod64=0 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=A round=1 offset=0 table=shape2_rows04 shape=2 rows=4 addr=0x55b5b14494c0 mod64=0 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=A round=1 offset=0 table=shape2_rows05 shape=2 rows=5 addr=0x55b5b1449780 mod64=0 status=ACCEPTED in_range=3 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=A round=1 offset=0 table=shape2_rows07 shape=2 rows=7 addr=0x55b5b1448b00 mod64=0 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=A round=1 offset=0 table=shape2_rows09 shape=2 rows=9 addr=0x55b5b1449a00 mod64=0 status=ACCEPTED in_range=3 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=A round=1 offset=0 table=shape2_rows16 shape=2 rows=16 addr=0x55b5b1449d00 mod64=0 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=A round=1 offset=0 table=shape2_rows17 shape=2 rows=17 addr=0x55b5b144a080 mod64=0 status=ACCEPTED in_range=3 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=A round=1 offset=0 table=shape3_rows01 shape=3 rows=1 addr=0x55b5b14480c0 mod64=0 status=ACCEPTED in_range=3 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=A round=1 offset=0 table=shape3_rows02 shape=3 rows=2 addr=0x55b5b1448440 mod64=0 status=ACCEPTED in_range=3 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=A round=1 offset=0 table=shape3_rows03 shape=3 rows=3 addr=0x55b5b144a440 mod64=0 status=ACCEPTED in_range=3 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=A round=1 offset=0 table=shape3_rows04 shape=3 rows=4 addr=0x55b5b144a6c0 mod64=0 status=ACCEPTED in_range=4 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=A round=1 offset=0 table=shape3_rows05 shape=3 rows=5 addr=0x55b5b1448b00 mod64=0 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=A round=1 offset=0 table=shape3_rows07 shape=3 rows=7 addr=0x55b5b144d600 mod64=0 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=A round=1 offset=0 table=shape3_rows09 shape=3 rows=9 addr=0x55b5b144ad40 mod64=0 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=A round=1 offset=0 table=shape3_rows16 shape=3 rows=16 addr=0x55b5b144b080 mod64=0 status=ACCEPTED in_range=4 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=A round=1 offset=0 table=shape3_rows17 shape=3 rows=17 addr=0x55b5b144b440 mod64=0 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=A round=1 offset=0 table=no_decimal shape=0 rows=5 addr=0x55b5b144a080 mod64=0 status=ACCEPTED in_range=7 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=B round=1 offset=8 table=shape1_rows01 shape=1 rows=1 addr=0x55b5b1447548 mod64=8 status=ACCEPTED in_range=1 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=B round=1 offset=8 table=shape1_rows02 shape=1 rows=2 addr=0x55b5b1447988 mod64=8 status=ACCEPTED in_range=1 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=B round=1 offset=8 table=shape1_rows03 shape=1 rows=3 addr=0x55b5b1447bc8 mod64=8 status=ACCEPTED in_range=1 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=B round=1 offset=8 table=shape1_rows04 shape=1 rows=4 addr=0x55b5b1447e08 mod64=8 status=ACCEPTED in_range=2 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=B round=1 offset=8 table=shape1_rows05 shape=1 rows=5 addr=0x55b5b14480c8 mod64=8 status=ACCEPTED in_range=2 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=B round=1 offset=8 table=shape1_rows07 shape=1 rows=7 addr=0x55b5b1448448 mod64=8 status=ACCEPTED in_range=2 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=B round=1 offset=8 table=shape1_rows09 shape=1 rows=9 addr=0x55b5b1448708 mod64=8 status=ACCEPTED in_range=2 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=B round=1 offset=8 table=shape1_rows16 shape=1 rows=16 addr=0x55b5b1448b08 mod64=8 status=ACCEPTED in_range=2 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=B round=1 offset=8 table=shape1_rows17 shape=1 rows=17 addr=0x55b5b1448fc8 mod64=8 status=ACCEPTED in_range=2 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=B round=1 offset=8 table=shape2_rows01 shape=2 rows=1 addr=0x55b5b1447e08 mod64=8 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=B round=1 offset=8 table=shape2_rows02 shape=2 rows=2 addr=0x55b5b14480c8 mod64=8 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=B round=1 offset=8 table=shape2_rows03 shape=2 rows=3 addr=0x55b5b1448448 mod64=8 status=ACCEPTED in_range=2 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=B round=1 offset=8 table=shape2_rows04 shape=2 rows=4 addr=0x55b5b14494c8 mod64=8 status=ACCEPTED in_range=3 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=B round=1 offset=8 table=shape2_rows05 shape=2 rows=5 addr=0x55b5b1449788 mod64=8 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=B round=1 offset=8 table=shape2_rows07 shape=2 rows=7 addr=0x55b5b1448b08 mod64=8 status=ACCEPTED in_range=3 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=B round=1 offset=8 table=shape2_rows09 shape=2 rows=9 addr=0x55b5b1449a08 mod64=8 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=B round=1 offset=8 table=shape2_rows16 shape=2 rows=16 addr=0x55b5b1449d08 mod64=8 status=ACCEPTED in_range=3 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=B round=1 offset=8 table=shape2_rows17 shape=2 rows=17 addr=0x55b5b144a088 mod64=8 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=B round=1 offset=8 table=shape3_rows01 shape=3 rows=1 addr=0x55b5b14480c8 mod64=8 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=B round=1 offset=8 table=shape3_rows02 shape=3 rows=2 addr=0x55b5b1448448 mod64=8 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=B round=1 offset=8 table=shape3_rows03 shape=3 rows=3 addr=0x55b5b144a448 mod64=8 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=B round=1 offset=8 table=shape3_rows04 shape=3 rows=4 addr=0x55b5b144a6c8 mod64=8 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=B round=1 offset=8 table=shape3_rows05 shape=3 rows=5 addr=0x55b5b1448b08 mod64=8 status=ACCEPTED in_range=4 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=B round=1 offset=8 table=shape3_rows07 shape=3 rows=7 addr=0x55b5b144e9c8 mod64=8 status=ACCEPTED in_range=4 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=B round=1 offset=8 table=shape3_rows09 shape=3 rows=9 addr=0x55b5b144ad48 mod64=8 status=ACCEPTED in_range=4 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=B round=1 offset=8 table=shape3_rows16 shape=3 rows=16 addr=0x55b5b144b088 mod64=8 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 8
+part=B round=1 offset=8 table=shape3_rows17 shape=3 rows=17 addr=0x55b5b144b448 mod64=8 status=ACCEPTED in_range=4 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=B round=1 offset=8 table=no_decimal shape=0 rows=5 addr=0x55b5b144a088 mod64=8 status=ACCEPTED in_range=7 out_of_range=0 zero_len=0 zero_len_in_range=0
+part=B round=1 offset=1 table=shape1_rows01 shape=1 rows=1 addr=0x55b5b1447541 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7
+part=B round=1 offset=1 table=shape1_rows02 shape=1 rows=2 addr=0x55b5b1447981 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7
+part=B round=1 offset=1 table=shape1_rows03 shape=1 rows=3 addr=0x55b5b1447bc1 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7
+part=B round=1 offset=1 table=shape1_rows04 shape=1 rows=4 addr=0x55b5b1447e01 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7
+part=B round=1 offset=1 table=shape1_rows05 shape=1 rows=5 addr=0x55b5b14480c1 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7
+part=B round=1 offset=1 table=shape1_rows07 shape=1 rows=7 addr=0x55b5b1448441 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7
+part=B round=1 offset=1 table=shape1_rows09 shape=1 rows=9 addr=0x55b5b1448701 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7
+part=B round=1 offset=1 table=shape1_rows16 shape=1 rows=16 addr=0x55b5b1448b01 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7
+part=B round=1 offset=1 table=shape1_rows17 shape=1 rows=17 addr=0x55b5b1448fc1 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Decimal128(20, 2), offset from expected alignment of 16 by 7
+part=B round=1 offset=1 table=shape2_rows01 shape=2 rows=1 addr=0x55b5b1447e01 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1
+part=B round=1 offset=1 table=shape2_rows02 shape=2 rows=2 addr=0x55b5b14480c1 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1
+part=B round=1 offset=1 table=shape2_rows03 shape=2 rows=3 addr=0x55b5b1448441 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1
+part=B round=1 offset=1 table=shape2_rows04 shape=2 rows=4 addr=0x55b5b14494c1 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1
+part=B round=1 offset=1 table=shape2_rows05 shape=2 rows=5 addr=0x55b5b1449781 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1
+part=B round=1 offset=1 table=shape2_rows07 shape=2 rows=7 addr=0x55b5b1448b01 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1
+part=B round=1 offset=1 table=shape2_rows09 shape=2 rows=9 addr=0x55b5b1449a01 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1
+part=B round=1 offset=1 table=shape2_rows16 shape=2 rows=16 addr=0x55b5b1449d01 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1
+part=B round=1 offset=1 table=shape2_rows17 shape=2 rows=17 addr=0x55b5b144a081 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Int32, offset from expected alignment of 4 by 1
+part=B round=1 offset=1 table=shape3_rows01 shape=3 rows=1 addr=0x55b5b14480c1 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1
+part=B round=1 offset=1 table=shape3_rows02 shape=3 rows=2 addr=0x55b5b1448441 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1
+part=B round=1 offset=1 table=shape3_rows03 shape=3 rows=3 addr=0x55b5b144a441 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1
+part=B round=1 offset=1 table=shape3_rows04 shape=3 rows=4 addr=0x55b5b144a6c1 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1
+part=B round=1 offset=1 table=shape3_rows05 shape=3 rows=5 addr=0x55b5b1448b01 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1
+part=B round=1 offset=1 table=shape3_rows07 shape=3 rows=7 addr=0x55b5b1450501 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1
+part=B round=1 offset=1 table=shape3_rows09 shape=3 rows=9 addr=0x55b5b144ad41 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1
+part=B round=1 offset=1 table=shape3_rows16 shape=3 rows=16 addr=0x55b5b144b081 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1
+part=B round=1 offset=1 table=shape3_rows17 shape=3 rows=17 addr=0x55b5b144b441 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1
+part=B round=1 offset=1 table=no_decimal shape=0 rows=5 addr=0x55b5b144a081 mod64=1 status=REJECTED err=Invalid argument error: Misaligned buffers[0] in array of type Utf8, offset from expected alignment of 4 by 1
+round2_replication_mismatches: 0
+
+=== SUMMARY BY START OFFSET AND SHAPE ===
+summary offset=0 shape1: accepted=0 rejected=9
+summary offset=0 shape2: accepted=5 rejected=4
+summary offset=0 shape3: accepted=5 rejected=4
+summary offset=0 no_decimal: accepted=1 rejected=0
+summary offset=0 decimal_27_total: accepted=10 rejected=17
+summary offset=0 rejected_tables(17): [shape1_rows01, shape1_rows02, shape1_rows03, shape1_rows04, shape1_rows05, shape1_rows07, shape1_rows09, shape1_rows16, shape1_rows17, shape2_rows03, shape2_rows04, shape2_rows07, shape2_rows16, shape3_rows05, shape3_rows07, shape3_rows09, shape3_rows17]
+summary offset=8 shape1: accepted=9 rejected=0
+summary offset=8 shape2: accepted=4 rejected=5
+summary offset=8 shape3: accepted=4 rejected=5
+summary offset=8 no_decimal: accepted=1 rejected=0
+summary offset=8 decimal_27_total: accepted=17 rejected=10
+summary offset=8 rejected_tables(10): [shape2_rows01, shape2_rows02, shape2_rows05, shape2_rows09, shape2_rows17, shape3_rows01, shape3_rows02, shape3_rows03, shape3_rows04, shape3_rows16]
+summary offset=1 shape1: accepted=0 rejected=9
+summary offset=1 shape2: accepted=0 rejected=9
+summary offset=1 shape3: accepted=0 rejected=9
+summary offset=1 no_decimal: accepted=0 rejected=1
+summary offset=1 decimal_27_total: accepted=0 rejected=27
+summary offset=1 rejected_tables(28): [shape1_rows01, shape1_rows02, shape1_rows03, shape1_rows04, shape1_rows05, shape1_rows07, shape1_rows09, shape1_rows16, shape1_rows17, shape2_rows01, shape2_rows02, shape2_rows03, shape2_rows04, shape2_rows05, shape2_rows07, shape2_rows09, shape2_rows16, shape2_rows17, shape3_rows01, shape3_rows02, shape3_rows03, shape3_rows04, shape3_rows05, shape3_rows07, shape3_rows09, shape3_rows16, shape3_rows17, no_decimal]
+
+=== SECTION 3: DOUBT CHECKS ===
+doubt_check_slice_vs_custom_allocation_diffs: 0
+
+=== SECTION 4: IPC BYTE LAYOUT OF ALL 28 JS STREAMS ===
+  layout shape1_rows01: msg[0] header=Schema meta_len=128 body_start=136 body_len=0
+  layout shape1_rows01: msg[1] RecordBatch meta_len=136 body_start=280(%8=0,%16=8,%64=24) body_len=16 buffers=[b0(off=0,len=0,abs=280,%8=0,%16=8,%64=24), b1(off=0,len=16,abs=280,%8=0,%16=8,%64=24)]
+  layout shape1_rows01: msg[2] EOS at byte 304 (stream len=304)
+  layout shape1_rows02: msg[0] header=Schema meta_len=128 body_start=136 body_len=0
+  layout shape1_rows02: msg[1] RecordBatch meta_len=136 body_start=280(%8=0,%16=8,%64=24) body_len=32 buffers=[b0(off=0,len=0,abs=280,%8=0,%16=8,%64=24), b1(off=0,len=32,abs=280,%8=0,%16=8,%64=24)]
+  layout shape1_rows02: msg[2] EOS at byte 320 (stream len=320)
+  layout shape1_rows03: msg[0] header=Schema meta_len=128 body_start=136 body_len=0
+  layout shape1_rows03: msg[1] RecordBatch meta_len=136 body_start=280(%8=0,%16=8,%64=24) body_len=48 buffers=[b0(off=0,len=0,abs=280,%8=0,%16=8,%64=24), b1(off=0,len=48,abs=280,%8=0,%16=8,%64=24)]
+  layout shape1_rows03: msg[2] EOS at byte 336 (stream len=336)
+  layout shape1_rows04: msg[0] header=Schema meta_len=128 body_start=136 body_len=0
+  layout shape1_rows04: msg[1] RecordBatch meta_len=136 body_start=280(%8=0,%16=8,%64=24) body_len=128 buffers=[b0(off=0,len=64,abs=280,%8=0,%16=8,%64=24), b1(off=64,len=64,abs=344,%8=0,%16=8,%64=24)]
+  layout shape1_rows04: msg[2] EOS at byte 416 (stream len=416)
+  layout shape1_rows05: msg[0] header=Schema meta_len=128 body_start=136 body_len=0
+  layout shape1_rows05: msg[1] RecordBatch meta_len=136 body_start=280(%8=0,%16=8,%64=24) body_len=144 buffers=[b0(off=0,len=64,abs=280,%8=0,%16=8,%64=24), b1(off=64,len=80,abs=344,%8=0,%16=8,%64=24)]
+  layout shape1_rows05: msg[2] EOS at byte 432 (stream len=432)
+  layout shape1_rows07: msg[0] header=Schema meta_len=128 body_start=136 body_len=0
+  layout shape1_rows07: msg[1] RecordBatch meta_len=136 body_start=280(%8=0,%16=8,%64=24) body_len=176 buffers=[b0(off=0,len=64,abs=280,%8=0,%16=8,%64=24), b1(off=64,len=112,abs=344,%8=0,%16=8,%64=24)]
+  layout shape1_rows07: msg[2] EOS at byte 464 (stream len=464)
+  layout shape1_rows09: msg[0] header=Schema meta_len=128 body_start=136 body_len=0
+  layout shape1_rows09: msg[1] RecordBatch meta_len=136 body_start=280(%8=0,%16=8,%64=24) body_len=208 buffers=[b0(off=0,len=64,abs=280,%8=0,%16=8,%64=24), b1(off=64,len=144,abs=344,%8=0,%16=8,%64=24)]
+  layout shape1_rows09: msg[2] EOS at byte 496 (stream len=496)
+  layout shape1_rows16: msg[0] header=Schema meta_len=128 body_start=136 body_len=0
+  layout shape1_rows16: msg[1] RecordBatch meta_len=136 body_start=280(%8=0,%16=8,%64=24) body_len=320 buffers=[b0(off=0,len=64,abs=280,%8=0,%16=8,%64=24), b1(off=64,len=256,abs=344,%8=0,%16=8,%64=24)]
+  layout shape1_rows16: msg[2] EOS at byte 608 (stream len=608)
+  layout shape1_rows17: msg[0] header=Schema meta_len=128 body_start=136 body_len=0
+  layout shape1_rows17: msg[1] RecordBatch meta_len=136 body_start=280(%8=0,%16=8,%64=24) body_len=336 buffers=[b0(off=0,len=64,abs=280,%8=0,%16=8,%64=24), b1(off=64,len=272,abs=344,%8=0,%16=8,%64=24)]
+  layout shape1_rows17: msg[2] EOS at byte 624 (stream len=624)
+  layout shape2_rows01: msg[0] header=Schema meta_len=192 body_start=200 body_len=0
+  layout shape2_rows01: msg[1] RecordBatch meta_len=184 body_start=392(%8=0,%16=8,%64=8) body_len=24 buffers=[b0(off=0,len=0,abs=392,%8=0,%16=8,%64=8), b1(off=0,len=8,abs=392,%8=0,%16=8,%64=8), b2(off=8,len=0,abs=400,%8=0,%16=0,%64=16), b3(off=8,len=16,abs=400,%8=0,%16=0,%64=16)]
+  layout shape2_rows01: msg[2] EOS at byte 424 (stream len=424)
+  layout shape2_rows02: msg[0] header=Schema meta_len=192 body_start=200 body_len=0
+  layout shape2_rows02: msg[1] RecordBatch meta_len=184 body_start=392(%8=0,%16=8,%64=8) body_len=40 buffers=[b0(off=0,len=0,abs=392,%8=0,%16=8,%64=8), b1(off=0,len=8,abs=392,%8=0,%16=8,%64=8), b2(off=8,len=0,abs=400,%8=0,%16=0,%64=16), b3(off=8,len=32,abs=400,%8=0,%16=0,%64=16)]
+  layout shape2_rows02: msg[2] EOS at byte 440 (stream len=440)
+  layout shape2_rows03: msg[0] header=Schema meta_len=192 body_start=200 body_len=0
+  layout shape2_rows03: msg[1] RecordBatch meta_len=184 body_start=392(%8=0,%16=8,%64=8) body_len=64 buffers=[b0(off=0,len=0,abs=392,%8=0,%16=8,%64=8), b1(off=0,len=16,abs=392,%8=0,%16=8,%64=8), b2(off=16,len=0,abs=408,%8=0,%16=8,%64=24), b3(off=16,len=48,abs=408,%8=0,%16=8,%64=24)]
+  layout shape2_rows03: msg[2] EOS at byte 464 (stream len=464)
+  layout shape2_rows04: msg[0] header=Schema meta_len=192 body_start=200 body_len=0
+  layout shape2_rows04: msg[1] RecordBatch meta_len=184 body_start=392(%8=0,%16=8,%64=8) body_len=144 buffers=[b0(off=0,len=0,abs=392,%8=0,%16=8,%64=8), b1(off=0,len=16,abs=392,%8=0,%16=8,%64=8), b2(off=16,len=64,abs=408,%8=0,%16=8,%64=24), b3(off=80,len=64,abs=472,%8=0,%16=8,%64=24)]
+  layout shape2_rows04: msg[2] EOS at byte 544 (stream len=544)
+  layout shape2_rows05: msg[0] header=Schema meta_len=192 body_start=200 body_len=0
+  layout shape2_rows05: msg[1] RecordBatch meta_len=184 body_start=392(%8=0,%16=8,%64=8) body_len=168 buffers=[b0(off=0,len=0,abs=392,%8=0,%16=8,%64=8), b1(off=0,len=24,abs=392,%8=0,%16=8,%64=8), b2(off=24,len=64,abs=416,%8=0,%16=0,%64=32), b3(off=88,len=80,abs=480,%8=0,%16=0,%64=32)]
+  layout shape2_rows05: msg[2] EOS at byte 568 (stream len=568)
+  layout shape2_rows07: msg[0] header=Schema meta_len=192 body_start=200 body_len=0
+  layout shape2_rows07: msg[1] RecordBatch meta_len=184 body_start=392(%8=0,%16=8,%64=8) body_len=208 buffers=[b0(off=0,len=0,abs=392,%8=0,%16=8,%64=8), b1(off=0,len=32,abs=392,%8=0,%16=8,%64=8), b2(off=32,len=64,abs=424,%8=0,%16=8,%64=40), b3(off=96,len=112,abs=488,%8=0,%16=8,%64=40)]
+  layout shape2_rows07: msg[2] EOS at byte 608 (stream len=608)
+  layout shape2_rows09: msg[0] header=Schema meta_len=192 body_start=200 body_len=0
+  layout shape2_rows09: msg[1] RecordBatch meta_len=184 body_start=392(%8=0,%16=8,%64=8) body_len=248 buffers=[b0(off=0,len=0,abs=392,%8=0,%16=8,%64=8), b1(off=0,len=40,abs=392,%8=0,%16=8,%64=8), b2(off=40,len=64,abs=432,%8=0,%16=0,%64=48), b3(off=104,len=144,abs=496,%8=0,%16=0,%64=48)]
+  layout shape2_rows09: msg[2] EOS at byte 648 (stream len=648)
+  layout shape2_rows16: msg[0] header=Schema meta_len=192 body_start=200 body_len=0
+  layout shape2_rows16: msg[1] RecordBatch meta_len=184 body_start=392(%8=0,%16=8,%64=8) body_len=384 buffers=[b0(off=0,len=0,abs=392,%8=0,%16=8,%64=8), b1(off=0,len=64,abs=392,%8=0,%16=8,%64=8), b2(off=64,len=64,abs=456,%8=0,%16=8,%64=8), b3(off=128,len=256,abs=520,%8=0,%16=8,%64=8)]
+  layout shape2_rows16: msg[2] EOS at byte 784 (stream len=784)
+  layout shape2_rows17: msg[0] header=Schema meta_len=192 body_start=200 body_len=0
+  layout shape2_rows17: msg[1] RecordBatch meta_len=184 body_start=392(%8=0,%16=8,%64=8) body_len=408 buffers=[b0(off=0,len=0,abs=392,%8=0,%16=8,%64=8), b1(off=0,len=72,abs=392,%8=0,%16=8,%64=8), b2(off=72,len=64,abs=464,%8=0,%16=0,%64=16), b3(off=136,len=272,abs=528,%8=0,%16=0,%64=16)]
+  layout shape2_rows17: msg[2] EOS at byte 808 (stream len=808)
+  layout shape3_rows01: msg[0] header=Schema meta_len=184 body_start=192 body_len=0
+  layout shape3_rows01: msg[1] RecordBatch meta_len=200 body_start=400(%8=0,%16=0,%64=16) body_len=32 buffers=[b0(off=0,len=0,abs=400,%8=0,%16=0,%64=16), b1(off=0,len=8,abs=400,%8=0,%16=0,%64=16), b2(off=8,len=8,abs=408,%8=0,%16=8,%64=24), b3(off=16,len=0,abs=416,%8=0,%16=0,%64=32), b4(off=16,len=16,abs=416,%8=0,%16=0,%64=32)]
+  layout shape3_rows01: msg[2] EOS at byte 440 (stream len=440)
+  layout shape3_rows02: msg[0] header=Schema meta_len=184 body_start=192 body_len=0
+  layout shape3_rows02: msg[1] RecordBatch meta_len=200 body_start=400(%8=0,%16=0,%64=16) body_len=64 buffers=[b0(off=0,len=0,abs=400,%8=0,%16=0,%64=16), b1(off=0,len=16,abs=400,%8=0,%16=0,%64=16), b2(off=16,len=16,abs=416,%8=0,%16=0,%64=32), b3(off=32,len=0,abs=432,%8=0,%16=0,%64=48), b4(off=32,len=32,abs=432,%8=0,%16=0,%64=48)]
+  layout shape3_rows02: msg[2] EOS at byte 472 (stream len=472)
+  layout shape3_rows03: msg[0] header=Schema meta_len=184 body_start=192 body_len=0
+  layout shape3_rows03: msg[1] RecordBatch meta_len=200 body_start=400(%8=0,%16=0,%64=16) body_len=80 buffers=[b0(off=0,len=0,abs=400,%8=0,%16=0,%64=16), b1(off=0,len=16,abs=400,%8=0,%16=0,%64=16), b2(off=16,len=16,abs=416,%8=0,%16=0,%64=32), b3(off=32,len=0,abs=432,%8=0,%16=0,%64=48), b4(off=32,len=48,abs=432,%8=0,%16=0,%64=48)]
+  layout shape3_rows03: msg[2] EOS at byte 488 (stream len=488)
+  layout shape3_rows04: msg[0] header=Schema meta_len=184 body_start=192 body_len=0
+  layout shape3_rows04: msg[1] RecordBatch meta_len=200 body_start=400(%8=0,%16=0,%64=16) body_len=176 buffers=[b0(off=0,len=0,abs=400,%8=0,%16=0,%64=16), b1(off=0,len=24,abs=400,%8=0,%16=0,%64=16), b2(off=24,len=24,abs=424,%8=0,%16=8,%64=40), b3(off=48,len=64,abs=448,%8=0,%16=0,%64=0), b4(off=112,len=64,abs=512,%8=0,%16=0,%64=0)]
+  layout shape3_rows04: msg[2] EOS at byte 584 (stream len=584)
+  layout shape3_rows05: msg[0] header=Schema meta_len=184 body_start=192 body_len=0
+  layout shape3_rows05: msg[1] RecordBatch meta_len=200 body_start=400(%8=0,%16=0,%64=16) body_len=200 buffers=[b0(off=0,len=0,abs=400,%8=0,%16=0,%64=16), b1(off=0,len=24,abs=400,%8=0,%16=0,%64=16), b2(off=24,len=32,abs=424,%8=0,%16=8,%64=40), b3(off=56,len=64,abs=456,%8=0,%16=8,%64=8), b4(off=120,len=80,abs=520,%8=0,%16=8,%64=8)]
+  layout shape3_rows05: msg[2] EOS at byte 608 (stream len=608)
+  layout shape3_rows07: msg[0] header=Schema meta_len=184 body_start=192 body_len=0
+  layout shape3_rows07: msg[1] RecordBatch meta_len=200 body_start=400(%8=0,%16=0,%64=16) body_len=248 buffers=[b0(off=0,len=0,abs=400,%8=0,%16=0,%64=16), b1(off=0,len=32,abs=400,%8=0,%16=0,%64=16), b2(off=32,len=40,abs=432,%8=0,%16=0,%64=48), b3(off=72,len=64,abs=472,%8=0,%16=8,%64=24), b4(off=136,len=112,abs=536,%8=0,%16=8,%64=24)]
+  layout shape3_rows07: msg[2] EOS at byte 656 (stream len=656)
+  layout shape3_rows09: msg[0] header=Schema meta_len=184 body_start=192 body_len=0
+  layout shape3_rows09: msg[1] RecordBatch meta_len=200 body_start=400(%8=0,%16=0,%64=16) body_len=296 buffers=[b0(off=0,len=0,abs=400,%8=0,%16=0,%64=16), b1(off=0,len=40,abs=400,%8=0,%16=0,%64=16), b2(off=40,len=48,abs=440,%8=0,%16=8,%64=56), b3(off=88,len=64,abs=488,%8=0,%16=8,%64=40), b4(off=152,len=144,abs=552,%8=0,%16=8,%64=40)]
+  layout shape3_rows09: msg[2] EOS at byte 704 (stream len=704)
+  layout shape3_rows16: msg[0] header=Schema meta_len=184 body_start=192 body_len=0
+  layout shape3_rows16: msg[1] RecordBatch meta_len=200 body_start=400(%8=0,%16=0,%64=16) body_len=480 buffers=[b0(off=0,len=0,abs=400,%8=0,%16=0,%64=16), b1(off=0,len=72,abs=400,%8=0,%16=0,%64=16), b2(off=72,len=88,abs=472,%8=0,%16=8,%64=24), b3(off=160,len=64,abs=560,%8=0,%16=0,%64=48), b4(off=224,len=256,abs=624,%8=0,%16=0,%64=48)]
+  layout shape3_rows16: msg[2] EOS at byte 888 (stream len=888)
+  layout shape3_rows17: msg[0] header=Schema meta_len=184 body_start=192 body_len=0
+  layout shape3_rows17: msg[1] RecordBatch meta_len=200 body_start=400(%8=0,%16=0,%64=16) body_len=504 buffers=[b0(off=0,len=0,abs=400,%8=0,%16=0,%64=16), b1(off=0,len=72,abs=400,%8=0,%16=0,%64=16), b2(off=72,len=96,abs=472,%8=0,%16=8,%64=24), b3(off=168,len=64,abs=568,%8=0,%16=8,%64=56), b4(off=232,len=272,abs=632,%8=0,%16=8,%64=56)]
+  layout shape3_rows17: msg[2] EOS at byte 912 (stream len=912)
+  layout no_decimal: msg[0] header=Schema meta_len=232 body_start=240 body_len=0
+  layout no_decimal: msg[1] RecordBatch meta_len=248 body_start=496(%8=0,%16=0,%64=48) body_len=296 buffers=[b0(off=0,len=64,abs=496,%8=0,%16=0,%64=48), b1(off=64,len=24,abs=560,%8=0,%16=0,%64=48), b2(off=88,len=16,abs=584,%8=0,%16=8,%64=8), b3(off=104,len=64,abs=600,%8=0,%16=8,%64=24), b4(off=168,len=40,abs=664,%8=0,%16=8,%64=24), b5(off=208,len=64,abs=704,%8=0,%16=0,%64=0), b6(off=272,len=24,abs=768,%8=0,%16=0,%64=0)]
+  layout no_decimal: msg[2] EOS at byte 800 (stream len=800)
+
+=== k07: Part C (napi =3.17.0 / napi-derive =3.8.0 unsafe_code lints) ===
+--- Part C case: negative_control_no_lint ---
+    Checking k07_napi_lint v0.1.0 (/home/antigravity/work-g5/k07/napi_lint)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+case=negative_control_no_lint exit_code=0
+--- Part C case: lint_forbid ---
+    Checking k07_napi_lint v0.1.0 (/home/antigravity/work-g5/k07/napi_lint)
+error[E0453]: allow(unsafe_code) incompatible with previous forbid
+ --> src/lib.rs:6:1
+  |
+1 | #![cfg_attr(feature = "lint-forbid", forbid(unsafe_code))]
+  |                                             ----------- `forbid` level set here
+...
+6 | #[napi]
+  | ^^^^^^^ overruled by previous forbid
+  |
+  = note: this error originates in the macro `$crate::__ctor_parse_impl` which comes from the expansion of the attribute macro `napi` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+For more information about this error, try `rustc --explain E0453`.
+error: could not compile `k07_napi_lint` (lib) due to 3 previous errors
+case=lint_forbid exit_code=101
+--- Part C case: lint_deny ---
+    Checking k07_napi_lint v0.1.0 (/home/antigravity/work-g5/k07/napi_lint)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+case=lint_deny exit_code=0
+--- Part C case: positive_control_forbid_deliberate_unsafe ---
+    Checking k07_napi_lint v0.1.0 (/home/antigravity/work-g5/k07/napi_lint)
+error[E0453]: allow(unsafe_code) incompatible with previous forbid
+ --> src/lib.rs:6:1
+  |
+1 | #![cfg_attr(feature = "lint-forbid", forbid(unsafe_code))]
+  |                                             ----------- `forbid` level set here
+...
+6 | #[napi]
+  | ^^^^^^^ overruled by previous forbid
+  |
+  = note: this error originates in the macro `$crate::__ctor_parse_impl` which comes from the expansion of the attribute macro `napi` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: usage of an `unsafe` block
+  --> src/lib.rs:13:5
+   |
+13 |     unsafe { 0 }
+   |     ^^^^^^^^^^^^
+   |
+note: the lint level is defined here
+  --> src/lib.rs:1:45
+   |
+ 1 | #![cfg_attr(feature = "lint-forbid", forbid(unsafe_code))]
+   |                                             ^^^^^^^^^^^
+
+warning: unnecessary `unsafe` block
+  --> src/lib.rs:13:5
+   |
+13 |     unsafe { 0 }
+   |     ^^^^^^ unnecessary `unsafe` block
+   |
+   = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+
+For more information about this error, try `rustc --explain E0453`.
+warning: `k07_napi_lint` (lib) generated 1 warning
+error: could not compile `k07_napi_lint` (lib) due to 4 previous errors; 1 warning emitted
+case=positive_control_forbid_deliberate_unsafe exit_code=101
+--- Part C case: positive_control_deny_deliberate_unsafe ---
+    Checking k07_napi_lint v0.1.0 (/home/antigravity/work-g5/k07/napi_lint)
+error: usage of an `unsafe` block
+  --> src/lib.rs:13:5
+   |
+13 |     unsafe { 0 }
+   |     ^^^^^^^^^^^^
+   |
+note: the lint level is defined here
+  --> src/lib.rs:2:41
+   |
+ 2 | #![cfg_attr(feature = "lint-deny", deny(unsafe_code))]
+   |                                         ^^^^^^^^^^^
+
+warning: unnecessary `unsafe` block
+  --> src/lib.rs:13:5
+   |
+13 |     unsafe { 0 }
+   |     ^^^^^^ unnecessary `unsafe` block
+   |
+   = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+
+warning: `k07_napi_lint` (lib) generated 1 warning
+error: could not compile `k07_napi_lint` (lib) due to 1 previous error; 1 warning emitted
+case=positive_control_deny_deliberate_unsafe exit_code=101
+=== LOG FOOTER ===
+exit_code: 0
+load_avg_end: 0.41 0.40 0.21 1/99 19906
