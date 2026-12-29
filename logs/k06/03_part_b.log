@@ -1,0 +1,93 @@
+command: ./k06/target/release/k06 suite --part B --runs 6
+commit: a794856977e92855b5fb9e2ff01852311388b089 (dirty)
+datetime_utc: 2026-12-29T00:26:30Z
+datetime_local: 2026-12-29 00:26:30 UTC
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cpu_cores: 4
+memory: 15.64 GiB (16394876 kB)
+load_average_start: 1.16 0.88 0.42 1/100 20498
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT START ===
+=== PART B (runs=6 stream_req=32768 desc_req=32768 shm_fill=mmap) ===
+CELL part=B run=1 batch=64KiB read=sparse_4kib transport=stream order=stream_then_desc mb_s=700.363 elapsed_s=1.533122 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0x07600003a21c0000
+CELL part=B run=1 batch=64KiB read=sparse_4kib transport=descriptor order=stream_then_desc mb_s=512.622 elapsed_s=2.094608 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0x07600003a21c0000
+PAIR part=B run=1 batch=64KiB read=sparse_4kib order=stream_then_desc stream_mb_s=700.363 desc_mb_s=512.622 ratio_stream_over_desc=1.3662 winner=stream
+CELL part=B run=1 batch=64KiB read=all_values transport=stream order=desc_then_stream mb_s=874.492 elapsed_s=1.227846 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0xf0a003dfde000000
+CELL part=B run=1 batch=64KiB read=all_values transport=descriptor order=desc_then_stream mb_s=519.455 elapsed_s=2.067053 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0xf0a003dfde000000
+PAIR part=B run=1 batch=64KiB read=all_values order=desc_then_stream stream_mb_s=874.492 desc_mb_s=519.455 ratio_stream_over_desc=1.6835 winner=stream
+CELL part=B run=1 batch=1MiB read=sparse_4kib transport=stream order=stream_then_desc mb_s=893.752 elapsed_s=1.201386 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0xd05d603dc21c0000
+CELL part=B run=1 batch=1MiB read=sparse_4kib transport=descriptor order=stream_then_desc mb_s=880.064 elapsed_s=1.220072 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0xd05d603dc21c0000
+PAIR part=B run=1 batch=1MiB read=sparse_4kib order=stream_then_desc stream_mb_s=893.752 desc_mb_s=880.064 ratio_stream_over_desc=1.0156 winner=stream
+CELL part=B run=1 batch=1MiB read=all_values transport=stream order=desc_then_stream mb_s=886.423 elapsed_s=1.211321 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0x7570ddffde000000
+CELL part=B run=1 batch=1MiB read=all_values transport=descriptor order=desc_then_stream mb_s=887.664 elapsed_s=1.209627 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0x7570ddffde000000
+PAIR part=B run=1 batch=1MiB read=all_values order=desc_then_stream stream_mb_s=886.423 desc_mb_s=887.664 ratio_stream_over_desc=0.9986 winner=descriptor
+CELL part=B run=2 batch=64KiB read=sparse_4kib transport=stream order=desc_then_stream mb_s=672.194 elapsed_s=1.597368 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0x07600003a21c0000
+CELL part=B run=2 batch=64KiB read=sparse_4kib transport=descriptor order=desc_then_stream mb_s=521.176 elapsed_s=2.060228 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0x07600003a21c0000
+PAIR part=B run=2 batch=64KiB read=sparse_4kib order=desc_then_stream stream_mb_s=672.194 desc_mb_s=521.176 ratio_stream_over_desc=1.2898 winner=stream
+CELL part=B run=2 batch=64KiB read=all_values transport=stream order=stream_then_desc mb_s=835.943 elapsed_s=1.284468 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0xf0a003dfde000000
+CELL part=B run=2 batch=64KiB read=all_values transport=descriptor order=stream_then_desc mb_s=521.496 elapsed_s=2.058965 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0xf0a003dfde000000
+PAIR part=B run=2 batch=64KiB read=all_values order=stream_then_desc stream_mb_s=835.943 desc_mb_s=521.496 ratio_stream_over_desc=1.6030 winner=stream
+CELL part=B run=2 batch=1MiB read=sparse_4kib transport=stream order=desc_then_stream mb_s=917.973 elapsed_s=1.169687 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0xd05d603dc21c0000
+CELL part=B run=2 batch=1MiB read=sparse_4kib transport=descriptor order=desc_then_stream mb_s=849.976 elapsed_s=1.263261 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0xd05d603dc21c0000
+PAIR part=B run=2 batch=1MiB read=sparse_4kib order=desc_then_stream stream_mb_s=917.973 desc_mb_s=849.976 ratio_stream_over_desc=1.0800 winner=stream
+CELL part=B run=2 batch=1MiB read=all_values transport=stream order=stream_then_desc mb_s=782.871 elapsed_s=1.371543 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0x7570ddffde000000
+CELL part=B run=2 batch=1MiB read=all_values transport=descriptor order=stream_then_desc mb_s=590.777 elapsed_s=1.817508 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0x7570ddffde000000
+PAIR part=B run=2 batch=1MiB read=all_values order=stream_then_desc stream_mb_s=782.871 desc_mb_s=590.777 ratio_stream_over_desc=1.3252 winner=stream
+CELL part=B run=3 batch=64KiB read=sparse_4kib transport=stream order=stream_then_desc mb_s=541.596 elapsed_s=1.982550 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0x07600003a21c0000
+CELL part=B run=3 batch=64KiB read=sparse_4kib transport=descriptor order=stream_then_desc mb_s=540.874 elapsed_s=1.985198 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0x07600003a21c0000
+PAIR part=B run=3 batch=64KiB read=sparse_4kib order=stream_then_desc stream_mb_s=541.596 desc_mb_s=540.874 ratio_stream_over_desc=1.0013 winner=stream
+CELL part=B run=3 batch=64KiB read=all_values transport=stream order=desc_then_stream mb_s=870.043 elapsed_s=1.234125 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0xf0a003dfde000000
+CELL part=B run=3 batch=64KiB read=all_values transport=descriptor order=desc_then_stream mb_s=516.541 elapsed_s=2.078716 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0xf0a003dfde000000
+PAIR part=B run=3 batch=64KiB read=all_values order=desc_then_stream stream_mb_s=870.043 desc_mb_s=516.541 ratio_stream_over_desc=1.6844 winner=stream
+CELL part=B run=3 batch=1MiB read=sparse_4kib transport=stream order=stream_then_desc mb_s=895.285 elapsed_s=1.199330 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0xd05d603dc21c0000
+CELL part=B run=3 batch=1MiB read=sparse_4kib transport=descriptor order=stream_then_desc mb_s=680.625 elapsed_s=1.577581 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0xd05d603dc21c0000
+PAIR part=B run=3 batch=1MiB read=sparse_4kib order=stream_then_desc stream_mb_s=895.285 desc_mb_s=680.625 ratio_stream_over_desc=1.3154 winner=stream
+CELL part=B run=3 batch=1MiB read=all_values transport=stream order=desc_then_stream mb_s=883.073 elapsed_s=1.215915 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0x7570ddffde000000
+CELL part=B run=3 batch=1MiB read=all_values transport=descriptor order=desc_then_stream mb_s=811.419 elapsed_s=1.323289 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0x7570ddffde000000
+PAIR part=B run=3 batch=1MiB read=all_values order=desc_then_stream stream_mb_s=883.073 desc_mb_s=811.419 ratio_stream_over_desc=1.0883 winner=stream
+CELL part=B run=4 batch=64KiB read=sparse_4kib transport=stream order=desc_then_stream mb_s=679.778 elapsed_s=1.579549 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0x07600003a21c0000
+CELL part=B run=4 batch=64KiB read=sparse_4kib transport=descriptor order=desc_then_stream mb_s=511.174 elapsed_s=2.100543 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0x07600003a21c0000
+PAIR part=B run=4 batch=64KiB read=sparse_4kib order=desc_then_stream stream_mb_s=679.778 desc_mb_s=511.174 ratio_stream_over_desc=1.3298 winner=stream
+CELL part=B run=4 batch=64KiB read=all_values transport=stream order=stream_then_desc mb_s=873.540 elapsed_s=1.229184 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0xf0a003dfde000000
+CELL part=B run=4 batch=64KiB read=all_values transport=descriptor order=stream_then_desc mb_s=543.753 elapsed_s=1.974687 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0xf0a003dfde000000
+PAIR part=B run=4 batch=64KiB read=all_values order=stream_then_desc stream_mb_s=873.540 desc_mb_s=543.753 ratio_stream_over_desc=1.6065 winner=stream
+CELL part=B run=4 batch=1MiB read=sparse_4kib transport=stream order=desc_then_stream mb_s=850.217 elapsed_s=1.262904 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0xd05d603dc21c0000
+CELL part=B run=4 batch=1MiB read=sparse_4kib transport=descriptor order=desc_then_stream mb_s=882.499 elapsed_s=1.216707 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0xd05d603dc21c0000
+PAIR part=B run=4 batch=1MiB read=sparse_4kib order=desc_then_stream stream_mb_s=850.217 desc_mb_s=882.499 ratio_stream_over_desc=0.9634 winner=descriptor
+CELL part=B run=4 batch=1MiB read=all_values transport=stream order=stream_then_desc mb_s=907.924 elapsed_s=1.182634 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0x7570ddffde000000
+CELL part=B run=4 batch=1MiB read=all_values transport=descriptor order=stream_then_desc mb_s=934.692 elapsed_s=1.148766 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0x7570ddffde000000
+PAIR part=B run=4 batch=1MiB read=all_values order=stream_then_desc stream_mb_s=907.924 desc_mb_s=934.692 ratio_stream_over_desc=0.9714 winner=descriptor
+CELL part=B run=5 batch=64KiB read=sparse_4kib transport=stream order=stream_then_desc mb_s=680.485 elapsed_s=1.577907 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0x07600003a21c0000
+CELL part=B run=5 batch=64KiB read=sparse_4kib transport=descriptor order=stream_then_desc mb_s=543.184 elapsed_s=1.976756 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0x07600003a21c0000
+PAIR part=B run=5 batch=64KiB read=sparse_4kib order=stream_then_desc stream_mb_s=680.485 desc_mb_s=543.184 ratio_stream_over_desc=1.2528 winner=stream
+CELL part=B run=5 batch=64KiB read=all_values transport=stream order=desc_then_stream mb_s=866.510 elapsed_s=1.239156 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0xf0a003dfde000000
+CELL part=B run=5 batch=64KiB read=all_values transport=descriptor order=desc_then_stream mb_s=511.481 elapsed_s=2.099280 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0xf0a003dfde000000
+PAIR part=B run=5 batch=64KiB read=all_values order=desc_then_stream stream_mb_s=866.510 desc_mb_s=511.481 ratio_stream_over_desc=1.6941 winner=stream
+CELL part=B run=5 batch=1MiB read=sparse_4kib transport=stream order=stream_then_desc mb_s=870.596 elapsed_s=1.233341 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0xd05d603dc21c0000
+CELL part=B run=5 batch=1MiB read=sparse_4kib transport=descriptor order=stream_then_desc mb_s=840.715 elapsed_s=1.277177 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0xd05d603dc21c0000
+PAIR part=B run=5 batch=1MiB read=sparse_4kib order=stream_then_desc stream_mb_s=870.596 desc_mb_s=840.715 ratio_stream_over_desc=1.0355 winner=stream
+CELL part=B run=5 batch=1MiB read=all_values transport=stream order=desc_then_stream mb_s=918.972 elapsed_s=1.168417 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0x7570ddffde000000
+CELL part=B run=5 batch=1MiB read=all_values transport=descriptor order=desc_then_stream mb_s=879.945 elapsed_s=1.220237 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0x7570ddffde000000
+PAIR part=B run=5 batch=1MiB read=all_values order=desc_then_stream stream_mb_s=918.972 desc_mb_s=879.945 ratio_stream_over_desc=1.0444 winner=stream
+CELL part=B run=6 batch=64KiB read=sparse_4kib transport=stream order=desc_then_stream mb_s=664.411 elapsed_s=1.616080 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0x07600003a21c0000
+CELL part=B run=6 batch=64KiB read=sparse_4kib transport=descriptor order=desc_then_stream mb_s=518.288 elapsed_s=2.071708 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0x07600003a21c0000
+PAIR part=B run=6 batch=64KiB read=sparse_4kib order=desc_then_stream stream_mb_s=664.411 desc_mb_s=518.288 ratio_stream_over_desc=1.2819 winner=stream
+CELL part=B run=6 batch=64KiB read=all_values transport=stream order=stream_then_desc mb_s=899.611 elapsed_s=1.193563 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0xf0a003dfde000000
+CELL part=B run=6 batch=64KiB read=all_values transport=descriptor order=stream_then_desc mb_s=497.134 elapsed_s=2.159864 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=65992 releases=16385 checksum=0xf0a003dfde000000
+PAIR part=B run=6 batch=64KiB read=all_values order=stream_then_desc stream_mb_s=899.611 desc_mb_s=497.134 ratio_stream_over_desc=1.8096 winner=stream
+CELL part=B run=6 batch=1MiB read=sparse_4kib transport=stream order=desc_then_stream mb_s=891.927 elapsed_s=1.203845 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0xd05d603dc21c0000
+CELL part=B run=6 batch=1MiB read=sparse_4kib transport=descriptor order=desc_then_stream mb_s=855.839 elapsed_s=1.254607 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0xd05d603dc21c0000
+PAIR part=B run=6 batch=1MiB read=sparse_4kib order=desc_then_stream stream_mb_s=891.927 desc_mb_s=855.839 ratio_stream_over_desc=1.0422 winner=stream
+CELL part=B run=6 batch=1MiB read=all_values transport=stream order=stream_then_desc mb_s=898.364 elapsed_s=1.195219 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0x7570ddffde000000
+CELL part=B run=6 batch=1MiB read=all_values transport=descriptor order=stream_then_desc mb_s=844.795 elapsed_s=1.271009 req_buf=32768 prod_snd=65536 prod_rcv=65536 cons_snd=65536 cons_rcv=65536 errs=0,0,0,0 encoded_bytes=1049032 releases=1025 checksum=0x7570ddffde000000
+PAIR part=B run=6 batch=1MiB read=all_values order=stream_then_desc stream_mb_s=898.364 desc_mb_s=844.795 ratio_stream_over_desc=1.0634 winner=stream
+CELL_SUMMARY part=B batch=64KiB read=sparse_4kib stream_med=675.986 stream_min=541.596 stream_max=700.363 stream_ge1000=0/6 desc_med=519.732 desc_min=511.174 desc_max=543.184 desc_ge1000=0/6 stream_wins=6 desc_wins=0
+CELL_SUMMARY part=B batch=64KiB read=all_values stream_med=871.792 stream_min=835.943 stream_max=899.611 stream_ge1000=0/6 desc_med=517.998 desc_min=497.134 desc_max=543.753 desc_ge1000=0/6 stream_wins=6 desc_wins=0
+CELL_SUMMARY part=B batch=1MiB read=sparse_4kib stream_med=892.840 stream_min=850.217 stream_max=917.973 stream_ge1000=0/6 desc_med=852.908 desc_min=680.625 desc_max=882.499 desc_ge1000=0/6 stream_wins=5 desc_wins=1
+CELL_SUMMARY part=B batch=1MiB read=all_values stream_med=892.394 stream_min=782.871 stream_max=918.972 stream_ge1000=0/6 desc_med=862.370 desc_min=590.777 desc_max=934.692 desc_ge1000=0/6 stream_wins=4 desc_wins=2
+PART_SUMMARY part=B pairs=24 stream_wins=21 desc_wins=3 ties=0 stream_cells_ge1000=0/24 desc_cells_ge1000=0/24 total_cells_ge1000=0/48
+=== OUTPUT END ===
+exit_code: 0
+load_average_end: 1.36 1.02 0.51 1/101 20624
+datetime_end_utc: 2026-12-29T00:27:43Z

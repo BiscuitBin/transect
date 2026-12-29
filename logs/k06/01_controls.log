@@ -1,0 +1,48 @@
+command: ./k06/target/release/k06 controls --runs 3
+commit: a794856977e92855b5fb9e2ff01852311388b089 (dirty)
+datetime_utc: 2026-12-29T00:24:17Z
+datetime_local: 2026-12-29 00:24:17 UTC
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cpu_cores: 4
+memory: 15.64 GiB (16394876 kB)
+load_average_start: 1.27 0.69 0.29 1/99 17191
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT START ===
+=== STRUCTURAL CONTROLS ===
+CONTROL_MISALIGNED_REJECTED ok=true ptr_mod8=1 err=StreamDecoder::decode: Invalid argument error: Misaligned buffers[0] in array of type Int64, offset from expected alignment of 8 by 1
+CONTROL_CHECKSUMS_DISTINCT ok=true sparse=0x24d07600003a21c0 all=0x4c8f0a003dfde000
+CONTROL_INPLACE_AND_RELEASE transport=stream ok=true releases=17 encoded_bytes=65992 checksum=0x323c2800f7f78000
+CONTROL_INPLACE_AND_RELEASE transport=descriptor ok=true releases=17 encoded_bytes=65992 checksum=0x323c2800f7f78000
+=== NEGATIVE CONTROL (A/A: stream 4MiB vs stream 4MiB) ===
+NEG_CTRL run=1 batch=64KiB read=sparse_4kib order=arm1_first arm1_mb_s=1535.626 arm2_mb_s=372.513 ratio=4.1223
+NEG_CTRL run=1 batch=64KiB read=all_values order=arm2_first arm1_mb_s=1068.560 arm2_mb_s=2277.708 ratio=0.4691
+NEG_CTRL run=1 batch=1MiB read=sparse_4kib order=arm1_first arm1_mb_s=398.186 arm2_mb_s=809.957 ratio=0.4916
+NEG_CTRL run=1 batch=1MiB read=all_values order=arm2_first arm1_mb_s=1461.931 arm2_mb_s=1958.093 ratio=0.7466
+NEG_CTRL run=2 batch=64KiB read=sparse_4kib order=arm2_first arm1_mb_s=2055.038 arm2_mb_s=774.301 ratio=2.6541
+NEG_CTRL run=2 batch=64KiB read=all_values order=arm1_first arm1_mb_s=1920.209 arm2_mb_s=2012.694 ratio=0.9540
+NEG_CTRL run=2 batch=1MiB read=sparse_4kib order=arm2_first arm1_mb_s=2451.575 arm2_mb_s=766.576 ratio=3.1981
+NEG_CTRL run=2 batch=1MiB read=all_values order=arm1_first arm1_mb_s=1580.235 arm2_mb_s=1082.269 ratio=1.4601
+NEG_CTRL run=3 batch=64KiB read=sparse_4kib order=arm1_first arm1_mb_s=2172.105 arm2_mb_s=2142.024 ratio=1.0140
+NEG_CTRL run=3 batch=64KiB read=all_values order=arm2_first arm1_mb_s=2122.944 arm2_mb_s=2138.797 ratio=0.9926
+NEG_CTRL run=3 batch=1MiB read=sparse_4kib order=arm1_first arm1_mb_s=2343.759 arm2_mb_s=2352.956 ratio=0.9961
+NEG_CTRL run=3 batch=1MiB read=all_values order=arm2_first arm1_mb_s=2295.702 arm2_mb_s=2229.164 ratio=1.0298
+NEG_CTRL_SUMMARY pairs=12 arm1_wins=6 ratio_min=0.4691 ratio_median=1.0140 ratio_max=4.1223
+=== POSITIVE CONTROL (normal stream 4MiB vs throttled stream 4MiB) ===
+POS_CTRL run=1 batch=64KiB read=sparse_4kib order=normal_first normal_mb_s=1624.324 throttled_mb_s=343.986 speedup=4.7221 normal_s=0.6610 throttled_s=3.1215
+POS_CTRL run=1 batch=64KiB read=all_values order=throttled_first normal_mb_s=2061.441 throttled_mb_s=339.701 speedup=6.0684 normal_s=0.5209 throttled_s=3.1608
+POS_CTRL run=1 batch=1MiB read=sparse_4kib order=normal_first normal_mb_s=2201.093 throttled_mb_s=1429.576 speedup=1.5397 normal_s=0.4878 throttled_s=0.7511
+POS_CTRL run=1 batch=1MiB read=all_values order=throttled_first normal_mb_s=1725.756 throttled_mb_s=993.182 speedup=1.7376 normal_s=0.6222 throttled_s=1.0811
+POS_CTRL run=2 batch=64KiB read=sparse_4kib order=throttled_first normal_mb_s=1963.585 throttled_mb_s=272.376 speedup=7.2091 normal_s=0.5468 throttled_s=3.9421
+POS_CTRL run=2 batch=64KiB read=all_values order=normal_first normal_mb_s=2198.956 throttled_mb_s=350.286 speedup=6.2776 normal_s=0.4883 throttled_s=3.0653
+POS_CTRL run=2 batch=1MiB read=sparse_4kib order=throttled_first normal_mb_s=2319.843 throttled_mb_s=1249.354 speedup=1.8568 normal_s=0.4629 throttled_s=0.8594
+POS_CTRL run=2 batch=1MiB read=all_values order=normal_first normal_mb_s=2462.967 throttled_mb_s=1161.946 speedup=2.1197 normal_s=0.4360 throttled_s=0.9241
+POS_CTRL run=3 batch=64KiB read=sparse_4kib order=normal_first normal_mb_s=2030.479 throttled_mb_s=349.881 speedup=5.8033 normal_s=0.5288 throttled_s=3.0689
+POS_CTRL run=3 batch=64KiB read=all_values order=throttled_first normal_mb_s=2134.728 throttled_mb_s=350.598 speedup=6.0888 normal_s=0.5030 throttled_s=3.0626
+POS_CTRL run=3 batch=1MiB read=sparse_4kib order=normal_first normal_mb_s=2317.916 throttled_mb_s=1319.288 speedup=1.7569 normal_s=0.4632 throttled_s=0.8139
+POS_CTRL run=3 batch=1MiB read=all_values order=throttled_first normal_mb_s=1432.140 throttled_mb_s=1305.115 speedup=1.0973 normal_s=0.7497 throttled_s=0.8227
+POS_CTRL_SUMMARY pairs=12 normal_wins=12 speedup_min=1.0973 speedup_median=4.7221 speedup_max=7.2091
+=== OUTPUT END ===
+exit_code: 0
+load_average_end: 1.29 0.80 0.36 1/100 17321
+datetime_end_utc: 2026-12-29T00:25:09Z

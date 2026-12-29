@@ -1,0 +1,28 @@
+command: ./k06/target/release/k06 diag-memfd-write --runs 3
+commit: a794856977e92855b5fb9e2ff01852311388b089 (dirty)
+datetime_utc: 2026-12-29T00:29:13Z
+datetime_local: 2026-12-29 00:29:13 UTC
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cpu_cores: 4
+memory: 15.64 GiB (16394876 kB)
+load_average_start: 1.09 1.04 0.57 1/99 24356
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT START ===
+=== DIAGNOSTIC (LINUX): MEMFD PRODUCER MMAP vs WRITE (32KiB socket) ===
+DIAG_MEMFD_FILL run=1 batch=64KiB read=sparse_4kib order=mmap_first mmap_mb_s=528.707 write_mb_s=1451.839 ratio_write_over_mmap=2.7460
+DIAG_MEMFD_FILL run=1 batch=64KiB read=all_values order=write_first mmap_mb_s=523.801 write_mb_s=1163.204 ratio_write_over_mmap=2.2207
+DIAG_MEMFD_FILL run=1 batch=1MiB read=sparse_4kib order=mmap_first mmap_mb_s=987.972 write_mb_s=1322.424 ratio_write_over_mmap=1.3385
+DIAG_MEMFD_FILL run=1 batch=1MiB read=all_values order=write_first mmap_mb_s=869.849 write_mb_s=1601.888 ratio_write_over_mmap=1.8416
+DIAG_MEMFD_FILL run=2 batch=64KiB read=sparse_4kib order=write_first mmap_mb_s=537.956 write_mb_s=1359.636 ratio_write_over_mmap=2.5274
+DIAG_MEMFD_FILL run=2 batch=64KiB read=all_values order=mmap_first mmap_mb_s=524.569 write_mb_s=1309.100 ratio_write_over_mmap=2.4956
+DIAG_MEMFD_FILL run=2 batch=1MiB read=sparse_4kib order=write_first mmap_mb_s=631.887 write_mb_s=1300.051 ratio_write_over_mmap=2.0574
+DIAG_MEMFD_FILL run=2 batch=1MiB read=all_values order=mmap_first mmap_mb_s=783.504 write_mb_s=1728.709 ratio_write_over_mmap=2.2064
+DIAG_MEMFD_FILL run=3 batch=64KiB read=sparse_4kib order=mmap_first mmap_mb_s=512.369 write_mb_s=1433.709 ratio_write_over_mmap=2.7982
+DIAG_MEMFD_FILL run=3 batch=64KiB read=all_values order=write_first mmap_mb_s=504.514 write_mb_s=1325.671 ratio_write_over_mmap=2.6276
+DIAG_MEMFD_FILL run=3 batch=1MiB read=sparse_4kib order=mmap_first mmap_mb_s=886.431 write_mb_s=1039.532 ratio_write_over_mmap=1.1727
+DIAG_MEMFD_FILL run=3 batch=1MiB read=all_values order=write_first mmap_mb_s=876.860 write_mb_s=1844.604 ratio_write_over_mmap=2.1036
+=== OUTPUT END ===
+exit_code: 0
+load_average_end: 1.24 1.09 0.60 1/100 24434
+datetime_end_utc: 2026-12-29T00:29:42Z

@@ -1,0 +1,20 @@
+command: ./k06/target/release/k06 diag-ceiling
+commit: a794856977e92855b5fb9e2ff01852311388b089 (dirty)
+datetime_utc: 2026-12-29T00:29:04Z
+datetime_local: 2026-12-29 00:29:04 UTC
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cpu_cores: 4
+memory: 15.64 GiB (16394876 kB)
+load_average_start: 1.29 1.08 0.58 1/99 23795
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT START ===
+=== DIAGNOSTIC: SINGLE-PROCESS ENCODE & READ CEILING ===
+DIAG_CEILING batch=64KiB read=sparse_4kib encode_only_mb_s=7900.043 encode_s=0.135916 alloc_copy_decode_read_mb_s=9503.145 dec_s=0.112988 encoded_wire_bytes=65992 total_wire=1081212928 checksum=0x07600003a21c0000
+DIAG_CEILING batch=64KiB read=all_values encode_only_mb_s=7900.043 encode_s=0.135916 alloc_copy_decode_read_mb_s=8777.751 dec_s=0.122325 encoded_wire_bytes=65992 total_wire=1081212928 checksum=0xf0a003dfde000000
+DIAG_CEILING batch=1MiB read=sparse_4kib encode_only_mb_s=15348.755 encode_s=0.069956 alloc_copy_decode_read_mb_s=12999.135 dec_s=0.082601 encoded_wire_bytes=1049032 total_wire=1074208768 checksum=0xd05d603dc21c0000
+DIAG_CEILING batch=1MiB read=all_values encode_only_mb_s=15348.755 encode_s=0.069956 alloc_copy_decode_read_mb_s=8298.619 dec_s=0.129388 encoded_wire_bytes=1049032 total_wire=1074208768 checksum=0x7570ddffde000000
+=== OUTPUT END ===
+exit_code: 0
+load_average_end: 1.29 1.08 0.58 1/99 23806
+datetime_end_utc: 2026-12-29T00:29:04Z
