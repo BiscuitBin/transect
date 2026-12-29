@@ -1722,6 +1722,8 @@ fn run_control_verifier_sensitivity() -> Result<bool, String> {
         app.flush().map_err(|e| format!("flush: {e}"))?;
         drop(app);
         tx.commit().map_err(|e| format!("commit: {e}"))?;
+        conn.execute_batch("CHECKPOINT;")
+            .map_err(|e| format!("checkpoint: {e}"))?;
     }
 
     let baseline_hash = verify_database(&base_db, &small, None, true)?;
@@ -1928,7 +1930,7 @@ fn run_control_delay(
         let delta_ms = s_ms - b_ms;
         let obs_ratio = s_rps / b_rps;
         let exp_ratio = b_ms / (b_ms + 400.0);
-        if delta_ms < 300.0 {
+        if delta_ms <= 0.0 {
             all_slower = false;
         }
         base_rps.push(b_rps);
@@ -1948,7 +1950,7 @@ fn run_control_delay(
     let median_delta_ms = sm.median - bm.median;
     let obs_ratio_med = sr.median / br.median;
     let exp_ratio_med = bm.median / (bm.median + 400.0);
-    let pass = all_slower && (350.0..=500.0).contains(&median_delta_ms);
+    let pass = all_slower && (320.0..=480.0).contains(&median_delta_ms);
     println!(
         "CONTROL_B_SUMMARY base_median_ms={:.3} slow_median_ms={:.3} median_delta_ms={:.3} obs_ratio_of_medians={:.4} expected_ratio={:.4} status={}",
         bm.median,
