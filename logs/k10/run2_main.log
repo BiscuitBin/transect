@@ -1,0 +1,280 @@
+=== RUN HEADER ===
+command: k10/.venv/bin/python k10/experiment.py 
+commit: d74999dbfab45a2d3e07606c2bb8128c5e83a796 (clean)
+datetime_utc: 2026-12-29T00:36:23Z
+datetime_local: 2026-12-29T00:36:23+0000
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz
+cores: 4
+memory: total=15Gi used=676Mi free=12Gi available=14Gi
+load_average_start: 0.63 0.86 0.57 1/97 40526
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+=== OUTPUT ===
+ENV python=3.12.16 gil_enabled=True platform=linux pyarrow=26.0.1 polars=2.2.0
+=== CONTROLS ===
+CONTROL_1_COPY_ADDRS matched=0/6 PASS
+CONTROL_2_VIEW_ADDRS matched=6/6 PASS
+CONTROL_3_4_TIMING rows=100 copied_bytes=1600 noop_med_us=0.117 copy_med_us=3.412
+CONTROL_3_4_TIMING rows=1000000 copied_bytes=16000000 noop_med_us=0.170 copy_med_us=1376.994
+CONTROL_3_4_TIMING rows=10000000 copied_bytes=160000000 noop_med_us=0.155 copy_med_us=88214.730
+=== PART A: PYARROW RECORD BATCH ===
+PART_A_BUF case=small_unsliced_run0 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_unsliced_run0 col=i(Int64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3e600280 py_size=64 rust_ptr=0x5cd3e600280 rust_len=64 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run0 col=i exact_list_equal=True rows=8
+PART_A_BUF case=small_unsliced_run0 col=f(Float64) buf_idx=0 kind=validity py_offset=0 rust_offset=0 rust_bit_offset=0 py_ptr=0x5cd3e6002c0 py_size=1 rust_ptr=0x5cd3e6002c0 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_BUF case=small_unsliced_run0 col=f(Float64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3e600300 py_size=64 rust_ptr=0x5cd3e600300 rust_len=64 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run0 col=f exact_list_equal=True rows=8
+PART_A_BUF case=small_unsliced_run0 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_unsliced_run0 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3e600340 py_size=36 rust_ptr=0x5cd3e600340 rust_len=36 delta=0 status=EXACT_MATCH
+PART_A_BUF case=small_unsliced_run0 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=0 rust_offset=0 py_ptr=0x5cd3e620400 py_size=264 rust_ptr=0x5cd3e620400 rust_len=264 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run0 col=s exact_list_equal=True rows=8
+PART_A_BUF case=small_unsliced_run0 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_unsliced_run0 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3e600400 py_size=1 rust_ptr=0x5cd3e600400 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run0 col=b exact_list_equal=True rows=8
+PART_A_SUMMARY case=small_unsliced_run0 rows=8 total_non_none_bufs=6 exact_matches=6 shifted_same_mem=0 differs=0
+PART_A_BUF case=small_sliced_2_4_run0 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_sliced_2_4_run0 col=i(Int64) buf_idx=1 kind=data_0 py_offset=2 rust_offset=0 py_ptr=0x5cd3e600280 py_size=64 rust_ptr=0x5cd3e600290 rust_len=32 delta=16 status=SAME_MEM_SHIFTED_BY_16
+PART_A_VALS case=small_sliced_2_4_run0 col=i exact_list_equal=True rows=4
+PART_A_BUF case=small_sliced_2_4_run0 col=f(Float64) buf_idx=0 kind=validity py_offset=2 rust_offset=0 rust_bit_offset=2 py_ptr=0x5cd3e6002c0 py_size=1 rust_ptr=0x5cd3e6002c0 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_BUF case=small_sliced_2_4_run0 col=f(Float64) buf_idx=1 kind=data_0 py_offset=2 rust_offset=0 py_ptr=0x5cd3e600300 py_size=64 rust_ptr=0x5cd3e600310 rust_len=32 delta=16 status=SAME_MEM_SHIFTED_BY_16
+PART_A_VALS case=small_sliced_2_4_run0 col=f exact_list_equal=True rows=4
+PART_A_BUF case=small_sliced_2_4_run0 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_sliced_2_4_run0 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=2 rust_offset=0 py_ptr=0x5cd3e600340 py_size=36 rust_ptr=0x5cd3e600348 rust_len=20 delta=8 status=SAME_MEM_SHIFTED_BY_8
+PART_A_BUF case=small_sliced_2_4_run0 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=2 rust_offset=0 py_ptr=0x5cd3e620400 py_size=264 rust_ptr=0x5cd3e620400 rust_len=198 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_sliced_2_4_run0 col=s exact_list_equal=True rows=4
+PART_A_BUF case=small_sliced_2_4_run0 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_sliced_2_4_run0 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=2 rust_offset=2 py_ptr=0x5cd3e600400 py_size=1 rust_ptr=0x5cd3e600400 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_sliced_2_4_run0 col=b exact_list_equal=True rows=4
+PART_A_SUMMARY case=small_sliced_2_4_run0 rows=4 total_non_none_bufs=6 exact_matches=3 shifted_same_mem=3 differs=0
+PART_A_BUF case=large_1m_unsliced_run0 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_unsliced_run0 col=i(Int64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3e670000 py_size=8000000 rust_ptr=0x5cd3e670000 rust_len=8000000 delta=0 status=EXACT_MATCH
+PART_A_VALS case=large_1m_unsliced_run0 col=i checksum_match=True fnv64=14483583488498884709 summary="i64_sum=6499988500000"
+PART_A_BUF case=large_1m_unsliced_run0 col=f(Float64) buf_idx=0 kind=validity py_offset=0 rust_offset=0 rust_bit_offset=0 py_ptr=0x5cd3ee40000 py_size=125000 rust_ptr=0x5cd3ee40000 rust_len=125000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run0 col=f(Float64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3f240000 py_size=8000000 rust_ptr=0x5cd3f240000 rust_len=8000000 delta=0 status=EXACT_MATCH
+PART_A_VALS case=large_1m_unsliced_run0 col=f checksum_match=True fnv64=18013435385321173029 summary="f64_non_null=800000 bits_sum=15990072799586680832"
+PART_A_BUF case=large_1m_unsliced_run0 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_unsliced_run0 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3fa10000 py_size=4000004 rust_ptr=0x5cd3fa10000 rust_len=4000004 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run0 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=0 rust_offset=0 py_ptr=0x5cd46400000 py_size=27000000 rust_ptr=0x5cd46400000 rust_len=27000000 delta=0 status=EXACT_MATCH
+PART_A_VALS case=large_1m_unsliced_run0 col=s checksum_match=True fnv64=14175354624801792517 summary="utf8_bytes=27000000"
+PART_A_BUF case=large_1m_unsliced_run0 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_unsliced_run0 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3ee60000 py_size=125000 rust_ptr=0x5cd3ee60000 rust_len=125000 delta=0 status=EXACT_MATCH
+PART_A_VALS case=large_1m_unsliced_run0 col=b checksum_match=True fnv64=16852309727897011755 summary="bool_true=333334"
+PART_A_SUMMARY case=large_1m_unsliced_run0 rows=1000000 total_non_none_bufs=6 exact_matches=6 shifted_same_mem=0 differs=0
+PART_A_BUF case=large_1m_sliced_100k_500k_run0 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_sliced_100k_500k_run0 col=i(Int64) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=0 py_ptr=0x5cd3e670000 py_size=8000000 rust_ptr=0x5cd3e733500 rust_len=4000000 delta=800000 status=SAME_MEM_SHIFTED_BY_800000
+PART_A_VALS case=large_1m_sliced_100k_500k_run0 col=i checksum_match=True fnv64=10937132152362420741 summary="i64_sum=2274994250000"
+PART_A_BUF case=large_1m_sliced_100k_500k_run0 col=f(Float64) buf_idx=0 kind=validity py_offset=100000 rust_offset=0 rust_bit_offset=100000 py_ptr=0x5cd3ee40000 py_size=125000 rust_ptr=0x5cd3ee40000 rust_len=75000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_sliced_100k_500k_run0 col=f(Float64) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=0 py_ptr=0x5cd3f240000 py_size=8000000 rust_ptr=0x5cd3f303500 rust_len=4000000 delta=800000 status=SAME_MEM_SHIFTED_BY_800000
+PART_A_VALS case=large_1m_sliced_100k_500k_run0 col=f checksum_match=True fnv64=3569506603976296869 summary="f64_non_null=400000 bits_sum=11954779501180747776"
+PART_A_BUF case=large_1m_sliced_100k_500k_run0 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_sliced_100k_500k_run0 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=0 py_ptr=0x5cd3fa10000 py_size=4000004 rust_ptr=0x5cd3fa71a80 rust_len=2000004 delta=400000 status=SAME_MEM_SHIFTED_BY_400000
+PART_A_BUF case=large_1m_sliced_100k_500k_run0 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=100000 rust_offset=0 py_ptr=0x5cd46400000 py_size=27000000 rust_ptr=0x5cd46400000 rust_len=16200000 delta=0 status=EXACT_MATCH
+PART_A_VALS case=large_1m_sliced_100k_500k_run0 col=s checksum_match=True fnv64=11043182964388588885 summary="utf8_bytes=13500000"
+PART_A_BUF case=large_1m_sliced_100k_500k_run0 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_sliced_100k_500k_run0 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=100000 py_ptr=0x5cd3ee60000 py_size=125000 rust_ptr=0x5cd3ee60000 rust_len=75000 delta=0 status=EXACT_MATCH
+PART_A_VALS case=large_1m_sliced_100k_500k_run0 col=b checksum_match=True fnv64=11884275212553057599 summary="bool_true=166666"
+PART_A_SUMMARY case=large_1m_sliced_100k_500k_run0 rows=500000 total_non_none_bufs=6 exact_matches=3 shifted_same_mem=3 differs=0
+PART_A_BUF case=small_unsliced_run1 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_unsliced_run1 col=i(Int64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3e600500 py_size=64 rust_ptr=0x5cd3e600500 rust_len=64 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run1 col=i exact_list_equal=True rows=8
+PART_A_BUF case=small_unsliced_run1 col=f(Float64) buf_idx=0 kind=validity py_offset=0 rust_offset=0 rust_bit_offset=0 py_ptr=0x5cd3e600540 py_size=1 rust_ptr=0x5cd3e600540 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_BUF case=small_unsliced_run1 col=f(Float64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3e600580 py_size=64 rust_ptr=0x5cd3e600580 rust_len=64 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run1 col=f exact_list_equal=True rows=8
+PART_A_BUF case=small_unsliced_run1 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_unsliced_run1 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3e6005c0 py_size=36 rust_ptr=0x5cd3e6005c0 rust_len=36 delta=0 status=EXACT_MATCH
+PART_A_BUF case=small_unsliced_run1 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=0 rust_offset=0 py_ptr=0x5cd3e620800 py_size=264 rust_ptr=0x5cd3e620800 rust_len=264 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run1 col=s exact_list_equal=True rows=8
+PART_A_BUF case=small_unsliced_run1 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_unsliced_run1 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3e600680 py_size=1 rust_ptr=0x5cd3e600680 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run1 col=b exact_list_equal=True rows=8
+PART_A_SUMMARY case=small_unsliced_run1 rows=8 total_non_none_bufs=6 exact_matches=6 shifted_same_mem=0 differs=0
+PART_A_BUF case=small_sliced_2_4_run1 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_sliced_2_4_run1 col=i(Int64) buf_idx=1 kind=data_0 py_offset=2 rust_offset=0 py_ptr=0x5cd3e600500 py_size=64 rust_ptr=0x5cd3e600510 rust_len=32 delta=16 status=SAME_MEM_SHIFTED_BY_16
+PART_A_VALS case=small_sliced_2_4_run1 col=i exact_list_equal=True rows=4
+PART_A_BUF case=small_sliced_2_4_run1 col=f(Float64) buf_idx=0 kind=validity py_offset=2 rust_offset=0 rust_bit_offset=2 py_ptr=0x5cd3e600540 py_size=1 rust_ptr=0x5cd3e600540 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_BUF case=small_sliced_2_4_run1 col=f(Float64) buf_idx=1 kind=data_0 py_offset=2 rust_offset=0 py_ptr=0x5cd3e600580 py_size=64 rust_ptr=0x5cd3e600590 rust_len=32 delta=16 status=SAME_MEM_SHIFTED_BY_16
+PART_A_VALS case=small_sliced_2_4_run1 col=f exact_list_equal=True rows=4
+PART_A_BUF case=small_sliced_2_4_run1 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_sliced_2_4_run1 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=2 rust_offset=0 py_ptr=0x5cd3e6005c0 py_size=36 rust_ptr=0x5cd3e6005c8 rust_len=20 delta=8 status=SAME_MEM_SHIFTED_BY_8
+PART_A_BUF case=small_sliced_2_4_run1 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=2 rust_offset=0 py_ptr=0x5cd3e620800 py_size=264 rust_ptr=0x5cd3e620800 rust_len=198 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_sliced_2_4_run1 col=s exact_list_equal=True rows=4
+PART_A_BUF case=small_sliced_2_4_run1 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_sliced_2_4_run1 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=2 rust_offset=2 py_ptr=0x5cd3e600680 py_size=1 rust_ptr=0x5cd3e600680 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_sliced_2_4_run1 col=b exact_list_equal=True rows=4
+PART_A_SUMMARY case=small_sliced_2_4_run1 rows=4 total_non_none_bufs=6 exact_matches=3 shifted_same_mem=3 differs=0
+PART_A_BUF case=large_1m_unsliced_run1 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_unsliced_run1 col=i(Int64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3e670000 py_size=8000000 rust_ptr=0x5cd3e670000 rust_len=8000000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run1 col=f(Float64) buf_idx=0 kind=validity py_offset=0 rust_offset=0 rust_bit_offset=0 py_ptr=0x5cd3ee40000 py_size=125000 rust_ptr=0x5cd3ee40000 rust_len=125000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run1 col=f(Float64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3f240000 py_size=8000000 rust_ptr=0x5cd3f240000 rust_len=8000000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run1 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_unsliced_run1 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3fa10000 py_size=4000004 rust_ptr=0x5cd3fa10000 rust_len=4000004 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run1 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=0 rust_offset=0 py_ptr=0x5cd46400000 py_size=27000000 rust_ptr=0x5cd46400000 rust_len=27000000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run1 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_unsliced_run1 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3ee80000 py_size=125000 rust_ptr=0x5cd3ee80000 rust_len=125000 delta=0 status=EXACT_MATCH
+PART_A_SUMMARY case=large_1m_unsliced_run1 rows=1000000 total_non_none_bufs=6 exact_matches=6 shifted_same_mem=0 differs=0
+PART_A_BUF case=large_1m_sliced_100k_500k_run1 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_sliced_100k_500k_run1 col=i(Int64) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=0 py_ptr=0x5cd3e670000 py_size=8000000 rust_ptr=0x5cd3e733500 rust_len=4000000 delta=800000 status=SAME_MEM_SHIFTED_BY_800000
+PART_A_BUF case=large_1m_sliced_100k_500k_run1 col=f(Float64) buf_idx=0 kind=validity py_offset=100000 rust_offset=0 rust_bit_offset=100000 py_ptr=0x5cd3ee40000 py_size=125000 rust_ptr=0x5cd3ee40000 rust_len=75000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_sliced_100k_500k_run1 col=f(Float64) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=0 py_ptr=0x5cd3f240000 py_size=8000000 rust_ptr=0x5cd3f303500 rust_len=4000000 delta=800000 status=SAME_MEM_SHIFTED_BY_800000
+PART_A_BUF case=large_1m_sliced_100k_500k_run1 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_sliced_100k_500k_run1 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=0 py_ptr=0x5cd3fa10000 py_size=4000004 rust_ptr=0x5cd3fa71a80 rust_len=2000004 delta=400000 status=SAME_MEM_SHIFTED_BY_400000
+PART_A_BUF case=large_1m_sliced_100k_500k_run1 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=100000 rust_offset=0 py_ptr=0x5cd46400000 py_size=27000000 rust_ptr=0x5cd46400000 rust_len=16200000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_sliced_100k_500k_run1 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_sliced_100k_500k_run1 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=100000 py_ptr=0x5cd3ee80000 py_size=125000 rust_ptr=0x5cd3ee80000 rust_len=75000 delta=0 status=EXACT_MATCH
+PART_A_SUMMARY case=large_1m_sliced_100k_500k_run1 rows=500000 total_non_none_bufs=6 exact_matches=3 shifted_same_mem=3 differs=0
+PART_A_BUF case=small_unsliced_run2 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_unsliced_run2 col=i(Int64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3e600780 py_size=64 rust_ptr=0x5cd3e600780 rust_len=64 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run2 col=i exact_list_equal=True rows=8
+PART_A_BUF case=small_unsliced_run2 col=f(Float64) buf_idx=0 kind=validity py_offset=0 rust_offset=0 rust_bit_offset=0 py_ptr=0x5cd3e6007c0 py_size=1 rust_ptr=0x5cd3e6007c0 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_BUF case=small_unsliced_run2 col=f(Float64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3e600800 py_size=64 rust_ptr=0x5cd3e600800 rust_len=64 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run2 col=f exact_list_equal=True rows=8
+PART_A_BUF case=small_unsliced_run2 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_unsliced_run2 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3e600840 py_size=36 rust_ptr=0x5cd3e600840 rust_len=36 delta=0 status=EXACT_MATCH
+PART_A_BUF case=small_unsliced_run2 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=0 rust_offset=0 py_ptr=0x5cd3e620c00 py_size=264 rust_ptr=0x5cd3e620c00 rust_len=264 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run2 col=s exact_list_equal=True rows=8
+PART_A_BUF case=small_unsliced_run2 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_unsliced_run2 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3e600900 py_size=1 rust_ptr=0x5cd3e600900 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_unsliced_run2 col=b exact_list_equal=True rows=8
+PART_A_SUMMARY case=small_unsliced_run2 rows=8 total_non_none_bufs=6 exact_matches=6 shifted_same_mem=0 differs=0
+PART_A_BUF case=small_sliced_2_4_run2 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_sliced_2_4_run2 col=i(Int64) buf_idx=1 kind=data_0 py_offset=2 rust_offset=0 py_ptr=0x5cd3e600780 py_size=64 rust_ptr=0x5cd3e600790 rust_len=32 delta=16 status=SAME_MEM_SHIFTED_BY_16
+PART_A_VALS case=small_sliced_2_4_run2 col=i exact_list_equal=True rows=4
+PART_A_BUF case=small_sliced_2_4_run2 col=f(Float64) buf_idx=0 kind=validity py_offset=2 rust_offset=0 rust_bit_offset=2 py_ptr=0x5cd3e6007c0 py_size=1 rust_ptr=0x5cd3e6007c0 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_BUF case=small_sliced_2_4_run2 col=f(Float64) buf_idx=1 kind=data_0 py_offset=2 rust_offset=0 py_ptr=0x5cd3e600800 py_size=64 rust_ptr=0x5cd3e600810 rust_len=32 delta=16 status=SAME_MEM_SHIFTED_BY_16
+PART_A_VALS case=small_sliced_2_4_run2 col=f exact_list_equal=True rows=4
+PART_A_BUF case=small_sliced_2_4_run2 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_sliced_2_4_run2 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=2 rust_offset=0 py_ptr=0x5cd3e600840 py_size=36 rust_ptr=0x5cd3e600848 rust_len=20 delta=8 status=SAME_MEM_SHIFTED_BY_8
+PART_A_BUF case=small_sliced_2_4_run2 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=2 rust_offset=0 py_ptr=0x5cd3e620c00 py_size=264 rust_ptr=0x5cd3e620c00 rust_len=198 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_sliced_2_4_run2 col=s exact_list_equal=True rows=4
+PART_A_BUF case=small_sliced_2_4_run2 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=small_sliced_2_4_run2 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=2 rust_offset=2 py_ptr=0x5cd3e600900 py_size=1 rust_ptr=0x5cd3e600900 rust_len=1 delta=0 status=EXACT_MATCH
+PART_A_VALS case=small_sliced_2_4_run2 col=b exact_list_equal=True rows=4
+PART_A_SUMMARY case=small_sliced_2_4_run2 rows=4 total_non_none_bufs=6 exact_matches=3 shifted_same_mem=3 differs=0
+PART_A_BUF case=large_1m_unsliced_run2 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_unsliced_run2 col=i(Int64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3e670000 py_size=8000000 rust_ptr=0x5cd3e670000 rust_len=8000000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run2 col=f(Float64) buf_idx=0 kind=validity py_offset=0 rust_offset=0 rust_bit_offset=0 py_ptr=0x5cd3ee40000 py_size=125000 rust_ptr=0x5cd3ee40000 rust_len=125000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run2 col=f(Float64) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3f240000 py_size=8000000 rust_ptr=0x5cd3f240000 rust_len=8000000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run2 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_unsliced_run2 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3fa10000 py_size=4000004 rust_ptr=0x5cd3fa10000 rust_len=4000004 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run2 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=0 rust_offset=0 py_ptr=0x5cd46400000 py_size=27000000 rust_ptr=0x5cd46400000 rust_len=27000000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_unsliced_run2 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_unsliced_run2 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=0 rust_offset=0 py_ptr=0x5cd3ee60000 py_size=125000 rust_ptr=0x5cd3ee60000 rust_len=125000 delta=0 status=EXACT_MATCH
+PART_A_SUMMARY case=large_1m_unsliced_run2 rows=1000000 total_non_none_bufs=6 exact_matches=6 shifted_same_mem=0 differs=0
+PART_A_BUF case=large_1m_sliced_100k_500k_run2 col=i(Int64) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_sliced_100k_500k_run2 col=i(Int64) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=0 py_ptr=0x5cd3e670000 py_size=8000000 rust_ptr=0x5cd3e733500 rust_len=4000000 delta=800000 status=SAME_MEM_SHIFTED_BY_800000
+PART_A_BUF case=large_1m_sliced_100k_500k_run2 col=f(Float64) buf_idx=0 kind=validity py_offset=100000 rust_offset=0 rust_bit_offset=100000 py_ptr=0x5cd3ee40000 py_size=125000 rust_ptr=0x5cd3ee40000 rust_len=75000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_sliced_100k_500k_run2 col=f(Float64) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=0 py_ptr=0x5cd3f240000 py_size=8000000 rust_ptr=0x5cd3f303500 rust_len=4000000 delta=800000 status=SAME_MEM_SHIFTED_BY_800000
+PART_A_BUF case=large_1m_sliced_100k_500k_run2 col=s(Utf8) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_sliced_100k_500k_run2 col=s(Utf8) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=0 py_ptr=0x5cd3fa10000 py_size=4000004 rust_ptr=0x5cd3fa71a80 rust_len=2000004 delta=400000 status=SAME_MEM_SHIFTED_BY_400000
+PART_A_BUF case=large_1m_sliced_100k_500k_run2 col=s(Utf8) buf_idx=2 kind=data_1 py_offset=100000 rust_offset=0 py_ptr=0x5cd46400000 py_size=27000000 rust_ptr=0x5cd46400000 rust_len=16200000 delta=0 status=EXACT_MATCH
+PART_A_BUF case=large_1m_sliced_100k_500k_run2 col=b(Boolean) buf_idx=0 py_ptr=None rust_ptr=None status=both_none
+PART_A_BUF case=large_1m_sliced_100k_500k_run2 col=b(Boolean) buf_idx=1 kind=data_0 py_offset=100000 rust_offset=100000 py_ptr=0x5cd3ee60000 py_size=125000 rust_ptr=0x5cd3ee60000 rust_len=75000 delta=0 status=EXACT_MATCH
+PART_A_SUMMARY case=large_1m_sliced_100k_500k_run2 rows=500000 total_non_none_bufs=6 exact_matches=3 shifted_same_mem=3 differs=0
+=== PART B: POLARS DATAFRAME ===
+PART_B_ATTRS has___arrow_c_array__=False has___arrow_c_stream__=True
+PART_B_PYRECORDBATCH_ON_DF accepted=False exc_type=ValueError exc_msg=ValueError('Expected an object with dunder __arrow_c_array__')
+PART_B_FROM_ARROW_DIAG chunks_before=1 chunks_after=1 stream_batches=1
+PART_B_FROM_ARROW_COL col=i pa_type=int64 rust_type=Int64 pa_ptrs=[None, '0x5cd3e600a00'] rust_ptrs=[None, '0x5cd3e600a00']
+PART_B_FROM_ARROW_COL col=f pa_type=double rust_type=Float64 pa_ptrs=['0x5cd3e600a40', '0x5cd3e600a80'] rust_ptrs=['0x5cd3e600a40', '0x5cd3e600a80']
+PART_B_FROM_ARROW_COL col=s pa_type=string rust_type=Utf8View pa_ptrs=[None, '0x5cd3e600ac0', '0x5cd3e621000'] rust_ptrs=[None, '0x7f40ec221000', '0x5cd3e621000']
+PART_B_FROM_ARROW_COL col=b pa_type=bool rust_type=Boolean pa_ptrs=[None, '0x5cd3e600b80'] rust_ptrs=[None, '0x5cd3e600b80']
+PART_B_1CHUNK size=small_8 run=0 rows=8 chunks_before=1 col_chunks_before=[1, 1, 1, 1] chunks_after=1 col_chunks_after=[1, 1, 1, 1] stream_batches_first=1 stream_batches_second=1 first_export_us=83.893 second_export_us=30.967 rss_delta_bytes=0
+PART_B_CMP case=1chunk_small_8_run0_first_vs_second col=i(Int64) buf_idx=1 ptr1=0x7f41022563c0 len1=64 ptr2=0x7f41022563c0 len2=64 equal=True
+PART_B_CMP case=1chunk_small_8_run0_first_vs_second col=f(Float64) buf_idx=0 ptr1=0x7f4102208050 len1=1 ptr2=0x7f4102208050 len2=1 equal=True
+PART_B_CMP case=1chunk_small_8_run0_first_vs_second col=f(Float64) buf_idx=1 ptr1=0x7f40ec223000 len1=64 ptr2=0x7f40ec223000 len2=64 equal=True
+PART_B_CMP case=1chunk_small_8_run0_first_vs_second col=s(Utf8View) buf_idx=1 ptr1=0x7f40ec221080 len1=128 ptr2=0x7f40ec221080 len2=128 equal=True
+PART_B_CMP case=1chunk_small_8_run0_first_vs_second col=s(Utf8View) buf_idx=2 ptr1=0x7f4102221000 len1=264 ptr2=0x7f4102221000 len2=264 equal=True
+PART_B_CMP case=1chunk_small_8_run0_first_vs_second col=b(Boolean) buf_idx=1 ptr1=0x7f4102208080 len1=1 ptr2=0x7f4102208080 len2=1 equal=True
+PART_B_1CHUNK_SUMMARY size=small_8 run=0 first_vs_second_same=6/6 first_vs_to_arrow_same=4/6 to_arrow_types={'i': 'int64', 'f': 'double', 's': 'large_string', 'b': 'bool'}
+PART_B_2CHUNK size=small_8 run=0 rows=8 chunks_before=2 col_chunks_before=[2, 2, 2, 2] chunks_after=1 col_chunks_after=[1, 1, 1, 1] stream_batches_first=1 batch_rows_first=[8] stream_batches_second=1 batch_rows_second=[8] first_export_us=288.094 second_export_us=26.854 rss_delta_bytes=122880
+PART_B_CMP case=2chunk_small_8_run0_ch0_first_vs_second col=i(Int64) buf_idx=1 ptr1=0x7f40ec223140 len1=64 ptr2=0x7f40ec223140 len2=64 equal=True
+PART_B_CMP case=2chunk_small_8_run0_ch0_first_vs_second col=f(Float64) buf_idx=0 ptr1=0x7f4102208038 len1=1 ptr2=0x7f4102208038 len2=1 equal=True
+PART_B_CMP case=2chunk_small_8_run0_ch0_first_vs_second col=f(Float64) buf_idx=1 ptr1=0x7f40e5e25000 len1=64 ptr2=0x7f40e5e25000 len2=64 equal=True
+PART_B_CMP case=2chunk_small_8_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=1 ptr1=0x7f40e5a1e000 len1=128 ptr2=0x7f40e5a1e000 len2=128 equal=True
+PART_B_CMP case=2chunk_small_8_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=2 ptr1=0x7f4102221000 len1=132 ptr2=0x7f4102221000 len2=132 equal=True
+PART_B_CMP case=2chunk_small_8_run0_ch0_first_vs_second col=s(Utf8View) buf_idx=3 ptr1=0x7f4102223000 len1=132 ptr2=0x7f4102223000 len2=132 equal=True
+PART_B_CMP case=2chunk_small_8_run0_ch0_first_vs_second col=b(Boolean) buf_idx=1 ptr1=0x7f4102208028 len1=1 ptr2=0x7f4102208028 len2=1 equal=True
+PART_B_2CHUNK_FIRST_VS_SECOND size=small_8 run=0 ch=0 same=7/7
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=0 col=i(Int64) buf_idx=1 kind=data_0 ptr=0x7f40ec223140 len=64 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=0 col=f(Float64) buf_idx=0 kind=validity ptr=0x7f4102208038 len=1 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=0 col=f(Float64) buf_idx=1 kind=data_0 ptr=0x7f40e5e25000 len=64 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=0 col=s(Utf8View) buf_idx=1 kind=data_0 ptr=0x7f40e5a1e000 len=128 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=0 col=s(Utf8View) buf_idx=2 kind=data_1 ptr=0x7f4102221000 len=132 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=0 col=s(Utf8View) buf_idx=3 kind=data_2 ptr=0x7f4102223000 len=132 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=0 col=b(Boolean) buf_idx=1 kind=data_0 ptr=0x7f4102208028 len=1 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_SUMMARY size=small_8 run=0 matched_source_bufs=2 new_copied_bufs=5
+PART_B_1CHUNK size=small_8 run=1 rows=8 chunks_before=1 col_chunks_before=[1, 1, 1, 1] chunks_after=1 col_chunks_after=[1, 1, 1, 1] stream_batches_first=1 stream_batches_second=1 first_export_us=81.776 second_export_us=26.475 rss_delta_bytes=0
+PART_B_CMP case=1chunk_small_8_run1_first_vs_second col=i(Int64) buf_idx=1 ptr1=0x7f40ec223000 len1=64 ptr2=0x7f40ec223000 len2=64 equal=True
+PART_B_CMP case=1chunk_small_8_run1_first_vs_second col=f(Float64) buf_idx=0 ptr1=0x7f4102208050 len1=1 ptr2=0x7f4102208050 len2=1 equal=True
+PART_B_CMP case=1chunk_small_8_run1_first_vs_second col=f(Float64) buf_idx=1 ptr1=0x7f41022563c0 len1=64 ptr2=0x7f41022563c0 len2=64 equal=True
+PART_B_CMP case=1chunk_small_8_run1_first_vs_second col=s(Utf8View) buf_idx=1 ptr1=0x7f40ec221000 len1=128 ptr2=0x7f40ec221000 len2=128 equal=True
+PART_B_CMP case=1chunk_small_8_run1_first_vs_second col=s(Utf8View) buf_idx=2 ptr1=0x7f4102221000 len1=264 ptr2=0x7f4102221000 len2=264 equal=True
+PART_B_CMP case=1chunk_small_8_run1_first_vs_second col=b(Boolean) buf_idx=1 ptr1=0x7f4102208080 len1=1 ptr2=0x7f4102208080 len2=1 equal=True
+PART_B_1CHUNK_SUMMARY size=small_8 run=1 first_vs_second_same=6/6 first_vs_to_arrow_same=4/6 to_arrow_types={'i': 'int64', 'f': 'double', 's': 'large_string', 'b': 'bool'}
+PART_B_2CHUNK size=small_8 run=1 rows=8 chunks_before=2 col_chunks_before=[2, 2, 2, 2] chunks_after=1 col_chunks_after=[1, 1, 1, 1] stream_batches_first=1 batch_rows_first=[8] stream_batches_second=1 batch_rows_second=[8] first_export_us=342.937 second_export_us=29.083 rss_delta_bytes=20480
+PART_B_CMP case=2chunk_small_8_run1_ch0_first_vs_second col=i(Int64) buf_idx=1 ptr1=0x7f40ec223240 len1=64 ptr2=0x7f40ec223240 len2=64 equal=True
+PART_B_CMP case=2chunk_small_8_run1_ch0_first_vs_second col=f(Float64) buf_idx=0 ptr1=0x7f40e5e29000 len1=1 ptr2=0x7f40e5e29000 len2=1 equal=True
+PART_B_CMP case=2chunk_small_8_run1_ch0_first_vs_second col=f(Float64) buf_idx=1 ptr1=0x7f40ec223080 len1=64 ptr2=0x7f40ec223080 len2=64 equal=True
+PART_B_CMP case=2chunk_small_8_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=1 ptr1=0x7f40e7e2d000 len1=128 ptr2=0x7f40e7e2d000 len2=128 equal=True
+PART_B_CMP case=2chunk_small_8_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=2 ptr1=0x7f4102221000 len1=132 ptr2=0x7f4102221000 len2=132 equal=True
+PART_B_CMP case=2chunk_small_8_run1_ch0_first_vs_second col=s(Utf8View) buf_idx=3 ptr1=0x7f4102223000 len1=132 ptr2=0x7f4102223000 len2=132 equal=True
+PART_B_CMP case=2chunk_small_8_run1_ch0_first_vs_second col=b(Boolean) buf_idx=1 ptr1=0x7f4102208030 len1=1 ptr2=0x7f4102208030 len2=1 equal=True
+PART_B_2CHUNK_FIRST_VS_SECOND size=small_8 run=1 ch=0 same=7/7
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=1 col=i(Int64) buf_idx=1 kind=data_0 ptr=0x7f40ec223240 len=64 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=1 col=f(Float64) buf_idx=0 kind=validity ptr=0x7f40e5e29000 len=1 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=1 col=f(Float64) buf_idx=1 kind=data_0 ptr=0x7f40ec223080 len=64 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=1 col=s(Utf8View) buf_idx=1 kind=data_0 ptr=0x7f40e7e2d000 len=128 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=1 col=s(Utf8View) buf_idx=2 kind=data_1 ptr=0x7f4102221000 len=132 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=1 col=s(Utf8View) buf_idx=3 kind=data_2 ptr=0x7f4102223000 len=132 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=1 col=b(Boolean) buf_idx=1 kind=data_0 ptr=0x7f4102208030 len=1 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_SUMMARY size=small_8 run=1 matched_source_bufs=2 new_copied_bufs=5
+PART_B_1CHUNK size=small_8 run=2 rows=8 chunks_before=1 col_chunks_before=[1, 1, 1, 1] chunks_after=1 col_chunks_after=[1, 1, 1, 1] stream_batches_first=1 stream_batches_second=1 first_export_us=74.913 second_export_us=20.382 rss_delta_bytes=0
+PART_B_CMP case=1chunk_small_8_run2_first_vs_second col=i(Int64) buf_idx=1 ptr1=0x7f41022563c0 len1=64 ptr2=0x7f41022563c0 len2=64 equal=True
+PART_B_CMP case=1chunk_small_8_run2_first_vs_second col=f(Float64) buf_idx=0 ptr1=0x7f4102208050 len1=1 ptr2=0x7f4102208050 len2=1 equal=True
+PART_B_CMP case=1chunk_small_8_run2_first_vs_second col=f(Float64) buf_idx=1 ptr1=0x7f40ec223000 len1=64 ptr2=0x7f40ec223000 len2=64 equal=True
+PART_B_CMP case=1chunk_small_8_run2_first_vs_second col=s(Utf8View) buf_idx=1 ptr1=0x7f40ec221080 len1=128 ptr2=0x7f40ec221080 len2=128 equal=True
+PART_B_CMP case=1chunk_small_8_run2_first_vs_second col=s(Utf8View) buf_idx=2 ptr1=0x7f4102221000 len1=264 ptr2=0x7f4102221000 len2=264 equal=True
+PART_B_CMP case=1chunk_small_8_run2_first_vs_second col=b(Boolean) buf_idx=1 ptr1=0x7f4102208080 len1=1 ptr2=0x7f4102208080 len2=1 equal=True
+PART_B_1CHUNK_SUMMARY size=small_8 run=2 first_vs_second_same=6/6 first_vs_to_arrow_same=4/6 to_arrow_types={'i': 'int64', 'f': 'double', 's': 'large_string', 'b': 'bool'}
+PART_B_2CHUNK size=small_8 run=2 rows=8 chunks_before=2 col_chunks_before=[2, 2, 2, 2] chunks_after=1 col_chunks_after=[1, 1, 1, 1] stream_batches_first=1 batch_rows_first=[8] stream_batches_second=1 batch_rows_second=[8] first_export_us=191.533 second_export_us=37.059 rss_delta_bytes=4096
+PART_B_CMP case=2chunk_small_8_run2_ch0_first_vs_second col=i(Int64) buf_idx=1 ptr1=0x7f40ec223380 len1=64 ptr2=0x7f40ec223380 len2=64 equal=True
+PART_B_CMP case=2chunk_small_8_run2_ch0_first_vs_second col=f(Float64) buf_idx=0 ptr1=0x7f40e7e2f000 len1=1 ptr2=0x7f40e7e2f000 len2=1 equal=True
+PART_B_CMP case=2chunk_small_8_run2_ch0_first_vs_second col=f(Float64) buf_idx=1 ptr1=0x7f40ec223340 len1=64 ptr2=0x7f40ec223340 len2=64 equal=True
+PART_B_CMP case=2chunk_small_8_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=1 ptr1=0x7f40ec221280 len1=128 ptr2=0x7f40ec221280 len2=128 equal=True
+PART_B_CMP case=2chunk_small_8_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=2 ptr1=0x7f4102221000 len1=132 ptr2=0x7f4102221000 len2=132 equal=True
+PART_B_CMP case=2chunk_small_8_run2_ch0_first_vs_second col=s(Utf8View) buf_idx=3 ptr1=0x7f4102223000 len1=132 ptr2=0x7f4102223000 len2=132 equal=True
+PART_B_CMP case=2chunk_small_8_run2_ch0_first_vs_second col=b(Boolean) buf_idx=1 ptr1=0x7f4102208040 len1=1 ptr2=0x7f4102208040 len2=1 equal=True
+PART_B_2CHUNK_FIRST_VS_SECOND size=small_8 run=2 ch=0 same=7/7
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=2 col=i(Int64) buf_idx=1 kind=data_0 ptr=0x7f40ec223380 len=64 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=2 col=f(Float64) buf_idx=0 kind=validity ptr=0x7f40e7e2f000 len=1 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=2 col=f(Float64) buf_idx=1 kind=data_0 ptr=0x7f40ec223340 len=64 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=2 col=s(Utf8View) buf_idx=1 kind=data_0 ptr=0x7f40ec221280 len=128 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=2 col=s(Utf8View) buf_idx=2 kind=data_1 ptr=0x7f4102221000 len=132 origin=MATCHES_df_a
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=2 col=s(Utf8View) buf_idx=3 kind=data_2 ptr=0x7f4102223000 len=132 origin=MATCHES_df_b
+PART_B_2CHUNK_COMBINED_BUF size=small_8 run=2 col=b(Boolean) buf_idx=1 kind=data_0 ptr=0x7f4102208040 len=1 origin=NEW_ALLOC_COPIED
+PART_B_2CHUNK_COMBINED_SUMMARY size=small_8 run=2 matched_source_bufs=2 new_copied_bufs=5
+Traceback (most recent call last):
+  File "/home/antigravity/work-g4/k10/experiment.py", line 723, in <module>
+    main()
+  File "/home/antigravity/work-g4/k10/experiment.py", line 718, in main
+    run_part_b()
+  File "/home/antigravity/work-g4/k10/experiment.py", line 369, in run_part_b
+    df1 = build_pl_frame(n_rows, seed_offset=run * 10)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/antigravity/work-g4/k10/experiment.py", line 130, in build_pl_frame
+    return pl.DataFrame(
+           ^^^^^^^^^^^^^
+  File "/home/antigravity/work-g4/k10/.venv/lib/python3.12/site-packages/polars/dataframe/frame.py", line 408, in __init__
+    self._df = dict_to_pydf(
+               ^^^^^^^^^^^^^
+  File "/home/antigravity/work-g4/k10/.venv/lib/python3.12/site-packages/polars/_utils/construction/dataframe.py", line 154, in dict_to_pydf
+    for s in _expand_dict_values(
+             ^^^^^^^^^^^^^^^^^^^^
+  File "/home/antigravity/work-g4/k10/.venv/lib/python3.12/site-packages/polars/_utils/construction/dataframe.py", line 404, in _expand_dict_values
+    raise TypeError(msg)
+TypeError: passing Expr objects to the DataFrame constructor is not supported
+
+Hint: Try evaluating the expression first using `select`, or if you meant to create an Object column containing expressions, pass a list of Expr objects instead.
+=== RUN FOOTER ===
+exit_code: 1
+load_average_end: 0.69 0.87 0.58 1/97 40558

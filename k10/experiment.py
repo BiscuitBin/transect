@@ -127,13 +127,14 @@ def build_pl_frame(n: int, seed_offset: int = 0) -> pl.DataFrame:
         )
     # Build natively inside Polars (no pyarrow involved!)
     idx = pl.int_range(seed_offset, seed_offset + n, eager=True)
-    return pl.DataFrame(
-        {
-            "i": (idx * 13 - 5).cast(pl.Int64),
-            "f": pl.when((idx % 5) == 0).then(None).otherwise(idx.cast(pl.Float64) * 0.5 + 0.25),
-            "s": pl.format("str_val_{}_payload_data", idx),
-            "b": (idx % 3) == 0,
-        }
+    return pl.DataFrame({"idx": idx}).select(
+        (pl.col("idx") * 13 - 5).cast(pl.Int64).alias("i"),
+        pl.when((pl.col("idx") % 5) == 0)
+        .then(None)
+        .otherwise(pl.col("idx").cast(pl.Float64) * 0.5 + 0.25)
+        .alias("f"),
+        pl.format("str_val_{}_payload_data", pl.col("idx")).alias("s"),
+        ((pl.col("idx") % 3) == 0).alias("b"),
     )
 
 
