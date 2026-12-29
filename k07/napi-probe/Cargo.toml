@@ -1,0 +1,15 @@
+[workspace]
+
+[package]
+name = "k07-napi-probe"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+default = []
+lint_forbid = []
+lint_deny = []
+
+[dependencies]
+napi = { version = "=3.17.0", default-features = false, features = ["napi8"] }
+napi-derive = "=3.8.0"

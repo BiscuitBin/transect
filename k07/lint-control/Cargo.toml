@@ -1,0 +1,13 @@
+[workspace]
+
+[package]
+name = "k07-lint-control"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+default = []
+lint_forbid = []
+lint_deny = []
+case_bare_unsafe = []
+case_allowed_unsafe = []

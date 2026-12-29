@@ -1,0 +1,9 @@
+{
+  "name": "k07-js",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "apache-arrow": "21.2.0"
+  }
+}
