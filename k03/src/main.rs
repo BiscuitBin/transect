@@ -1249,8 +1249,198 @@ fn run_controls(ds: &Dataset) {
     }
 }
 
+fn run_diag_breakdown(ds: &Dataset) {
+    println!("=== DIAG BREAKDOWN (100,000 ROWS) ===");
+    let all_msgs: Vec<&WireMessage> = ds
+        .producer_chunks
+        .iter()
+        .flat_map(|c| c.iter())
+        .collect();
+    assert_eq!(all_msgs.len(), TOTAL_ROWS);
+
+    // 1. Single-thread encode + decode only (no channel, no Arrow, no DB)
+    {
+        let t0 = Instant::now();
+        let encoded: Vec<_> = all_msgs.iter().map(|m| encode_rkyv(m)).collect();
+        let t_enc = t0.elapsed();
+
+        let t1 = Instant::now();
+        let mut chk: u64 = 0;
+        for b in &encoded {
+            let a = access_rkyv(b).unwrap();
+            chk = chk.wrapping_add(a.row.event_id.to_native() as u64);
+        }
+        let t_dec = t1.elapsed();
+        std::hint::black_box(chk);
+
+        let t2 = Instant::now();
+        let schema = arrow_schema();
+        let mut batches = Vec::new();
+        for chunk in encoded.chunks(COMMIT_ROWS) {
+            let mut b = EventBatchBuilders::new(Arc::clone(&schema), COMMIT_ROWS);
+            for bytes in chunk {
+                let arch = access_rkyv(bytes).unwrap();
+                b.push(
+                    arch.row.event_id.to_native(),
+                    arch.row.user_id.to_native(),
+                    arch.row.latency_ms.to_native(),
+                    arch.row.score.as_ref().map(|v| v.to_native()),
+                    arch.row.is_error,
+                    arch.row.status_code.to_native(),
+                    arch.row.service.as_str(),
+                    arch.row.endpoint.as_str(),
+                    arch.row.trace_id.as_ref().map(|s| s.as_str()),
+                    arch.row.payload_tag.as_slice(),
+                );
+            }
+            batches.push(b.finish());
+        }
+        let t_arrow = t2.elapsed();
+
+        println!(
+            "diag_st_rkyv: enc_ms={:.3} dec_only_ms={:.3} dec_plus_arrow_ms={:.3}",
+            t_enc.as_secs_f64() * 1000.0,
+            t_dec.as_secs_f64() * 1000.0,
+            t_arrow.as_secs_f64() * 1000.0
+        );
+
+        // DuckDB append_record_batch only (prebuilt Arrow batches, 2 commits)
+        let tmp = TempDbDir::new("diag_batch");
+        let conn = Connection::open(&tmp.db_path).unwrap();
+        create_table(&conn);
+        let t3 = Instant::now();
+        for batch in batches {
+            conn.execute_batch("BEGIN TRANSACTION;").unwrap();
+            {
+                let mut app = conn.appender(TABLE_NAME).unwrap();
+                app.append_record_batch(batch).unwrap();
+                app.flush().unwrap();
+            }
+            conn.execute_batch("COMMIT;").unwrap();
+        }
+        let t_db_batch = t3.elapsed();
+        verify_db(&conn, &ds.gt);
+        println!(
+            "diag_st_duckdb_batch_only: elapsed_ms={:.3} rows_per_sec={:.2}",
+            t_db_batch.as_secs_f64() * 1000.0,
+            TOTAL_ROWS as f64 / t_db_batch.as_secs_f64()
+        );
+    }
+
+    // 2. Single-thread postcard encode + decode + Arrow + DuckDB append_row only
+    {
+        let t0 = Instant::now();
+        let encoded: Vec<_> = all_msgs.iter().map(|m| encode_postcard(m)).collect();
+        let t_enc = t0.elapsed();
+
+        let t1 = Instant::now();
+        let mut chk: u64 = 0;
+        for b in &encoded {
+            let m = decode_postcard(b).unwrap();
+            chk = chk.wrapping_add(m.row.event_id as u64);
+        }
+        let t_dec = t1.elapsed();
+        std::hint::black_box(chk);
+
+        let t2 = Instant::now();
+        let schema = arrow_schema();
+        for chunk in encoded.chunks(COMMIT_ROWS) {
+            let mut b = EventBatchBuilders::new(Arc::clone(&schema), COMMIT_ROWS);
+            for bytes in chunk {
+                let m = decode_postcard(bytes).unwrap();
+                let r = &m.row;
+                b.push(
+                    r.event_id,
+                    r.user_id,
+                    r.latency_ms,
+                    r.score,
+                    r.is_error,
+                    r.status_code,
+                    r.service.as_str(),
+                    r.endpoint.as_str(),
+                    r.trace_id.as_deref(),
+                    r.payload_tag.as_slice(),
+                );
+            }
+            std::hint::black_box(b.finish());
+        }
+        let t_arrow = t2.elapsed();
+
+        println!(
+            "diag_st_postcard: enc_ms={:.3} dec_only_ms={:.3} dec_plus_arrow_ms={:.3}",
+            t_enc.as_secs_f64() * 1000.0,
+            t_dec.as_secs_f64() * 1000.0,
+            t_arrow.as_secs_f64() * 1000.0
+        );
+
+        // DuckDB append_row only (direct from in-memory WireMessages, 2 commits)
+        let tmp = TempDbDir::new("diag_row");
+        let conn = Connection::open(&tmp.db_path).unwrap();
+        create_table(&conn);
+        let t3 = Instant::now();
+        for chunk in all_msgs.chunks(COMMIT_ROWS) {
+            conn.execute_batch("BEGIN TRANSACTION;").unwrap();
+            {
+                let mut app = conn.appender(TABLE_NAME).unwrap();
+                for msg in chunk {
+                    let r = &msg.row;
+                    app.append_row(params![
+                        r.event_id,
+                        r.user_id,
+                        r.latency_ms,
+                        r.score,
+                        r.is_error,
+                        r.status_code,
+                        r.service.as_str(),
+                        r.endpoint.as_str(),
+                        r.trace_id.as_deref(),
+                        r.payload_tag.as_slice()
+                    ])
+                    .unwrap();
+                }
+                app.flush().unwrap();
+            }
+            conn.execute_batch("COMMIT;").unwrap();
+        }
+        let t_db_row = t3.elapsed();
+        verify_db(&conn, &ds.gt);
+        println!(
+            "diag_st_duckdb_row_only: elapsed_ms={:.3} rows_per_sec={:.2}",
+            t_db_row.as_secs_f64() * 1000.0,
+            TOTAL_ROWS as f64 / t_db_row.as_secs_f64()
+        );
+    }
+
+    // 3. Re-check no_db multi-threaded 5 times per cell to see variance & channel contention
+    for cell in CELLS {
+        for run in 1..=5 {
+            let out = run_cell(
+                ds,
+                cell.fmt,
+                cell.path,
+                CommitPolicy::ExactRows(COMMIT_ROWS),
+                false,
+                None,
+                None,
+            );
+            println!(
+                "diag_mt_no_db: cell={} run={} elapsed_ms={:.3} rows_per_sec={:.2}",
+                cell.name,
+                run,
+                out.elapsed.as_secs_f64() * 1000.0,
+                out.rows_ingested as f64 / out.elapsed.as_secs_f64()
+            );
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--diag-breakdown") {
+        let ds = generate_dataset(TOTAL_ROWS);
+        run_diag_breakdown(&ds);
+        return;
+    }
     let main_rounds: usize = args
         .windows(2)
         .find(|w| w[0] == "--main-rounds")
