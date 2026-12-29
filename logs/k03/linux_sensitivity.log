@@ -1,0 +1,134 @@
+=== RUN HEADER ===
+command: ./k03/run.sh --profile sensitivity --skip-build --log logs/k03/linux_sensitivity.log
+commit: 6d9c4d8c6c009b27ad83825f493d57a8378fc010 (dirty_paths=1)
+date_utc: 2026-12-29T00:02:09Z
+date_local: Tue Dec 29 12:02:09 AM UTC 2026
+os_kernel: Linux devbox 6.18.65 #1-DevBox SMP PREEMPT_DYNAMIC @1795419406 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model: Intel(R) Xeon(R) CPU @ 2.30GHz
+cores: 4
+memory: 15.64 GiB (16394876 kB)
+load_average_start: 1.17 1.67 1.79 1/97 52218
+rustc_version: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+cargo_version: cargo 1.99.1 (5f94df478 2026-08-27)
+==================
+=== RUN ===
+PROFILE=Sensitivity
+=== DATASET ===
+DATASET rows=100000 producers=4 rows_per_producer=25000 channel_cap=16384 table=events_telemetry score_non_null=90000 (10.0% null) trace_non_null=80000 (20.0% null) errors=24849 (24.8%)
+WIRE_SIZES format=rkyv min_bytes=184 median_bytes=216 max_bytes=216 mean_bytes=209.60 total_bytes=20960000
+WIRE_SIZES format=postcard min_bytes=111 median_bytes=154 max_bytes=154 mean_bytes=146.51 total_bytes=14650922
+=== SERIES: sens_postcard_borrowed (warmup=1, measured=4, max_rows=50000, max_interval_ms=none, prealloc=true, reuse_appender=false) ===
+RUN series=sens_postcard_borrowed_warmup round=1 pos=1 cell=postcard_row rows=100000 elapsed_ms=2060.616 rps=48529.18 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=yes env_chk=3979303341613985456
+RUN series=sens_postcard_borrowed_warmup round=1 pos=2 cell=postcard_batch rows=100000 elapsed_ms=665.468 rps=150270.20 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_postcard_borrowed_warmup round=1 pos=3 cell=postcard_borrowed_row rows=100000 elapsed_ms=2077.087 rps=48144.35 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_postcard_borrowed_warmup round=1 pos=4 cell=postcard_borrowed_batch rows=100000 elapsed_ms=546.448 rps=183000.20 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_postcard_borrowed round=1 pos=1 cell=postcard_row rows=100000 elapsed_ms=2203.017 rps=45392.30 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=yes env_chk=3979303341613985456
+RUN series=sens_postcard_borrowed round=1 pos=2 cell=postcard_batch rows=100000 elapsed_ms=559.916 rps=178598.27 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=yes env_chk=3979303341613985456
+RUN series=sens_postcard_borrowed round=1 pos=3 cell=postcard_borrowed_row rows=100000 elapsed_ms=1942.665 rps=51475.68 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=yes env_chk=3979303341613985456
+RUN series=sens_postcard_borrowed round=1 pos=4 cell=postcard_borrowed_batch rows=100000 elapsed_ms=509.537 rps=196256.68 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=yes env_chk=3979303341613985456
+RUN series=sens_postcard_borrowed round=2 pos=1 cell=postcard_batch rows=100000 elapsed_ms=523.753 rps=190929.66 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_postcard_borrowed round=2 pos=2 cell=postcard_borrowed_batch rows=100000 elapsed_ms=589.830 rps=169540.48 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_postcard_borrowed round=2 pos=3 cell=postcard_row rows=100000 elapsed_ms=1993.647 rps=50159.33 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_postcard_borrowed round=2 pos=4 cell=postcard_borrowed_row rows=100000 elapsed_ms=1987.963 rps=50302.76 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_postcard_borrowed round=3 pos=1 cell=postcard_borrowed_batch rows=100000 elapsed_ms=469.325 rps=213072.09 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_postcard_borrowed round=3 pos=2 cell=postcard_borrowed_row rows=100000 elapsed_ms=2055.900 rps=48640.50 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_postcard_borrowed round=3 pos=3 cell=postcard_batch rows=100000 elapsed_ms=583.878 rps=171268.52 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_postcard_borrowed round=3 pos=4 cell=postcard_row rows=100000 elapsed_ms=2031.452 rps=49225.87 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_postcard_borrowed round=4 pos=1 cell=postcard_borrowed_row rows=100000 elapsed_ms=2131.497 rps=46915.39 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_postcard_borrowed round=4 pos=2 cell=postcard_row rows=100000 elapsed_ms=2111.595 rps=47357.56 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_postcard_borrowed round=4 pos=3 cell=postcard_borrowed_batch rows=100000 elapsed_ms=515.537 rps=193972.55 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_postcard_borrowed round=4 pos=4 cell=postcard_batch rows=100000 elapsed_ms=546.272 rps=183058.93 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+--- SUMMARY: sens_postcard_borrowed ---
+CELL_SUMMARY series=sens_postcard_borrowed cell=postcard_row n=4 median_rps=48291.72 q1=46866.25 q3=49459.24 iqr=2592.99 min=45392.30 max=50159.33 mean=48033.76 stdev=2111.38 commits_min=2 commits_max=2
+CELL_SUMMARY series=sens_postcard_borrowed cell=postcard_batch n=4 median_rps=180828.60 q1=176765.83 q3=185026.61 iqr=8260.78 min=171268.52 max=190929.66 mean=180963.85 stdev=8232.09 commits_min=2 commits_max=2
+CELL_SUMMARY series=sens_postcard_borrowed cell=postcard_borrowed_row n=4 median_rps=49471.63 q1=48209.22 q3=50595.99 iqr=2386.77 min=46915.39 max=51475.68 mean=49333.58 stdev=1987.96 commits_min=2 commits_max=2
+CELL_SUMMARY series=sens_postcard_borrowed cell=postcard_borrowed_batch n=4 median_rps=195114.61 q1=187864.53 q3=200460.53 iqr=12596.00 min=169540.48 max=213072.09 mean=193210.45 stdev=17931.47 commits_min=2 commits_max=2
+ROUND_RATIO series=sens_postcard_borrowed format=postcard round=1 row_rps=45392.30 batch_rps=178598.27 batch_over_row=3.9346
+ROUND_RATIO series=sens_postcard_borrowed format=postcard round=2 row_rps=50159.33 batch_rps=190929.66 batch_over_row=3.8065
+ROUND_RATIO series=sens_postcard_borrowed format=postcard round=3 row_rps=49225.87 batch_rps=171268.52 batch_over_row=3.4792
+ROUND_RATIO series=sens_postcard_borrowed format=postcard round=4 row_rps=47357.56 batch_rps=183058.93 batch_over_row=3.8655
+RATIO_SUMMARY series=sens_postcard_borrowed format=postcard row_median_rps=48291.72 batch_median_rps=180828.60 ratio_of_medians=3.7445 round_ratio_median=3.8360 round_ratio_q1=3.7247 round_ratio_q3=3.8827 round_ratio_iqr=0.1581 round_ratio_min=3.4792 round_ratio_max=3.9346
+ROUND_RATIO series=sens_postcard_borrowed format=postcard_borrowed round=1 row_rps=51475.68 batch_rps=196256.68 batch_over_row=3.8126
+ROUND_RATIO series=sens_postcard_borrowed format=postcard_borrowed round=2 row_rps=50302.76 batch_rps=169540.48 batch_over_row=3.3704
+ROUND_RATIO series=sens_postcard_borrowed format=postcard_borrowed round=3 row_rps=48640.50 batch_rps=213072.09 batch_over_row=4.3805
+ROUND_RATIO series=sens_postcard_borrowed format=postcard_borrowed round=4 row_rps=46915.39 batch_rps=193972.55 batch_over_row=4.1345
+RATIO_SUMMARY series=sens_postcard_borrowed format=postcard_borrowed row_median_rps=49471.63 batch_median_rps=195114.61 ratio_of_medians=3.9440 round_ratio_median=3.9736 round_ratio_q1=3.7021 round_ratio_q3=4.1960 round_ratio_iqr=0.4940 round_ratio_min=3.3704 round_ratio_max=4.3805
+=== SERIES: sens_builders_no_prealloc (warmup=1, measured=4, max_rows=50000, max_interval_ms=none, prealloc=false, reuse_appender=false) ===
+RUN series=sens_builders_no_prealloc_warmup round=1 pos=1 cell=rkyv_row rows=100000 elapsed_ms=1764.356 rps=56677.89 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_builders_no_prealloc_warmup round=1 pos=2 cell=rkyv_batch rows=100000 elapsed_ms=448.379 rps=223025.76 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_builders_no_prealloc_warmup round=1 pos=3 cell=postcard_row rows=100000 elapsed_ms=2117.894 rps=47216.71 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_builders_no_prealloc_warmup round=1 pos=4 cell=postcard_batch rows=100000 elapsed_ms=649.398 rps=153988.78 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_builders_no_prealloc round=1 pos=1 cell=rkyv_row rows=100000 elapsed_ms=1993.771 rps=50156.22 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=yes env_chk=3979303341613985456
+RUN series=sens_builders_no_prealloc round=1 pos=2 cell=rkyv_batch rows=100000 elapsed_ms=562.682 rps=177720.29 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=yes env_chk=3979303341613985456
+RUN series=sens_builders_no_prealloc round=1 pos=3 cell=postcard_row rows=100000 elapsed_ms=1883.389 rps=53095.78 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=yes env_chk=3979303341613985456
+RUN series=sens_builders_no_prealloc round=1 pos=4 cell=postcard_batch rows=100000 elapsed_ms=600.512 rps=166524.70 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=yes env_chk=3979303341613985456
+RUN series=sens_builders_no_prealloc round=2 pos=1 cell=rkyv_batch rows=100000 elapsed_ms=480.540 rps=208099.25 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_builders_no_prealloc round=2 pos=2 cell=postcard_batch rows=100000 elapsed_ms=622.922 rps=160533.67 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_builders_no_prealloc round=2 pos=3 cell=rkyv_row rows=100000 elapsed_ms=1889.381 rps=52927.38 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_builders_no_prealloc round=2 pos=4 cell=postcard_row rows=100000 elapsed_ms=1972.364 rps=50700.57 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_builders_no_prealloc round=3 pos=1 cell=postcard_batch rows=100000 elapsed_ms=507.633 rps=196992.68 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_builders_no_prealloc round=3 pos=2 cell=postcard_row rows=100000 elapsed_ms=2135.949 rps=46817.60 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_builders_no_prealloc round=3 pos=3 cell=rkyv_batch rows=100000 elapsed_ms=443.749 rps=225352.69 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_builders_no_prealloc round=3 pos=4 cell=rkyv_row rows=100000 elapsed_ms=2021.576 rps=49466.35 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_builders_no_prealloc round=4 pos=1 cell=postcard_row rows=100000 elapsed_ms=2034.018 rps=49163.76 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_builders_no_prealloc round=4 pos=2 cell=rkyv_row rows=100000 elapsed_ms=1994.069 rps=50148.71 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_builders_no_prealloc round=4 pos=3 cell=postcard_batch rows=100000 elapsed_ms=642.270 rps=155697.83 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_builders_no_prealloc round=4 pos=4 cell=rkyv_batch rows=100000 elapsed_ms=467.021 rps=214122.92 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+--- SUMMARY: sens_builders_no_prealloc ---
+CELL_SUMMARY series=sens_builders_no_prealloc cell=rkyv_row n=4 median_rps=50152.47 q1=49978.12 q3=50849.01 iqr=870.88 min=49466.35 max=52927.38 mean=50674.66 stdev=1536.25 commits_min=2 commits_max=2
+CELL_SUMMARY series=sens_builders_no_prealloc cell=rkyv_batch n=4 median_rps=211111.09 q1=200504.51 q3=216930.36 iqr=16425.85 min=177720.29 max=225352.69 mean=206323.79 stdev=20365.31 commits_min=2 commits_max=2
+CELL_SUMMARY series=sens_builders_no_prealloc cell=postcard_row n=4 median_rps=49932.17 q1=48577.22 q3=51299.37 iqr=2722.15 min=46817.60 max=53095.78 mean=49944.43 stdev=2638.77 commits_min=2 commits_max=2
+CELL_SUMMARY series=sens_builders_no_prealloc cell=postcard_batch n=4 median_rps=163529.19 q1=159324.71 q3=174141.70 iqr=14816.99 min=155697.83 max=196992.68 mean=169937.22 stdev=18572.65 commits_min=2 commits_max=2
+ROUND_RATIO series=sens_builders_no_prealloc format=rkyv round=1 row_rps=50156.22 batch_rps=177720.29 batch_over_row=3.5433
+ROUND_RATIO series=sens_builders_no_prealloc format=rkyv round=2 row_rps=52927.38 batch_rps=208099.25 batch_over_row=3.9318
+ROUND_RATIO series=sens_builders_no_prealloc format=rkyv round=3 row_rps=49466.35 batch_rps=225352.69 batch_over_row=4.5557
+ROUND_RATIO series=sens_builders_no_prealloc format=rkyv round=4 row_rps=50148.71 batch_rps=214122.92 batch_over_row=4.2698
+RATIO_SUMMARY series=sens_builders_no_prealloc format=rkyv row_median_rps=50152.47 batch_median_rps=211111.09 ratio_of_medians=4.2094 round_ratio_median=4.1008 round_ratio_q1=3.8347 round_ratio_q3=4.3412 round_ratio_iqr=0.5066 round_ratio_min=3.5433 round_ratio_max=4.5557
+ROUND_RATIO series=sens_builders_no_prealloc format=postcard round=1 row_rps=53095.78 batch_rps=166524.70 batch_over_row=3.1363
+ROUND_RATIO series=sens_builders_no_prealloc format=postcard round=2 row_rps=50700.57 batch_rps=160533.67 batch_over_row=3.1663
+ROUND_RATIO series=sens_builders_no_prealloc format=postcard round=3 row_rps=46817.60 batch_rps=196992.68 batch_over_row=4.2077
+ROUND_RATIO series=sens_builders_no_prealloc format=postcard round=4 row_rps=49163.76 batch_rps=155697.83 batch_over_row=3.1669
+RATIO_SUMMARY series=sens_builders_no_prealloc format=postcard row_median_rps=49932.17 batch_median_rps=163529.19 ratio_of_medians=3.2750 round_ratio_median=3.1666 round_ratio_q1=3.1588 round_ratio_q3=3.4271 round_ratio_iqr=0.2683 round_ratio_min=3.1363 round_ratio_max=4.2077
+=== SENSITIVITY: REUSE SINGLE APPENDER ACROSS TRANSACTIONS ===
+=== SERIES: sens_reuse_appender (warmup=1, measured=4, max_rows=50000, max_interval_ms=none, prealloc=true, reuse_appender=true) ===
+RUN series=sens_reuse_appender_warmup round=1 pos=1 cell=rkyv_row rows=100000 elapsed_ms=2052.506 rps=48720.93 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_reuse_appender_warmup round=1 pos=2 cell=rkyv_batch rows=100000 elapsed_ms=487.501 rps=205127.72 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_reuse_appender_warmup round=1 pos=3 cell=postcard_row rows=100000 elapsed_ms=2065.296 rps=48419.20 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_reuse_appender_warmup round=1 pos=4 cell=postcard_batch rows=100000 elapsed_ms=573.712 rps=174303.57 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_reuse_appender round=1 pos=1 cell=rkyv_row rows=100000 elapsed_ms=1855.647 rps=53889.57 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=yes env_chk=3979303341613985456
+RUN series=sens_reuse_appender round=1 pos=2 cell=rkyv_batch rows=100000 elapsed_ms=457.282 rps=218683.38 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=yes env_chk=3979303341613985456
+RUN series=sens_reuse_appender round=1 pos=3 cell=postcard_row rows=100000 elapsed_ms=1804.366 rps=55421.13 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=yes env_chk=3979303341613985456
+RUN series=sens_reuse_appender round=1 pos=4 cell=postcard_batch rows=100000 elapsed_ms=647.406 rps=154462.60 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=yes env_chk=3979303341613985456
+RUN series=sens_reuse_appender round=2 pos=1 cell=rkyv_batch rows=100000 elapsed_ms=551.370 rps=181366.44 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_reuse_appender round=2 pos=2 cell=postcard_batch rows=100000 elapsed_ms=578.908 rps=172739.01 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_reuse_appender round=2 pos=3 cell=rkyv_row rows=100000 elapsed_ms=1764.404 rps=56676.36 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_reuse_appender round=2 pos=4 cell=postcard_row rows=100000 elapsed_ms=2063.794 rps=48454.45 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_reuse_appender round=3 pos=1 cell=postcard_batch rows=100000 elapsed_ms=623.969 rps=160264.25 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_reuse_appender round=3 pos=2 cell=postcard_row rows=100000 elapsed_ms=2023.785 rps=49412.36 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_reuse_appender round=3 pos=3 cell=rkyv_batch rows=100000 elapsed_ms=493.340 rps=202700.08 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_reuse_appender round=3 pos=4 cell=rkyv_row rows=100000 elapsed_ms=1991.593 rps=50211.07 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_reuse_appender round=4 pos=1 cell=postcard_row rows=100000 elapsed_ms=2300.330 rps=43472.03 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_reuse_appender round=4 pos=2 cell=rkyv_row rows=100000 elapsed_ms=2017.013 rps=49578.27 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_reuse_appender round=4 pos=3 cell=postcard_batch rows=100000 elapsed_ms=563.905 rps=177334.71 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+RUN series=sens_reuse_appender round=4 pos=4 cell=rkyv_batch rows=100000 elapsed_ms=537.533 rps=186035.19 commits=2 triggers=[50000:row_limit,50000:row_limit] verify=ok row_hash=4801165337094433558 full_scan=no env_chk=3979303341613985456
+--- SUMMARY: sens_reuse_appender ---
+CELL_SUMMARY series=sens_reuse_appender cell=rkyv_row n=4 median_rps=52050.32 q1=50052.87 q3=54586.27 iqr=4533.40 min=49578.27 max=56676.36 mean=52588.82 stdev=3322.50 commits_min=2 commits_max=2
+CELL_SUMMARY series=sens_reuse_appender cell=rkyv_batch n=4 median_rps=194367.64 q1=184868.01 q3=206695.91 iqr=21827.90 min=181366.44 max=218683.38 mean=197196.27 stdev=17001.38 commits_min=2 commits_max=2
+CELL_SUMMARY series=sens_reuse_appender cell=postcard_row n=4 median_rps=48933.40 q1=47208.84 q3=50914.55 iqr=3705.71 min=43472.03 max=55421.13 mean=49189.99 stdev=4902.81 commits_min=2 commits_max=2
+CELL_SUMMARY series=sens_reuse_appender cell=postcard_batch n=4 median_rps=166501.63 q1=158813.84 q3=173887.94 iqr=15074.10 min=154462.60 max=177334.71 mean=166200.15 stdev=10641.75 commits_min=2 commits_max=2
+ROUND_RATIO series=sens_reuse_appender format=rkyv round=1 row_rps=53889.57 batch_rps=218683.38 batch_over_row=4.0580
+ROUND_RATIO series=sens_reuse_appender format=rkyv round=2 row_rps=56676.36 batch_rps=181366.44 batch_over_row=3.2000
+ROUND_RATIO series=sens_reuse_appender format=rkyv round=3 row_rps=50211.07 batch_rps=202700.08 batch_over_row=4.0370
+ROUND_RATIO series=sens_reuse_appender format=rkyv round=4 row_rps=49578.27 batch_rps=186035.19 batch_over_row=3.7524
+RATIO_SUMMARY series=sens_reuse_appender format=rkyv row_median_rps=52050.32 batch_median_rps=194367.64 ratio_of_medians=3.7342 round_ratio_median=3.8947 round_ratio_q1=3.6143 round_ratio_q3=4.0422 round_ratio_iqr=0.4279 round_ratio_min=3.2000 round_ratio_max=4.0580
+ROUND_RATIO series=sens_reuse_appender format=postcard round=1 row_rps=55421.13 batch_rps=154462.60 batch_over_row=2.7871
+ROUND_RATIO series=sens_reuse_appender format=postcard round=2 row_rps=48454.45 batch_rps=172739.01 batch_over_row=3.5650
+ROUND_RATIO series=sens_reuse_appender format=postcard round=3 row_rps=49412.36 batch_rps=160264.25 batch_over_row=3.2434
+ROUND_RATIO series=sens_reuse_appender format=postcard round=4 row_rps=43472.03 batch_rps=177334.71 batch_over_row=4.0793
+RATIO_SUMMARY series=sens_reuse_appender format=postcard row_median_rps=48933.40 batch_median_rps=166501.63 ratio_of_medians=3.4026 round_ratio_median=3.4042 round_ratio_q1=3.1293 round_ratio_q3=3.6936 round_ratio_iqr=0.5642 round_ratio_min=2.7871 round_ratio_max=4.0793
+SENS_REUSE_APPENDER status=SUPPORTED
+TOTAL_WALL_SECS=100.196
+=== RUN FOOTER ===
+exit_code: 0
+date_utc_end: 2026-12-29T00:03:49Z
+load_average_end: 2.19 1.92 1.87 1/97 55046
