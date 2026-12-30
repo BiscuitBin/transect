@@ -39,8 +39,12 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # Cache writes are main-only, so every pull-request run builds cold.
-    timeout-minutes: 30
+    # The gate builds DuckDB six times: `clippy` twice (the workspace and fuzz/),
+    # `fuzz-build`, `features`, `coverage` and, optimised, the release wheel. Without
+    # the compiler cache that took 63 to 78 minutes in the two runs that passed. With it,
+    # estimated: 27 to 31, or 45 to 48 when it has to be filled. The limit only has
+    # to stop a hang, and is not lowered until runs with the cache were measured.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,14 +52,24 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-key: check
+          # The one writer: this job alone builds DuckDB every way the others do.
+          compiler-cache: write
       # The contributor's first-run path, exactly: the setup action above
       # provides pixi and warm caches, and this proves the initialize script
       # itself works from a fresh checkout on both platforms. It installs the
       # hook shim into the runner's .git, which is harmless.
       - run: just initialize
+      # The gate writes more than a gigabyte for each build of DuckDB: say how much
+      # room there is, here and after it, so that a full disk is seen for what it is.
+      - run: df -h .
       # The whole gate: the recipes pyproject.toml lists, the worktree
       # snapshotted between each, then check-clean.
       - run: just check
+      - if: always()
+        run: df -h .
+      # How much of DuckDB came from the compiler cache.
+      - if: always()
+        run: sccache --show-stats
       # `just check` compares against a baseline taken after initialize, so
       # this proves absolutely that the checkout is clean, as every job does.
       - run: just check-clean
@@ -71,7 +85,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # Without the compiler cache, Linux compiles DuckDB four times, in `clippy`
+    # (twice), `fuzz-build` and `features`, and took 37 minutes. macOS compiles it
+    # once, in `test`, and took 13.
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,6 +96,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-key: rust
+          compiler-cache: read
       # First: it proves the runner's cargo is rustup's proxy on the pinned
       # release before anything builds.
       - run: just check-toolchain
@@ -120,7 +138,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # Without the compiler cache, a run compiles DuckDB twice, once optimised for the release wheel. On
+    # Linux it took 23 and 29 minutes, and is estimated at 35 on the slowest
+    # runner. macOS took 20.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -128,8 +149,12 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-key: python
+          compiler-cache: read
       - run: just py-lint
       - run: just py-typecheck
+      - run: just py-pyright
+      - run: just api-proposal
+      - run: just build-plan
       - run: just py-test
       - run: just py-stubtest
       - run: just wheel-smoke
@@ -184,7 +209,9 @@ jobs:
   coverage:
     name: coverage
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Without the compiler cache, a run compiles DuckDB once and took 10 to 15 minutes.
+    # The slowest of each part together would take about 16.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -192,6 +219,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-key: coverage
+          compiler-cache: read
       - run: just coverage
       # Only after the floor passed: the recipe writes lcov.info in its last
       # line, so an upload on failure would fail a second time for the

@@ -27,19 +27,18 @@ step is not approval for the next).
 It runs on a `v<major>.<minor>.<patch>` tag push and on demand. A dispatch has one input,
 `publish`, which defaults to false.
 
-- **Build jobs.** One cp311-abi3 wheel for each of
-  [decision 0007](../decisions/0007-supported-platforms.md)'s six targets (manylinux and
-  musllinux on x86_64 and aarch64, macOS on x86_64 and arm64), built from the locked
-  dependency set, plus the sdist. Each wheel is installed into a fresh Python 3.11
-  environment and import-smoked with `tests/fixtures/smoke/smoke.py`: on the runner, or
-  in a pinned `python:3.11` container (aarch64 under QEMU) where the runner cannot run
+- **Build jobs.** One cp311-abi3 wheel for each of the three targets of
+  [decision 0007](../decisions/0007-supported-platforms.md) (manylinux on x86_64 and aarch64,
+  macOS on arm64), built from the locked dependency set, plus the sdist. Each wheel
+  is installed into a fresh Python 3.11 environment and import-smoked with
+  `tests/fixtures/smoke/smoke.py`: on the runner, or in a pinned `python:3.11` container (aarch64 under QEMU) where the runner cannot run
   it. The sdist's contents are asserted, and every job runs `twine check --strict` on
   what it built.
-- **`guards`.** Downloads the seven files and checks that the commit is on `main`, that a
+- **`guards`.** Downloads the four files and checks that the commit is on `main`, that a
   run started from a tag (pushed or dispatched) builds the commit the tag names and that
   the tag equals `[project] version`, that `CHANGELOG.md`
   has exactly one `## [<version>] - YYYY-MM-DD` section holding a line that is not a
-  heading, and that `dist/` holds exactly six
+  heading, and that `dist/` holds exactly three
   abi3 wheels and one sdist, each carrying the version. A run that publishes fails on
   any of them; a dry run reports the commit and changelog guards as warnings, since a
   dry run from a branch or before the changelog is dated is expected.
@@ -78,7 +77,7 @@ gh run watch <id>
 
 Confirm `createdAt` is after the dispatch and `headSha` is `main`'s head. In the PyPI run
 every build job and `guards` end green and `publish` shows as skipped; download the
-artefacts with `gh run download <id> -D ai_tmp/release/dry-run` and list them: six
+artefacts with `gh run download <id> -D ai_tmp/release/dry-run` and list them: three
 `cp311-abi3` wheels and one sdist. In the crates.io run `verify` ends green and `publish`
 shows as skipped. `just package-dry-run` runs the packaging part locally from a clean
 worktree.

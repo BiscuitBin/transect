@@ -8,17 +8,10 @@ all-features = true
 # reads this one graph, so dev-dependencies also skip [sources] and `just audit`; a
 # dev-dependency from an unlisted source passes, so review it when it is added.
 exclude-dev = true
-# The triples this project ships for: glibc and musl Linux on both architectures,
-# and both macOS architectures. Windows is not supported, so a dependency that
+# The triples this project ships for (decision 0007): glibc Linux on both
+# architectures, and arm64 macOS. Windows is not supported, so a dependency that
 # appears only there is out of scope.
-targets = [
-  "x86_64-unknown-linux-gnu",
-  "aarch64-unknown-linux-gnu",
-  "x86_64-unknown-linux-musl",
-  "aarch64-unknown-linux-musl",
-  "x86_64-apple-darwin",
-  "aarch64-apple-darwin",
-]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin"]
 
 # Network: the RustSec database is fetched, so this section runs from `just audit`,
 # never `just check`.

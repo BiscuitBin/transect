@@ -26,6 +26,9 @@ every other recipe runs offline once `just initialize` has run.
 | `lock` | Updates the lockfiles within the manifests' constraints. **Network.** |
 | `lock-upgrade` | Moves transitive dependencies within the manifests' constraints. **Network.** |
 | `lock-check` | Proves every lockfile matches its manifest, offline. |
+| `compiler-cache-env <dir>` | Prints the settings that send DuckDB's C++ through sccache, with its cache in `<dir>`. CI applies them; a local build does not. |
+| `compiler-cache-key` | Prints a hash of what that cache depends on. |
+| `compiler-cache-fill` | Compiles DuckDB both ways the gate needs it, to fill that cache. |
 
 ## Develop
 
@@ -41,6 +44,7 @@ every other recipe runs offline once `just initialize` has run.
 | `fuzz-replay <target> <input>` | Replays one saved failing input against a fuzz target; never a gate. |
 | `fuzz [target] [seconds]` | Fuzzes a target for a bounded time; never a gate. |
 | `mutants` | Mutation testing over `libtransect` and `transect`; a report, never a gate. |
+| `py-ty` | Astral's `ty` over the Python that `py-typecheck` covers and over the API proposal; a report, never a gate, until the maintainer decides. |
 | `snapshots-review` | Reviews pending snapshots interactively. |
 | `snapshots-accept` | Accepts snapshot changes without a terminal. |
 | `wheel` | Builds the release wheel for this platform into `dist/`. |
@@ -66,7 +70,10 @@ Each of these is described on [Quality gates](quality-gates.md).
 | `deps-unused` | Unused dependencies, workspace and fuzz crate. |
 | `py-lint` | ruff check and format check, with its positive control. |
 | `py-typecheck` | mypy strict, with its positive control. |
-| `py-test` | pytest over the binding and the scripts. |
+| `py-pyright` | pyright strict over the same paths, with its positive control. |
+| `api-proposal` | mypy, pyright and the completeness check over the Python API proposal under `.scratch/client-mvp/api/`, with its positive control. |
+| `build-plan` | The completeness check over the build plan under `.scratch/client-mvp/plan/`, with its positive control. |
+| `py-test` | pytest over the binding and the scripts. By hand, `just py-test --sign-off` runs the done check of [decision 0013](../decisions/0013-client-mvp.md) at full size, in about a quarter of an hour. |
 | `py-stubtest` | The stub against the built module. |
 | `wheel-smoke` | Installs the wheel offline into a fresh venv and imports it. |
 | `wheel-smoke-floor` | The same on the Python 3.11 floor interpreter. |

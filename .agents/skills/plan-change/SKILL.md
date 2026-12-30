@@ -10,8 +10,9 @@ description: Plan a change when the scope, affected decisions, risks, or validat
 2. Inspect the worktree before proposing anything, and preserve work you did not author.
    Run `just check` on the untouched worktree and quote its last line as the baseline.
 3. Write down the observable outcome and explicit non-goals, so the scope can be reviewed.
-4. Check `docs/project/open-decisions.md`. If the change needs an answer to an open
-   question there, stop: that is a decision for the maintainer, not part of the plan.
+4. Check `docs/project/open-decisions.md` and the specification's open questions. If the
+   change needs an answer to one, stop: that is a decision for the maintainer, not part of
+   the plan. An "Until decided" behaviour that decision 0013 adopts needs no such answer.
 5. Identify the boundaries crossed: the crate direction of invariant 1, the Python API's
    shape (`crates/transectpy/python/transectpy/_transectpy.pyi` is canonical), and a new
    topic's owning page in `docs/manifest.yml`. An exposed API change moves the stub, the

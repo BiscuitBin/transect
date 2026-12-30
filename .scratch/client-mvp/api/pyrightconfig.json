@@ -1,0 +1,10 @@
+{
+  "include": ["transectpy", "scenes", "tests"],
+  "extraPaths": ["."],
+  "pythonVersion": "3.11",
+  "typeCheckingMode": "strict",
+  "enableTypeIgnoreComments": false,
+  "reportUnnecessaryTypeIgnoreComment": "error",
+  "reportMissingModuleSource": "none",
+  "reportPrivateUsage": "error"
+}

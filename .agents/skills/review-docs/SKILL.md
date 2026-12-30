@@ -16,6 +16,8 @@ description: Add or revise a handbook page so it satisfies the documentation con
    substance, and no unfinished markers or placeholder prose.
 5. Link the page from `docs/README.md`, directly or transitively; an unreachable page
    fails the contract.
-6. Describe only what exists. State nothing as decided that the open-decisions register
-   lists, and nothing as open that a decision record settles.
+6. Describe only what exists. State nothing as decided that the open-decisions register or
+   the specification lists as open, and nothing as open that a decision record settles. An
+   "Until decided" behaviour that decision 0013 adopts may be described as what the MVP
+   does, not as the answer to its question.
 7. Run `just check-docs`, then `just check` before handoff.

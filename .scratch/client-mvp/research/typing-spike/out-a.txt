@@ -1,0 +1,121 @@
+##### a / use_ok.py / mypy
+use_ok.py:38: error: Cannot infer value of type parameter "RowT" of "write" of "Client"  [misc]
+use_ok.py:39: error: Cannot infer value of type parameter "RowT" of "write" of "Client"  [misc]
+use_ok.py:40: error: Cannot infer value of type parameter "RowT" of "write" of "Client"  [misc]
+use_ok.py:41: error: Cannot infer value of type parameter "RowT" of "write" of "Client"  [misc]
+use_ok.py:42: error: Cannot infer value of type parameter "KeyT" of "write" of "Client"  [misc]
+use_ok.py:42: error: Cannot infer value of type parameter "ValueT" of "write" of "Client"  [misc]
+use_ok.py:44: error: Cannot infer value of type parameter "RowT" of "write" of "Client"  [misc]
+use_ok.py:44: error: Cannot infer value of type parameter "TenantT" of "write" of "Client"  [misc]
+use_ok.py:48: error: Cannot infer value of type parameter "RowT" of "write" of "Client"  [misc]
+use_ok.py:49: error: Cannot infer value of type parameter "RowT" of "write" of "Client"  [misc]
+use_ok.py:49: error: Cannot infer value of type parameter "TenantT" of "write" of "Client"  [misc]
+##### a / use_ok.py / pyright
+use_ok.py
+  use_ok.py:38:18 - error: Argument of type "Table[RequestLog, OrgProject]" cannot be assigned to parameter "table" of type "Table[RowT@write, TenantT@write]" in function "write"
+    "Table[RequestLog, OrgProject]" is not assignable to "Table[RequestLog | dict[str, str | int], OrgProject]"
+      Type parameter "RowT@Table" is invariant, but "RequestLog" is not the same as "RequestLog | dict[str, str | int]" (reportArgumentType)
+  use_ok.py:39:18 - error: Argument of type "Table[RequestLog, OrgProject]" cannot be assigned to parameter "table" of type "Table[RowT@write, TenantT@write]" in function "write"
+    "Table[RequestLog, OrgProject]" is not assignable to "Table[RequestLog | dict[str, str | int], OrgProject]"
+      Type parameter "RowT@Table" is invariant, but "RequestLog" is not the same as "RequestLog | dict[str, str | int]" (reportArgumentType)
+  use_ok.py:40:18 - error: Argument of type "Table[RequestLog, Org]" cannot be assigned to parameter "table" of type "Table[RowT@write, TenantT@write]" in function "write"
+    "Table[RequestLog, Org]" is not assignable to "Table[RequestLog | dict[str, str | int], Org]"
+      Type parameter "RowT@Table" is invariant, but "RequestLog" is not the same as "RequestLog | dict[str, str | int]" (reportArgumentType)
+  use_ok.py:41:18 - error: Argument of type "Table[RequestLog, None]" cannot be assigned to parameter "table" of type "Table[RowT@write, TenantT@write]" in function "write"
+    "Table[RequestLog, None]" is not assignable to "Table[RequestLog | dict[str, str | int], None]"
+      Type parameter "RowT@Table" is invariant, but "RequestLog" is not the same as "RequestLog | dict[str, str | int]" (reportArgumentType)
+  use_ok.py:42:18 - error: Argument of type "KeyedTable[SettingKey, Setting, OrgProject]" cannot be assigned to parameter "table" of type "KeyedTable[KeyT@write, ValueT@write, TenantT@write]" in function "write"
+    "KeyedTable[SettingKey, Setting, OrgProject]" is not assignable to "KeyedTable[SettingKey | dict[str, str], Setting | dict[str, str], OrgProject]"
+      Type parameter "KeyT@KeyedTable" is invariant, but "SettingKey" is not the same as "SettingKey | dict[str, str]"
+      Type parameter "ValueT@KeyedTable" is invariant, but "Setting" is not the same as "Setting | dict[str, str]" (reportArgumentType)
+  use_ok.py:44:18 - error: Argument of type "Table[RequestLog, OrgProject]" cannot be assigned to parameter "table" of type "Table[RowT@write, TenantT@write]" in function "write"
+    "Table[RequestLog, OrgProject]" is not assignable to "Table[RequestLog | dict[str, str | int], OrgProject]"
+      Type parameter "RowT@Table" is invariant, but "RequestLog" is not the same as "RequestLog | dict[str, str | int]" (reportArgumentType)
+  use_ok.py:48:16 - error: Argument of type "Table[RequestLog, None]" cannot be assigned to parameter "table" of type "Table[RowT@write, TenantT@write]" in function "write"
+    "Table[RequestLog, None]" is not assignable to "Table[RequestLog | dict[str, str | int], None]"
+      Type parameter "RowT@Table" is invariant, but "RequestLog" is not the same as "RequestLog | dict[str, str | int]" (reportArgumentType)
+  use_ok.py:49:16 - error: Argument of type "Table[RequestLog, OrgProject]" cannot be assigned to parameter "table" of type "Table[RowT@write, TenantT@write]" in function "write"
+    "Table[RequestLog, OrgProject]" is not assignable to "Table[RequestLog | dict[str, str | int], OrgProject]"
+      Type parameter "RowT@Table" is invariant, but "RequestLog" is not the same as "RequestLog | dict[str, str | int]" (reportArgumentType)
+8 errors, 0 warnings, 0 informations
+##### a / use_ok.py / ty
+use_ok.py:38:18: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `Table[RequestLog | dict[str, str | int], OrgProject]`, found `Table[RequestLog, OrgProject]`
+use_ok.py:39:18: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `Table[RequestLog | dict[str, str | int], OrgProject]`, found `Table[RequestLog, OrgProject]`
+use_ok.py:40:18: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `Table[RequestLog | dict[str, str | int], Org]`, found `Table[RequestLog, Org]`
+use_ok.py:41:18: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `Table[RequestLog | dict[str, str | int], None]`, found `Table[RequestLog, None]`
+use_ok.py:42:18: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `KeyedTable[SettingKey | dict[str, str], Setting | dict[str, str], OrgProject]`, found `KeyedTable[SettingKey, Setting, OrgProject]`
+use_ok.py:44:18: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `Table[RequestLog | dict[str, str | int], OrgProject]`, found `Table[RequestLog, OrgProject]`
+use_ok.py:48:16: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `Table[RequestLog | dict[str, str | int], None]`, found `Table[RequestLog, None]`
+use_ok.py:49:16: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `Table[RequestLog | dict[str, str | int], OrgProject]`, found `Table[RequestLog, OrgProject]`
+Found 8 diagnostics
+##### a / use_bad.py / mypy
+use_bad.py:36: error: Cannot infer value of type parameter "RowT" of "write" of "Client"  [misc]
+use_bad.py:37: error: Cannot infer value of type parameter "RowT" of "write" of "Client"  [misc]
+use_bad.py:38: error: Cannot infer value of type parameter "RowT" of "write" of "Client"  [misc]
+use_bad.py:39: error: No overload variant of "write" of "Client" matches argument types "KeyedTable[SettingKey, Setting, OrgProject]", "dict[str, str]"  [call-overload]
+use_bad.py:39: note: Possible overload variants:
+use_bad.py:39: note:     def [RowT: Mapping[str, object], TenantT: Mapping[str, object] | None] write(self, Table[RowT, TenantT], RowT, /, *, tenant: TenantT | None = ...) -> None
+use_bad.py:39: note:     def [KeyT: Mapping[str, object], ValueT: Mapping[str, object], TenantT: Mapping[str, object] | None] write(self, KeyedTable[KeyT, ValueT, TenantT], KeyT, ValueT, /, *, tenant: TenantT | None = ...) -> None
+use_bad.py:40: error: No overload variant of "write" of "Client" matches argument types "Table[RequestLog, OrgProject]", "dict[str, object]", "dict[str, str]"  [call-overload]
+use_bad.py:40: note: Possible overload variants:
+use_bad.py:40: note:     def [RowT: Mapping[str, object], TenantT: Mapping[str, object] | None] write(self, Table[RowT, TenantT], RowT, /, *, tenant: TenantT | None = ...) -> None
+use_bad.py:40: note:     def [KeyT: Mapping[str, object], ValueT: Mapping[str, object], TenantT: Mapping[str, object] | None] write(self, KeyedTable[KeyT, ValueT, TenantT], KeyT, ValueT, /, *, tenant: TenantT | None = ...) -> None
+use_bad.py:41: error: Cannot infer value of type parameter "KeyT" of "write" of "Client"  [misc]
+use_bad.py:41: error: Cannot infer value of type parameter "ValueT" of "write" of "Client"  [misc]
+use_bad.py:42: error: Cannot infer value of type parameter "RowT" of "write" of "Client"  [misc]
+use_bad.py:42: error: Cannot infer value of type parameter "TenantT" of "write" of "Client"  [misc]
+use_bad.py:43: error: Cannot infer value of type parameter "RowT" of "write" of "Client"  [misc]
+use_bad.py:43: error: Cannot infer value of type parameter "TenantT" of "write" of "Client"  [misc]
+use_bad.py:46: error: Cannot infer value of type parameter "RowT" of "write" of "Client"  [misc]
+use_bad.py:49: error: Cannot infer value of type parameter "RowT" of "write" of "Client"  [misc]
+use_bad.py:53: error: Cannot infer value of type parameter "RowT" of "write" of "Client"  [misc]
+##### a / use_bad.py / pyright
+use_bad.py
+  use_bad.py:36:18 - error: Argument of type "Table[RequestLog, OrgProject]" cannot be assigned to parameter "table" of type "Table[RowT@write, TenantT@write]" in function "write"
+    "Table[RequestLog, OrgProject]" is not assignable to "Table[RequestLog | dict[str, str], OrgProject]"
+      Type parameter "RowT@Table" is invariant, but "RequestLog" is not the same as "RequestLog | dict[str, str]" (reportArgumentType)
+  use_bad.py:37:18 - error: Argument of type "Table[RequestLog, OrgProject]" cannot be assigned to parameter "table" of type "Table[RowT@write, TenantT@write]" in function "write"
+    "Table[RequestLog, OrgProject]" is not assignable to "Table[RequestLog | dict[str, str], OrgProject]"
+      Type parameter "RowT@Table" is invariant, but "RequestLog" is not the same as "RequestLog | dict[str, str]" (reportArgumentType)
+  use_bad.py:38:18 - error: Argument of type "Table[RequestLog, OrgProject]" cannot be assigned to parameter "table" of type "Table[RowT@write, TenantT@write]" in function "write"
+    "Table[RequestLog, OrgProject]" is not assignable to "Table[RequestLog | dict[str, str | int], OrgProject]"
+      Type parameter "RowT@Table" is invariant, but "RequestLog" is not the same as "RequestLog | dict[str, str | int]" (reportArgumentType)
+  use_bad.py:39:18 - error: Argument of type "KeyedTable[SettingKey, Setting, OrgProject]" cannot be assigned to parameter "table" of type "Table[RowT@write, TenantT@write]" in function "write"
+    "KeyedTable[SettingKey, Setting, OrgProject]" is not assignable to "Table[dict[str, str], TenantT@write]" (reportArgumentType)
+  use_bad.py:40:18 - error: Argument of type "Table[RequestLog, OrgProject]" cannot be assigned to parameter "table" of type "KeyedTable[KeyT@write, ValueT@write, TenantT@write]" in function "write"
+    "Table[RequestLog, OrgProject]" is not assignable to "KeyedTable[dict[str, str | int], dict[str, str], TenantT@write]" (reportArgumentType)
+  use_bad.py:41:18 - error: Argument of type "KeyedTable[SettingKey, Setting, OrgProject]" cannot be assigned to parameter "table" of type "KeyedTable[KeyT@write, ValueT@write, TenantT@write]" in function "write"
+    "KeyedTable[SettingKey, Setting, OrgProject]" is not assignable to "KeyedTable[SettingKey | dict[str, str], Setting | dict[str, str], OrgProject]"
+      Type parameter "KeyT@KeyedTable" is invariant, but "SettingKey" is not the same as "SettingKey | dict[str, str]"
+      Type parameter "ValueT@KeyedTable" is invariant, but "Setting" is not the same as "Setting | dict[str, str]" (reportArgumentType)
+  use_bad.py:42:18 - error: Argument of type "Table[RequestLog, OrgProject]" cannot be assigned to parameter "table" of type "Table[RowT@write, TenantT@write]" in function "write"
+    "Table[RequestLog, OrgProject]" is not assignable to "Table[RequestLog | dict[str, str | int], OrgProject | dict[str, str]]"
+      Type parameter "RowT@Table" is invariant, but "RequestLog" is not the same as "RequestLog | dict[str, str | int]"
+      Type parameter "TenantT@Table" is invariant, but "OrgProject" is not the same as "OrgProject | dict[str, str]" (reportArgumentType)
+  use_bad.py:43:18 - error: Argument of type "Table[RequestLog, None]" cannot be assigned to parameter "table" of type "Table[RowT@write, TenantT@write]" in function "write"
+    "Table[RequestLog, None]" is not assignable to "Table[RequestLog | dict[str, str | int], dict[str, str] | None]"
+      Type parameter "RowT@Table" is invariant, but "RequestLog" is not the same as "RequestLog | dict[str, str | int]"
+      Type parameter "TenantT@Table" is invariant, but "None" is not the same as "dict[str, str] | None" (reportArgumentType)
+  use_bad.py:46:16 - error: Argument of type "Table[RequestLog, OrgProject]" cannot be assigned to parameter "table" of type "Table[RowT@write, TenantT@write]" in function "write"
+    "Table[RequestLog, OrgProject]" is not assignable to "Table[RequestLog | dict[str, str | int], OrgProject]"
+      Type parameter "RowT@Table" is invariant, but "RequestLog" is not the same as "RequestLog | dict[str, str | int]" (reportArgumentType)
+  use_bad.py:49:19 - error: Argument of type "Table[RequestLog, OrgProject]" cannot be assigned to parameter "table" of type "Table[RowT@write, TenantT@write]" in function "write"
+    "Table[RequestLog, OrgProject]" is not assignable to "Table[RequestLog | dict[str, str | int], OrgProject]"
+      Type parameter "RowT@Table" is invariant, but "RequestLog" is not the same as "RequestLog | dict[str, str | int]" (reportArgumentType)
+  use_bad.py:53:16 - error: Argument of type "Table[RequestLog, None]" cannot be assigned to parameter "table" of type "Table[RowT@write, TenantT@write]" in function "write"
+    "Table[RequestLog, None]" is not assignable to "Table[RequestLog | dict[str, str | int], None]"
+      Type parameter "RowT@Table" is invariant, but "RequestLog" is not the same as "RequestLog | dict[str, str | int]" (reportArgumentType)
+11 errors, 0 warnings, 0 informations
+##### a / use_bad.py / ty
+use_bad.py:36:18: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `Table[RequestLog | dict[str, str], OrgProject]`, found `Table[RequestLog, OrgProject]`
+use_bad.py:37:18: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `Table[RequestLog | dict[str, str], OrgProject]`, found `Table[RequestLog, OrgProject]`
+use_bad.py:38:18: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `Table[RequestLog | dict[str, str | int], OrgProject]`, found `Table[RequestLog, OrgProject]`
+use_bad.py:39:18: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `Table[dict[str, str], Unknown]`, found `KeyedTable[SettingKey, Setting, OrgProject]`
+use_bad.py:40:18: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `KeyedTable[dict[str, str | int], dict[str, str], Unknown]`, found `Table[RequestLog, OrgProject]`
+use_bad.py:41:18: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `KeyedTable[SettingKey | dict[str, str], Setting | dict[str, str], OrgProject]`, found `KeyedTable[SettingKey, Setting, OrgProject]`
+use_bad.py:42:18: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `Table[RequestLog | dict[str, str | int], OrgProject | dict[str, str]]`, found `Table[RequestLog, OrgProject]`
+use_bad.py:43:18: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `Table[RequestLog | dict[str, str | int], None | dict[str, str]]`, found `Table[RequestLog, None]`
+use_bad.py:46:16: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `Table[RequestLog | dict[str, str | int], OrgProject]`, found `Table[RequestLog, OrgProject]`
+use_bad.py:49:19: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `Table[RequestLog | dict[str, str | int], OrgProject]`, found `Table[RequestLog, OrgProject]`
+use_bad.py:53:16: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `Table[RequestLog | dict[str, str | int], None]`, found `Table[RequestLog, None]`
+Found 11 diagnostics

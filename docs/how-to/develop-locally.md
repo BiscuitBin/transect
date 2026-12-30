@@ -15,7 +15,7 @@ requires: []
 | `rustup` | Installs the exact toolchain `rust-toolchain.toml` pins, and provides the only cargo the gate accepts. `~/.cargo/bin` must come ahead of any other cargo on `PATH`. |
 | `pixi`, at or above `requires-pixi` in `pyproject.toml` | Installs every other tool and the Python environment from `pixi.lock` into the gitignored `.pixi/envs/default`. |
 | `just` | The task runner and the only interface. Any `just` launches the recipes; the pinned one in the environment runs every nested call. |
-| A C++ compiler | libfuzzer-sys's build script compiles libFuzzer's C++ whenever the fuzz crate builds, which `just check` does: Xcode's command-line tools on macOS, `g++` on Linux. |
+| A C++ compiler | The core bundles DuckDB, which is compiled from its C++ source, and the fuzz crate does the same with libFuzzer: Xcode's command-line tools on macOS, `g++` on Linux. |
 | Rosetta 2, on Apple silicon | cargo-fuzz publishes an x86_64 macOS binary only, and `just check` runs `fuzz-build` (`softwareupdate --install-rosetta`). |
 
 Linux x86_64 and macOS arm64 are the platforms the gate runs on
@@ -33,6 +33,9 @@ lacks, the Python 3.11 floor interpreter and the pinned Allium checker, fetches 
 lockfiles' dependencies, and, in the primary checkout only, installs the commit hook. It
 never stages, commits or pushes.
 `just check` must end with `All checks passed and the worktree is unchanged.`
+
+The first run is slow. DuckDB is compiled once for each build profile, and each took 7 to 13
+minutes on a machine with four CPUs. Later builds reuse it, so do not delete `target/`.
 
 ## While working
 

@@ -29,6 +29,8 @@ decision is made.
 | [0010](0010-release-process.md) | One tag releases to PyPI and crates.io, each behind its own approval |
 | [0011](0011-vendored-allium-skills.md) | The vendored Allium skills stand outside the gates |
 | [0012](0012-project-managed-allium-cli.md) | A project-managed Allium binary |
+| [0013](0013-client-mvp.md) | The client's MVP: what is adopted, and what code it authorises |
+| [0014](0014-one-writer-for-every-process.md) | One writer for every process, which replaces parts of 0013 |
 
 ## Writing a new one
 

@@ -4,15 +4,41 @@
 captures information about an application, its runtime and its state, and publishes it
 so it can be queried. The package is built from the Rust core with PyO3.
 
-The client is not implemented yet. The package exposes one thing, its version:
+Declare tables at import time, establish a run for the life of the process, and write rows
+from any thread:
 
 ```python
-import transectpy
+from typing import TypedDict
 
-print(transectpy.__version__)
+from transectpy import Confluence, Producer, Production
+
+
+class Request(TypedDict):
+    path: str
+    status: int
+
+
+confluence = Confluence()
+requests = confluence.time_series(Request, namespace="web", name="requests", tenant=None)
+
+reporter = Production(
+    root="/var/lib/web/transect",
+    endpoint="http://collector:8080",
+    producer=Producer("web"),
+)
+with confluence.establish(reporter), confluence.get_client() as client:
+    client.write(requests, {"path": "/", "status": 200})
 ```
 
-It captures nothing yet and starts no threads.
+A write never waits for a row to be stored or pushed, and raises only after its handle's block
+has ended. Rows are stored
+in DuckDB files under `root`, and each closed file is pushed to the receiver. One run on a
+root folder writes the files, and the other processes send it their rows: establish the
+process that lives longest first. What could not be stored or pushed is counted in
+`confluence.diagnostics()` and logged through `logging.getLogger("transectpy")`.
+
+For an application's own tests, establish `Fake()` and read `recorded_writes` of the run it
+gives. Nothing is stored and no thread starts.
 
 Requires CPython 3.11 or newer on Linux or macOS. The wheel uses the stable ABI
 (`abi3-py311`) and ships fully typed, with a stub and `py.typed`.

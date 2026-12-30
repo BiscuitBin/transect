@@ -1,0 +1,67 @@
+##### c / use_ok.py / mypy
+##### c / use_ok.py / pyright
+0 errors, 0 warnings, 0 informations
+##### c / use_ok.py / ty
+use_ok.py:42:28: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `SettingKey`, found `dict[str, str]`
+use_ok.py:42:47: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `Setting`, found `dict[str, str]`
+use_ok.py:44:30: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `RequestLog`, found `dict[str, str | int]`
+use_ok.py:44:60: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `OrgProject | None`, found `dict[str, str]`
+use_ok.py:49:28: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `RequestLog`, found `dict[str, str | int]`
+use_ok.py:49:58: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `OrgProject | None`, found `dict[str, str]`
+Found 6 diagnostics
+##### c / use_bad.py / mypy
+use_bad.py:36: error: Incompatible types (expression has type "str", TypedDict item "status" has type "int")  [typeddict-item]
+use_bad.py:37: error: Missing key "status" for TypedDict "RequestLog"  [typeddict-item]
+use_bad.py:38: error: Extra key "extra" for TypedDict "RequestLog"  [typeddict-unknown-key]
+use_bad.py:39: error: Too few arguments for "write" of "Client"  [call-arg]
+use_bad.py:40: error: Too many positional arguments for "write" of "Client"  [call-arg]
+use_bad.py:40: note: "write" defined in "transectpy"
+use_bad.py:40: error: Argument 3 to "write" of "Client" has incompatible type "dict[str, str]"; expected "OrgProject | None"  [arg-type]
+use_bad.py:41: error: Missing key "name" for TypedDict "SettingKey"  [typeddict-item]
+use_bad.py:41: error: Extra key "value" for TypedDict "SettingKey"  [typeddict-unknown-key]
+use_bad.py:41: error: Missing key "value" for TypedDict "Setting"  [typeddict-item]
+use_bad.py:41: error: Extra key "name" for TypedDict "Setting"  [typeddict-unknown-key]
+use_bad.py:42: error: Argument "tenant" to "write" of "Client" has incompatible type "dict[str, str]"; expected "OrgProject | None"  [arg-type]
+use_bad.py:43: error: Argument "tenant" to "write" of "Client" has incompatible type "dict[str, str]"; expected "None"  [arg-type]
+use_bad.py:53: error: Argument 2 to "write" of "Client" has incompatible type "dict[str, object]"; expected "RequestLog"  [arg-type]
+##### c / use_bad.py / pyright
+use_bad.py
+  use_bad.py:36:54 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "row" of type "RequestLog"
+    "Literal['200']" is not assignable to "int" (reportArgumentType)
+  use_bad.py:37:30 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "row" of type "RequestLog"
+    "status" is required in "RequestLog" (reportArgumentType)
+  use_bad.py:38:59 - error: Argument of type "dict[str, str | int]" cannot be assigned to parameter "row" of type "RequestLog"
+    "extra" is an undefined item in type "RequestLog" (reportArgumentType)
+  use_bad.py:39:5 - error: Expected 1 more positional argument (reportCallIssue)
+  use_bad.py:40:60 - error: Expected 1 positional argument (reportCallIssue)
+  use_bad.py:41:29 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "key" of type "SettingKey"
+    "value" is an undefined item in type "SettingKey" (reportArgumentType)
+  use_bad.py:41:48 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "values" of type "Setting"
+    "name" is an undefined item in type "Setting" (reportArgumentType)
+  use_bad.py:42:67 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "tenant" of type "OrgProject | None"
+    Type "dict[str, str]" is not assignable to type "OrgProject | None"
+      "dict[str, str]" is not assignable to "OrgProject"
+      "dict[str, str]" is not assignable to "None" (reportArgumentType)
+  use_bad.py:43:66 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "tenant" of type "None" (reportArgumentType)
+  use_bad.py:53:27 - error: Argument of type "dict[str, str | int]" cannot be assigned to parameter "row" of type "RequestLog"
+    "dict[str, str | int]" is not assignable to "RequestLog" (reportArgumentType)
+10 errors, 0 warnings, 0 informations
+##### c / use_bad.py / ty
+use_bad.py:36:30: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `RequestLog`, found `dict[Literal["path", "status"], str]`
+use_bad.py:36:54: error[invalid-argument-type] Invalid argument to key "status" with declared type `int` on TypedDict `RequestLog`: value of type `Literal["200"]`
+use_bad.py:37:30: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `RequestLog`, found `dict[Literal["path"], str]`
+use_bad.py:37:30: error[missing-typed-dict-key] Missing required key 'status' in TypedDict `RequestLog` constructor
+use_bad.py:38:30: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `RequestLog`, found `dict[str, str | int]`
+use_bad.py:38:59: error[unknown-typed-dict-constructor-key] Unknown key "extra" for TypedDict `RequestLog`
+use_bad.py:39:5: error[missing-argument] No argument provided for required parameter `values` of bound method `Client.write`
+use_bad.py:39:28: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `SettingKey`, found `dict[str, str]`
+use_bad.py:40:30: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `RequestLog`, found `dict[str, str | int]`
+use_bad.py:40:60: error[too-many-positional-arguments] Too many positional arguments to bound method `Client.write`: expected 1, got 2
+use_bad.py:41:28: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `SettingKey`, found `dict[str, str]`
+use_bad.py:41:47: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `Setting`, found `dict[str, str]`
+use_bad.py:42:30: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `RequestLog`, found `dict[str, str | int]`
+use_bad.py:42:60: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `OrgProject | None`, found `dict[str, str]`
+use_bad.py:43:29: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `RequestLog`, found `dict[str, str | int]`
+use_bad.py:43:59: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `None`, found `dict[str, str]`
+use_bad.py:53:27: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `RequestLog`, found `dict[str, str | int]`
+Found 17 diagnostics

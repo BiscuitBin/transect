@@ -12,6 +12,11 @@ export PATH := justfile_directory() / ".pixi" / "envs" / "default" / "bin" + ":"
 # Every cargo invocation compiles the bindings against pixi's Python.
 export PYO3_PYTHON := justfile_directory() / ".pixi" / "envs" / "default" / "bin" / "python"
 
+# The oldest macOS the code is compiled for, and maturin's default on arm64. Without it
+# maturin alone would say 11.0 and every other recipe would take the SDK's version, so
+# DuckDB's C++ would be compiled again for no gain. It means nothing on Linux.
+export MACOSX_DEPLOYMENT_TARGET := "11.0"
+
 # Line-coverage floor over the pure-Rust crates' src/**. Lower the complexity, not the
 # number.
 coverage_floor := "90"
@@ -126,6 +131,47 @@ install-hooks:
     prek prepare-hooks --config .pre-commit-fix.yaml
     -RUSTUP_AUTO_INSTALL=0 prek run lychee --files README.md
 
+# --------------------------------------------------------- compiler cache ---
+
+# CI compiles DuckDB's C++ through sccache (.github/actions/setup). The next recipe
+# prints the settings, as NAME=value lines for $GITHUB_ENV; dir is where the cache
+# lives. Only C and C++ go through it. SCCACHE_BASEDIRS names every target directory
+# a recipe builds DuckDB in, because a path outside them is part of a file's key: a
+# recipe with a new one adds it here, or that recipe compiles DuckDB again. The server
+# stays up between builds, so that its statistics cover a whole job.
+compiler-cache-env dir:
+    #!/bin/sh
+    set -eu
+    root='{{ justfile_directory() }}'
+    host=$(rustc -vV | sed -n 's/^host: //p')
+    printf '%s\n' 'CC=sccache cc' 'CXX=sccache c++' "SCCACHE_DIR=$1" 'SCCACHE_CACHE_SIZE=1G' 'SCCACHE_IDLE_TIMEOUT=0'
+    printf 'SCCACHE_BASEDIRS=%s:%s:%s:%s:%s\n' "$root/target" "$root/target/llvm-cov-target" "$root/target/compiler-cache" "$root/fuzz/target" "$root/fuzz/target/$host"
+
+# What the cached files depend on, as one hash: the compiler, the system's C++ headers,
+# sccache, DuckDB, the crate that calls the compiler, the profiles and the macOS version.
+# A runner's image can change its headers and not its compiler's version, so a few large
+# ones are read. A stale cache is slow and never wrong, since sccache checks each file, so
+# this only decides when to save a new one.
+compiler-cache-key:
+    #!/bin/sh
+    set -eu
+    c=$(c++ --version); s=$(sccache --version)
+    headers=$(printf '#include <%s>\n' algorithm chrono filesystem functional regex string thread unordered_map stdio.h | c++ -std=c++17 -E -x c++ -)
+    pins=$(grep '^duckdb = ' Cargo.toml; grep -A 2 -E '^name = "(cc|libduckdb-sys)"$' Cargo.lock fuzz/Cargo.lock)
+    profiles=$(sed -n '/^\[profile\./,$p' Cargo.toml; sed -n '/^\[profile\./,$p' fuzz/Cargo.toml)
+    printf '%s\n' "$c" "$s" "$headers" "$pins" "$profiles" "$MACOSX_DEPLOYMENT_TARGET" | git hash-object --stdin
+
+# Compiles DuckDB the two ways the gate needs it, unoptimised and as the wheel ships it,
+# which leaves both in the compiler cache. In a directory of its own, removed again: each
+# build is over a gigabyte. Stopping the server waits for its last writes.
+compiler-cache-fill:
+    [ "${CXX:-}" = 'sccache c++' ] || { printf '%s\n' 'compiler-cache-fill: apply just compiler-cache-env first' >&2; exit 2; }
+    cargo check -p libtransect --locked --target-dir target/compiler-cache
+    cargo check -p libtransect --locked --release --target-dir target/compiler-cache
+    sccache --show-stats
+    sccache --stop-server >/dev/null
+    rm -rf target/compiler-cache
+
 # ---------------------------------------------------------------- develop ---
 
 # Benchmarks, by hand: timings measure the machine and its load as much as the
@@ -143,7 +189,7 @@ bench *args:
 # cache). CARGO_NET_OFFLINE keeps cargo-fuzz's own build offline too. --target
 # because cargo-fuzz defaults to the triple it was built for, and its macOS
 # binary is x86_64. seconds bounds the fuzzing, not the build.
-fuzz target="smoke" seconds="300":
+fuzz target="frames" seconds="300":
     cargo update --workspace --locked --offline --manifest-path fuzz/Cargo.toml
     CARGO_NET_OFFLINE=true cargo fuzz run --sanitizer none --target "$(rustc -vV | sed -n 's/^host: //p')" "$1" -- -max_total_time="$2"
 
@@ -270,7 +316,10 @@ metrics:
 
 # Every feature combination compiles and passes clippy, so a panic path behind
 # `cfg(not(feature = ...))` is linted too. Not --no-dev-deps: that rewrites
-# Cargo.toml while it runs and would trip the worktree snapshot on a crash.
+# Cargo.toml while it runs and would trip the worktree snapshot on a crash. cargo-hack
+# builds one crate at a time, and without the binding pyo3's macros no longer turn on one
+# feature of syn, on which DuckDB's build script depends through serde. So this compiles
+# DuckDB again after `clippy`; the compiler cache is what makes that cheap in CI.
 features:
     cargo hack check --workspace --feature-powerset --locked
     cargo hack clippy --workspace --all-targets --feature-powerset --locked -- -D warnings
@@ -407,16 +456,69 @@ py-typecheck:
     mypy
     status=0; mypy --no-error-summary tests/fixtures/py-lint-violation/mypy.py || status=$?; [ "$status" -eq 1 ] || { printf '%s\n' 'py-typecheck: the positive control did not fire' >&2; exit 1; }
 
-# Gate: the binding's behaviour tests against the extension py-develop built,
-# and the repository scripts' tests.
-py-test: py-develop
-    python -m pytest crates/transectpy/tests tests/scripts
+# Gate: pyright, strict, over the paths pyrightconfig.json names, the same ones
+# mypy.ini names. Decision 0013 asks for the Python API to hold under both
+# checkers, which infer generics and TypedDicts differently. conda-forge's
+# build carries pyright's JavaScript and runs it on pixi's nodejs. The
+# wrapper's one network call, a look for a newer release, is turned off by
+# PYRIGHT_PYTHON_IGNORE_WARNINGS, so the gate fetches nothing. Then the
+# positive control: the fixture must fail with exit status 1 (type errors).
+# Any other status is a crash or a usage error, not a fired control.
+py-pyright:
+    PYRIGHT_PYTHON_IGNORE_WARNINGS=1 pyright
+    status=0; PYRIGHT_PYTHON_IGNORE_WARNINGS=1 pyright tests/fixtures/py-lint-violation/pyright.py >/dev/null || status=$?; [ "$status" -eq 1 ] || { printf '%s\n' 'py-pyright: the positive control did not fire' >&2; exit 1; }
 
-# Gate: the stub file describes the built module exactly. The allowlist must
-# stay short; an entry hides a discrepancy. stubtest ignores `__version__`, so
+# Gate: the Python API proposal that decision 0013 asks for, under
+# .scratch/client-mvp/api/. The folder is kept as the record of what the
+# maintainer approved. mypy and pyright each run with that folder's own
+# configuration, so that `import transectpy` there is the proposal and not the
+# package in the environment. check_surface.py then proves that every call,
+# field and setting of the specification's surfaces has a place in the stub or
+# a stated reason for having none. Last, the positive control: both checkers
+# must fail it with exit status 1. The proposal is not product code: the
+# package's own stub is the canonical one now.
+api-proposal:
+    cd .scratch/client-mvp/api && mypy --config-file mypy.ini
+    cd .scratch/client-mvp/api && PYRIGHT_PYTHON_IGNORE_WARNINGS=1 pyright -p pyrightconfig.json
+    python -I .scratch/client-mvp/api/check_surface.py
+    cd .scratch/client-mvp/api && status=0; mypy --config-file mypy.ini --no-error-summary control/wrong_write.py >/dev/null || status=$?; [ "$status" -eq 1 ] || { printf '%s\n' 'api-proposal: mypy passed the positive control' >&2; exit 1; }
+    cd .scratch/client-mvp/api && status=0; PYRIGHT_PYTHON_IGNORE_WARNINGS=1 pyright -p pyrightconfig.json control/wrong_write.py >/dev/null || status=$?; [ "$status" -eq 1 ] || { printf '%s\n' 'api-proposal: pyright passed the positive control' >&2; exit 1; }
+
+# The build plan under .scratch/client-mvp/plan/: every rule decision 0013
+# adopts is owned by one component, built by one slice and in one ticket, and
+# every surface, invariant and guarantee is mapped to a test. The second line
+# is the positive control: it plants a fault of each kind in a copy of the
+# plan and fails unless each is reported. Not product code: the gate goes when
+# the maintainer retires the build tickets.
+build-plan:
+    python -I .scratch/client-mvp/plan/check_plan.py
+    python -I .scratch/client-mvp/plan/check_plan.py --self-test
+
+# A report, never a gate: Astral's ty over the same two scopes, which the
+# maintainer asked to test against (2026-12-18). Whether it becomes a gate is
+# the maintainer's to decide. It prints what ty finds and fails only when ty
+# could not run (any status above 1) or passed its positive controls.
+py-ty:
+    status=0; ty check --python-version 3.11 --python .pixi/envs/default --extra-search-path crates/transectpy/python --output-format concise crates/transectpy/python crates/transectpy/tests tests/fixtures/smoke tests/scripts scripts || status=$?; [ "$status" -le 1 ] || exit "$status"
+    cd .scratch/client-mvp/api && status=0; ty check --config-file ty.toml --output-format concise || status=$?; [ "$status" -le 1 ] || exit "$status"
+    status=0; ty check --python-version 3.11 --output-format concise tests/fixtures/py-lint-violation/ty.py >/dev/null || status=$?; [ "$status" -eq 1 ] || { printf '%s\n' 'py-ty: the positive control did not fire' >&2; exit 1; }
+    cd .scratch/client-mvp/api && status=0; ty check --config-file ty.toml --output-format concise control/wrong_write.py >/dev/null || status=$?; [ "$status" -eq 1 ] || { printf '%s\n' 'py-ty: ty passed the positive control of the proposal' >&2; exit 1; }
+
+# Gate: the binding's behaviour tests against the extension py-develop built,
+# and the repository scripts' tests. The receiver that they push to reads files
+# with the duckdb package: after a change of pixi.lock, run `just sync` first.
+# Further arguments go to pytest: `--sign-off` runs the done check of decision
+# 0013 at full size, by hand, which takes many minutes.
+py-test *args: py-develop
+    python -m pytest crates/transectpy/tests tests/scripts "$@"
+
+# Gate: the stub files describe the built modules exactly, the private one that
+# the package is type-checked against too. The allowlist must stay short; an
+# entry hides a discrepancy. stubtest ignores `__version__`, so
 # test_version.py pins its declared type with assert_type, under py-typecheck.
 py-stubtest: py-develop
     python -m mypy.stubtest transectpy._transectpy --allowlist crates/transectpy/tests/stubtest-allowlist.txt
+    python -m mypy.stubtest transectpy._bridge
 
 # The release wheel for this platform into dist/, which is emptied first so a
 # stale wheel can never be smoked. A release build on every `just check` is

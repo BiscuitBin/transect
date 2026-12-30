@@ -126,6 +126,17 @@ The specification holds each decision, and ticket 41's hand-back the answers, th
 - A confluence keeps each table's definition for as long as it lives.
 - Of the statements still marked "Derived", the maintainer chose to see "Only the risky ones". The rest keep the marker and are unconfirmed.
 
+### What ticket 42 decided (2026-12-16)
+
+Decision 0013 holds each decision, and ticket 42's hand-back the answers. Once it is merged to main, it adopts the MVP's part of the specification and authorises code for it. Where older text in this file says that nothing is adopted or that the specification is only a proposal, decision 0013 replaces it.
+
+- A "Derived" statement in the adopted part is a working default. The build may change one only if that leaves the maintainer's answers, which rows are accepted, lost or counted, the file, the request and the Python API as they are, and loosens nothing in how the MVP's done check is run and compared. Anything else goes to the maintainer first.
+- The seven Derived statements ticket 41 set apart are confirmed. The second half of the seventh, that the size on disk is checked after a failed batch too, was not put and stays Derived.
+- The build proposes the whole public Python API once, as the stub, and the maintainer approves it before any public name is built.
+- The host name is read in the core, through the `gethostname` crate.
+- Decision 0007 drops x86_64 macOS. musl Linux waits until after the MVP.
+- The register keeps one Product entry: whether forked workers are ever supported.
+
 ### Order and ownership
 
 | Ticket | Delivers | Blocked by | Open questions it owns |

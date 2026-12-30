@@ -6,7 +6,7 @@ runtime and its state, and publishes it so it can be queried.
 This repository holds Transect's in-application client: the library a host application
 links or imports. It has three crates:
 
-- `libtransect`, the core, where every behaviour of the client will live;
+- `libtransect`, the core, which holds every behaviour of the client;
 - `transect`, the Rust client API;
 - `transectpy`, the Python client, built as the `transectpy` wheel.
 
@@ -14,11 +14,19 @@ It provides no query engine, server or command-line tool.
 
 ## Status
 
-This is a scaffold. Each crate exposes one thing, its version, and nothing is published
-to crates.io or PyPI. The client's design is not decided yet; its open questions are on
-the [open-decisions register](docs/project/open-decisions.md), and a proposed
-specification, not yet adopted, is under `docs/specs/`. The quality gate, CI,
-handbook and agent contract are in place; the client's behaviour has not started.
+The client's MVP is built, and nothing is published to crates.io or PyPI yet. A Python
+application declares tables and writes rows. The client stores the rows in local DuckDB files
+and pushes each file to a receiver over HTTP. When several processes share a root folder, one of
+them stores and pushes for all.
+
+[Use the Python client](docs/how-to/use-the-python-client.md) shows how, and
+[How the client works](docs/explanation/how-the-client-works.md) says what happens inside.
+[Decision 0013](docs/decisions/0013-client-mvp.md) says what the maintainer adopted.
+[Decision 0014](docs/decisions/0014-one-writer-for-every-process.md) was written by the build, in the
+maintainer's absence and on their direction. Its other choices wait for the maintainer to confirm
+them, and it lists them, the weightiest first. The questions still open are on the
+[open-decisions register](docs/project/open-decisions.md) and in the specification under
+`docs/specs/`.
 
 Linux and macOS are supported; Windows is not
 ([decision 0007](docs/decisions/0007-supported-platforms.md)).

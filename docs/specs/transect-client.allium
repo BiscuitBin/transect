@@ -5,22 +5,36 @@
 -- hand-over of closed database files to a collector
 --
 -- Status
---   Proposed. This module was elicited from the maintainer between
---   2026-11-15 and 2026-11-17, and has changed since with each answer the
---   tickets under .scratch/client-spec/ record. Nothing in it is an adopted
---   decision: the decision records under docs/decisions/ hold what is
---   adopted, and docs/project/open-decisions.md is the register of what is
---   not. A statement marked "Derived" follows from the maintainer's answers
---   but was never put to them directly. Every statement marked so before
---   2026-11-26 was put to the maintainer on 2026-11-24 or 2026-11-25 and its
---   marker is gone. On 2026-12-12, in ticket 41, the maintainer chose to see
+--   Adopted in part. Decision 0013 (docs/decisions/0013-client-mvp.md)
+--   adopts what the MVP needs, names it, and authorises code for it. The rest
+--   is a proposal, and no code implements it. It was elicited from
+--   the maintainer between 2026-11-15 and 2026-11-17, and has changed since
+--   with each answer the tickets under .scratch/client-spec/ record.
+--   docs/project/open-decisions.md is the register of what is not decided
+--   outside this module. A statement marked "Derived" follows from the
+--   maintainer's answers but was never put to them directly. In the adopted
+--   part it is a working default, and decision 0013 says who may change it.
+--   Every statement marked so before 2026-11-26 was put to the maintainer on
+--   2026-11-24 or 2026-11-25 and its marker is gone. On 2026-12-12, in ticket 41, the maintainer chose to see
 --   only the later ones that can lose or repeat rows, refuse a setting, a
---   declaration or a write, or depart from an earlier answer. Those the
---   maintainer then confirmed have lost their markers too, so a marker found
---   in this module is on a statement the maintainer has not confirmed.
+--   declaration or a write, or depart from an earlier answer. In ticket 42
+--   the maintainer confirmed seven more. Those confirmed have lost their
+--   markers too, so a marker found in this module is on a statement the
+--   maintainer has not confirmed.
 --   An `open question` is not decided as a whole: a part it marks "Settled"
 --   is decided, and the behaviour it says holds "Until decided" holds until
 --   somebody decides.
+--
+--   Decision 0014 (docs/decisions/0014-one-writer-for-every-process.md) changed
+--   how processes share the work after this module was written, and the module
+--   is not rewritten around it. On one root folder, one production run, the
+--   writer, holds a lock and stores and pushes the rows of every run; the
+--   others send it their rows. The maintainer asked for one writer, one pusher
+--   and one consumer. Everything else in that decision is Derived.
+--   What is marked "Superseded by decision 0014" does not describe the client,
+--   and "in part" says what differs. Scope, Includes, Vocabulary and the
+--   comments still speak of locations, claims, sweeping and eviction. Where
+--   this module and that decision differ, the decision holds.
 --
 -- Scope
 --   One behaviour for the Rust client and the Python client, except that
@@ -708,8 +722,8 @@ entity Claim {
     -- Leftovers go over the root's limit in the order they would be pushed:
     -- true when no other swept claim of this run has an earlier place in the
     -- push line and a file it could delete. A live run's files are skipped,
-    -- since no other run can claim them (Derived: so is a leftover this run
-    -- has not claimed yet, and one whose next file must be recovered first).
+    -- since no other run can claim them. So is a leftover whose next file
+    -- must be recovered first (Derived: and one this run has not claimed yet).
     is_first_leftover_in_line:
         not holder.claims.any(other =>
             other != this
@@ -831,8 +845,8 @@ entity DatabaseFile {
         is_finished_for_run(claim.holder)
 
     -- At a disk limit, a file being pushed or opened and one this run failed
-    -- to delete are passed over, so the next oldest goes. Derived: the rules
-    -- still allow the failed one to be tried again; DiskLimits says when.
+    -- to delete are passed over, so the next oldest goes. The rules still
+    -- allow the failed one to be tried again; DiskLimits says when.
     is_passed_over_by(deleter):
         is_busy or delete_failed_by = deleter
 
@@ -890,7 +904,7 @@ entity Run {
     last_file_sequence: Integer     -- sequence of the most recently opened database file; 0 before the first
     current_file: DatabaseFile?     -- the one open (writing) database file, if any
     unreadable_databases: Integer   -- files this run found unreadable, own or swept
-    swept_rows_lost: Integer        -- Derived: unconfirmed rows in swept files this run deleted, or was still deleting at the shutdown limit, at the root limit or after a refusal (what else it may include is at BeginDeletingFile)
+    swept_rows_lost: Integer        -- unconfirmed rows in swept files this run was still deleting at the shutdown limit, or (Derived) deleted at the root limit or after a refusal (what else it may include is at BeginDeletingFile)
     failed_deletes: Integer         -- Derived: failed attempts to delete a file, own or swept; logged only
 
     transitions status {
@@ -1010,7 +1024,7 @@ entity TableCounters {
     lost_store_failed: Integer
     lost_shutdown: Integer
     lost_evicted: Integer
-    lost_after_store: Integer       -- rows lost after storage at own disk limit, in own unreadable files or in own refused files, once deleted or still being deleted at the shutdown limit (Derived for the name, and for a delete still running)
+    lost_after_store: Integer       -- rows lost after storage at own disk limit, in own unreadable files or in own refused files, once deleted or still being deleted at the shutdown limit (Derived for the name)
     purged: Integer
 
     rows: Row with counters = this
@@ -1035,8 +1049,7 @@ entity TableCounters {
     is_fullest_in_bytes: run.counters.all(other => other.queued_bytes <= queued_bytes)
     -- True when adding a row of `size` bytes would pass at least one queue
     -- limit and this table already holds most, or is tied, in the unit of
-    -- some limit it would pass (the new row does not count; Derived for a
-    -- tie in bytes).
+    -- some limit it would pass (the new row does not count).
     refused_when_full(size):
         (run.passes_row_limit and is_fullest_in_rows)
         or (run.passes_byte_limit(size) and is_fullest_in_bytes)
@@ -1110,8 +1123,7 @@ entity Row {
         )
         and not is_displaced
 
-    -- Derived: a newer value for this row's slot is in the same database
-    -- file. When that one landed although it was counted as lost, the client
+    -- A newer value for this row's slot is in the same database file. When that one landed although it was counted as lost, the client
     -- may not know it, so this row keeps its status and is counted by it.
     is_displaced:
         counters.table.is_keyed
@@ -1446,6 +1458,7 @@ rule OpenCountersForLateTable {
 -- InheritedConfluencesStayInert rests on a requires in both rules. No rule
 -- or guarantee names the reason an establish gives when it is refused, or
 -- which it gives when more than one applies.
+-- Superseded in part by decision 0014: no sweep, and final_push is on by default.
 rule EstablishProductionReporter {
     when: HostEstablishesProduction(host, confluence, root, endpoint, producer, sweep?, final_push?)
     let sweeps = sweep ?? false
@@ -1488,6 +1501,7 @@ rule EstablishProductionReporter {
     )
 }
 
+-- Superseded by decision 0014.
 rule CreateRunLocation {
     when: run: Run.created
     requires: run.reporter = production
@@ -1496,6 +1510,7 @@ rule CreateRunLocation {
     )
 }
 
+-- Superseded by decision 0014.
 rule ClaimOwnLocation {
     when: location: Location.created
     let proc = location.owner_run.confluence.process
@@ -1551,6 +1566,7 @@ rule AttachRun {
             )
 }
 
+-- Superseded in part by decision 0014: only the root's writer stores rows.
 rule StartDataWriter {
     when: run: Run.created
     requires: run.reporter = production
@@ -1724,6 +1740,8 @@ rule RefuseInvalidRow {
         WriteDecided(run: run, table: table, values: values, outcome: rejected_invalid)
 }
 
+-- Superseded in part by decision 0014: a Json value of more than max_row_size
+-- values is refused as oversize, whatever they are.
 rule RefuseOversizeRow {
     when: ApplicationWrites(app, handle, table, values, tenant?)
     let confluence = handle.confluence
@@ -1771,8 +1789,9 @@ rule DiscardWriteAfterWriterDied {
 -- the queue). When adding the row would pass one limit or both, and its
 -- table already holds most, or is tied, in the unit of any limit it would
 -- pass (not counting the new row), the arriving row is refused and nothing
--- is evicted (Derived for a tie in bytes and for passing both). A fake
+-- is evicted (Derived for passing both). A fake
 -- reporter has no queue bound, so this never happens there.
+-- Superseded in part by decision 0014: a full queue refuses every new row.
 rule RefuseRowWhenQueueFull {
     when: ApplicationWrites(app, handle, table, values, tenant?)
     let confluence = handle.confluence
@@ -1807,6 +1826,7 @@ rule RefuseRowWhenQueueFull {
 -- (see Rules), so the queue never passes its limits. For a keyed state
 -- table, evicting its oldest queued row loses that queued update like any
 -- other loss before storage.
+-- Superseded by decision 0014.
 rule AcceptRowByEvicting {
     when: ApplicationWrites(app, handle, table, values, tenant?)
     let confluence = handle.confluence
@@ -1856,6 +1876,7 @@ rule AcceptRowByEvicting {
             FailureCounted(counters: counters, kind: tenant_dropped)
 }
 
+-- Superseded by decision 0014.
 rule EvictQueuedRow {
     when: RowEvicted(row)
     requires: row.status = queued
@@ -2160,7 +2181,7 @@ rule FailAnotherBatch {
             RowLostToStoreFailure(row: row, reached_disk: reached_disk)
 }
 
--- Derived: a keyed value in a batch that reached the disk although its store
+-- A keyed value in a batch that reached the disk although its store
 -- reported an error takes the place of an older one for its slot in the same
 -- file (Row.is_displaced). The client may not know it, so the older row keeps
 -- its status and is later counted as purged or lost like any stored row.
@@ -2269,9 +2290,9 @@ rule FailStuckRow {
 -- either way for each file; Derived) or when file_size_on_disk reaches
 -- file_max_size (25 MiB default, checked after each batch, stored or failed;
 -- Derived), whichever comes first. It also closes when a run above
--- run_disk_limit has no sealed file it can delete. Derived: an open file that
--- holds no rows is left open, even above a limit, and one that holds only rows
--- of a failed store has no age, but closes on size and for the limit. Derived:
+-- run_disk_limit has no sealed file it can delete. An open file that holds
+-- only rows of a failed store has no age. Derived: it still closes on size and
+-- for the limit; one that holds no rows is left open, even above a limit, and
 -- any open file closes at the end of establish once the queue has drained, and
 -- after a stuck write finishes and before the writer stops. A file closed for
 -- the disk limit gets one push attempt, in its ordinary turn, before it may be
@@ -2375,6 +2396,7 @@ rule DataWriterDiesUnexpectedly {
             FileClosedByWriterDeath(file: open_file)
 }
 
+-- Superseded by decision 0014.
 rule SealFileOnWriterDeath {
     when: FileClosedByWriterDeath(file)
     requires: file.status = writing
@@ -2407,6 +2429,7 @@ rule SealFileOnWriterDeath {
 -- begins, a run with final_push off starts no new push (Derived); a run with
 -- final_push on pushes own and swept files after the queue has drained and
 -- the open file is closed, inside shutdown_timeout.
+-- Superseded in part by decision 0014: no turns; the oldest file on the root goes first.
 rule BeginPushFile {
     when: RunBeginsPush(run, claim, file)
     let proc = run.confluence.process
@@ -2627,6 +2650,7 @@ rule BeginOpenFile {
 -- reached the disk although its store never returned: its rows are then
 -- delivered with the file, and neither their status nor their run's counters
 -- change.
+-- Superseded by decision 0014.
 rule SweeperRecoversOpenFile {
     when: RunFinishesOpeningFile(run, claim, file, batch_landed)
     requires: claim.holder = run
@@ -2695,6 +2719,7 @@ rule IgnoreLateOpenSuccess {
 
 -- Derived: an unclosed swept file that cannot be opened is sealed, marked
 -- unreadable, counted and logged once, and then deleted by DeleteFinishedFile.
+-- Superseded by decision 0014.
 rule MarkUnclosedSweptFileUnreadable {
     when: RunFindsUnreadableFile(run, claim, file, reason)
     requires: claim.holder = run
@@ -2822,6 +2847,7 @@ rule BeginDeletingFile {
 -- own file, or in swept_rows_lost for a swept one, with a SweptFileWarning
 -- (Derived for that record). Rows of an unreadable file were counted when it
 -- was found, and an empty file has none.
+-- Superseded in part by decision 0014: a refused file's rows are counted before the delete.
 rule DeleteFinishedFile {
     when: RunFinishesDeletingFile(run, claim, file)
     requires: claim.holder = run
@@ -2849,6 +2875,7 @@ rule DeleteFinishedFile {
 -- file, counting its stored rows as lost_after_store (finished files are
 -- deleted by DeleteFinishedFile first, and a confirmed or refused file is
 -- never deleted as a loss at a disk limit; Derived).
+-- Superseded in part by decision 0014: the rows are counted before the delete.
 rule DeleteOwnFileAtLimit {
     when: RunFinishesDeletingFile(run, claim, file)
     requires: claim.holder = run
@@ -2873,6 +2900,7 @@ rule DeleteOwnFileAtLimit {
 -- runs' bytes count towards root_size_on_disk, but a sweeping run never
 -- deletes a live run's files (Derived: or any in a location that another run
 -- still claims). A non-sweeping run ignores root_disk_limit (Derived).
+-- Superseded by decision 0014.
 rule DeleteSweptFileAtLimit {
     when: RunFinishesDeletingFile(run, claim, file)
     let proc = run.confluence.process
@@ -2896,6 +2924,8 @@ rule DeleteSweptFileAtLimit {
 
 -- The rows of a swept file are lost: counted in the sweeping run's own
 -- figure, and logged.
+-- Superseded in part by decision 0014: rows of senders that have gone count here
+-- too, and those lost before they were stored have no warning.
 rule CountSweptRowsLost {
     when: SweptRowsLost(run, file, tables, rows_lost)
     requires: rows_lost > 0
@@ -2909,12 +2939,13 @@ rule CountSweptRowsLost {
 
 -- At the shutdown limit, the rows of an undelivered file whose delete has
 -- not returned are counted as lost, like those of a stuck write, so no loss
--- goes uncounted while the process lives. Derived: they go where a finished
+-- goes uncounted while the process lives. They go where a finished
 -- delete would have counted them, in lost_after_store for an own file, or in
 -- swept_rows_lost with a SweptFileWarning. If the delete then fails, the file
 -- is still there and its rows may be delivered although they were counted.
 -- A file this run had confirmed loses nothing, and the rows of one it found
 -- unreadable were counted then.
+-- Superseded by decision 0014.
 rule CountStuckDelete {
     when: DeleteTimedOutAtShutdown(claim, file)
     let run = claim.holder
@@ -3011,6 +3042,7 @@ rule LoseStoredRow {
 -- folders named by a run id (and in them only Transect's own files), and may
 -- claim an empty folder to remove it. With no sweeping run, leftovers stay
 -- where they are.
+-- Superseded by decision 0014.
 rule SweeperClaimsLocation {
     when: RunClaimsLeftoverLocation(run, location)
     let proc = run.confluence.process
@@ -3034,6 +3066,7 @@ rule SweeperClaimsLocation {
 
 -- Derived: marks the end of the one extra leftover scan a sweeping run with
 -- final_push makes when establish begins to end.
+-- Superseded by decision 0014.
 rule FinishFinalSweep {
     when: RunFinishesFinalSweep(run)
     requires: run.reporter = production and run.sweeps and run.final_push
@@ -3048,6 +3081,7 @@ rule FinishFinalSweep {
 -- final_push on and inside the shutdown limit. A swept folder not removed by
 -- then, such as one emptied by the delete that ends the run, is left for a
 -- later sweeping run.
+-- Superseded by decision 0014.
 rule RemoveEmptyLocation {
     when: RunRemovesEmptyLocation(run, claim)
     let location = claim.location
@@ -3065,6 +3099,7 @@ rule RemoveEmptyLocation {
 -- also until any push, delete or file opening/recovery in progress there has
 -- stopped (Derived). The same holds for a sweeping run's claim on a swept
 -- location (Derived).
+-- Superseded by decision 0014.
 rule ReleaseClaim {
     when: RunReleasesClaim(run, claim)
     requires: claim.holder = run
@@ -3231,6 +3266,7 @@ rule LogTotal {
 
 -- Every configured time and size limit is above zero, queue_byte_limit is at
 -- least twice max_row_size and retry_max_wait is at least retry_initial_wait.
+-- Superseded in part by decision 0014: there is no sweep_interval.
 invariant ConfiguredLimitsArePositive {
     for confluence in Confluences:
         confluence.queue_capacity >= 1
@@ -3368,6 +3404,7 @@ invariant OneRunInForcePerConfluence {
 -- Only the holder of a location's claim may open, push or delete what is in
 -- it. A claim belongs to a run, not to its process (Derived). A dead
 -- process's claim holds nothing.
+-- Superseded by decision 0014.
 invariant OneClaimPerLocation {
     for a in Claims:
         for b in Claims:
@@ -3411,6 +3448,7 @@ invariant RetryWaitWithinBounds {
 
 -- Derived: while a production run is live (established or closing) in a live
 -- process, its own claim on its location remains active.
+-- Superseded by decision 0014.
 invariant OwnClaimHoldsWhileRunIsLive {
     for run in Runs:
         run.reporter = production and run.status != ended and run.confluence.process.alive
@@ -3454,6 +3492,7 @@ invariant ProductionRunsHaveValidProducer {
             and (not run.producer_settings.include_pid implies run.producer.pid = null)
 }
 
+-- Superseded by decision 0014.
 invariant OnlyProductionRunsHaveLocations {
     for loc in Locations:
         loc.owner_run.reporter = production
@@ -3461,12 +3500,14 @@ invariant OnlyProductionRunsHaveLocations {
         and loc.run_id = loc.owner_run.id
 }
 
+-- Superseded by decision 0014.
 invariant OnlyProductionRunsHoldClaims {
     for claim in Claims:
         claim.holder.reporter = production
         and (not claim.is_own implies claim.holder.sweeps and claim.location.root = claim.holder.root)
 }
 
+-- Superseded by decision 0014.
 invariant UniqueRunLocationPerRoot {
     for a in Locations:
         for b in Locations:
@@ -3474,6 +3515,7 @@ invariant UniqueRunLocationPerRoot {
 }
 
 -- At most one database file of a location is open for writing at a time.
+-- Superseded by decision 0014.
 invariant AtMostOneOpenFilePerLocation {
     for a in DatabaseFiles:
         for b in DatabaseFiles:
@@ -3574,6 +3616,7 @@ surface Declaring {
         -- back the table that already exists. Any difference fails loudly.
 
     @guarantee NothingAcrossProcesses
+        -- Superseded in part by decision 0014: a writer stores one definition of a table.
         -- A confluence keeps each table's definition for as long as it
         -- lives, and refuses a different one, in the same run or a later
         -- one. The client enforces nothing about a definition that changed
@@ -3636,6 +3679,7 @@ surface Establishing {
         -- confluence; the diagnostics snapshot still shows it.
 
     @guarantee OneHolderPerLocation
+        -- Superseded by decision 0014.
         -- Many processes may run Transect in one container and share a root
         -- folder: each production run gets its own location inside the root
         -- from its run id, so a second establish on the same root is normal
@@ -3646,6 +3690,7 @@ surface Establishing {
         -- holds nothing. Replaces the earlier OneWriterProcessPerInstance.
 
     @guarantee BoundedEndOfEstablish
+        -- Superseded in part by decision 0014: final_push is on by default, and nothing sweeps.
         -- When establish ends, writes stop being accepted, queued rows are
         -- stored, the open file is closed (Derived), and the whole end takes
         -- at most shutdown_timeout (2 seconds by default, configurable;
@@ -3810,6 +3855,7 @@ surface Storing {
         DataWriterStops(writer) when writer.run.status in {closing, ended}
 
     @guarantee OneDataWriter
+        -- Superseded by decision 0014.
         -- Each production run owns its own data writer, queue and database
         -- files inside its own location, and keeps its data writer alive.
         -- While a run holds a location's claim, no other run, in its process
@@ -3831,12 +3877,11 @@ surface Storing {
         -- While working, an open file with data rows closes after
         -- file_max_age (5 minutes default; Derived: elapsed monotonic time
         -- from its first stored row, spread at random by up to 20% either
-        -- way for each file, so a file that holds only rows of a failed store
-        -- has no age) or when the file and its DuckDB log reach
+        -- way for each file) or when the file and its DuckDB log reach
         -- file_max_size (25 MiB default; Derived: checked after each batch,
-        -- stored or failed), whichever comes first. An open file with no data
-        -- rows is left open (even if it already holds a producer row;
-        -- Derived).
+        -- stored or failed), whichever comes first. A file that holds only
+        -- rows of a failed store has no age. An open file with no data rows is
+        -- left open (even if it already holds a producer row; Derived).
 
     @guarantee BatchByteCap
         -- Derived: a batch holds at most 8 MiB of value bytes, or
@@ -3902,10 +3947,12 @@ surface FileMaintenance {
         RunReleasesClaim(run, claim)
 
     @guarantee PushingAndSweepingSurviveWriterDeath
+        -- Superseded by decision 0014.
         -- Pushing, deleting and sweeping go on after the data writer has
         -- died.
 
     @guarantee OnePushAndWaitPerProcess
+        -- Superseded in part by decision 0014: one push on a root, and no turns.
         -- One push runs at a time in each process across all runs (including
         -- any push left behind by a run that has ended), with push_timeout
         -- (30 seconds default) for one whole attempt. After an ordinary
@@ -3923,6 +3970,7 @@ surface FileMaintenance {
         -- it takes it when its claim is made), and never holds up the others.
 
     @guarantee DiskLimits
+        -- Superseded in part by decision 0014: the writer keeps both limits, with no turns.
         -- Each live run keeps its own location to run_disk_limit (100 MiB
         -- default), and each sweeping run keeps its root to root_disk_limit
         -- (1,000 MiB default), both counted in real bytes on disk. Derived:
@@ -3936,8 +3984,8 @@ surface FileMaintenance {
         -- first. Leftovers go in the order they would be pushed: runs take
         -- turns, each gives its oldest file, and a deleted file uses a turn.
         -- A file being pushed or opened, or one that could not be deleted, is
-        -- passed over for the next oldest and tried again later (Derived: at
-        -- a later check, so one check never tries a file twice).
+        -- passed over for the next oldest and tried again later, at a later
+        -- check, so one check never tries a file twice.
         --
         -- A run over its own limit with no closed file it can delete closes
         -- its open file first. That file gets one push attempt, in its
@@ -3956,6 +4004,7 @@ surface FileMaintenance {
         -- until their push stops (Derived).
 
     @guarantee SweepingIsolation
+        -- Superseded by decision 0014.
         -- A sweeping run looks for leftovers at start and every
         -- sweep_interval (5 seconds default, configurable) while running, and
         -- once more when establish begins to end if final_push is on
@@ -3978,6 +4027,7 @@ surface FileMaintenance {
         -- leftovers stay where they are.
 
     @guarantee PushingNeverHoldsUpStoring
+        -- Superseded in part by decision 0014: a push shares the run's one thread.
         -- Pushing runs on a thread of its own, so a slow or dead receiver
         -- never blocks a write or stops rows being stored; only a final push
         -- makes anything else wait for it (Derived).
@@ -4051,12 +4101,13 @@ surface HandOver {
         -- naming the run that produced it. Derived: only a file with no
         -- DuckDB log beside it is pushed, and a file the run knows to hold no
         -- data rows (even one holding a producer row) is never pushed, only
-        -- deleted; a leftover closed cleanly is pushed without being opened,
-        -- so a receiver may be sent one with no data rows, and stores and
-        -- confirms it like any other; no data row is committed before its
+        -- deleted; no data row is committed before its
         -- run's producer row, so even a killed task's file names its
         -- producer; file numbers start at 1 and may have gaps; only tables
-        -- with rows in the file are defined. A closed file is never written
+        -- with rows in the file are defined. A leftover closed cleanly is
+        -- pushed without being opened, so a receiver may be sent one with no
+        -- data rows, and stores and confirms it like any other (ticket 42).
+        -- A closed file is never written
         -- again, so a repeat sends the same rows. A sweeping run pushes a
         -- leftover file as it is, so it names the producing run and its
         -- producer, never the sweeper's. After the MVP, one writer storing
@@ -4066,6 +4117,7 @@ surface HandOver {
         -- table in such a file is left to the plan for one writer).
 
     @guarantee ThreeOutcomes
+        -- Superseded in part by decision 0014: a refused file's rows are counted before its delete.
         -- Every push attempt has one of three outcomes on the client's side:
         -- confirmation (only after the receiver has safely stored the whole
         -- file, naming the run id and file number; repeats are recognised by
@@ -4178,6 +4230,7 @@ surface Diagnostics {
 -- swept files alike; unreadable_databases and swept_rows_lost sit at run
 -- level, and a swept run's losses never go into the sweeping run's table
 -- counters. Derived: no counter of a run changes after it has ended.
+-- Superseded in part by decision 0014: nothing is evicted; a sender has no push or file figures.
 surface RunDiagnostics {
     facing host: HostProcess
     context run: Run where is_latest
@@ -4284,6 +4337,7 @@ surface HostLog {
         -- records each source.
 
     @guarantee OnsetThenTotal
+        -- Superseded in part by decision 0014: a refused file's rows are logged as lost at once.
         -- The first occurrence of a kind of failure for a table (including
         -- after_store; Derived) is logged at once. Nothing more is logged
         -- for that kind and table until it stops or establish ends, when one

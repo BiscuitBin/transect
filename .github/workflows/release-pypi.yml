@@ -38,7 +38,7 @@ concurrency:
 env:
   # The wheel smoke, defined once and run by every build job, on the host with
   # `sh -euc "$SMOKE" smoke <dist glob> <python> <scratch dir>` or the same line
-  # inside a container. POSIX sh, because python:3.11-alpine has no bash. It
+  # inside a container. POSIX sh, so that any image can run it. It
   # installs the one wheel the glob names (two or none fail) with --no-index
   # --no-deps into a fresh venv on the 3.11 floor, runs the isolated import
   # smoke, and asserts the licence as a whole wheel entry.
@@ -76,8 +76,8 @@ env:
     twine-venv/bin/python -m pip install twine==7.0.0
     twine-venv/bin/twine check --strict dist/*
 
-# Decision 0007's targets: manylinux and musllinux on x86_64 and aarch64, and
-# macOS on x86_64 and arm64. Each job builds the one cp311-abi3 wheel. `--locked`
+# Decision 0007's targets: manylinux on x86_64 and aarch64, and macOS on arm64.
+# Each job builds the one cp311-abi3 wheel. `--locked`
 # is appended to every build although `locked = true` already makes maturin pass
 # it, so the build log shows it. Builds never use sccache: a published wheel is
 # built from the checkout alone.
@@ -148,64 +148,6 @@ jobs:
           path: dist
           if-no-files-found: error
 
-  musllinux:
-    name: musllinux (${{ matrix.platform.target }})
-    runs-on: ${{ matrix.platform.runner }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        platform:
-          # Neither musllinux wheel installs on the glibc host: both are smoked
-          # in python:3.11-alpine (alliumpy's index digest, read 2026-11-04),
-          # aarch64 under QEMU.
-          - runner: ubuntu-22.04
-            target: x86_64
-            smoke-image: python:3.11-alpine@sha256:09d17d5e4c16d0a7a1eea690bcb7c6ab8616b211f8421e429e97c1bef5bd0ed2
-            smoke-platform: linux/amd64
-          - runner: ubuntu-22.04
-            target: aarch64
-            smoke-image: python:3.11-alpine@sha256:09d17d5e4c16d0a7a1eea690bcb7c6ab8616b211f8421e429e97c1bef5bd0ed2
-            smoke-platform: linux/arm64
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: py311
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.11'
-      - name: Build wheels
-        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
-        with:
-          maturin-version: v1.16.0
-          target: ${{ matrix.platform.target }}
-          args: --release --out dist --manifest-path crates/transectpy/Cargo.toml --locked
-          manylinux: musllinux_1_2
-      - name: Set up QEMU
-        if: matrix.platform.smoke-platform == 'linux/arm64'
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-        with:
-          image: docker.io/tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
-          platforms: arm64
-      - name: Smoke the abi3 wheel in a container
-        shell: bash
-        env:
-          IMAGE: ${{ matrix.platform.smoke-image }}
-          PLATFORM: ${{ matrix.platform.smoke-platform }}
-        run: docker run --rm --platform "$PLATFORM" -v "$PWD:/w" -w /w "$IMAGE" sh -euc "$SMOKE" smoke '*-cp311-abi3-*.whl' python3 smoke-abi3
-      - name: Twine check
-        shell: bash
-        env:
-          PYTHON: ${{ steps.py311.outputs.python-path }}
-        run: sh -euc "$TWINE_CHECK" twine "$PYTHON"
-      - name: Upload wheels
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: wheels-musllinux-${{ matrix.platform.target }}
-          path: dist
-          if-no-files-found: error
-
   macos:
     name: macos (${{ matrix.platform.target }})
     runs-on: ${{ matrix.platform.runner }}
@@ -214,9 +156,7 @@ jobs:
       fail-fast: false
       matrix:
         platform:
-          # Runner labels as alliumpy's generator emitted and its rehearsal settled.
-          - runner: macos-15-intel
-            target: x86_64
+          # The runner label as alliumpy's generator emitted and its rehearsal settled.
           - runner: macos-latest
             target: aarch64
     steps:
@@ -319,7 +259,7 @@ jobs:
   # still fails on the file guard.
   guards:
     name: guards
-    needs: [linux, musllinux, macos, sdist]
+    needs: [linux, macos, sdist]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -417,14 +357,14 @@ jobs:
           else
             cat release-notes.md
           fi
-      # Decision 0007's six wheel targets, each with one abi3 wheel, and the
-      # sdist: 7 files. A target added or dropped moves this number with it.
+      # Decision 0007's three wheel targets, each with one abi3 wheel, and the
+      # sdist: 4 files. A target added or dropped moves this number with it.
       - name: Guard the files
         shell: bash
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          expected=7
+          expected=4
           ls -l dist/
           if [ -n "$(find dist -mindepth 1 ! -type f)" ]; then
             echo "::error::dist/ holds something other than files"
@@ -448,8 +388,8 @@ jobs:
             esac
           done
           echo "abi3 $abi3, sdist $sdist"
-          if [ "$abi3" -ne 6 ] || [ "$sdist" -ne 1 ]; then
-            echo "::error::expected 6 abi3 wheels and 1 sdist"
+          if [ "$abi3" -ne 3 ] || [ "$sdist" -ne 1 ]; then
+            echo "::error::expected 3 abi3 wheels and 1 sdist"
             exit 1
           fi
 

@@ -1,0 +1,2019 @@
+{
+ "parts": [
+  {
+   "id": "values",
+   "crate": "libtransect",
+   "name": "Values",
+   "job": "What a name, a table, a row and a setting are. Data and pure functions: nothing here changes over time."
+  },
+  {
+   "id": "core",
+   "crate": "libtransect",
+   "name": "The core",
+   "job": "What becomes of every write, row, file and run. One machine: an event goes in, the state changes in one step, and work for the outside comes out. It reads no clock, opens no file and starts no thread."
+  },
+  {
+   "id": "ports",
+   "crate": "libtransect",
+   "name": "Ports",
+   "job": "What the core asks of the outside, as traits. Each answer a port can give is a trigger the specification names."
+  },
+  {
+   "id": "drivers",
+   "crate": "libtransect",
+   "name": "Drivers",
+   "job": "The outside, for real: DuckDB, a socket, the file system and the clock, each behind its port."
+  },
+  {
+   "id": "runtime",
+   "crate": "libtransect",
+   "name": "Runtime",
+   "job": "The threads. Each takes work from the core, does it through a driver with the lock released, and gives the answer back as an event."
+  },
+  {
+   "id": "host",
+   "crate": "transect, transectpy",
+   "name": "The Python host",
+   "job": "The API the binding reaches the core through, and the binding: Python values in, exceptions, blocks, log records and snapshots out."
+  },
+  {
+   "id": "tests",
+   "crate": "tests",
+   "name": "Test equipment",
+   "job": "What the tests need that is not the client: the core's test rig, the test receiver, the process harness and the done check."
+  }
+ ],
+ "components": [
+  {
+   "id": "values.names",
+   "part": "values",
+   "name": "Names and definitions",
+   "job": "Check and hold a namespace, a table name, a column, a component and a whole table definition; say whether two definitions match.",
+   "takes": "Text and column lists from a declaration.",
+   "gives": "A definition that is valid by construction, or the reason it is not.",
+   "shape": "Validated value types: made only through a check, so the rest of the code never re-checks.",
+   "tested_alone": "Unit tests and doctests on every refusal of DeclaredTablesAreValid; fuzzed for panics.",
+   "rules": [],
+   "why_no_rules": "The rules' guards call it; no rule changes state here.",
+   "lean": []
+  },
+  {
+   "id": "values.rows",
+   "part": "values",
+   "name": "Row values",
+   "job": "Hold a row in a form no host language owns, say whether it fits its table, and measure its size in value bytes.",
+   "takes": "A table definition and one value for each column.",
+   "gives": "fits or not; the size; the values ready to store.",
+   "shape": "A closed enum of the seven column types, and two pure functions.",
+   "tested_alone": "A table of cases for each column type, from decision 0013's 'Fits / Does not fit'; property tests on size.",
+   "rules": [],
+   "why_no_rules": "The rules' guards call it; no rule changes state here.",
+   "lean": []
+  },
+  {
+   "id": "values.tenant",
+   "part": "values",
+   "name": "Tenant resolution",
+   "job": "Turn the tenant a write is bound to into what is stored: attributed with every declared level, unattributed, or untenanted, and whether a level was dropped.",
+   "takes": "A table's declared levels; the tenant on the write, or else the handle's.",
+   "gives": "Attribution, the stored levels in declared order, tenant_dropped, or 'not valid text'.",
+   "shape": "One pure function.",
+   "tested_alone": "A table of cases from ticket 38's tenant rules; the two invariants on tenants hold for every output.",
+   "rules": [],
+   "why_no_rules": "The rules' guards call it; no rule changes state here.",
+   "lean": []
+  },
+  {
+   "id": "values.json",
+   "part": "values",
+   "name": "JSON text",
+   "job": "Write a json column's value as text with sorted keys, the same bytes every time.",
+   "takes": "A nested value of dict, list and scalars, already checked to fit.",
+   "gives": "UTF-8 text.",
+   "shape": "An encoder: a walk over the value with a fixed key order.",
+   "tested_alone": "Golden cases, among them -0.0, 1e21, the 64-bit ends and 128 levels; a round trip through DuckDB in slice 2.",
+   "rules": [],
+   "why_no_rules": "The rules' guards call it; no rule changes state here.",
+   "lean": [
+    {
+     "on": "`ryu` and `itoa` for the digits of a float and an integer",
+     "for": "the shortest text of a number that reads back the same",
+     "evidence": "Sweep 1, question 6: of four canonical-JSON crates, three turned -0.0 into 0 and rounded or refused 64-bit integers, and the fourth refuses every float; `serde_json` changed its float spelling in a patch release.",
+     "label": "measured by the sweep, not re-run here",
+     "cost": "One crate new to the lock (`itoa`); about 200 lines of our own. The exponent form is left to the build by decision 0013."
+    }
+   ]
+  },
+  {
+   "id": "values.config",
+   "part": "values",
+   "name": "Settings",
+   "job": "Hold the twelve limits with their minimums, and the producer's settings.",
+   "takes": "What the host gives, or the defaults.",
+   "gives": "A configuration that is valid by construction.",
+   "shape": "Validated value types.",
+   "tested_alone": "Each limit at, below and above its minimum (ConfiguredLimitsArePositive).",
+   "rules": [],
+   "why_no_rules": "The rules' guards call it; no rule changes state here.",
+   "lean": []
+  },
+  {
+   "id": "core.registry",
+   "part": "core",
+   "name": "Confluences and tables",
+   "job": "Know every confluence and the tables declared against it, and copy both into a forked child.",
+   "takes": "Create, declare and fork events.",
+   "gives": "A confluence, a table, the existing table for an identical redeclaration, or a loud refusal.",
+   "shape": "A registry: a map from (namespace, name) to a definition that only grows.",
+   "tested_alone": "Scripted events in the rig; the three declaring tests of the API proposal.",
+   "rules": [
+    "CreateConfluence",
+    "DeclareTable",
+    "RedeclareIdenticalTable",
+    "ForkCopiesConfluence",
+    "InheritedConfluenceCarriesState"
+   ],
+   "why_no_rules": "",
+   "lean": []
+  },
+  {
+   "id": "core.run",
+   "part": "core",
+   "name": "The run",
+   "job": "Start a run for a reporter, keep one run in force for each confluence, and end it: begin closing, count what the shutdown limit cuts off, finish.",
+   "takes": "Establish and end-of-establish events; 'the shutdown limit has passed'.",
+   "gives": "A run with its id and counters; a refusal; the order to start a data writer and to claim a folder.",
+   "shape": "A state machine: established, closing, ended.",
+   "tested_alone": "Scripted events with a clock the test moves; nested and repeated establish; the limit reached with rows queued and in hand.",
+   "rules": [
+    "EstablishProductionReporter",
+    "EstablishFakeReporter",
+    "AttachRun",
+    "OpenCountersForLateTable",
+    "BeginClosing",
+    "ShutdownLimitExpires",
+    "FinishClosing"
+   ],
+   "why_no_rules": "",
+   "lean": []
+  },
+  {
+   "id": "core.admission",
+   "part": "core",
+   "name": "Handles and the write decision",
+   "job": "Decide what becomes of one write, by nine checks in a fixed order, and count it once.",
+   "takes": "A handle, a table, a row and maybe a tenant.",
+   "gives": "Exactly one outcome; a queued row with the next position if accepted.",
+   "shape": "A decision table: the first check that fails names the outcome.",
+   "tested_alone": "Every row of the nine-step table, and every pair of checks in both orders, in the rig. No I/O, so it cannot block.",
+   "rules": [
+    "OpenClientHandle",
+    "CloseClientHandle",
+    "DiscardWriteThroughClosedHandleInPython",
+    "DiscardWriteWithoutRun",
+    "DiscardWriteWhileClosing",
+    "DiscardWriteToForeignTable",
+    "RefuseInvalidRow",
+    "RefuseOversizeRow",
+    "DiscardWriteAfterWriterDied",
+    "RefuseRowWhenQueueFull",
+    "AcceptRowByEvicting",
+    "AcceptRow"
+   ],
+   "why_no_rules": "",
+   "lean": []
+  },
+  {
+   "id": "core.queue",
+   "part": "core",
+   "name": "The queue",
+   "job": "Hold accepted rows for one run within two limits, rows and value bytes, and say which rows go when a new one needs room or the run is cut off.",
+   "takes": "A row to add; 'make room for this many bytes'; 'discard everything'.",
+   "gives": "The oldest rows as a batch; the rows to evict, oldest first from the other table that holds most.",
+   "shape": "A bounded multi-queue: one FIFO for each table under shared limits.",
+   "tested_alone": "Property tests: neither limit is ever passed; a batch is always the oldest rows; eviction never takes from the writing table.",
+   "rules": [
+    "EvictQueuedRow",
+    "DiscardQueuedRow"
+   ],
+   "why_no_rules": "",
+   "lean": [
+    {
+     "on": "`std`: a `VecDeque` for each table",
+     "for": "the queue's storage",
+     "evidence": "Sweep 1, question 5: no channel crate bounds rows and bytes together or evicts from the fullest table.",
+     "label": "read by the sweep",
+     "cost": "About 150 lines of our own. No dependency."
+    }
+   ]
+  },
+  {
+   "id": "core.fake",
+   "part": "core",
+   "name": "The fake reporter",
+   "job": "Record what became of every write that reached a fake run, after the same checks as production.",
+   "takes": "The write decision.",
+   "gives": "One recorded write for each write.",
+   "shape": "A recorder: an append-only list on the run.",
+   "tested_alone": "The five tests of FakeReporterRecords in the API proposal; the rig checks a fake run has no rows, files or writer.",
+   "rules": [
+    "AcceptRowOnFakeReporter",
+    "FakeReporterRecordsWrite"
+   ],
+   "why_no_rules": "",
+   "lean": []
+  },
+  {
+   "id": "core.batch",
+   "part": "core",
+   "name": "Batches",
+   "job": "Follow a batch from the queue into a file: taken, stored, failed, or still being written when the shutdown limit passes. Keep one value for each keyed slot.",
+   "takes": "'A batch was taken', 'stored', 'failed (it did or did not reach the disk)', 'a stuck batch finished or failed'.",
+   "gives": "Each row's status and its table's counters.",
+   "shape": "A state machine for a row: queued, in hand, stored, replaced, or lost in one of four ways.",
+   "tested_alone": "Scripted store answers in every order; EveryLossIsCountedOnce and CountersMatchTheRows after every step.",
+   "rules": [
+    "TakeBatch",
+    "TakeRow",
+    "DropBatchWithoutFile",
+    "StoreBatch",
+    "StoreBatchAndRecover",
+    "StoreRow",
+    "StoreSupersededKeyedRow",
+    "ReplaceKeyedValue",
+    "FailBatch",
+    "FailAnotherBatch",
+    "LoseRowToStoreFailure",
+    "TimeOutInHandRow",
+    "StuckBatchLandsLate",
+    "LandStuckRow",
+    "LandSupersededStuckRow",
+    "StuckBatchFailsLate",
+    "FailStuckRow"
+   ],
+   "why_no_rules": "",
+   "lean": []
+  },
+  {
+   "id": "core.open_file",
+   "part": "core",
+   "name": "The open file",
+   "job": "Keep at most one file open for a run: open it, test it after a failed store, and close it for age, size, the disk limit or the end.",
+   "takes": "'Opened', 'the file still works', 'it does not', 'closed', 'the close failed', 'the writer died'.",
+   "gives": "The file's state: writing or sealed, with or without a log, in doubt or not.",
+   "shape": "A state machine for a file, first half: writing to sealed.",
+   "tested_alone": "Scripted answers; a clock the test moves for age; AtMostOneOpenFilePerLocation after every step.",
+   "rules": [
+    "OpenDatabaseFile",
+    "AttachOpenFile",
+    "KeepWorkingFile",
+    "CloseUnusableFile",
+    "CloseOpenFile",
+    "FailCloseOpenFile",
+    "SealFileOnWriterDeath"
+   ],
+   "why_no_rules": "",
+   "lean": []
+  },
+  {
+   "id": "core.writer",
+   "part": "core",
+   "name": "The data writer's life",
+   "job": "Know whether the run's one data writer is running, failing or stopped, and what its death costs.",
+   "takes": "'Started', 'died (the batch did or did not reach the disk)', 'stopped at the end'.",
+   "gives": "The writer's status; every queued and in-hand row counted if it dies.",
+   "shape": "A state machine: running, failing, stopped.",
+   "tested_alone": "A scripted death at every point of a batch; pushing goes on afterwards.",
+   "rules": [
+    "StartDataWriter",
+    "DataWriterDiesUnexpectedly",
+    "DataWriterStopsAtTheEnd"
+   ],
+   "why_no_rules": "",
+   "lean": []
+  },
+  {
+   "id": "core.push",
+   "part": "core",
+   "name": "Pushing",
+   "job": "Choose the next file to push, one at a time for the whole process, and act on the receiver's answer: confirmed, refused or failed. Keep the wait after a failure.",
+   "takes": "'May I push?'; the receiver's answer; 'the wait is over'.",
+   "gives": "The file to send and where; the wait to start; warnings for the host log.",
+   "shape": "A scheduler: a line of claims taking turns, and a backoff that doubles between two bounds.",
+   "tested_alone": "Scripted answers on time and late; two runs taking turns; a property test that two pushes never overlap and the wait stays in bounds.",
+   "rules": [
+    "BeginPushFile",
+    "ConfirmFile",
+    "IgnoreLateConfirmation",
+    "RefuseFile",
+    "IgnoreLateRefusal",
+    "FailPush",
+    "IgnoreLatePushFailure",
+    "ReportFailedPushesAtEnd",
+    "EndPushWait",
+    "EndPushWaitForFinalPush"
+   ],
+   "why_no_rules": "",
+   "lean": []
+  },
+  {
+   "id": "core.leftover",
+   "part": "core",
+   "name": "Leftover files",
+   "job": "Make a file that still has a log whole again before it is pushed, and deal with one that cannot be opened.",
+   "takes": "'May I open this file?'; 'opened (a batch had or had not landed)'; 'unreadable, and why'.",
+   "gives": "The file sealed and log-free, known empty, or counted as unreadable.",
+   "shape": "A state machine for a file, the recovery branch.",
+   "tested_alone": "Scripted answers for an own file and a swept one, on time and late.",
+   "rules": [
+    "BeginOpenFile",
+    "SweeperRecoversOpenFile",
+    "LandUnfinishedRow",
+    "FinishOpeningSealedFile",
+    "IgnoreLateOpenSuccess",
+    "MarkUnclosedSweptFileUnreadable",
+    "MarkFileUnreadable",
+    "MarkClosedFileUnreadable",
+    "IgnoreLateUnreadable"
+   ],
+   "why_no_rules": "",
+   "lean": []
+  },
+  {
+   "id": "core.delete",
+   "part": "core",
+   "name": "Deleting and the disk limits",
+   "job": "Choose the next file to delete, one at a time for a run: a finished file first, then the oldest file a disk limit must remove. Count what each delete costs.",
+   "takes": "Sizes on disk; 'deleted', 'the delete failed', 'still deleting at the shutdown limit'.",
+   "gives": "The file to delete; rows purged or counted as lost; warnings.",
+   "shape": "A policy function (which file goes next) over a state machine (sealed to removed).",
+   "tested_alone": "A table of cases for the order at each limit; scripted delete answers on time and late; the loss counters after every step.",
+   "rules": [
+    "BeginDeletingFile",
+    "DeleteFinishedFile",
+    "DeleteOwnFileAtLimit",
+    "DeleteSweptFileAtLimit",
+    "CountSweptRowsLost",
+    "CountStuckDelete",
+    "IgnoreLateDelete",
+    "FailDeleteFile",
+    "IgnoreLateDeleteFailure",
+    "ReportFailedDeletesAtEnd",
+    "PurgeFileRow",
+    "LoseStoredRow"
+   ],
+   "why_no_rules": "",
+   "lean": []
+  },
+  {
+   "id": "core.claim",
+   "part": "core",
+   "name": "Folders and claims",
+   "job": "Give each run its own folder under the root, hold its claim, take the claim of a folder a finished or killed run left, and give claims back.",
+   "takes": "'The folder is made and claimed'; 'a leftover folder is claimed'; 'the last look is done'.",
+   "gives": "Which folders this run may open, push from and delete in.",
+   "shape": "An ownership table: one active claim for each folder.",
+   "tested_alone": "Scripted claims for two runs on one root; OneClaimPerLocation and the claim invariants after every step.",
+   "rules": [
+    "CreateRunLocation",
+    "ClaimOwnLocation",
+    "SweeperClaimsLocation",
+    "FinishFinalSweep",
+    "RemoveEmptyLocation",
+    "ReleaseClaim"
+   ],
+   "why_no_rules": "",
+   "lean": []
+  },
+  {
+   "id": "core.episodes",
+   "part": "core",
+   "name": "Failure episodes",
+   "job": "Turn counted failures into log records: the first of a kind for a table at once, the total when the run ends.",
+   "takes": "'A failure of this kind was counted for this table'; 'the run ended'.",
+   "gives": "Log records for the host.",
+   "shape": "A state machine for each (run, table, kind): counting, reported.",
+   "tested_alone": "The seven host-log tests of the API proposal; the rig checks one onset and one total for each kind and table.",
+   "rules": [
+    "OpenFailureEpisode",
+    "LogOnset",
+    "CountIntoEpisode",
+    "ReportEpisodesAtEnd",
+    "LogTotal"
+   ],
+   "why_no_rules": "",
+   "lean": []
+  },
+  {
+   "id": "core.counters",
+   "part": "core",
+   "name": "Counters and the snapshot",
+   "job": "Hold the thirteen counters of each table and those of the confluence and the run, and give a consistent snapshot of them.",
+   "takes": "Every rule's counting.",
+   "gives": "The diagnostics snapshot.",
+   "shape": "A counter map, copied whole under the core's lock.",
+   "tested_alone": "The balance of accepted, stored and lost holds in every snapshot the rig takes.",
+   "rules": [],
+   "why_no_rules": "Every rule that counts writes here. The surfaces Diagnostics and RunDiagnostics are this component's; no rule belongs to it alone.",
+   "lean": []
+  },
+  {
+   "id": "ports.store",
+   "part": "ports",
+   "name": "Store",
+   "job": "Open a database file, store a batch in one transaction, test the file, close it, and recover a file that has a log.",
+   "takes": "Rows of one batch; a file to open or close.",
+   "gives": "opened / failed to open; stored / failed (reached the disk or not); works / unusable; closed / failed to close; recovered (a batch had landed or not) / unreadable (why).",
+   "shape": "A trait with one method for each outside operation of 'Storing'.",
+   "tested_alone": "A fake in the rig that gives any answer on demand, in any order.",
+   "rules": [],
+   "why_no_rules": "A trait. Its answers are the triggers the rules name; the rules themselves are in the core.",
+   "lean": []
+  },
+  {
+   "id": "ports.transport",
+   "part": "ports",
+   "name": "Transport",
+   "job": "Send one closed file to the receiver and say which of three things happened.",
+   "takes": "A file, a run id, a file number, an endpoint, a time limit.",
+   "gives": "confirmed / refused (why) / failed.",
+   "shape": "A trait with one method.",
+   "tested_alone": "A fake that answers as scripted, or never.",
+   "rules": [],
+   "why_no_rules": "A trait. Its answers are the triggers the rules name; the rules themselves are in the core.",
+   "lean": []
+  },
+  {
+   "id": "ports.files",
+   "part": "ports",
+   "name": "Files",
+   "job": "Make and remove a run's folder, take and release a claim on it, list what is under the root, measure a file's size, and delete a file.",
+   "takes": "Paths under the root.",
+   "gives": "made / claimed / already claimed; the folders and files found; a size; deleted / failed to delete.",
+   "shape": "A trait over a folder tree.",
+   "tested_alone": "An in-memory folder tree in the rig with faults on demand; the real one against a temporary folder.",
+   "rules": [],
+   "why_no_rules": "A trait. Its answers are the triggers the rules name; the rules themselves are in the core.",
+   "lean": []
+  },
+  {
+   "id": "ports.clock",
+   "part": "ports",
+   "name": "Clock and chance",
+   "job": "Give elapsed time, the time of day in UTC, and random bits.",
+   "takes": "Nothing.",
+   "gives": "A monotonic reading, a wall-clock reading that never moves backwards, random bytes.",
+   "shape": "A trait the tests replace.",
+   "tested_alone": "A clock the test moves, backwards too; a seeded source of chance.",
+   "rules": [],
+   "why_no_rules": "A trait. Its answers are the triggers the rules name; the rules themselves are in the core.",
+   "lean": [
+    {
+     "on": "our own trait, with `std::time` behind it",
+     "for": "time that tests control",
+     "evidence": "Sweep 1, question 8: no clock crate pays for itself.",
+     "label": "read by the sweep",
+     "cost": "A parameter or a field. No dependency."
+    }
+   ]
+  },
+  {
+   "id": "drivers.duckdb",
+   "part": "drivers",
+   "name": "The DuckDB store",
+   "job": "The Store port on bundled DuckDB: layout version 1, one transaction for each batch through the Arrow appender, an explicit checkpoint to seal a file, and recovery of a file with a log.",
+   "takes": "Batches as Arrow record batches.",
+   "gives": "The Store port's answers, from DuckDB's results and errors.",
+   "shape": "An adapter. One thread owns the connection.",
+   "tested_alone": "Against real files in a temporary folder: store, close, reopen with the `duckdb` Python package; kill a writer and recover. A fake file system cannot reach DuckDB's own I/O, so the rig covers those rules through the fake store. The driver's reading of errors is tested against real faults. A file-size limit on a child process, `RLIMIT_FSIZE` with `SIGXFSZ` ignored, needs no privilege (sweep 2, question 11, and sweep 5, question 4: measured on Linux, read for macOS). DuckDB's own debug setting, made inside the process, makes a checkpoint fail (sweep 2, question 3, and ticket 41: measured on the Python package; ticket 02 runs it with the crate). Sweep 2, question 11 also made `ENOSPC` and `EIO` on Linux with `strace` fault injection, and does not say with what privilege: ticket 17 finds out whether CI allows it before a test leans on it.",
+   "rules": [],
+   "why_no_rules": "It carries out what a port asks. The rules that judge the answers are in the core.",
+   "lean": [
+    {
+     "on": "the `duckdb` crate 1.20001.0, `default-features = false`, features `bundled` and `appender-arrow`",
+     "for": "the whole local store",
+     "evidence": "Decision 0013 expects it. Read here: the crate's default features reach a build-time download, so they are turned off. Tickets 34 and 45 built it this way.",
+     "label": "read here; built in tickets 34 and 45",
+     "cost": "86 crates new to the lock on macOS (ticket 34). A C++17 compiler at build time."
+    },
+    {
+     "on": "one DuckDB transaction for each batch",
+     "for": "a batch that is stored whole or not at all, across tables",
+     "evidence": "Sweep 2, question 1: a flush is atomic, but auto-commit commits in steps of 204,800 rows, so each batch needs an explicit transaction, an explicit flush, and a rollback on any error.",
+     "label": "measured by the sweep through the C API; not run in Rust",
+     "cost": "The flush must be explicit: a failed flush lost in a drop lets COMMIT succeed with nothing stored. Slice 2 runs this in Rust first."
+    },
+    {
+     "on": "DuckDB's log and its replay",
+     "for": "a killed task's stored rows",
+     "evidence": "Ticket 34, measurement 4: 20 of 20 kills on each of macOS and Linux reopened with every committed row. Ticket 45, C11: the file must keep its name until it is recovered, and a large log recovers to the same bytes only with one thread.",
+     "label": "measured in this repository",
+     "cost": "The sweeper opens a leftover read-write and closes it. Never rename before recovery. One DuckDB thread."
+    },
+    {
+     "on": "CHECKPOINT, then close, then 'no log beside the file'",
+     "for": "one whole file to push",
+     "evidence": "Ticket 45, C11: a closed file's bytes do not change under later opens or repeated pushes. Sweep 2, question 3: a plain close hides a failed checkpoint.",
+     "label": "measured in this repository; the hidden failure measured by the sweep",
+     "cost": "An explicit checkpoint whose error is read, before every close."
+    },
+    {
+     "on": "delete what the batch replaces, then insert, in the batch's transaction",
+     "for": "one row for each keyed slot, with no constraint or index",
+     "evidence": "Ticket 45, C10: correct with NULL tenant levels and batches out of order, and 2.6 to 10.1 times faster than MERGE INTO.",
+     "label": "measured in this repository",
+     "cost": "The batch is first reduced in Rust to its latest row for each slot."
+    },
+    {
+     "on": "DuckDB's settings at open: one thread, a memory limit, extensions off, no access outside the file",
+     "for": "a small footprint in the host, and no downloads",
+     "evidence": "Ticket 45, section 7: turning autoload off through the crate's Config sets both settings. Ticket 34: one thread still left 73 threads. Sweep 2, question 5: `async_threads=0` removes the rest; question 6: the lock-down settings keep insert and checkpoint working.",
+     "label": "measured in this repository in part; the rest measured by the sweep on the Python wheel",
+     "cost": "Slice 0 counts the threads of our own build."
+    }
+   ]
+  },
+  {
+   "id": "drivers.http",
+   "part": "drivers",
+   "name": "The HTTP transport",
+   "job": "The Transport port: one PUT of a whole file over plain HTTP/1.1, within one time limit for the attempt, and a reading of the answer as confirmed, refused or failed.",
+   "takes": "A closed file and its address.",
+   "gives": "confirmed / refused (why) / failed.",
+   "shape": "An adapter. One request, one connection.",
+   "tested_alone": "Against a local server in the test that answers 201, 200, 422, anything else, slowly, or cuts the connection part-way.",
+   "rules": [],
+   "why_no_rules": "It carries out what a port asks. The rules that judge the answers are in the core.",
+   "lean": [
+    {
+     "on": "ONE OF, chosen by the maintainer in ticket 10: the `ureq` crate; `reqwest`'s blocking client; hyper on a tokio runtime inside the pusher's thread; `std::net::TcpStream` and our own request and answer",
+     "for": "the PUT",
+     "evidence": "Sweeps 1 and 6, and `research/06-evaluation.md`. Measured here against the `duckdb` crate alone: `ureq` 3.5.1 adds 8 crates to the client, hyper 1.12.0 with tokio 1.54.1 adds 15, a client of our own adds none. Sweep 6 measured `reqwest` 0.13.5 at 58, without its blocking API. Read here: `ureq` sets one socket timeout and then loops in `write_all`; `reqwest`'s blocking client runs a tokio runtime on a thread of its own. Sweep 5, question 7: `std` sockets give every time limit needed except for the name lookup.",
+     "label": "the counts for `ureq`, hyper and tokio measured here; `reqwest`'s count and every timing measured by sweep 6 on Linux only; the rest read here",
+     "cost": "With `ureq`, an upload can run past the attempt's limit: sweep 6 measured 4.52 s against 1.5 s on Linux, and nobody has run it on macOS. With `reqwest` or hyper, tokio is in the host's process, and tokio's documentation does not support tokio in a forked child once the parent has used it: the MVP's forked child never pushes, so that holds today. `reqwest` and hyper are not the small blocking client decision 0013 expects. With a client of our own we write and test the request, the reading of an answer, partial writes and the time limit. No candidate bounds a name lookup without a helper thread. `ureq` and `reqwest` bring in a logging crate: the maintainer's note of 2026-12-18 allows a dependency that logs where it lets us write less code. With any of them, an answer that arrives before the upload ends may be lost where the receiver then closes or resets the connection; only `ureq` asks first with `Expect: 100-continue` (sweep 6, measured on Linux). The maintainer decides in ticket 10."
+    }
+   ]
+  },
+  {
+   "id": "drivers.fs",
+   "part": "drivers",
+   "name": "Folders, claims and deletes",
+   "job": "The Files port on the real file system. A claim is an exclusive lock on a lock file inside the run's folder.",
+   "takes": "Paths under the root.",
+   "gives": "The Files port's answers.",
+   "shape": "An adapter.",
+   "tested_alone": "Two processes on one temporary root: a second claim is refused, a killed holder's claim is free at once, a subprocess never holds its parent's.",
+   "rules": [],
+   "why_no_rules": "It carries out what a port asks. The rules that judge the answers are in the core.",
+   "lean": [
+    {
+     "on": "`std::fs::File::try_lock` on `<run folder>/.lock`",
+     "for": "the claim",
+     "evidence": "Read on the web: stable since Rust 1.89, `flock` on Linux and macOS, and `std` opens files close-on-exec. Sweep 5, question 1: a killed holder's lock is free at once, and a subprocess started as a new program never holds it; a forked child does. Read here: DuckDB's own lock is a process's `fcntl` lock and cannot be the claim.",
+     "label": "read; the kill and subprocess cases measured by the sweep on Linux only",
+     "cost": "No dependency. Forked workers are outside the MVP. A root on a Docker Desktop bind mount on a Mac can grant one lock twice (read by sweep 5): to be said in the documentation. Slice 5 runs the kill and subprocess cases on macOS and Linux."
+    },
+    {
+     "on": "`std::fs::metadata` on a file and its log",
+     "for": "bytes on disk",
+     "evidence": "Sweep 2, question 4: the sum of the two sizes is exact and about 90 times faster than asking DuckDB. Decision 0013 leaves 'length or allocated blocks' to the build.",
+     "label": "measured by the sweep in Python",
+     "cost": "Length, not blocks: sweep 5 found they differ by rounding and holes. Slice 9 compares both on a real file."
+    }
+   ]
+  },
+  {
+   "id": "drivers.system",
+   "part": "drivers",
+   "name": "Clock, chance, host name",
+   "job": "The Clock port on the operating system, a run id, and the host name and process id for the producer.",
+   "takes": "Nothing.",
+   "gives": "Readings, a UUIDv7, the host name.",
+   "shape": "An adapter.",
+   "tested_alone": "A run id sorts by time and parses as version 7; a reading never moves backwards.",
+   "rules": [],
+   "why_no_rules": "It carries out what a port asks. The rules that judge the answers are in the core.",
+   "lean": [
+    {
+     "on": "the `gethostname` crate",
+     "for": "the host name",
+     "evidence": "Decision 0013 expects it (ticket 42, 'Host name').",
+     "label": "decided",
+     "cost": "One crate; it calls `rustix`, which DuckDB's crate already brings."
+    },
+    {
+     "on": "`getrandom` for the random bits, and our own 25 lines for the UUIDv7 layout",
+     "for": "a run id",
+     "evidence": "Sweep 1, question 3: `getrandom` is already in the lock through DuckDB's crate; `uuid` would be one more crate, and its easy call reads the clock itself. Ticket 45, C8: the id lands in a UUID column through Arrow.",
+     "label": "counts measured by the sweep; the column measured in this repository",
+     "cost": "A direct dependency on a crate already in the lock still needs its reason under decision 0005."
+    }
+   ]
+  },
+  {
+   "id": "runtime.writer",
+   "part": "runtime",
+   "name": "The data writer thread",
+   "job": "One thread for each production run: take a batch from the core, store it through the Store port with the core's lock released, and report what happened. Open, test and close files the same way. After each batch, stored or failed, measure the run's own folder and carry out what the core then asks for `run_disk_limit`, so the run's own limit is kept while a push is in progress (the specification's FileMaintenance guidance, Derived).",
+   "takes": "The core's 'next work for the writer'.",
+   "gives": "Store events back to the core, and the answers of the deletes it makes at the run's limit.",
+   "shape": "A worker loop around a blocking port. A panic that unwinds out of a call made in the handling of one batch (an open, a store, the test query or a close) is caught there and reported as that call's failure. One that escapes it is caught at the top and reported as the writer's death.",
+   "tested_alone": "With the fake store: a stuck call past the shutdown limit; a panic inside each of the four calls, which costs what that call's failure costs and leaves the writer working; a panic outside one, which is the writer's death; and a file deleted at `run_disk_limit` while a fake push is held open.",
+   "rules": [],
+   "why_no_rules": "A loop, not a rule: it turns the store's answers into the triggers that 'core.batch', 'core.open_file' and 'core.writer' own, and a delete's answer into those 'core.delete' owns.",
+   "lean": []
+  },
+  {
+   "id": "runtime.handover",
+   "part": "runtime",
+   "name": "The hand-over threads",
+   "job": "One thread for each process that pushes: ask the core what to push next, send it through the Transport port with the lock released, report the answer, and wake for the retry wait. The pusher is also woken whenever a change makes a file ready to push, the sealing of a file among them, by a waker that does not wait for it, and it asks the core for work before it sleeps and after every wake-up (the maintainer's choice of 2026-12-18). In a sweeping run, one more thread: at the start and every sweep interval look for leftovers and claim them, open the ones that must be recovered, and enforce `root_disk_limit` (the specification's FileMaintenance guidance, Derived). A delete that a disk limit calls for, an opening of a leftover and a look for leftovers never wait for a push in progress, and finished files are still deleted after the data writer has died. Which thread deletes a finished file at other times is not fixed by the specification: ticket 10 chooses. Which thread recovers a run's own file that still has a log is left to the build by decision 0013: ticket 13 chooses.",
+   "takes": "The core's 'next work for the hand-over'.",
+   "gives": "Transport and file events back to the core.",
+   "shape": "Two worker loops, each with its own timer: the pusher, and for a sweeping run the sweeper.",
+   "tested_alone": "With fake ports and a clock the test moves: one push at a time, a wait between failures, an idle pusher woken by a file sealed just as it goes to sleep, a look for leftovers every interval, and with a push held open a look for leftovers and a delete at `root_disk_limit` still happen.",
+   "rules": [],
+   "why_no_rules": "A loop, not a rule: it turns answers into the triggers that 'core.push', 'core.leftover', 'core.delete' and 'core.claim' own.",
+   "lean": []
+  },
+  {
+   "id": "runtime.outbox",
+   "part": "runtime",
+   "name": "The outbox",
+   "job": "Hold log records until a thread of the host takes them. A thread of ours never calls into Python.",
+   "takes": "Log records from the core.",
+   "gives": "The same records, in order, to whoever asks.",
+   "shape": "A queue with a blocking take.",
+   "tested_alone": "Records made on the writer thread reach the taker in order; a take ends when the run does.",
+   "rules": [],
+   "why_no_rules": "No rule: it carries the records 'core.episodes', 'core.push' and 'core.delete' make.",
+   "lean": [
+    {
+     "on": "our own queue in place of a logging crate",
+     "for": "handing records to the binding",
+     "evidence": "Decision 0013: the core hands its log records to the binding directly. Read here: on our build PyO3 does not guard a thread that attaches while the interpreter is ending, so a Rust thread must not call Python.",
+     "label": "decided; the PyO3 reading done here",
+     "cost": "The binding needs a way to take records while no call is in progress: see 'host.log'."
+    }
+   ]
+  },
+  {
+   "id": "host.transect",
+   "part": "host",
+   "name": "The Rust client API",
+   "job": "The calls the binding makes: one for each event of a host, and the snapshot. It adds no behaviour.",
+   "takes": "Calls.",
+   "gives": "The core's results.",
+   "shape": "A facade.",
+   "tested_alone": "Doctests. It supports no Rust host yet.",
+   "rules": [],
+   "why_no_rules": "Decision 0003: the binding reaches the core only through this crate.",
+   "lean": []
+  },
+  {
+   "id": "host.declare",
+   "part": "host",
+   "name": "Reading a TypedDict",
+   "job": "Turn the TypedDicts of a declaration into a table definition: the fields, which are required, and each one's column type.",
+   "takes": "TypedDict classes.",
+   "gives": "A definition for the core, or DeclarationError.",
+   "shape": "A reader of Python types, in Python.",
+   "tested_alone": "The 17 declaring tests; under the future import, a class whose annotations cannot be resolved is refused, not misread, and one whose annotations resolve is read correctly.",
+   "rules": [],
+   "why_no_rules": "It feeds DeclareTable; the rule is in 'core.registry'.",
+   "lean": [
+    {
+     "on": "Python's own `typing.get_type_hints` and `__required_keys__`",
+     "for": "reading the fields",
+     "evidence": "Sweep 4: the future import makes `__required_keys__` wrong unless the hints are resolved, and a class defined inside a function whose annotations name something local to it cannot be resolved without `localns`.",
+     "label": "read by the sweep",
+     "cost": "The reader resolves the hints first, and refuses what it cannot resolve."
+    }
+   ]
+  },
+  {
+   "id": "host.convert",
+   "part": "host",
+   "name": "Python values",
+   "job": "Turn a `dict` into row values with nothing converted: a value that does not fit refuses the whole write.",
+   "takes": "A `dict` and a definition.",
+   "gives": "Row values, or 'does not fit'.",
+   "shape": "A converter with one arm for each column type.",
+   "tested_alone": "The 21 writing tests' value cases; subclasses such as StrEnum and IntEnum; times at the ends of the range.",
+   "rules": [],
+   "why_no_rules": "It feeds the write decision; the rules are in 'core.admission'.",
+   "lean": []
+  },
+  {
+   "id": "host.blocks",
+   "part": "host",
+   "name": "Blocks, exceptions and fork",
+   "job": "`establish` and `get_client` as context managers, the three exceptions, and telling the core that the process has forked.",
+   "takes": "Python calls.",
+   "gives": "A run, a handle, or an exception.",
+   "shape": "Context managers over the client API.",
+   "tested_alone": "The establishing tests; a forked child cannot establish a production run.",
+   "rules": [],
+   "why_no_rules": "It raises the events; the rules are in 'core.run', 'core.admission' and 'core.registry'.",
+   "lean": [
+    {
+     "on": "`os.register_at_fork`",
+     "for": "knowing that the process forked",
+     "evidence": "Sweeps 4 and 5 (question 6): the hook fires only for `os.fork()`, not for a fork made in C; it has no way to unregister; and it cannot free a Rust lock held by a thread the fork left behind (measured by sweep 5 on Linux). Both advise checking a recorded process id before any lock is touched, with the hook as an optional flag. Sweep 3: clients built on a Rust core check the process id.",
+     "label": "read by the sweeps; a lock held by a thread the fork left behind, measured by sweep 5 on Linux",
+     "cost": "Standard library. The process id check comes first and takes no lock. Ticket 07 checks that the core's lock allows it, and ticket 22 proves it with a live production run."
+    }
+   ]
+  },
+  {
+   "id": "host.log",
+   "part": "host",
+   "name": "The log bridge",
+   "job": "Give each log record to Python's `logging` under the logger `transectpy`, at WARNING, with the `transect_` fields. Install no handler.",
+   "takes": "Records from the outbox.",
+   "gives": "`logging` calls on a Python thread.",
+   "shape": "A bridge: records are logged by the Python thread that caused them, and a Python thread waits on the outbox for the rest.",
+   "tested_alone": "The seven host-log tests; a record made on the writer thread is logged without any call from the application.",
+   "rules": [],
+   "why_no_rules": "It writes the records 'core.episodes' makes.",
+   "lean": [
+    {
+     "on": "Python's `logging` and a Python thread that waits inside a call into Rust",
+     "for": "'logged at once' for a failure found on our own thread",
+     "evidence": "Read here: a Rust thread must not attach to Python on our build. A Python thread that calls into Rust and waits there is an ordinary Python thread.",
+     "label": "read here; not run",
+     "cost": "One more thread in a production run. Not needed for a fake run. Ticket 07, in slice 2, proves it or changes it, with a record made only for the test: the maintainer asked for the proof there. Ticket 16 is the first in which a rule makes such a record."
+    }
+   ]
+  },
+  {
+   "id": "host.diagnostics",
+   "part": "host",
+   "name": "Snapshot objects",
+   "job": "Give the snapshot as the frozen Python objects of the stub.",
+   "takes": "The core's snapshot.",
+   "gives": "`Diagnostics`, `RunDiagnostics`, `TableDiagnostics`.",
+   "shape": "Plain data classes made in Rust.",
+   "tested_alone": "The ten diagnostics tests; `just py-stubtest` once the stub lands.",
+   "rules": [],
+   "why_no_rules": "It shows what 'core.counters' holds.",
+   "lean": []
+  },
+  {
+   "id": "tests.rig",
+   "part": "tests",
+   "name": "The core's test rig",
+   "job": "Drive the core with a script of events and fake ports, check every invariant after every step, and compare with a small model.",
+   "takes": "A script, or a random sequence of events.",
+   "gives": "A pass, or the shortest failing script.",
+   "shape": "A harness: scripted tests first, then state-machine property tests.",
+   "tested_alone": "It is the test. A planted fault in a rule must fail it.",
+   "rules": [],
+   "why_no_rules": "Rust tests beside the core. It is how the 50 rules no Python test names are tested.",
+   "lean": [
+    {
+     "on": "`proptest` with `proptest-state-machine`, as development dependencies",
+     "for": "random event sequences and their shrinking",
+     "evidence": "Sweep 1, question 10: MSRV 1.88, licences clean; how it behaves at about 100 rules was not run.",
+     "label": "read by the sweep",
+     "cost": "About 25 crates, for tests only. Scripted tests need none of them, so the rig starts without and adds this when a slice needs it."
+    }
+   ]
+  },
+  {
+   "id": "tests.receiver",
+   "part": "tests",
+   "name": "The test receiver",
+   "job": "A small HTTP server in the Python tests that stores each file with the `duckdb` package, checks it as every receiver must, and can be told to be down, be slow, refuse, fail or lose a confirmation, for every push or for one named file.",
+   "takes": "PUT requests.",
+   "gives": "201, 200, 415, 422, 500; a record of every push, row, definition and producer, of the rows of a file it refuses, and of what it must report as a test failure.",
+   "shape": "A server that handles each request on a thread of its own, with fault switches.",
+   "tested_alone": "Its own tests: a repeat with the same bytes is 200, with other bytes it is refused; two requests held open together are counted as two at once; a push of a file it is still storing gets an ordinary error.",
+   "rules": [],
+   "why_no_rules": "Decision 0013 describes it; it is not the client.",
+   "lean": [
+    {
+     "on": "Python's `http.server`, with its `ThreadingHTTPServer`, and the `duckdb` package 2.0.1 or later",
+     "for": "the server and its checks",
+     "evidence": "Decision 0013 expects the package as a development dependency. Sweep 2, question 13: the receiver's checks are short SQL over DuckDB's catalog functions.",
+     "label": "decided; the SQL measured by the sweep",
+     "cost": "The package joins the development environment in slice 0, with ticket 02, the first to read a file back with it."
+    }
+   ]
+  },
+  {
+   "id": "tests.harness",
+   "part": "tests",
+   "name": "The process harness",
+   "job": "Start a parent and tasks as real subprocesses, kill one, and read what is on disk.",
+   "takes": "A scenario.",
+   "gives": "Run ids, files, rows.",
+   "shape": "Fixtures.",
+   "tested_alone": "Used by the done check; `start_task` in the API proposal's conftest is its first form.",
+   "rules": [],
+   "why_no_rules": "Test code.",
+   "lean": []
+  },
+  {
+   "id": "tests.done_check",
+   "part": "tests",
+   "name": "The done check",
+   "job": "The five cases of decision 0013, at CI size and at full size, comparing totals for each table of each run.",
+   "takes": "The client, the receiver and the harness.",
+   "gives": "Pass or the table that does not add up.",
+   "shape": "Five scenarios and one comparison.",
+   "tested_alone": "Ticket 40's hand-back gives each case; ticket 43 and 45 add to it.",
+   "rules": [],
+   "why_no_rules": "Test code. It drops or loosens nothing without the maintainer.",
+   "lean": []
+  }
+ ],
+ "slices": [
+  {
+   "id": 0,
+   "name": "The wheel builds and imports everywhere",
+   "spans": "build, CI, release",
+   "proves": "Bundled DuckDB builds for arm64 macOS and for glibc Linux on x86_64 and aarch64, and the wheel imports and stores one row on a plain wolfi-base with Python added.",
+   "rules": [],
+   "done_cases": [],
+   "checks_first": [
+    "The wheel on wolfi-base: does it find libstdc++ (sweeps 2, 3 and 5 say a bare image has none)?",
+    "Decision 0013's whole 'must check first' list, on macOS and Linux",
+    "The threads of our own build with one DuckDB thread",
+    "The licences of every new crate against deny.toml",
+    "Large rows under a memory limit the build could choose: batches of 8 MiB stored, checkpointed and closed"
+   ],
+   "risk": "It carries the highest risk: if the wheel cannot import on wolfi-base as built, that goes to the maintainer before anything else is built (decision 0013, 'What would reopen this')."
+  },
+  {
+   "id": 1,
+   "name": "A fake run, end to end",
+   "spans": "Python to the core, no I/O",
+   "proves": "The approved API in real tests: declare, establish(Fake()), get_client, write, recorded writes, counters, and the host log. The core's test rig exists and checks invariants after every step.",
+   "rules": [
+    "CreateConfluence",
+    "DeclareTable",
+    "RedeclareIdenticalTable",
+    "OpenCountersForLateTable",
+    "EstablishFakeReporter",
+    "AttachRun",
+    "OpenClientHandle",
+    "CloseClientHandle",
+    "DiscardWriteThroughClosedHandleInPython",
+    "DiscardWriteWithoutRun",
+    "DiscardWriteToForeignTable",
+    "RefuseInvalidRow",
+    "RefuseOversizeRow",
+    "AcceptRowOnFakeReporter",
+    "FakeReporterRecordsWrite",
+    "BeginClosing",
+    "FinishClosing",
+    "OpenFailureEpisode",
+    "LogOnset",
+    "CountIntoEpisode",
+    "ReportEpisodesAtEnd",
+    "LogTotal"
+   ],
+   "done_cases": [],
+   "checks_first": [
+    "The open-decisions entry on arithmetic overflow comes due with positions and sizes: it goes to the maintainer here",
+    "On Python 3.11 and 3.14, under the future import: required keys before and after the hints are resolved, and which function-local TypedDicts resolve",
+    "Whether `getrandom` is in the lock as it stands, for the run id; and before `proptest` is named, that it fits the pinned toolchain and the licence gate"
+   ],
+   "risk": "The shape of the core: events in, effects out, behind one lock. Everything later leans on it."
+  },
+  {
+   "id": 2,
+   "name": "One row to disk",
+   "spans": "Python to a file",
+   "proves": "A production run stores a row in a DuckDB file of layout version 1, closes it whole, and the `duckdb` Python package reads it back.",
+   "rules": [
+    "EstablishProductionReporter",
+    "CreateRunLocation",
+    "ClaimOwnLocation",
+    "StartDataWriter",
+    "AcceptRow",
+    "OpenDatabaseFile",
+    "AttachOpenFile",
+    "TakeBatch",
+    "TakeRow",
+    "StoreBatch",
+    "StoreRow",
+    "CloseOpenFile",
+    "DataWriterStopsAtTheEnd",
+    "ReleaseClaim",
+    "DiscardWriteWhileClosing"
+   ],
+   "done_cases": [],
+   "checks_first": [
+    "In Rust, with the crate: a batch in one transaction, a failed flush, an explicit checkpoint before close (sweep 2 ran these through the C API only)",
+    "A log record made on the writer thread, for the test only, reaches Python's logging, at interpreter exit too"
+   ],
+   "risk": "DuckDB from Rust on our own thread, and a thread of ours beside Python."
+  },
+  {
+   "id": 3,
+   "name": "One file to the receiver",
+   "spans": "Python to the test receiver",
+   "proves": "The MVP's sentence at its smallest: a file is pushed, confirmed and deleted, and its rows are counted as purged.",
+   "rules": [
+    "BeginPushFile",
+    "ConfirmFile",
+    "BeginDeletingFile",
+    "DeleteFinishedFile",
+    "PurgeFileRow",
+    "RemoveEmptyLocation"
+   ],
+   "done_cases": [],
+   "checks_first": [
+    "The HTTP client the maintainer chose: an answer that arrives before the upload ends"
+   ],
+   "risk": "The request and its answers are a contract with a collector built elsewhere."
+  },
+  {
+   "id": 4,
+   "name": "Keyed state",
+   "spans": "Python to the receiver",
+   "proves": "A keyed table holds one row for each slot in a file, and the receiver keeps the latest.",
+   "rules": [
+    "StoreSupersededKeyedRow",
+    "ReplaceKeyedValue"
+   ],
+   "done_cases": [],
+   "checks_first": [
+    "One row for each keyed slot on every type a key may hold, and on a tenant-free table (decision 0013's list)"
+   ],
+   "risk": "The risk is low, since ticket 45 measured the SQL. It comes before the tasks because the done check's first case writes keyed tables."
+  },
+  {
+   "id": 5,
+   "name": "A parent and its tasks",
+   "spans": "processes",
+   "proves": "Eight tasks and a sweeping parent on one root: each run in its own folder, the parent pushes what finished and killed tasks leave.",
+   "rules": [
+    "SweeperClaimsLocation",
+    "FinishFinalSweep",
+    "BeginOpenFile",
+    "SweeperRecoversOpenFile",
+    "LandUnfinishedRow",
+    "FinishOpeningSealedFile"
+   ],
+   "done_cases": [
+    "no loss",
+    "killed task"
+   ],
+   "checks_first": [
+    "On macOS and Linux: a killed task's claim is free at once, and a subprocess never holds its parent's",
+    "At CI size: the time and each task's peak memory, with eight tasks storing and pushing at once"
+   ],
+   "risk": "Claims between processes: the one part no comparable client was found to have."
+  },
+  {
+   "id": 6,
+   "name": "A full queue and a hard stop",
+   "spans": "the core, then Python",
+   "proves": "A burst fills the queue: rows are refused or evicted and every one is counted. The shutdown limit cuts a run off, and what was still in progress is left behind safely.",
+   "rules": [
+    "RefuseRowWhenQueueFull",
+    "AcceptRowByEvicting",
+    "EvictQueuedRow",
+    "ShutdownLimitExpires",
+    "DiscardQueuedRow",
+    "TimeOutInHandRow",
+    "StuckBatchLandsLate",
+    "LandStuckRow",
+    "LandSupersededStuckRow",
+    "StuckBatchFailsLate",
+    "FailStuckRow",
+    "IgnoreLateOpenSuccess",
+    "IgnoreLateUnreadable",
+    "IgnoreLateDelete",
+    "IgnoreLateDeleteFailure",
+    "CountStuckDelete"
+   ],
+   "done_cases": [
+    "burst"
+   ],
+   "checks_first": [],
+   "risk": "Every 'late' answer is a rule. Most can only be reached in the rig."
+  },
+  {
+   "id": 7,
+   "name": "The receiver misbehaves",
+   "spans": "the core, the transport, the receiver",
+   "proves": "The receiver is down and comes back, is slow, refuses a file, and loses a confirmation. Pushes wait and retry, one at a time, and storing goes on.",
+   "rules": [
+    "RefuseFile",
+    "FailPush",
+    "EndPushWait",
+    "EndPushWaitForFinalPush",
+    "ReportFailedPushesAtEnd",
+    "LoseStoredRow",
+    "CountSweptRowsLost",
+    "IgnoreLateConfirmation",
+    "IgnoreLateRefusal",
+    "IgnoreLatePushFailure"
+   ],
+   "done_cases": [
+    "receiver faults"
+   ],
+   "checks_first": [
+    "Ticket 07's proof, repeated with a record made on a hand-over thread"
+   ],
+   "risk": "The wait is shared by the process, and a refusal is counted only when its file is deleted."
+  },
+  {
+   "id": 8,
+   "name": "The store fails",
+   "spans": "the core, then the DuckDB store",
+   "proves": "A failed open, a failed batch, a file that stops working, a failed close and a dead writer each cost what the rules say and no more.",
+   "rules": [
+    "DropBatchWithoutFile",
+    "StoreBatchAndRecover",
+    "FailBatch",
+    "FailAnotherBatch",
+    "LoseRowToStoreFailure",
+    "KeepWorkingFile",
+    "CloseUnusableFile",
+    "FailCloseOpenFile",
+    "DataWriterDiesUnexpectedly",
+    "SealFileOnWriterDeath",
+    "DiscardWriteAfterWriterDied",
+    "MarkUnclosedSweptFileUnreadable",
+    "MarkFileUnreadable",
+    "MarkClosedFileUnreadable"
+   ],
+   "done_cases": [],
+   "checks_first": [
+    "How the crate's error tells a full disk from a broken file, and which DuckDB calls can panic (sweep 2 names two)"
+   ],
+   "risk": "A fake file system in Rust cannot reach DuckDB's own disk calls (sweep 1, question 9), so these rules are proved in the rig with a fake store. The store driver's reading of DuckDB's errors is tested against real faults made from outside the process: sweep 2, question 11 and ticket 41 made several. What is not made for real is the part left exposed."
+  },
+  {
+   "id": 9,
+   "name": "Disk limits",
+   "spans": "the core, files",
+   "proves": "Both limits are reached: finished files go first, then the oldest, and every missing row is counted.",
+   "rules": [
+    "DeleteOwnFileAtLimit",
+    "DeleteSweptFileAtLimit",
+    "FailDeleteFile",
+    "ReportFailedDeletesAtEnd"
+   ],
+   "done_cases": [
+    "disk limits"
+   ],
+   "checks_first": [
+    "Length against allocated blocks on a real DuckDB file, on macOS and Linux"
+   ],
+   "risk": "Which file goes is the maintainer's answer; the order is a table of cases."
+  },
+  {
+   "id": 10,
+   "name": "A forked host, and what is left",
+   "spans": "Python",
+   "proves": "A forked child's copy of a confluence is inert, and a production establish there fails loudly.",
+   "rules": [
+    "ForkCopiesConfluence",
+    "InheritedConfluenceCarriesState"
+   ],
+   "done_cases": [],
+   "checks_first": [],
+   "risk": "Fork is refused, not supported, so little is built. What is at risk is the refusal itself: a forked child inherits the core's lock, perhaps held by a thread that does not exist there (sweep 4, question 8). Ticket 07 checks the lock's shape first, and this slice proves it with a live production run."
+  },
+  {
+   "id": 11,
+   "name": "Sign-off at full size",
+   "spans": "everything",
+   "proves": "All five cases with 8 tasks of 100,000 rows and the default limits.",
+   "rules": [],
+   "done_cases": [
+    "no loss",
+    "burst",
+    "killed task",
+    "receiver faults",
+    "disk limits"
+   ],
+   "checks_first": [],
+   "risk": "It is last because it needs everything. If it cannot pass at full size, decision 0013 reopens."
+  }
+ ],
+ "surfaces": {
+  "Declaring": "test_declaring.py",
+  "Establishing": "test_establishing.py",
+  "Writing": "test_writing.py",
+  "Storing": "test_storing.py",
+  "FileMaintenance": "test_file_maintenance.py",
+  "HandOver": "test_hand_over.py",
+  "Diagnostics": "test_diagnostics.py",
+  "RunDiagnostics": "test_run_diagnostics.py",
+  "HostLog": "test_host_log.py",
+  "FakeReporterRecords": "test_fake_reporter_records.py"
+ },
+ "invariants": {
+  "ConfiguredLimitsArePositive": {
+   "level": "core",
+   "slice": 1,
+   "how": "The rig checks it after every step. Outside the core: A bad limit is refused loudly: test_declaring.py."
+  },
+  "QueueDepthWithinCapacity": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig checks it after every step. Outside the core: The snapshot's queued rows never pass the capacity."
+  },
+  "QueueBytesWithinLimit": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig checks it after every step. Outside the core: The snapshot's queued bytes never pass the limit."
+  },
+  "PositionsAreUniqueWithinARun": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig checks it after every step. Outside the core: The receiver's rows show it for delivered rows."
+  },
+  "PositionsWereAssigned": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig checks it after every step. Outside the core: The receiver's positions against the snapshot's last position."
+  },
+  "PurgedRowsWereConfirmed": {
+   "level": "core",
+   "slice": 3,
+   "how": "The rig checks it after every step. Outside the core: Purged counts against what the receiver confirmed."
+  },
+  "NothingWaitingIsConfirmed": {
+   "level": "core",
+   "slice": 3,
+   "how": "The rig checks it after every step. Outside the core: The snapshot: the confirmed position is never above the stored one."
+  },
+  "OneStoredValuePerSlot": {
+   "level": "core",
+   "slice": 4,
+   "how": "The rig checks it after every step. Outside the core: The receiver reads one row for each slot in a file."
+  },
+  "NewerStoredValueReplacesOlder": {
+   "level": "core",
+   "slice": 4,
+   "how": "The rig checks it after every step. Outside the core: Seen only inside the core."
+  },
+  "OnlyAttributedRowsCarryATenant": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig checks it after every step. Outside the core: The receiver's attribution and tenant columns."
+  },
+  "TenantFreeTablesStoreNoTenant": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig checks it after every step. Outside the core: The receiver's rows of a tenant-free table."
+  },
+  "EveryLossIsCountedOnce": {
+   "level": "core",
+   "slice": 6,
+   "how": "The rig checks it after every step. Outside the core: After a run ends, accepted equals stored plus the losses before storing."
+  },
+  "CountersMatchTheRows": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig checks it after every step. Outside the core: The same balance, and against the receiver's rows."
+  },
+  "TheRunInForceIsTheLatest": {
+   "level": "core",
+   "slice": 1,
+   "how": "The rig checks it after every step. Outside the core: The snapshot's run id is the one establish gave."
+  },
+  "OneRunInForcePerConfluence": {
+   "level": "core",
+   "slice": 1,
+   "how": "The rig checks it after every step. Outside the core: A nested establish is refused loudly."
+  },
+  "OneClaimPerLocation": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig checks it after every step. Outside the core: Two processes on one root, in slice 5."
+  },
+  "AtMostOneDeletePerRun": {
+   "level": "core",
+   "slice": 3,
+   "how": "The rig checks it after every step. Outside the core: Seen only inside the core."
+  },
+  "AtMostOnePushPerProcess": {
+   "level": "core",
+   "slice": 3,
+   "how": "The rig checks it after every step. Outside the core: The receiver sees no two requests from one process at once."
+  },
+  "RetryWaitWithinBounds": {
+   "level": "core",
+   "slice": 7,
+   "how": "The rig checks it after every step. Outside the core: The gaps between attempts at the receiver."
+  },
+  "OwnClaimHoldsWhileRunIsLive": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig checks it after every step. Outside the core: By effect: no sweeper takes a live run's folder, in slice 5."
+  },
+  "FakeRunsHaveNoProductionSettings": {
+   "level": "core",
+   "slice": 1,
+   "how": "The rig checks it after every step. Outside the core: A fake run leaves no files and makes no push."
+  },
+  "ProductionRunsHaveValidEndpoint": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig checks it after every step. Outside the core: Establish refuses a bad endpoint."
+  },
+  "ProductionRunsHaveValidProducer": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig checks it after every step. Outside the core: The producer the receiver got, from slice 3."
+  },
+  "OnlyProductionRunsHaveLocations": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig checks it after every step. Outside the core: The folders on disk."
+  },
+  "OnlyProductionRunsHoldClaims": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig checks it after every step. Outside the core: By effect, in slice 5."
+  },
+  "UniqueRunLocationPerRoot": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig checks it after every step. Outside the core: The folder names."
+  },
+  "AtMostOneOpenFilePerLocation": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig checks it after every step. Outside the core: Seen mostly inside the core."
+  },
+  "FileSequencesAreUniqueWithinARun": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig checks it after every step. Outside the core: The file numbers at the receiver."
+  },
+  "FilePositionsIncreaseWithSequence": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig checks it after every step. Outside the core: File numbers and positions at the receiver."
+  },
+  "LandedRowsKeepTheirLostStatus": {
+   "level": "core",
+   "slice": 6,
+   "how": "The rig checks it after every step. Outside the core: Seen mostly inside the core."
+  },
+  "NoProductionRunInAForkedChild": {
+   "level": "core",
+   "slice": 10,
+   "how": "The rig checks it after every step. Outside the core: Establish in a forked child is refused loudly."
+  },
+  "InheritedConfluencesStayInert": {
+   "level": "core",
+   "slice": 10,
+   "how": "The rig checks it after every step. Outside the core: Both establishes are refused on the copy."
+  },
+  "OnlyProductionRunsHoldRows": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig checks it after every step. Outside the core: A fake run leaves records, not files."
+  },
+  "OnlyProductionRunsHaveADataWriter": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig checks it after every step. Outside the core: The snapshot shows a writer for production only."
+  },
+  "DeclaredTablesAreValid": {
+   "level": "core",
+   "slice": 1,
+   "how": "The rig checks it after every step. Outside the core: An invalid declaration is refused loudly."
+  }
+ },
+ "guarantees": {
+  "Declaring.LoudFailure": {
+   "level": "python",
+   "slice": 1,
+   "how": "test_declaring.py"
+  },
+  "Declaring.RedeclarationReturnsTheSameTable": {
+   "level": "python",
+   "slice": 1,
+   "how": "test_declaring.py"
+  },
+  "Declaring.NothingAcrossProcesses": {
+   "level": "processes",
+   "slice": 5,
+   "how": "Two processes declare one name differently and neither is refused; the documentation says so."
+  },
+  "Establishing.LoudFailure": {
+   "level": "python",
+   "slice": 1,
+   "how": "test_establishing.py, production cases from slice 2"
+  },
+  "Establishing.RunIdReturned": {
+   "level": "python",
+   "slice": 1,
+   "how": "test_establishing.py"
+  },
+  "Establishing.OneHolderPerLocation": {
+   "level": "processes",
+   "slice": 5,
+   "how": "test_establishing.py and the harness: two runs on one root"
+  },
+  "Establishing.BoundedEndOfEstablish": {
+   "level": "python",
+   "slice": 6,
+   "how": "test_establishing.py, with a final push to a receiver that is not there; the rig moves the clock past the limit"
+  },
+  "Establishing.KilledProcessLosesUncounted": {
+   "level": "processes",
+   "slice": 5,
+   "how": "The killed-task case: what was only in memory is gone and no counter names it."
+  },
+  "Writing.NeverFailsNeverBlocks": {
+   "level": "core",
+   "slice": 1,
+   "how": "The write decision does no I/O and takes one step in every state the rig reaches; test_writing.py for the two exceptions."
+  },
+  "Writing.EveryWriteIsCountedOnce": {
+   "level": "core",
+   "slice": 1,
+   "how": "A property test: the counters' sum grows by one for each write event."
+  },
+  "Writing.ClockNeverMovesBackwards": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig moves the wall clock back; observed times do not go back."
+  },
+  "Writing.OneThreadOrTaskPerHandle": {
+   "level": "python",
+   "slice": 1,
+   "how": "Documented and not checked: a test that the documentation says it."
+  },
+  "Writing.KeyedEntriesAreOnlyReplaced": {
+   "level": "python",
+   "slice": 4,
+   "how": "test_writing.py"
+  },
+  "Storing.OneDataWriter": {
+   "level": "core",
+   "slice": 2,
+   "how": "The rig: one writer for each production run, none for a fake run."
+  },
+  "Storing.FailureCostsOneBatch": {
+   "level": "core",
+   "slice": 8,
+   "how": "The rig: a failed store loses its batch and the next batch is taken only after the file is tested."
+  },
+  "Storing.FileClosing": {
+   "level": "python",
+   "slice": 2,
+   "how": "test_storing.py with small limits; the rig for the age rule with a clock it moves."
+  },
+  "Storing.BatchByteCap": {
+   "level": "core",
+   "slice": 2,
+   "how": "A property test on the batches the queue gives."
+  },
+  "Storing.VersionedFileLayout": {
+   "level": "python",
+   "slice": 2,
+   "how": "test_storing.py reads the file with the duckdb package."
+  },
+  "FileMaintenance.PushingAndSweepingSurviveWriterDeath": {
+   "level": "core",
+   "slice": 8,
+   "how": "The rig: after the writer dies, sealed files are still pushed and deleted."
+  },
+  "FileMaintenance.OnePushAndWaitPerProcess": {
+   "level": "python",
+   "slice": 7,
+   "how": "test_file_maintenance.py: the receiver holds at most one request at once while two files are ready; the rig for two runs taking turns."
+  },
+  "FileMaintenance.DiskLimits": {
+   "level": "python",
+   "slice": 9,
+   "how": "test_file_maintenance.py"
+  },
+  "FileMaintenance.SweepingIsolation": {
+   "level": "processes",
+   "slice": 5,
+   "how": "test_file_maintenance.py and the harness"
+  },
+  "FileMaintenance.PushingNeverHoldsUpStoring": {
+   "level": "python",
+   "slice": 7,
+   "how": "A slow receiver: rows are still stored and writes still return."
+  },
+  "HandOver.WholeFilePush": {
+   "level": "python",
+   "slice": 3,
+   "how": "test_hand_over.py"
+  },
+  "HandOver.ThreeOutcomes": {
+   "level": "python",
+   "slice": 7,
+   "how": "test_hand_over.py"
+  },
+  "HandOver.AtLeastOnce": {
+   "level": "python",
+   "slice": 7,
+   "how": "test_hand_over.py: a lost confirmation and its repeat"
+  },
+  "HandOver.NoLowerPositionLater": {
+   "level": "python",
+   "slice": 3,
+   "how": "test_storing.py: positions across a run's files (ticket 08)"
+  },
+  "HandOver.PositionsOnlyIncrease": {
+   "level": "python",
+   "slice": 3,
+   "how": "test_storing.py: positions across a run's files (ticket 08)"
+  },
+  "HandOver.LatestValuePerKey": {
+   "level": "python",
+   "slice": 4,
+   "how": "test_hand_over.py and test_storing.py"
+  },
+  "HandOver.ValuesPerDeclaredColumn": {
+   "level": "python",
+   "slice": 3,
+   "how": "test_hand_over.py"
+  },
+  "Diagnostics.TwoChannels": {
+   "level": "python",
+   "slice": 1,
+   "how": "test_diagnostics.py"
+  },
+  "RunDiagnostics.RunIdReadable": {
+   "level": "python",
+   "slice": 1,
+   "how": "test_run_diagnostics.py"
+  },
+  "HostLog.StandardFacade": {
+   "level": "python",
+   "slice": 1,
+   "how": "test_host_log.py"
+  },
+  "HostLog.OnsetThenTotal": {
+   "level": "python",
+   "slice": 1,
+   "how": "test_host_log.py; the way a record from our own thread reaches logging is proved in slice 2, and the first such warning is in slice 7"
+  }
+ },
+ "tickets": [
+  {
+   "n": 1,
+   "slug": "bundled-duckdb-in-the-wheel",
+   "title": "Bundled DuckDB in the wheel, on every platform",
+   "slice": 0,
+   "blocked_by": [],
+   "delivers": "The wheel is built with DuckDB compiled in for arm64 macOS and for glibc Linux on x86_64 and aarch64, and `import transectpy` works on each and on a plain wolfi-base with Python added. The licence gate passes with the new crates, and the targets that decision 0013 dropped are gone from the gates.",
+   "rules": [],
+   "done_cases": [],
+   "waits_on": "Decision 0013 merged to main."
+  },
+  {
+   "n": 2,
+   "slug": "what-the-build-must-check-first",
+   "title": "What the build must check first",
+   "slice": 0,
+   "blocked_by": [
+    1
+   ],
+   "delivers": "Each item of decision 0013's 'must check first' list is a test that runs against the bundled DuckDB on macOS and Linux, with its result written down. Anything that fails goes to the maintainer before a later ticket leans on it.",
+   "rules": [],
+   "done_cases": [],
+   "waits_on": ""
+  },
+  {
+   "n": 3,
+   "slug": "declare-tables-and-run-a-fake-reporter",
+   "title": "Declare tables and run a fake reporter",
+   "slice": 1,
+   "blocked_by": [],
+   "delivers": "From Python: make a confluence from a Config, declare time series and keyed state tables from TypedDicts, and enter and leave `establish(Fake())`. Bad settings and bad declarations raise. A snapshot shows the run. The core's test rig exists and checks every invariant after every step.",
+   "rules": [
+    "CreateConfluence",
+    "DeclareTable",
+    "RedeclareIdenticalTable",
+    "OpenCountersForLateTable",
+    "EstablishFakeReporter",
+    "AttachRun",
+    "BeginClosing",
+    "FinishClosing"
+   ],
+   "done_cases": [],
+   "waits_on": "Decision 0013 merged to main. The maintainer's choice of how the core's memory is shared between threads. Whoever picks this ticket up asks for it first, as \"Check first\" says, and starts nothing else until it is answered."
+  },
+  {
+   "n": 4,
+   "slug": "write-through-a-handle-to-a-fake-run",
+   "title": "Write through a handle to a fake run",
+   "slice": 1,
+   "blocked_by": [
+    3
+   ],
+   "delivers": "From Python: declare a scope, open a handle with or without a tenant, and write. Every outcome a fake run can give is counted once and recorded, with its attribution and tenant. A write through a closed handle raises ClientClosedError. An application can now test its own code against the fake reporter.",
+   "rules": [
+    "OpenClientHandle",
+    "CloseClientHandle",
+    "DiscardWriteThroughClosedHandleInPython",
+    "DiscardWriteWithoutRun",
+    "DiscardWriteToForeignTable",
+    "RefuseInvalidRow",
+    "RefuseOversizeRow",
+    "AcceptRowOnFakeReporter",
+    "FakeReporterRecordsWrite"
+   ],
+   "done_cases": [],
+   "waits_on": ""
+  },
+  {
+   "n": 5,
+   "slug": "every-value-that-fits",
+   "title": "Every value that fits, and every one that does not",
+   "slice": 1,
+   "blocked_by": [
+    4
+   ],
+   "delivers": "All seven column types take exactly the Python values decision 0013's table says fit, and refuse the rest with nothing converted. A json value becomes the same text every time. A row's size in value bytes is measured, and a row over the limit is refused.",
+   "rules": [],
+   "done_cases": [],
+   "waits_on": ""
+  },
+  {
+   "n": 6,
+   "slug": "the-host-log",
+   "title": "The host log",
+   "slice": 1,
+   "blocked_by": [
+    4
+   ],
+   "delivers": "The first failure of a kind for a table is logged at once through Python's `logging`, under the logger `transectpy` at WARNING with the `transect_` fields, and the total when the run ends. No handler is installed.",
+   "rules": [
+    "OpenFailureEpisode",
+    "LogOnset",
+    "CountIntoEpisode",
+    "ReportEpisodesAtEnd",
+    "LogTotal"
+   ],
+   "done_cases": [],
+   "waits_on": ""
+  },
+  {
+   "n": 7,
+   "slug": "a-production-run-and-its-folder",
+   "title": "A production run: its folder, its claim, its producer",
+   "slice": 2,
+   "blocked_by": [
+    1,
+    3
+   ],
+   "delivers": "`establish(Production(...))` checks its settings, makes the run's own folder under the root, claims it, resolves the producer, and gives the folder back when the block ends. A second run on the same root gets its own folder. Every refusal raises EstablishError and leaves no run.",
+   "rules": [
+    "EstablishProductionReporter",
+    "CreateRunLocation",
+    "ClaimOwnLocation",
+    "StartDataWriter",
+    "DataWriterStopsAtTheEnd",
+    "ReleaseClaim"
+   ],
+   "done_cases": [],
+   "waits_on": ""
+  },
+  {
+   "n": 8,
+   "slug": "one-row-to-disk",
+   "title": "One row to disk",
+   "slice": 2,
+   "blocked_by": [
+    2,
+    5,
+    7
+   ],
+   "delivers": "A row written to a production run is queued, stored by the data writer in a DuckDB file of layout version 1, and the file is closed whole when the run ends or a file limit is reached. The `duckdb` Python package reads back the row, its position, its tenant and the producer. The wheel stores a row on wolfi-base.",
+   "rules": [
+    "AcceptRow",
+    "OpenDatabaseFile",
+    "AttachOpenFile",
+    "TakeBatch",
+    "TakeRow",
+    "StoreBatch",
+    "StoreRow",
+    "CloseOpenFile",
+    "DiscardWriteWhileClosing"
+   ],
+   "done_cases": [],
+   "waits_on": ""
+  },
+  {
+   "n": 9,
+   "slug": "the-test-receiver",
+   "title": "The test receiver",
+   "slice": 3,
+   "blocked_by": [
+    8
+   ],
+   "delivers": "A small HTTP server in the Python tests takes a PUT of a file, checks it as decision 0013 says every receiver must, stores it and answers 201, 200, 422 or 500. It records every push, row, definition and producer, and can be told to be down, be slow, refuse, fail or lose a confirmation.",
+   "rules": [],
+   "done_cases": [],
+   "waits_on": ""
+  },
+  {
+   "n": 10,
+   "slug": "one-file-pushed-confirmed-and-deleted",
+   "title": "One file, pushed, confirmed and deleted",
+   "slice": 3,
+   "blocked_by": [
+    8,
+    9
+   ],
+   "delivers": "The MVP's sentence at its smallest: a closed file is pushed to the test receiver, confirmed, deleted, and its rows counted as purged. A run asked for a final push waits for it, and the empty folder is removed.",
+   "rules": [
+    "BeginPushFile",
+    "ConfirmFile",
+    "BeginDeletingFile",
+    "DeleteFinishedFile",
+    "PurgeFileRow",
+    "RemoveEmptyLocation"
+   ],
+   "done_cases": [],
+   "waits_on": "The maintainer's choice of HTTP client. Whoever picks this ticket up asks for it first, as \"Check first\" says, and starts nothing else until it is answered."
+  },
+  {
+   "n": 11,
+   "slug": "keyed-state",
+   "title": "Keyed state",
+   "slice": 4,
+   "blocked_by": [
+    10
+   ],
+   "delivers": "A keyed state table keeps one row for each slot in a file, the one with the highest position, and the receiver holds the latest value for each key within each tenant.",
+   "rules": [
+    "StoreSupersededKeyedRow",
+    "ReplaceKeyedValue"
+   ],
+   "done_cases": [],
+   "waits_on": ""
+  },
+  {
+   "n": 12,
+   "slug": "a-parent-pushes-what-finished-tasks-leave",
+   "title": "A parent pushes what its finished tasks leave",
+   "slice": 5,
+   "blocked_by": [
+    10,
+    11
+   ],
+   "delivers": "Eight tasks and a sweeping parent share one root. Each run has its own folder. The parent finds the folders that finished tasks left, claims them and pushes their files. Done-check case 1, 'no loss', passes at CI size.",
+   "rules": [
+    "SweeperClaimsLocation",
+    "FinishFinalSweep"
+   ],
+   "done_cases": [
+    "no loss"
+   ],
+   "waits_on": ""
+  },
+  {
+   "n": 13,
+   "slug": "a-killed-tasks-rows-arrive",
+   "title": "A killed task's rows arrive",
+   "slice": 5,
+   "blocked_by": [
+    12
+   ],
+   "delivers": "A task is killed while its file is still open. The parent claims its folder on its next look, makes the file whole, and pushes it: every row the task had stored arrives. Done-check case 3, 'killed task', passes at CI size.",
+   "rules": [
+    "BeginOpenFile",
+    "SweeperRecoversOpenFile",
+    "LandUnfinishedRow",
+    "FinishOpeningSealedFile"
+   ],
+   "done_cases": [
+    "killed task"
+   ],
+   "waits_on": ""
+  },
+  {
+   "n": 14,
+   "slug": "a-full-queue",
+   "title": "A full queue",
+   "slice": 6,
+   "blocked_by": [
+    6,
+    8
+   ],
+   "delivers": "When the queue is full, a write is refused if its own table holds most, and otherwise accepted by evicting the oldest row of the table that does. Neither limit is ever passed, and every refused or evicted row is counted on the right table.",
+   "rules": [
+    "RefuseRowWhenQueueFull",
+    "AcceptRowByEvicting",
+    "EvictQueuedRow"
+   ],
+   "done_cases": [],
+   "waits_on": ""
+  },
+  {
+   "n": 15,
+   "slug": "the-shutdown-limit",
+   "title": "The shutdown limit cuts a run off",
+   "slice": 6,
+   "blocked_by": [
+    11,
+    12,
+    13,
+    14
+   ],
+   "delivers": "The end of establish takes at most the shutdown timeout. Rows still queued or being stored then are counted as lost, the run ends, and a batch that lands afterwards changes no count. Done-check case 2, 'burst', passes at CI size.",
+   "rules": [
+    "ShutdownLimitExpires",
+    "DiscardQueuedRow",
+    "TimeOutInHandRow",
+    "StuckBatchLandsLate",
+    "LandStuckRow",
+    "LandSupersededStuckRow",
+    "StuckBatchFailsLate",
+    "FailStuckRow"
+   ],
+   "done_cases": [
+    "burst"
+   ],
+   "waits_on": ""
+  },
+  {
+   "n": 16,
+   "slug": "the-receiver-misbehaves",
+   "title": "The receiver misbehaves",
+   "slice": 7,
+   "blocked_by": [
+    6,
+    12,
+    15
+   ],
+   "delivers": "The receiver is down and comes back, is slow, refuses a file and loses a confirmation. Pushes wait a random, doubling time and go one at a time, storing never waits for them, and a refused file's rows are counted when it is deleted, a swept file's by the run that swept it. A push answer that comes after its run was cut off frees the claim and moves the wait, and changes no count and no log. A warning made on a thread of ours reaches the host's log. Done-check case 4, 'receiver faults', passes at CI size.",
+   "rules": [
+    "RefuseFile",
+    "FailPush",
+    "EndPushWait",
+    "EndPushWaitForFinalPush",
+    "ReportFailedPushesAtEnd",
+    "LoseStoredRow",
+    "CountSweptRowsLost",
+    "IgnoreLateConfirmation",
+    "IgnoreLateRefusal",
+    "IgnoreLatePushFailure"
+   ],
+   "done_cases": [
+    "receiver faults"
+   ],
+   "waits_on": ""
+  },
+  {
+   "n": 17,
+   "slug": "a-failed-batch-costs-one-batch",
+   "title": "A failed batch costs one batch",
+   "slice": 8,
+   "blocked_by": [
+    13,
+    16
+   ],
+   "delivers": "A failed open, a failed store, a file that stops working and a failed close each lose the batch in hand and nothing else. The writer reports that it is failing until a store succeeds, and a file left with a log is made whole before it is pushed.",
+   "rules": [
+    "DropBatchWithoutFile",
+    "StoreBatchAndRecover",
+    "FailBatch",
+    "FailAnotherBatch",
+    "LoseRowToStoreFailure",
+    "KeepWorkingFile",
+    "CloseUnusableFile",
+    "FailCloseOpenFile"
+   ],
+   "done_cases": [],
+   "waits_on": ""
+  },
+  {
+   "n": 18,
+   "slug": "the-data-writer-dies",
+   "title": "The data writer dies",
+   "slice": 8,
+   "blocked_by": [
+    15,
+    17
+   ],
+   "delivers": "If the data writer dies, every queued row is counted, later writes are discarded and counted, the open file is sealed, and pushing and deleting go on.",
+   "rules": [
+    "DataWriterDiesUnexpectedly",
+    "SealFileOnWriterDeath",
+    "DiscardWriteAfterWriterDied"
+   ],
+   "done_cases": [],
+   "waits_on": ""
+  },
+  {
+   "n": 19,
+   "slug": "a-file-that-cannot-be-opened",
+   "title": "A file that cannot be opened",
+   "slice": 8,
+   "blocked_by": [
+    13,
+    16
+   ],
+   "delivers": "A file that cannot be read is counted once as unreadable, logged once, and deleted. Its rows are counted only if it is the run's own.",
+   "rules": [
+    "MarkUnclosedSweptFileUnreadable",
+    "MarkFileUnreadable",
+    "MarkClosedFileUnreadable"
+   ],
+   "done_cases": [],
+   "waits_on": ""
+  },
+  {
+   "n": 20,
+   "slug": "disk-limits",
+   "title": "Disk limits",
+   "slice": 9,
+   "blocked_by": [
+    13,
+    16
+   ],
+   "delivers": "Each run keeps its folder, and a sweeping run its root, within the disk limits: finished files are deleted first, then the oldest. Every row lost that way is counted, and a delete that fails is counted and tried again. Done-check case 5, 'disk limits', passes at CI size.",
+   "rules": [
+    "DeleteOwnFileAtLimit",
+    "DeleteSweptFileAtLimit",
+    "FailDeleteFile",
+    "ReportFailedDeletesAtEnd"
+   ],
+   "done_cases": [
+    "disk limits"
+   ],
+   "waits_on": ""
+  },
+  {
+   "n": 21,
+   "slug": "an-opening-or-a-delete-still-running-when-a-run-is-cut-off",
+   "title": "An opening or a delete still running when a run is cut off",
+   "slice": 6,
+   "blocked_by": [
+    15,
+    16,
+    19,
+    20
+   ],
+   "delivers": "An opening or a delete still in progress when a run is cut off is left to finish. An opening's answer frees the claim and changes no count and no log, and a delete still running at the limit has its rows counted then.",
+   "rules": [
+    "IgnoreLateOpenSuccess",
+    "IgnoreLateUnreadable",
+    "IgnoreLateDelete",
+    "IgnoreLateDeleteFailure",
+    "CountStuckDelete"
+   ],
+   "done_cases": [],
+   "waits_on": ""
+  },
+  {
+   "n": 22,
+   "slug": "a-forked-host",
+   "title": "A forked host",
+   "slice": 10,
+   "blocked_by": [
+    4,
+    7,
+    9
+   ],
+   "delivers": "In a forked child, the copy of a confluence keeps its tables and handles and has no run: writes are discarded and counted, a production establish raises, and a fake reporter is refused on the copy but allowed on a confluence the child makes.",
+   "rules": [
+    "ForkCopiesConfluence",
+    "InheritedConfluenceCarriesState"
+   ],
+   "done_cases": [],
+   "waits_on": ""
+  },
+  {
+   "n": 23,
+   "slug": "sign-off-at-full-size",
+   "title": "Sign-off at full size",
+   "slice": 11,
+   "blocked_by": [
+    18,
+    21,
+    22
+   ],
+   "delivers": "All five done-check cases pass once with 8 tasks of 100,000 rows and the default limits, and the result is recorded for the maintainer.",
+   "rules": [],
+   "done_cases": [
+    "no loss",
+    "burst",
+    "killed task",
+    "receiver faults",
+    "disk limits"
+   ],
+   "waits_on": ""
+  }
+ ],
+ "tests": {
+  "test_declaring.py::test_defaults_are_the_documented_limits": 3,
+  "test_declaring.py::test_a_size_below_one_is_refused": 3,
+  "test_declaring.py::test_a_bool_is_not_an_int": 3,
+  "test_declaring.py::test_a_time_of_zero_is_refused": 3,
+  "test_declaring.py::test_the_queue_must_hold_two_of_the_largest_row": 3,
+  "test_declaring.py::test_the_longest_wait_is_not_below_the_first": 3,
+  "test_declaring.py::test_every_column_type_is_declared_from_its_annotation": 3,
+  "test_declaring.py::test_redeclaring_the_same_table_gives_it_back": 3,
+  "test_declaring.py::test_redeclaring_with_a_difference_is_refused": 3,
+  "test_declaring.py::test_a_name_outside_the_grammar_is_refused": 3,
+  "test_declaring.py::test_a_reserved_namespace_is_refused": 3,
+  "test_declaring.py::test_optional_with_none_on_a_required_field_is_refused": 3,
+  "test_declaring.py::test_a_key_may_not_be_a_float_or_json": 3,
+  "test_declaring.py::test_a_tenant_level_may_not_share_a_columns_name": 3,
+  "test_declaring.py::test_a_malformed_component_is_refused": 3,
+  "test_declaring.py::test_a_table_declared_during_a_run_is_usable_at_once": 4,
+  "test_declaring.py::test_a_refused_declaration_during_a_run_still_raises": 3,
+  "test_diagnostics.py::test_a_new_confluence_reports_zeros_and_no_run": 3,
+  "test_diagnostics.py::test_the_four_discards_count_since_the_confluence_was_made": 4,
+  "test_diagnostics.py::test_a_snapshot_does_not_change_after_it_is_taken": 4,
+  "test_diagnostics.py::test_there_is_no_other_channel": 3,
+  "test_establishing.py::test_establish_yields_the_run_and_its_id": 3,
+  "test_establishing.py::test_one_establish_after_another_is_a_new_run": 3,
+  "test_establishing.py::test_a_nested_establish_is_refused_and_the_outer_run_stays": 4,
+  "test_establishing.py::test_a_bad_endpoint_is_refused": 7,
+  "test_establishing.py::test_a_malformed_producer_setting_is_refused": 7,
+  "test_establishing.py::test_establish_does_not_contact_the_receiver": 7,
+  "test_establishing.py::test_each_run_gets_its_own_folder_under_the_root": 7,
+  "test_establishing.py::test_the_end_of_establish_is_bounded": 16,
+  "test_establishing.py::test_a_forked_child_cannot_establish_production": 22,
+  "test_establishing.py::test_a_forked_childs_copy_discards_writes": 22,
+  "test_establishing.py::test_a_subprocess_is_not_a_forked_child": 22,
+  "test_fake_reporter_records.py::test_a_record_names_its_table_and_component": 4,
+  "test_fake_reporter_records.py::test_records_keep_the_order_of_the_writes": 4,
+  "test_fake_reporter_records.py::test_a_write_that_was_not_accepted_has_no_attribution": 4,
+  "test_fake_reporter_records.py::test_each_fake_run_keeps_its_own_records": 4,
+  "test_fake_reporter_records.py::test_a_fake_reporter_takes_no_setting": 3,
+  "test_file_maintenance.py::test_a_closed_file_is_pushed_confirmed_and_deleted": 10,
+  "test_file_maintenance.py::test_a_task_does_not_wait_for_its_push": 10,
+  "test_file_maintenance.py::test_a_sweeping_parent_pushes_what_a_finished_task_left": 12,
+  "test_file_maintenance.py::test_every_stored_row_of_a_killed_task_arrives": 13,
+  "test_file_maintenance.py::test_a_live_runs_folder_is_never_swept": 12,
+  "test_file_maintenance.py::test_a_run_over_its_disk_limit_deletes_whole_files_and_counts_them": 20,
+  "test_file_maintenance.py::test_one_push_at_a_time_in_each_process": 12,
+  "test_hand_over.py::test_a_push_names_its_run_file_producer_and_definitions": 10,
+  "test_hand_over.py::test_a_receiver_that_is_down_and_comes_back_gets_every_row": 16,
+  "test_hand_over.py::test_a_refused_file_is_deleted_and_its_rows_counted_as_lost": 16,
+  "test_hand_over.py::test_any_other_answer_keeps_the_file_and_tries_again": 16,
+  "test_hand_over.py::test_a_lost_confirmation_is_repeated_and_recognised": 16,
+  "test_hand_over.py::test_the_totals_add_up": 15,
+  "test_host_log.py::test_the_logger_has_no_handler_not_even_a_null_one": 6,
+  "test_host_log.py::test_the_first_loss_of_a_kind_is_logged_at_once_and_its_total_at_the_end": 6,
+  "test_host_log.py::test_each_kind_and_table_has_its_own_pair": 6,
+  "test_host_log.py::test_unattributed_rows_and_the_four_discards_are_counted_and_not_logged": 6,
+  "test_host_log.py::test_failed_pushes_get_one_record_at_the_first_and_one_total": 16,
+  "test_host_log.py::test_a_refused_file_is_logged_when_the_refusal_arrives": 16,
+  "test_host_log.py::test_a_burst_logs_its_losses_once_each": 14,
+  "test_run_diagnostics.py::test_counters_belong_to_a_run_and_start_at_zero": 4,
+  "test_run_diagnostics.py::test_the_latest_run_stays_readable_after_it_ends": 4,
+  "test_run_diagnostics.py::test_every_counter_of_a_table_is_there": 4,
+  "test_run_diagnostics.py::test_a_fake_run_has_no_production_fields": 3,
+  "test_run_diagnostics.py::test_a_production_run_reports_its_queue_writer_and_disk": 8,
+  "test_run_diagnostics.py::test_positions_move_from_last_to_stored_to_confirmed": 10,
+  "test_storing.py::test_a_row_is_stored_and_read_back": 8,
+  "test_storing.py::test_the_end_of_establish_stores_what_is_queued_and_closes_the_file": 8,
+  "test_storing.py::test_positions_only_increase_across_a_runs_files": 8,
+  "test_storing.py::test_a_file_closes_on_age": 8,
+  "test_storing.py::test_a_keyed_table_holds_one_row_for_each_slot_in_a_file": 11,
+  "test_storing.py::test_a_file_names_its_producer": 8,
+  "test_storing.py::test_a_full_queue_refuses_the_fullest_table_and_evicts_for_the_others": 14,
+  "test_writing.py::test_an_accepted_write_is_recorded_with_its_values": 4,
+  "test_writing.py::test_a_write_with_no_run_is_discarded_and_counted": 4,
+  "test_writing.py::test_a_closed_handle_counts_then_raises_with_or_without_a_run": 4,
+  "test_writing.py::test_a_table_of_another_confluence_is_discarded": 4,
+  "test_writing.py::test_calls_a_checker_would_refuse_are_counted_not_raised": 4,
+  "test_writing.py::test_python_still_raises_for_an_unknown_keyword": 4,
+  "test_writing.py::test_values_that_fit": 5,
+  "test_writing.py::test_values_that_do_not_fit_drop_the_whole_write": 5,
+  "test_writing.py::test_none_in_an_optional_column_is_leaving_it_out": 5,
+  "test_writing.py::test_a_time_is_kept_as_its_instant_and_cut_to_the_microsecond": 5,
+  "test_writing.py::test_a_row_at_the_size_limit_is_accepted_and_one_byte_more_is_not": 4,
+  "test_writing.py::test_the_fake_reporter_has_no_queue_limit": 4,
+  "test_writing.py::test_the_handles_tenant_attributes_the_row_in_declared_order": 4,
+  "test_writing.py::test_one_handle_serves_tables_with_different_levels": 4,
+  "test_writing.py::test_a_missing_level_keeps_the_row_unattributed": 4,
+  "test_writing.py::test_a_tenant_on_the_write_replaces_the_handles_whole_tenant": 4,
+  "test_writing.py::test_an_extra_level_on_the_write_is_dropped_and_counted": 4,
+  "test_writing.py::test_a_level_value_that_is_not_text_refuses_the_row": 4,
+  "test_writing.py::test_a_keyed_write_records_key_and_values_together": 4,
+  "test_writing.py::test_a_column_in_the_wrong_dict_refuses_the_write": 4,
+  "test_writing.py::test_there_is_no_way_to_delete_an_entry": 3
+ },
+ "fixtures": {
+  "confluence": 3,
+  "events": 3,
+  "fake": 3,
+  "fake_small": 3,
+  "org": 4,
+  "org_project": 4,
+  "plain": 3,
+  "production": 9,
+  "reader": 8,
+  "receiver": 9,
+  "settings": 3,
+  "small": 3
+ }
+}

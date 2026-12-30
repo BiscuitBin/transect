@@ -1,1 +1,20 @@
-# No discrepancies: keep this comment-only unless a named, ticketed reason is established.
+# Each line here has its reason above it. Keep them few: a name that the stub and the
+# module do not agree on for any other reason is a defect.
+
+# Type checkers read these from the stub; application code never calls them, and the
+# module has none (decision 0013, the approved API).
+transectpy\._transectpy\.(Scope|Table|KeyedTable)\._transect_(open|write|write_by)
+
+# Stubtest reads an alias of a Literal with several values as a union, and says that the
+# very same alias at run time is not one. test_version.py compares them.
+transectpy\._transectpy\.(Attribution|FailureKind|LogPhase|PushStatus|WriteOutcome|WriterStatus)
+
+# The same alias as the stub's, with a mark on it by which a declaration knows a json
+# column.
+transectpy\._transectpy\.Json
+
+# How the package writes its immutable classes, and no part of its API: a dataclass has
+# these methods, the first from Python 3.13.
+transectpy\._transectpy\.(Component|Config|Diagnostics|Producer)\.__replace__
+transectpy\._transectpy\.(RecordedWrite|Run|RunDiagnostics|TableDiagnostics)\.__replace__
+transectpy\._transectpy\.Config\.__post_init__

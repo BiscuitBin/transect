@@ -34,7 +34,11 @@ jobs:
   verify:
     name: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Cold unless a dry run started from main has saved a cache; the limit is set
+    # for the cold run. `just check` compiles DuckDB six times. The packaging dry
+    # run compiles it once more, for both crates, because a packaged crate does not
+    # carry the workspace's profile. That is an estimated 80 to 95 minutes.
+    timeout-minutes: 150
     outputs:
       publish: ${{ steps.mode.outputs.publish }}
       commit: ${{ steps.commit.outputs.commit }}

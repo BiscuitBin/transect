@@ -1,0 +1,90 @@
+##### g5 / use_ok_g5.py / mypy
+##### g5 / use_ok_g5.py / pyright
+0 errors, 0 warnings, 0 informations
+##### g5 / use_ok_g5.py / ty
+use_ok_g5.py:42:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_ok_g5.py:44:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_ok_g5.py:49:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+Found 3 diagnostics
+##### g5 / use_bad_g5.py / mypy
+use_bad_g5.py:36: error: No overload variant of "write" of "Client" matches argument types "Table[RequestLog, OrgProject]", "dict[str, str]"  [call-overload]
+use_bad_g5.py:36: note: Possible overload variants:
+use_bad_g5.py:36: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g5.py:36: note:     def [P] write(self, _WritableBy[Any, P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g5.py:37: error: No overload variant of "write" of "Client" matches argument types "Table[RequestLog, OrgProject]", "dict[str, str]"  [call-overload]
+use_bad_g5.py:37: note: Possible overload variants:
+use_bad_g5.py:37: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g5.py:37: note:     def [P] write(self, _WritableBy[Any, P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g5.py:38: error: No overload variant of "write" of "Client" matches argument types "Table[RequestLog, OrgProject]", "dict[str, object]"  [call-overload]
+use_bad_g5.py:38: note: Possible overload variants:
+use_bad_g5.py:38: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g5.py:38: note:     def [P] write(self, _WritableBy[Any, P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g5.py:39: error: No overload variant of "write" of "Client" matches argument types "KeyedTable[SettingKey, Setting, OrgProject]", "dict[str, str]"  [call-overload]
+use_bad_g5.py:39: note: Possible overload variants:
+use_bad_g5.py:39: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g5.py:39: note:     def [P] write(self, _WritableBy[Any, P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g5.py:40: error: No overload variant of "write" of "Client" matches argument types "Table[RequestLog, OrgProject]", "dict[str, object]", "dict[str, str]"  [call-overload]
+use_bad_g5.py:40: note: Possible overload variants:
+use_bad_g5.py:40: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g5.py:40: note:     def [P] write(self, _WritableBy[Any, P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g5.py:41: error: No overload variant of "write" of "Client" matches argument types "KeyedTable[SettingKey, Setting, OrgProject]", "dict[str, str]", "dict[str, str]"  [call-overload]
+use_bad_g5.py:41: note: Possible overload variants:
+use_bad_g5.py:41: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g5.py:41: note:     def [P] write(self, _WritableBy[Any, P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g5.py:42: error: Missing key "project" for TypedDict "OrgProject"  [typeddict-item]
+use_bad_g5.py:42: error: Extra key "team" for TypedDict "OrgProject"  [typeddict-unknown-key]
+use_bad_g5.py:43: error: Unexpected keyword argument "tenant" for "write" of "Client"  [call-arg]
+use_bad_g5.py:43: note: "write" defined in "transectpy"
+use_bad_g5.py:53: error: No overload variant of "write" of "Client" matches argument types "FreeTable[RequestLog]", "dict[str, object]"  [call-overload]
+use_bad_g5.py:53: note: Possible overload variants:
+use_bad_g5.py:53: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g5.py:53: note:     def [P] write(self, _WritableBy[None, P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g5.py:54: error: No overload variant of "write" of "Client" matches argument types "Table[RequestLog, OrgProject]", "dict[str, object]"  [call-overload]
+use_bad_g5.py:54: note: Possible overload variants:
+use_bad_g5.py:54: note:     def [P] write(self, _Writable[P], /, *args: P.args, **kwargs: P.kwargs) -> None
+use_bad_g5.py:54: note:     def [P] write(self, _WritableBy[None, P], /, *args: P.args, **kwargs: P.kwargs) -> None
+##### g5 / use_bad_g5.py / pyright
+use_bad_g5.py
+  use_bad_g5.py:36:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g5.py:36:54 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "row" of type "RequestLog"
+    "Literal['200']" is not assignable to "int" (reportArgumentType)
+  use_bad_g5.py:37:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g5.py:37:30 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "row" of type "RequestLog"
+    "status" is required in "RequestLog" (reportArgumentType)
+  use_bad_g5.py:38:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g5.py:38:59 - error: Argument of type "dict[str, str | int]" cannot be assigned to parameter "row" of type "RequestLog"
+    "extra" is an undefined item in type "RequestLog" (reportArgumentType)
+  use_bad_g5.py:39:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g5.py:39:5 - error: Expected 1 more positional argument (reportCallIssue)
+  use_bad_g5.py:40:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g5.py:40:60 - error: Expected 1 positional argument (reportCallIssue)
+  use_bad_g5.py:41:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g5.py:41:29 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "key" of type "SettingKey"
+    "value" is an undefined item in type "SettingKey" (reportArgumentType)
+  use_bad_g5.py:41:48 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "values" of type "Setting"
+    "name" is an undefined item in type "Setting" (reportArgumentType)
+  use_bad_g5.py:42:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g5.py:42:60 - error: No parameter named "tenant" (reportCallIssue)
+  use_bad_g5.py:43:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g5.py:43:59 - error: No parameter named "tenant" (reportCallIssue)
+  use_bad_g5.py:53:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g5.py:53:27 - error: Argument of type "dict[str, str | int]" cannot be assigned to parameter "row" of type "RequestLog"
+    "dict[str, str | int]" is not assignable to "RequestLog" (reportArgumentType)
+  use_bad_g5.py:54:5 - error: No overloads for "write" match the provided arguments (reportCallIssue)
+  use_bad_g5.py:54:5 - error: Argument missing for parameter "tenant" (reportCallIssue)
+21 errors, 0 warnings, 0 informations
+##### g5 / use_bad_g5.py / ty
+use_bad_g5.py:36:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_bad_g5.py:36:54: error[invalid-argument-type] Invalid argument to key "status" with declared type `int` on TypedDict `RequestLog`: value of type `Literal["200"]`
+use_bad_g5.py:37:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_bad_g5.py:37:30: error[missing-typed-dict-key] Missing required key 'status' in TypedDict `RequestLog` constructor
+use_bad_g5.py:38:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_bad_g5.py:38:59: error[unknown-typed-dict-constructor-key] Unknown key "extra" for TypedDict `RequestLog`
+use_bad_g5.py:39:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_bad_g5.py:40:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_bad_g5.py:41:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_bad_g5.py:42:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_bad_g5.py:43:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_bad_g5.py:53:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+use_bad_g5.py:54:5: error[no-matching-overload] No overload of bound method `Client.write` matches arguments
+Found 13 diagnostics

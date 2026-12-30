@@ -1,0 +1,106 @@
+##### g4 / use_ok_g4.py / mypy
+use_ok_g4.py:62: error: Argument 1 to "write" of "Client" has incompatible type "Table[RequestLog, OrgProject]"; expected "_WritableBy[TypedDict({'org': str}), [dict[str, object], dict[str, str]]]"  [arg-type]
+use_ok_g4.py:62: note: Following member(s) of "Table[RequestLog, OrgProject]" have conflicts:
+use_ok_g4.py:62: note:     Expected:
+use_ok_g4.py:62: note:         def _accepts_by(self, TypedDict({'org': str}), dict[str, object], /, tenant: dict[str, str]) -> None
+use_ok_g4.py:62: note:     Got:
+use_ok_g4.py:62: note:         def _accepts_by(self, OrgProject | None, RequestLog, /, *, tenant: OrgProject | None = ...) -> None
+##### g4 / use_ok_g4.py / pyright
+use_ok_g4.py
+  use_ok_g4.py:62:19 - error: Argument of type "Table[RequestLog, OrgProject]" cannot be assigned to parameter "table" of type "_WritableBy[Org, P@write]" in function "write"
+    "Table[RequestLog, OrgProject]" is incompatible with protocol "_WritableBy[Org, P@write]"
+      "_accepts_by" is an incompatible type
+        Type "(handle: OrgProject | None, row: RequestLog, /, *, tenant: OrgProject | None = None) -> None" is not assignable to type "(handle: H_contra@_WritableBy, /, **P@_WritableBy) -> None"
+          Parameter 1: type "H_contra@_WritableBy" is incompatible with type "OrgProject | None"
+            Type "Org" is not assignable to type "OrgProject | None" (reportArgumentType)
+  use_ok_g4.py:62:31 - error: Arguments for ParamSpec "P@write" are missing (reportCallIssue)
+2 errors, 0 warnings, 0 informations
+##### g4 / use_ok_g4.py / ty
+use_ok_g4.py:42:28: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `SettingKey`, found `dict[str, str]`
+use_ok_g4.py:42:47: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `Setting`, found `dict[str, str]`
+use_ok_g4.py:44:30: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `RequestLog`, found `dict[str, str | int]`
+use_ok_g4.py:44:60: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `OrgProject | None`, found `dict[str, str]`
+use_ok_g4.py:49:28: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `RequestLog`, found `dict[str, str | int]`
+use_ok_g4.py:49:58: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `OrgProject | None`, found `dict[str, str]`
+use_ok_g4.py:62:19: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `_WritableBy[Org, (...)]`, found `Table[RequestLog, OrgProject]`
+Found 7 diagnostics
+##### g4 / use_bad_g4.py / mypy
+use_bad_g4.py:36: error: Incompatible types (expression has type "str", TypedDict item "status" has type "int")  [typeddict-item]
+use_bad_g4.py:37: error: Missing key "status" for TypedDict "RequestLog"  [typeddict-item]
+use_bad_g4.py:38: error: Extra key "extra" for TypedDict "RequestLog"  [typeddict-unknown-key]
+use_bad_g4.py:39: error: Too few arguments for "write" of "Client"  [call-arg]
+use_bad_g4.py:40: error: Too many positional arguments for "write" of "Client"  [call-arg]
+use_bad_g4.py:40: note: "write" defined in "transectpy"
+use_bad_g4.py:40: error: Argument 3 to "write" of "Client" has incompatible type "dict[str, str]"; expected "OrgProject | None"  [arg-type]
+use_bad_g4.py:41: error: Missing key "name" for TypedDict "SettingKey"  [typeddict-item]
+use_bad_g4.py:41: error: Extra key "value" for TypedDict "SettingKey"  [typeddict-unknown-key]
+use_bad_g4.py:41: error: Missing key "value" for TypedDict "Setting"  [typeddict-item]
+use_bad_g4.py:41: error: Extra key "name" for TypedDict "Setting"  [typeddict-unknown-key]
+use_bad_g4.py:42: error: Argument "tenant" to "write" of "Client" has incompatible type "dict[str, str]"; expected "OrgProject | None"  [arg-type]
+use_bad_g4.py:43: error: Unexpected keyword argument "tenant" for "write" of "Client"  [call-arg]
+use_bad_g4.py:43: note: "write" defined in "transectpy"
+use_bad_g4.py:45: error: No overload variant of "get_client" of "Confluence" matches argument types "Scope[OrgProject]", "dict[str, str]"  [call-overload]
+use_bad_g4.py:45: note: Possible overload variants:
+use_bad_g4.py:45: note:     def get_client(self) -> Client[None]
+use_bad_g4.py:45: note:     def [P, R_co] get_client(self, _Opens[P, R_co], /, *args: P.args, **kwargs: P.kwargs) -> R_co
+use_bad_g4.py:49: error: Argument 1 to "write" of "Client" has incompatible type "Table[RequestLog, OrgProject]"; expected "_WritableBy[TypedDict({'org': str}), [dict[str, object]]]"  [arg-type]
+use_bad_g4.py:49: note: Following member(s) of "Table[RequestLog, OrgProject]" have conflicts:
+use_bad_g4.py:49: note:     Expected:
+use_bad_g4.py:49: note:         def _accepts_by(self, TypedDict({'org': str}), dict[str, object], /) -> None
+use_bad_g4.py:49: note:     Got:
+use_bad_g4.py:49: note:         def _accepts_by(self, OrgProject | None, RequestLog, /, *, tenant: OrgProject | None = ...) -> None
+use_bad_g4.py:53: error: Argument 2 to "write" of "Client" has incompatible type "dict[str, object]"; expected "RequestLog"  [arg-type]
+##### g4 / use_bad_g4.py / pyright
+use_bad_g4.py
+  use_bad_g4.py:36:54 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "row" of type "RequestLog"
+    "Literal['200']" is not assignable to "int" (reportArgumentType)
+  use_bad_g4.py:37:30 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "row" of type "RequestLog"
+    "status" is required in "RequestLog" (reportArgumentType)
+  use_bad_g4.py:38:59 - error: Argument of type "dict[str, str | int]" cannot be assigned to parameter "row" of type "RequestLog"
+    "extra" is an undefined item in type "RequestLog" (reportArgumentType)
+  use_bad_g4.py:39:5 - error: Expected 1 more positional argument (reportCallIssue)
+  use_bad_g4.py:40:60 - error: Expected 1 positional argument (reportCallIssue)
+  use_bad_g4.py:41:29 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "key" of type "SettingKey"
+    "value" is an undefined item in type "SettingKey" (reportArgumentType)
+  use_bad_g4.py:41:48 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "values" of type "Setting"
+    "name" is an undefined item in type "Setting" (reportArgumentType)
+  use_bad_g4.py:42:67 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "tenant" of type "OrgProject | None"
+    Type "dict[str, str]" is not assignable to type "OrgProject | None"
+      "dict[str, str]" is not assignable to "OrgProject"
+      "dict[str, str]" is not assignable to "None" (reportArgumentType)
+  use_bad_g4.py:43:59 - error: No parameter named "tenant" (reportCallIssue)
+  use_bad_g4.py:45:42 - error: Argument of type "dict[str, str]" cannot be assigned to parameter "tenant" of type "OrgProject"
+    "ogr" is an undefined item in type "OrgProject" (reportArgumentType)
+  use_bad_g4.py:49:19 - error: Argument of type "Table[RequestLog, OrgProject]" cannot be assigned to parameter "table" of type "_WritableBy[Org, P@write]" in function "write"
+    "Table[RequestLog, OrgProject]" is incompatible with protocol "_WritableBy[Org, P@write]"
+      "_accepts_by" is an incompatible type
+        Type "(handle: OrgProject | None, row: RequestLog, /, *, tenant: OrgProject | None = None) -> None" is not assignable to type "(handle: H_contra@_WritableBy, /, **P@_WritableBy) -> None"
+          Parameter 1: type "H_contra@_WritableBy" is incompatible with type "OrgProject | None"
+            Type "Org" is not assignable to type "OrgProject | None" (reportArgumentType)
+  use_bad_g4.py:49:31 - error: Arguments for ParamSpec "P@write" are missing (reportCallIssue)
+  use_bad_g4.py:53:27 - error: Argument of type "dict[str, str | int]" cannot be assigned to parameter "row" of type "RequestLog"
+    "dict[str, str | int]" is not assignable to "RequestLog" (reportArgumentType)
+13 errors, 0 warnings, 0 informations
+##### g4 / use_bad_g4.py / ty
+use_bad_g4.py:36:30: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `RequestLog`, found `dict[Literal["path", "status"], str]`
+use_bad_g4.py:36:54: error[invalid-argument-type] Invalid argument to key "status" with declared type `int` on TypedDict `RequestLog`: value of type `Literal["200"]`
+use_bad_g4.py:37:30: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `RequestLog`, found `dict[Literal["path"], str]`
+use_bad_g4.py:37:30: error[missing-typed-dict-key] Missing required key 'status' in TypedDict `RequestLog` constructor
+use_bad_g4.py:38:30: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `RequestLog`, found `dict[str, str | int]`
+use_bad_g4.py:38:59: error[unknown-typed-dict-constructor-key] Unknown key "extra" for TypedDict `RequestLog`
+use_bad_g4.py:39:5: error[missing-argument] No argument provided for required parameter `values` of bound method `Client.write`
+use_bad_g4.py:39:28: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `SettingKey`, found `dict[str, str]`
+use_bad_g4.py:40:30: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `RequestLog`, found `dict[str, str | int]`
+use_bad_g4.py:40:60: error[too-many-positional-arguments] Too many positional arguments to bound method `Client.write`: expected 1, got 2
+use_bad_g4.py:41:28: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `SettingKey`, found `dict[str, str]`
+use_bad_g4.py:41:47: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `Setting`, found `dict[str, str]`
+use_bad_g4.py:42:30: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `RequestLog`, found `dict[str, str | int]`
+use_bad_g4.py:42:60: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `OrgProject | None`, found `dict[str, str]`
+use_bad_g4.py:43:29: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `RequestLog`, found `dict[str, str | int]`
+use_bad_g4.py:43:59: error[unknown-argument] Argument `tenant` does not match any known parameter of bound method `Client.write`
+use_bad_g4.py:45:41: error[invalid-argument-type] Argument to bound method `Confluence.get_client` is incorrect: Expected `OrgProject`, found `dict[str, str]`
+use_bad_g4.py:45:41: error[missing-typed-dict-key] Missing required key 'org' in TypedDict `OrgProject` constructor
+use_bad_g4.py:45:42: error[unknown-typed-dict-constructor-key] Unknown key "ogr" for TypedDict `OrgProject`
+use_bad_g4.py:49:19: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `_WritableBy[Org, (...)]`, found `Table[RequestLog, OrgProject]`
+use_bad_g4.py:53:27: error[invalid-argument-type] Argument to bound method `Client.write` is incorrect: Expected `RequestLog`, found `dict[str, str | int]`
+Found 21 diagnostics

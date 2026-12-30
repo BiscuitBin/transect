@@ -10,8 +10,10 @@ description: Review a change in this repository against its invariants, open dec
 2. Check the seven invariants in `AGENTS.md` one at a time, and ask of every new panic
    path whether the lint policy (decision 0004) rejects it.
 3. Check that no undecided design was chosen: no type, trait, function, dependency or
-   feature for a product question the register lists as open, and no wording that
-   implies an answer, without a decision record.
+   feature beyond what a decision record adopts (decision 0013 for the client), and no
+   code or wording that answers, or implies an answer to, a question the register or the
+   specification lists as open. Building what decision 0013 adopts answers none, even
+   where the question stays open.
 4. Check evidence: a unit test or doctest asserts each behaviour; a pytest case exercises
    each exposed item; stubtest covers a stub change. A test that only asserts a function
    was called is insufficient.

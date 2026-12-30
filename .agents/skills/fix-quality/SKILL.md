@@ -13,7 +13,8 @@ description: Diagnose and repair a failing quality gate at its root instead of s
    - `lock-check`: run `just lock`, a network recipe needing explicit authorization,
      and read the lockfile diff before accepting it.
    - `lint`: a hook failed. Hooks named after a recipe (`fmt-check`, `toml-check`,
-     `deps-unused`, `py-lint`, `py-typecheck`) go to that recipe's line below;
+     `deps-unused`, `py-lint`, `py-typecheck`, `py-pyright`) go to that recipe's line
+     below;
      `validate-docs` goes to `check-docs`, `validate-agents` to `check-agents`. For the
      rest (Markdown, typos, links, shell, workflows, secrets, whitespace), run `just fix`,
      then repair the remainder by hand. Remove a secret ripsecrets found; never
@@ -37,6 +38,14 @@ description: Diagnose and repair a failing quality gate at its root instead of s
      `# noqa: RULE` with a reason. Preserve the fixture's positive control.
    - `py-typecheck`: fix the type; never loosen `strict`, never `# type: ignore` without
      a code and a reason. Preserve the positive control.
+   - `py-pyright`: the same for pyright: fix the type, and never `# pyright: ignore`
+     without a rule and a reason. Preserve the positive control.
+   - `api-proposal`: fix the stub, the scene or the test under
+     `.scratch/client-mvp/api/`. A surface item with no place gets one in
+     `check_surface.py`, never a removal from the specification.
+   - `build-plan`: place the rule, surface, invariant or guarantee it names in
+     `.scratch/client-mvp/plan/plan.json`. A change to which ticket builds a rule is the
+     maintainer's to agree first.
    - `py-test`: fix the binding or the test; `just py-test` rebuilds the extension.
    - `py-stubtest`: the stub and module disagree: change whichever is wrong.
    - `wheel-smoke` or `wheel-smoke-floor`: the wheel must be one `cp311-abi3` file and

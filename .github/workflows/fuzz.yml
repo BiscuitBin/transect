@@ -29,13 +29,15 @@ jobs:
   fuzz:
     name: fuzz
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # A cold run compiles DuckDB once and fuzzes for five minutes: an estimated
+    # 16 to 22 minutes in all.
+    timeout-minutes: 35
     strategy:
       # Without it, the first target that crashes cancels its siblings
       # before their 300 s and their uploads.
       fail-fast: false
       matrix:
-        target: [smoke]
+        target: [frames, definitions]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

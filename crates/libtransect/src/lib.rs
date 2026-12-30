@@ -1,6 +1,57 @@
-//! The core of Transect's in-application client.
+//! The core of Transect's in-application client: declared tables, runs, handles, the
+//! check of every write, the counters and the host's log records.
 //!
-//! The client is not implemented yet, so this crate holds one item: its version.
+//! A [`Confluence`] holds the tables. A [`Run`] of it takes the rows that are written
+//! through a [`Client`]. A fake run keeps them for a test. A production run stores them in
+//! database files under a root folder and pushes each file to a receiver, on a thread of
+//! its own. Of all the runs on one root folder, one is the writer, which does that for the rows
+//! of every process. The others send it theirs.
+
+mod client;
+mod config;
+mod confluence;
+mod connections;
+mod consumer;
+mod counts;
+mod definition;
+mod diagnostics;
+mod error;
+mod fake;
+mod files;
+#[doc(hidden)]
+pub mod fuzzing;
+mod host_log;
+mod json;
+mod producer;
+mod push;
+mod queue;
+mod row;
+mod run;
+mod runtime;
+mod sender;
+mod store;
+#[cfg(test)]
+mod support;
+mod sync;
+mod value;
+mod wait;
+mod wire;
+
+pub use client::{Client, RecordPlace, WriteOutcome};
+pub use config::Config;
+pub use confluence::{Confluence, Run, Table, after_fork_in_child, wait_for_disk};
+pub use definition::{Column, Component, TableDefinition, TableKind};
+pub use diagnostics::{
+    Diagnostics, Discards, FileDiagnostics, ProductionDiagnostics, PushStatus, Role,
+    RunDiagnostics, TableDiagnostics, WriterStatus,
+};
+pub use error::Error;
+pub use fake::{FakeRecords, RecordedWrite};
+pub use host_log::{FailureKind, HostLog, LogPhase, LogRecord};
+pub use json::{Json, JsonText, JsonWriter, MAX_JSON_DEPTH};
+pub use producer::{Host, Producer, Production};
+pub use row::{Attribution, RowValues, Tenant, TenantValue, WriteValues};
+pub use value::{ColumnType, Value};
 
 /// The version of this crate, as the workspace manifest states it.
 ///
