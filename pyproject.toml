@@ -30,7 +30,7 @@ cargo-binstall = "==1.26.1"
 cargo-nextest = "==0.9.150"
 cargo-llvm-cov = "==0.9.1"
 taplo = "==0.10.0"
-cargo-deny = "==0.20.2"
+cargo-deny = "==0.22.3"
 cargo-insta = "==1.49.0"
 # The pin follows conda-forge, not crates.io.
 cargo-shear = "==1.13.4"
