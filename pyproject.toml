@@ -44,7 +44,7 @@ maturin = "==1.16.0"
 # Python-floor interpreter.
 uv = "==0.13.7"
 # Binding behaviour tests.
-pytest = "==9.1.1"
+pytest = "==9.2.0"
 # Python lint and formatting gate.
 ruff = "==0.17.2"
 # Static type checking and runtime stubtest.
